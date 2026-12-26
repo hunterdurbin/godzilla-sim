@@ -1703,7 +1703,7 @@ func pick_target_board(candidates: Array[int]) -> int:
 		var blocks: int = 1 if zone == 7 and player.monster_zone >= 6 \
 				and opponent == invasion_defender() else 0
 		var counted: Array[int] = q.in_counter_view(pid,
-				func() -> Array[int]: return q.get_counted_zone_cps(pid))
+				func() -> Array[int]: return TotalBreakdown.zone_cps(q.totals.cp(pid)))
 		var score := Vector2i(blocks, counted[zone])
 		if score > best_score:
 			best_score = score

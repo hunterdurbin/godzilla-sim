@@ -306,9 +306,9 @@ func test_ebp05_060_adds_10000_to_the_total_with_an_offspring_battle_card() -> v
 		"zone_cards": {3: Cards.battle(2, 2000, "LITTLE", [CardEnums.CardTrait.LITTLE_GODZILLA])}}})
 	var queries: EffectQueries = _handler(state).queries
 
-	assert_int(queries.get_counter_power_modifier(0)).is_equal(10000)
+	assert_int((TotalBreakdown.sum(queries.totals.cp(0)) - queries.game_state.players[0].get_total_counter_power())).is_equal(10000)
 	state.players[0].zones[3][0]["traits"] = [CardEnums.CardTrait.GODZILLA]
-	assert_int(queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(queries.totals.cp(0)) - queries.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 
 func test_ebp05_060_your_godzilla_monster_loses_its_abilities_on_the_opponents_turn() -> void:
@@ -357,7 +357,7 @@ func test_ebp05_064_adds_5000_on_your_turn_with_a_ghidorah_monster() -> void:
 		var state := States.make_state({"current_player_id": case[1],
 			"p0": {"current_monster": Cards.monster(2, 7000, [case[0]], "MON"),
 				"strategy_zones": [Real.instance("EBP05-064")]}})
-		assert_int(_handler(state).queries.get_counter_power_modifier(0)) \
+		assert_int((TotalBreakdown.sum(_handler(state).totals.cp(0)) - _handler(state).game_state.players[0].get_total_counter_power())) \
 			.override_failure_message(str(case)).is_equal(case[2])
 
 

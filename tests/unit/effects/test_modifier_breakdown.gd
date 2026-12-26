@@ -107,7 +107,7 @@ func test_zone_cp_engagement_marks_zone_and_keeps_entries() -> void:
 	# P0's rank <=5 cards cannot engage during the counter phase (5.16.1).
 	# EBP02-033 (rank 5, Awakening4 +3000) keeps its counter power — its
 	# entry stays — and a cp_no_engage marker flags the zone, so the counter
-	# total leaves all of it out (get_non_engaging_cp).
+	# total leaves all of it out (its Share adds 0).
 	var little := Real.instance("EBP02-033")
 	var state := States.make_state({
 		"p0": {"zone_cards": {0: little}, "monster_zone": 4},
@@ -128,8 +128,10 @@ func test_zone_cp_engagement_marks_zone_and_keeps_entries() -> void:
 	_assert_entry(countered[0], "cp_no_engage", 0, "EBP02-033", 0)
 	_assert_entry(countered[1], "cp", 3000, "EBP02-033", 0)
 	_assert_zone_cp_sums_match(handler, 0)
-	assert_int(handler.queries.get_non_engaging_cp(0)).is_equal(
-			int(little.get("counter_power", 0)) + 3000)
+	var share: Dictionary = handler.totals.cp(0)[0]
+	assert_bool(share["engages"]).is_false()
+	assert_int(int(share["printed"]) + int(share["modifier"])).is_equal(int(little.get("counter_power", 0)) + 3000)
+	assert_int(TotalBreakdown.amount(share)).is_equal(0)
 
 
 # --- Threat breakdown ---
@@ -377,8 +379,8 @@ func test_zone_cp_variable_base_zero_still_reported() -> void:
 func test_variable_base_survives_engagement_gating_and_is_restricted() -> void:
 	# EBP01-014 (P1 monster) restricts rank <=5 from engaging in P0's counter
 	# phase. The card keeps its counter power: the cp_var_base entry stays,
-	# a cp_no_engage marker flags the zone, and get_non_engaging_cp takes
-	# the resolved X out with the printed bases. Net CP: 0.
+	# a cp_no_engage marker flags the zone, and its Share leaves the
+	# resolved X out with the printed bases. Net CP: 0.
 	var card := Real.instance("EBP04-047")
 	var state := States.make_state({
 		"p0": {"zone_cards": {
@@ -400,12 +402,14 @@ func test_variable_base_survives_engagement_gating_and_is_restricted() -> void:
 	assert_int(breakdown[2].size()).is_equal(2)
 	_assert_entry(breakdown[2][0], "cp_no_engage", 0, "EBP04-047", 2, 0, BoardLocation.zone(0, 2))
 	_assert_entry(breakdown[2][1], "cp_var_base", 9000, "EBP04-047", 2, 0, BoardLocation.zone(0, 2))
-	# Non-engaging subtraction: 3 x 2000 printed + 9000 resolved X.
-	assert_int(handler.queries.get_non_engaging_cp(0)).is_equal(15000)
-	# Counter math (base total + modifiers - non-engaging) nets to zero.
-	var net: int = state.players[0].get_total_counter_power() \
-		+ handler.queries.get_counter_power_modifier(0) - handler.queries.get_non_engaging_cp(0)
-	assert_int(net).is_equal(0)
+	# Every Share engages not: 3 x 2000 printed + 9000 resolved X left out.
+	var shares: Array = handler.totals.cp(0)
+	var left_out: int = 0
+	for share: Dictionary in shares:
+		assert_bool(share["engages"]).is_false()
+		left_out += int(share["printed"]) + int(share["modifier"])
+	assert_int(left_out).is_equal(15000)
+	assert_int(TotalBreakdown.sum(shares)).is_equal(0)
 
 
 func test_threat_variable_base_entry() -> void:

@@ -146,24 +146,25 @@ func evaluate() -> int:
 	return numbers["total_cp"]
 
 
-## Attribution data for the preview modal, read from the same queries the
-## live board HUD uses. zone_mods[i] sums each zone's ModifierBreakdown;
-## zone_cp[i] is what the zone's card adds to total_cp as its counter power
-## (0 for a card that cannot engage, 5.16.1); zone_total_mods[i] is its "add
-## … counter power to your total" (EBP05-022), which is not its counter
-## power. The zone_cp, zone_total_mods, strategy_cp_mods and monster_cp_mod
-## cells sum to total_cp.
-func breakdown() -> Dictionary:
+## Attribution data for the preview modal: `seat`'s Total breakdown
+## (TotalBreakdown.cp, as of that seat's counter — the view
+## RulesEngine.counter_numbers reads), the same Shares the live board
+## shows. zone_mods[i] is the counter power modifier on zone i's card;
+## zone_cp[i] what that card adds to total_cp as its counter power (0 for a
+## card that cannot engage, 5.16.1); zone_total_mods[i] its "add … counter
+## power to your total" (EBP05-022), which is not its counter power. The
+## zone_cp, zone_total_mods, strategy_cp_mods and monster_cp_mod cells sum
+## to total_cp (for seat 0, evaluate()).
+func breakdown(seat: int = 0) -> Dictionary:
 	var queries: EffectQueries = effect_handler.queries
-	var zone_mods: Array[int] = queries.get_zone_cp_modifiers(0)
-	var zone_cp: Array[int] = queries.get_counted_zone_cps(0)
+	var shares: Array = queries.in_counter_view(seat, func() -> Array: return queries.totals.cp(seat))
 	return {
-		"total_cp": evaluate(),
-		"zone_mods": zone_mods,
-		"zone_cp": zone_cp,
-		"zone_total_mods": queries.get_zone_total_cp_modifiers(0),
-		"monster_cp_mod": queries.get_monster_cp_modifier(0),
-		"strategy_cp_mods": queries.get_strategy_cp_modifiers(0),
+		"total_cp": TotalBreakdown.sum(shares),
+		"zone_mods": TotalBreakdown.zone_cp_mods(shares),
+		"zone_cp": TotalBreakdown.zone_cps(shares),
+		"zone_total_mods": TotalBreakdown.zone_bonuses(shares),
+		"monster_cp_mod": TotalBreakdown.monster_cp_mod(shares),
+		"strategy_cp_mods": TotalBreakdown.strategy_cp_mods(shares, state.players[seat].strategy_zones.size()),
 	}
 
 

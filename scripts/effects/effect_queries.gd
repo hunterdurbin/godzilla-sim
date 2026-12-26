@@ -415,34 +415,6 @@ func can_monster_be_played_from_hand(player_id: int, card_data: Dictionary) -> b
 
 # --- Modifier queries ---
 
-func get_counter_power_modifier(player_id: int) -> int:
-	## Get total counter power modifier from all active effects (monster, zones + strategies).
-	var total: int = 0
-	var per_zone := get_zone_cp_modifiers(player_id)
-	for mod in per_zone:
-		total += mod
-
-	total += get_monster_cp_modifier(player_id)
-
-	# Battle cards' "add … counter power to your total" (EBP05-022): the
-	# total's, not the card's counter power, so it stays out of the zone
-	# breakdown (doubling, "this card's counter power", not engaging).
-	for mod in get_zone_total_cp_modifiers(player_id):
-		total += mod
-
-	# Strategy card flat CP modifiers (e.g. EBP02-017)
-	var player := game_state.players[player_id]
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty():
-			var effect := get_effect(sz_card)
-			if effect:
-				total += effect.get_total_cp_modifier(_build_context(player_id, sz_card))
-
-	return total
-
-
-
-
 func get_monster_cp_modifier(player_id: int) -> int:
 	## Get counter power modifier from the active monster card effect (e.g. EFC01-001).
 	var player := game_state.players[player_id]
@@ -741,14 +713,6 @@ func get_threat_level_breakdown(player_id: int) -> Array:
 
 
 
-func get_effective_threat_level(player_id: int) -> int:
-	## Get the full effective threat level including base, rage, and all effect modifiers.
-	var player := game_state.players[player_id]
-	return player.get_threat_level() + get_threat_level_modifier(player_id)
-
-
-
-
 func get_play_rank_modifier(player_id: int, card: Dictionary) -> int:
 	## Get total play rank modifier for a card being played from hand.
 	## Checks the card's own effect (self-modifier) and active strategy cards.
@@ -971,23 +935,6 @@ func _engagement_restrictions(attacker_player_id: int, against_id: int = -1) -> 
 
 
 
-func get_non_engaging_cp(player_id: int) -> int:
-	## The counter power of `player_id`'s battle cards that cannot engage
-	## (cannot_engage): base plus every modifier on their zones. Subtracted
-	## from the total (RulesEngine.counter_numbers) — the cards keep their
-	## counter power, it is just not added (5.16.1). 0 outside the counter
-	## phase of `player_id`'s turn.
-	var zones := _non_engaging_zones(player_id)
-	if zones.is_empty():
-		return 0  # every card engages: skip the breakdown
-	var player := game_state.players[player_id]
-	var breakdown := get_zone_cp_breakdown(player_id)
-	var total: int = 0
-	for i in zones:
-		total += int(player.get_zone_top_card(i).get("counter_power", 0)) + ModifierBreakdown.sum(breakdown[i])
-	return total
-
-
 func cannot_engage(player_id: int, zone_idx: int) -> bool:
 	## Whether the top battle card in `player_id`'s zone has the "cannot
 	## engage" status (5.16.1): its counter power is not added to the total
@@ -1060,46 +1007,16 @@ func _engagement_restriction_card(attacker_player_id: int, card_rank: int, again
 func get_counter_passive_terms(counterer_id: int, defender_id: int) -> Array:
 	## The passive terms of `counterer_id`'s counter against `defender_id`'s
 	## monster, as of the counterer's counter phase (in_counter_view, like
-	## RulesEngine.counter_numbers): one {owner, source, kind} term
-	## (ModifierBreakdown.passive_term) per card whose CP modifier
-	## (counter_power: zone, field, monster and strategy modifiers, a
-	## variable base) or threat modifier (threat) is in the numbers, and per
-	## battle card left out because it cannot engage (cannot_engage, named
-	## by non_engagement_source; the modifiers on its zone are left out
-	## with it). CounterResolver notes them (GameEvents.passive_applied).
-	return in_counter_view(counterer_id,
-			func() -> Array: return _counter_passive_terms(counterer_id, defender_id))
-
-
-func _counter_passive_terms(counterer_id: int, defender_id: int) -> Array:
-	var terms: Array = []
-	var player := game_state.players[counterer_id]
-	var zones := get_zone_cp_breakdown(counterer_id)
-	for i in range(8):
-		var zone_entries: Array = zones[i]
-		if not ModifierBreakdown.has_stat(zone_entries, "cp_no_engage"):
-			terms.append_array(ModifierBreakdown.passive_terms(zone_entries, GameEvents.PASSIVE_COUNTER_POWER))
-			continue
-		var why := non_engagement_source(counterer_id, i)
-		if not why.is_empty():
-			terms.append(ModifierBreakdown.passive_term(int(why["owner"]),
-					CardUtils.base_id(why["card"]), GameEvents.PASSIVE_CANNOT_ENGAGE))
-	if get_monster_cp_modifier(counterer_id) != 0:
-		terms.append(ModifierBreakdown.passive_term(counterer_id,
-				CardUtils.base_id(player.current_monster), GameEvents.PASSIVE_COUNTER_POWER))
-	var zone_total_mods := get_zone_total_cp_modifiers(counterer_id)
-	for i in range(8):
-		if zone_total_mods[i] != 0:
-			terms.append(ModifierBreakdown.passive_term(counterer_id,
-					CardUtils.base_id(player.get_zone_top_card(i)), GameEvents.PASSIVE_COUNTER_POWER))
-	var strategy_mods := get_strategy_cp_modifiers(counterer_id)
-	for si in range(mini(strategy_mods.size(), player.strategy_zones.size())):
-		if strategy_mods[si] != 0:
-			terms.append(ModifierBreakdown.passive_term(counterer_id,
-					CardUtils.base_id(player.strategy_zones[si]), GameEvents.PASSIVE_COUNTER_POWER))
-	terms.append_array(ModifierBreakdown.passive_terms(get_threat_level_breakdown(defender_id),
-			GameEvents.PASSIVE_THREAT))
-	return terms
+	## RulesEngine.counter_numbers): the counterer's counter power Shares'
+	## (TotalBreakdown.cp_passive_terms: every CP modifier in the numbers and
+	## each battle card left out because it cannot engage, named by
+	## non_engagement_source) then the defender's threat level Shares'
+	## (TotalBreakdown.threat_passive_terms). CounterResolver notes them
+	## (GameEvents.passive_applied).
+	return in_counter_view(counterer_id, func() -> Array:
+		var terms: Array = totals.cp_passive_terms(counterer_id)
+		terms.append_array(totals.threat_passive_terms(defender_id))
+		return terms)
 
 
 func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1) -> Array:
@@ -1523,25 +1440,6 @@ func get_effective_zone_cp(player_id: int, zone_idx: int) -> int:
 		return 0
 	var modifiers := get_zone_cp_modifiers(player_id)
 	return top.get("counter_power", 0) + modifiers[zone_idx]
-
-
-
-
-func get_counted_zone_cps(player_id: int) -> Array[int]:
-	## What each of the 8 zones adds to `player_id`'s counter total: the top
-	## card's effective counter power, 0 for an empty zone or a card that
-	## cannot engage (cannot_engage, 5.16.1). One breakdown pass. Read it in
-	## the counter view (in_counter_view) to match RulesEngine.counter_numbers.
-	var player := game_state.players[player_id]
-	var breakdown := get_zone_cp_breakdown(player_id)
-	var out: Array[int] = []
-	out.resize(8)
-	for i in range(8):
-		var top := player.get_zone_top_card(i)
-		if top.is_empty() or ModifierBreakdown.has_stat(breakdown[i], "cp_no_engage"):
-			continue
-		out[i] = int(top.get("counter_power", 0)) + ModifierBreakdown.sum(breakdown[i])
-	return out
 
 
 
