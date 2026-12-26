@@ -12,6 +12,8 @@ const EXPECTED := {
 	"STR_LOG_REASON_COUNTER_VICTORY": "counter",
 	"STR_LOG_REASON_COUNTER_POINT_VICTORY": "counter_point",
 	"STR_LOG_REASON_CONCEDED_FMT": "concede",
+	# The API rejects these two raw keys; the fix is tracked in
+	# hunterdurbin/godzilla-sim-issue-tracker#355.
 	"STR_LOG_REASON_NO_STRATEGIES": "STR_LOG_REASON_NO_STRATEGIES",
 	"STR_LOG_REASON_INHERITED_LIFE": "STR_LOG_REASON_INHERITED_LIFE",
 	"STR_LOG_REASON_OPPONENT_DISCONNECTED": "STR_LOG_REASON_OPPONENT_DISCONNECTED",
@@ -42,4 +44,6 @@ func test_the_table_lists_every_reason_in_the_strings_file() -> void:
 		var key: String = csv.get_csv_line()[0]
 		if key.begins_with(REASON_PREFIX):
 			found.append(key)
-	assert_array(found).contains_exactly_in_any_order(EXPECTED.keys())
+	assert_array(found) \
+			.override_failure_message("every STR_LOG_REASON_* in strings.csv needs a row in EXPECTED (its /game-results win_condition)") \
+			.contains_exactly_in_any_order(EXPECTED.keys())
