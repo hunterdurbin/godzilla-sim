@@ -269,3 +269,25 @@ func test_a_kaiju_snapshot_of_an_all_together_table_is_an_error() -> void:
 	@warning_ignore("redundant_await")
 	await assert_error(func() -> void: KaijuRollout.snapshot(state)) \
 			.is_push_error("[KaijuRollout] snapshot of a 4-seat table: KAIJU rolls out Head-to-head only, seats 0 and 1.")
+
+
+func test_apply_save_table_seats_an_all_together_save_and_clears_for_head_to_head() -> void:
+	var prior := NetworkManager.local_table
+	var prior_mode := NetworkManager.mode
+	var state := _at_state([1, 1, 1, 1])
+	var save := _through_json(GameSerializer.serialize_game_state(
+			state, 0, "solo_bot", "HARD", _deck_names(["A", "B", "C", "D"]), 0, _at_config()))
+	NetworkManager.mode = NetworkManager.Mode.SOLO
+
+	GameSerializer.apply_save_table(save)
+
+	assert_object(NetworkManager.local_table).is_not_null()
+	assert_str(NetworkManager.local_table.format).is_equal("rumble_east")
+	assert_int(NetworkManager.local_table.difficulties[1]).is_equal(BotConfig.Difficulty.HARD)
+	assert_int(NetworkManager.mode).is_equal(NetworkManager.Mode.SOLO_BOT)
+
+	GameSerializer.apply_save_table({"players": [{}, {}]})
+	assert_object(NetworkManager.local_table).is_null()
+
+	NetworkManager.local_table = prior
+	NetworkManager.mode = prior_mode

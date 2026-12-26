@@ -1384,9 +1384,7 @@ func _launch_load_game(path: String) -> void:
 	# (seats, per-seat bot difficulties, format): SessionConfig.from_singletons
 	# reads it for the load and every rematch (local only, a Solo v Bot game).
 	# A Head-to-head save seats none.
-	NetworkManager.local_table = GameSerializer.local_table_from_save(data)
-	if NetworkManager.local_table != null:
-		NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
+	GameSerializer.apply_save_table(data)
 	if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:
 		var diff_str: String = data.get("bot_difficulty", "NORMAL")
 		var diff := BotConfig.Difficulty.NORMAL

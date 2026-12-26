@@ -943,7 +943,7 @@ func _serialize_current() -> Dictionary:
 	var d_names := DecklistManager.get_player_deck_names(_session.game_state.seat_count())
 	var data := GameSerializer.serialize_game_state(
 			_session.game_state, _session.first_player_id, mode_str,
-			diff_str, d_names, randi())
+			diff_str, d_names, randi(), _session.turn_manager.session_config)
 	data["editor_snapshot"] = true
 	return data
 
@@ -1017,6 +1017,9 @@ func _load_snapshot(path: String) -> void:
 ## current scene is LessonSelect / LessonScene, not the board.
 func _play_snapshot(data: Dictionary) -> void:
 	NetworkManager.mode = GameSerializer.load_mode(str(data.get("mode", "")), NetworkManager.mode)
+	# An All Together snapshot keeps its table (seats, bot difficulties, format)
+	# for the load and Rematch, as Extras' Load Game does.
+	GameSerializer.apply_save_table(data)
 	GameSerializer.pending_load = data
 	NetworkManager.change_scene(GAME_BOARD_SCENE)
 
