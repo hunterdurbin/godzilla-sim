@@ -10,12 +10,15 @@ extends RefCounted
 
 
 ## The seat a replay opens from: the recorder's. At an All Together table
-## the human's, the first seat no bot played (ReplayData.bot_difficulties,
+## the human's: the recorded `human_seat` (Q292), else (a file recorded
+## before it) the first seat no bot played (ReplayData.bot_difficulties,
 ## LocalTableSetup.NO_BOT), else seat 0; a Head-to-head replay's is seat 0,
 ## as before (ReplayViewer.REPLAY_VIEWER_SEAT).
 static func recorder_seat(replay: ReplayData) -> int:
 	if not replay.is_all_together():
 		return 0
+	if replay.human_seat >= 0 and replay.human_seat < seat_count(replay):
+		return replay.human_seat
 	var at := replay.bot_difficulties.find(LocalTableSetup.NO_BOT)
 	return at if at >= 0 and at < seat_count(replay) else 0
 
@@ -89,12 +92,15 @@ static func standings(replay: ReplayData, snap: Dictionary) -> Array[Dictionary]
 ## `seat`. A Head-to-head replay's is the solo save it always was (you in
 ## seat 0). An All Together replay's is a full All Together save, as
 ## GameSerializer.serialize_game_state writes one: the table, the counter
-## opponent, each seat's bot difficulty — `seat`'s none, as you sit there:
-## every other seat a bot (a seat no bot played takes the session's bot
-## config, LocalTableSetup.NO_BOT) — and the format, for
+## opponent, each seat's bot difficulty — `seat`'s none, as you sit there,
+## and every other seat a bot: a seat no bot played (the recorder's, which
+## you vacate) plays at `vacated_difficulty`, so exactly one seat has
+## none —, `human_seat` = `seat` and the format, for
 ## LocalTableSetup.apply_save. A replay records no deck picks, so the save
-## carries none and the menu's selections stay as they are.
-static func play_from_here_save(replay: ReplayData, snap: Dictionary, seat: int) -> Dictionary:
+## carries none and the menu's selections stay as they are (a rematch
+## plays them).
+static func play_from_here_save(replay: ReplayData, snap: Dictionary, seat: int,
+		vacated_difficulty: int = BotConfig.Difficulty.NORMAL) -> Dictionary:
 	var data := {
 		"version": 1,
 		"turn_number": snap.get("turn_number", 1),
@@ -112,13 +118,18 @@ static func play_from_here_save(replay: ReplayData, snap: Dictionary, seat: int)
 	if not replay.is_all_together():
 		return data
 	var seats := seat_count(replay)
-	var difficulties: Array = []
+	var difficulties: Array[int] = []
 	for s in range(seats):
-		var d := replay.bot_difficulties[s] if s < replay.bot_difficulties.size() else LocalTableSetup.NO_BOT
-		difficulties.append(LocalTableSetup.NO_BOT if s == seat else d)
+		var d: int = replay.bot_difficulties[s] if s < replay.bot_difficulties.size() else LocalTableSetup.NO_BOT
+		if s == seat:
+			d = LocalTableSetup.NO_BOT
+		elif d == LocalTableSetup.NO_BOT:
+			d = vacated_difficulty
+		difficulties.append(d)
 	data["mode"] = "solo_bot"
 	data["table"] = int(GameState.Table.ALL_TOGETHER)
 	data["counter_opponent_id"] = int(snap.get("counter_opponent_id", -1))
-	data["bot_difficulties"] = difficulties
+	data["bot_difficulties"] = Array(difficulties)
 	data["format"] = replay.format
+	data["human_seat"] = seat
 	return data

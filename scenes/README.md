@@ -22,7 +22,7 @@ exception, not the rule.
 | `menus/` | App screens: **LoadingScreen (main scene)** → MainMenu, Options, Extras | [menus/README.md](menus/README.md) |
 | `lobby/` | Multiplayer entry: LanLobby, OnlinePlay, OnlineLobby, PublicLobby | [lobby/README.md](lobby/README.md) |
 | `deck_builder/` | DeckBuilder, DeckSelect + list/row/folder/bot-pool widgets | [deck_builder/README.md](deck_builder/README.md) |
-| `replay/` | ReplayViewer (Head-to-head: two boards, two hand panels; All Together: a seat picker, the watched seat's board under the others' row via `ReplayTableLayout` over AllTogetherLayout's statics, one hand panel, snapshot standings; seat logic in `scripts/replay/replay_seats.gd`), HandPanelPlace | — |
+| `replay/` | ReplayViewer (Head-to-head: two boards, two hand panels; All Together: a seat picker, the watched seat's board under the others' row via `ReplayTableLayout` over AllTogetherLayout's statics, one hand panel, snapshot standings in the board's `StandingsPanel`, `SeatPicker`; seat logic in `scripts/replay/replay_seats.gd`), HandPanelPlace | — |
 | `tutorial/` | LessonSelect (the tutorial screen from the main menu: course, checkmarks; hosts each lesson) + LessonScene (a lesson on the real board: `LessonScene.open(path, n, m[, has_next])`) + LessonLayer (dialog, spotlight, callouts) | [tutorial/README.md](tutorial/README.md) |
 | `server/` | ServerMain.tscn (dedicated server entry; logic in `scripts/server/`) | — |
 

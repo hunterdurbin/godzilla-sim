@@ -217,13 +217,16 @@ static func opponent_order(local_seat: int, seats: int) -> Array[int]:
 ## that opponent takes `TURN_SHARE` of the width at full height and the
 ## others share the rest at `SHRUNK_HEIGHT`; on another seat's turn (yours)
 ## all share the width. A rect is no taller than its board draws at its
-## width (`PlayerBoard.VISIBLE_ASPECT`), and sits at the top.
-static func row_rects(order: Array[int], turn_seat: int, row_size: Vector2) -> Dictionary[int, Rect2]:
+## width (`PlayerBoard.VISIBLE_ASPECT`), and sits at the top. `right_inset`
+## is the row's free right edge (the board's system buttons; the replay
+## viewer has none there and passes GAP).
+static func row_rects(order: Array[int], turn_seat: int, row_size: Vector2,
+		right_inset: float = RIGHT_INSET) -> Dictionary[int, Rect2]:
 	var out: Dictionary[int, Rect2] = {}
 	var n := order.size()
 	if n == 0:
 		return out
-	var width := row_size.x - GAP - RIGHT_INSET
+	var width := row_size.x - GAP - right_inset
 	var gaps := GAP * (n - 1)
 	var grown := turn_seat in order and n > 1
 	if grown and not TURN_SHARE.has(n + 1):
@@ -243,13 +246,15 @@ static func row_rects(order: Array[int], turn_seat: int, row_size: Vector2) -> D
 
 
 ## The row's height for `order` in `width`: the tallest board any turn draws
-## (`row_rects` for each opponent's turn and for yours), at most `max_height`.
-static func needed_row_height(order: Array[int], width: float, max_height: float) -> float:
+## (`row_rects` for each opponent's turn and for yours), at most `max_height`,
+## the row's right edge `right_inset` free (`row_rects`).
+static func needed_row_height(order: Array[int], width: float, max_height: float,
+		right_inset: float = RIGHT_INSET) -> float:
 	var tallest := 0.0
 	var turns: Array[int] = order.duplicate()
 	turns.append(-1) # your turn: no opponent grows
 	for turn in turns:
-		for rect: Rect2 in row_rects(order, turn, Vector2(width, max_height)).values():
+		for rect: Rect2 in row_rects(order, turn, Vector2(width, max_height), right_inset).values():
 			tallest = maxf(tallest, rect.size.y)
 	return tallest
 

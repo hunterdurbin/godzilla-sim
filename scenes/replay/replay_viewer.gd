@@ -26,8 +26,6 @@ const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 ## seat (hunterdurbin/godzilla-sim-issue-tracker#286). An All Together
 ## replay opens from the recorder's seat (`_seat`).
 const REPLAY_VIEWER_SEAT := 0
-const STANDINGS_FONT := 13
-const STANDINGS_SMALL_FONT := 11
 const ACTIVE_COLOR := Color(0.9, 0.7, 0.1, 1)
 const INACTIVE_COLOR := Color(0.7, 0.7, 0.7, 1)
 
@@ -51,12 +49,14 @@ var player_boards: Array[Control] = []
 var _seat: int = REPLAY_VIEWER_SEAT
 ## The All Together board's row (null at Head-to-head).
 var _table_layout: ReplayTableLayout = null
-## The All Together standings panel (null at Head-to-head), above the log,
-## and its rows by seat: {marker, name, tag, points} Labels.
-var standings: PanelContainer = null
-var _standing_rows: Array[Dictionary] = []
-## The seat picker's buttons by seat (All Together only), in the top bar.
+## The All Together standings (null at Head-to-head), above the log.
+var standings: StandingsPanel = null
+## The All Together seat picker (null at Head-to-head), in the top bar.
+var seat_picker: SeatPicker = null
+## The seat picker's buttons by seat ([] at Head-to-head).
 var seat_buttons: Array[Button] = []
+## Every seat's name as shown (ReplaySeats.display_names), read once.
+var _names: Array[String] = []
 ## Plays the snapshot's recorded card flights when a step shows it (ADR 0012,
 ## hunterdurbin/godzilla-sim-issue-tracker#239 rows 6, 14); a seek cancels
 ## whatever is flying and lands on the end state.
@@ -138,6 +138,7 @@ func _ready() -> void:
 		return
 
 	_seat = ReplaySeats.recorder_seat(_replay)
+	_names = ReplaySeats.display_names(_replay)
 	_build_boards()
 
 	_flights = FlightQueue.new()
@@ -145,6 +146,9 @@ func _ready() -> void:
 	_build_hand_places()
 	_flights.places = _flight_place
 	add_child(_flights)
+	# A long turn line (a name of 24 letters) is cut, not pushing the picker off.
+	turn_label.clip_text = true
+	turn_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if _replay.is_all_together():
 		# One hand panel, the watched seat's; the standings take the other's place.
 		p2_hand_panel.visible = false
@@ -190,7 +194,7 @@ func _ready() -> void:
 		warning.add_theme_font_size_override("font_size", 13)
 		$VBoxContainer/TopBar.add_child(warning)
 	# Set player names for log display (an All Together clash told apart)
-	GameLog.player_names = ReplaySeats.display_names(_replay)
+	GameLog.player_names = _names.duplicate()
 
 	# Controller hint row — above both overlays (zoom z=200), ctx-driven.
 	_build_pad_hint_row()
@@ -218,12 +222,15 @@ func watch_seat(seat: int) -> void:
 			or seat < 0 or seat >= ReplaySeats.seat_count(_replay):
 		return
 	_flights.clear()
+	# Whatever was hovered or opened belonged to the old perspective.
+	_hide_card_preview()
+	_hide_card_zoom()
+	_hide_gallery()
 	_seat = seat
 	_build_boards()
 	_build_hand_places()
 	_fit_table.call_deferred()
-	for i in range(seat_buttons.size()):
-		seat_buttons[i].set_pressed_no_signal(i == seat)
+	seat_picker.select(seat)
 	log_view.viewer_seat = _log_viewer_seat()
 	log_view.clear()
 	_log_snapshot_end = 0
@@ -257,26 +264,9 @@ func _build_boards() -> void:
 		board_column.add_child(seat0_board)
 		player_boards.assign([seat0_board, seat1_board])
 	else:
-		var seats := ReplaySeats.seat_count(_replay)
-		var row := Control.new()
-		row.name = "OpponentRow"
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		board_column.add_child(row)
-		var row_boards: Dictionary[int, Control] = {}
-		for seat in range(seats):
-			var pboard := _new_board(seat, seat != _seat)
-			player_boards.append(pboard)
-			if seat != _seat:
-				row_boards[seat] = pboard
-		_table_layout = ReplayTableLayout.new(row, _seat, seats, row_boards)
-		for seat in _table_layout.order:
-			var pboard: Control = row_boards[seat]
-			row.add_child(pboard) # tree order = seat order, left to right
-			# Placed by position and size: anchors at the top-left, or the
-			# scene's full-rect anchors would fight them.
-			pboard.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		board_column.add_child(player_boards[_seat])
-		row.resized.connect(_table_layout.apply)
+		for seat in range(ReplaySeats.seat_count(_replay)):
+			player_boards.append(_new_board(seat, seat != _seat))
+		_table_layout = ReplayTableLayout.build(board_column, player_boards, _seat)
 	for pboard in player_boards:
 		_connect_board_signals(pboard)
 
@@ -310,39 +300,18 @@ func _build_hand_places() -> void:
 		_hand_places.append(HandPanelPlace.new(p1_hand_grid if seat == _seat else null, seat == _seat))
 
 
-## One toggle button per seat in the top bar, the watched seat's down.
+## The seat picker in the top bar, before Exit, the watched seat's down.
 func _build_seat_picker() -> void:
+	seat_picker = SeatPicker.new()
+	seat_picker.build(_names, _seat)
+	seat_buttons = seat_picker.buttons
+	seat_picker.seat_picked.connect(_on_seat_picked)
 	var top_bar := $VBoxContainer/TopBar as HBoxContainer
-	var picker := HBoxContainer.new()
-	picker.name = "SeatPicker"
-	picker.add_theme_constant_override("separation", 4)
-	var caption := Label.new()
-	caption.text = tr("STR_RV_WATCH_FROM")
-	caption.add_theme_font_size_override("font_size", 14)
-	caption.add_theme_color_override("font_color", INACTIVE_COLOR)
-	picker.add_child(caption)
-	var group := ButtonGroup.new()
-	var names := ReplaySeats.display_names(_replay)
-	seat_buttons.clear()
-	for seat in range(ReplaySeats.seat_count(_replay)):
-		var btn := Button.new()
-		btn.name = "Seat%d" % (seat + 1)
-		btn.toggle_mode = true
-		btn.button_group = group
-		btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		btn.text = tr("STR_RV_SEAT_BUTTON_FMT").replace("{SEAT}", str(seat + 1)).replace("{NAME}", names[seat])
-		btn.custom_minimum_size = Vector2(0, 36)
-		btn.add_theme_font_size_override("font_size", 14)
-		btn.set_pressed_no_signal(seat == _seat)
-		btn.pressed.connect(_on_seat_button_pressed.bind(seat))
-		GamepadHelper.make_pad_focusable(btn)
-		picker.add_child(btn)
-		seat_buttons.append(btn)
-	top_bar.add_child(picker)
-	top_bar.move_child(picker, exit_button.get_index())
+	top_bar.add_child(seat_picker)
+	top_bar.move_child(seat_picker, exit_button.get_index())
 
 
-func _on_seat_button_pressed(seat: int) -> void:
+func _on_seat_picked(seat: int) -> void:
 	SfxManager.play("ui_click")
 	watch_seat(seat)
 	# The rebuilt hand rows re-meshed; the cursor stays on the picker.
@@ -350,62 +319,12 @@ func _on_seat_button_pressed(seat: int) -> void:
 		seat_buttons[seat].grab_focus()
 
 
-## The standings panel above the log: a title and a row per seat in seat
-## order (`_refresh_standings`), as the board's (TurnTrackerModule).
+## The standings panel above the log (StandingsPanel, as the board's).
 func _build_standings() -> void:
-	standings = PanelContainer.new()
-	standings.name = "Standings"
-	standings.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.05, 0.07, 0.8)
-	style.border_color = Color(0.35, 0.35, 0.45, 0.8)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 8.0
-	style.content_margin_right = 8.0
-	style.content_margin_top = 4.0
-	style.content_margin_bottom = 4.0
-	standings.add_theme_stylebox_override("panel", style)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 1)
-	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	standings.add_child(rows)
-	var title := _standings_label(tr("STR_GB_COUNTER_POINTS_TITLE"), STANDINGS_SMALL_FONT, TurnTrackerModule.DIM_NAME_COLOR)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	rows.add_child(title)
-	_standing_rows.clear()
-	for seat in range(ReplaySeats.seat_count(_replay)):
-		var row := HBoxContainer.new()
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 4)
-		var marker := _standings_label("", STANDINGS_FONT, TurnTrackerModule.ACTIVE_COLOR)
-		marker.custom_minimum_size.x = 14.0
-		var seat_name := _standings_label("", STANDINGS_FONT, TurnTrackerModule.NAME_COLOR)
-		seat_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		seat_name.clip_text = true
-		seat_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		var tag := _standings_label(tr("STR_GB_COUNTER_OPPONENT_TAG"), STANDINGS_SMALL_FONT, TurnTrackerModule.COUNTER_OPPONENT_COLOR)
-		tag.visible = false
-		var points := _standings_label("", STANDINGS_FONT, TurnTrackerModule.NAME_COLOR)
-		points.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		points.custom_minimum_size.x = 48.0
-		for part: Label in [marker, seat_name, tag, points]:
-			row.add_child(part)
-		rows.add_child(row)
-		_standing_rows.append({"marker": marker, "name": seat_name, "tag": tag, "points": points})
+	standings = StandingsPanel.new()
+	standings.build(ReplaySeats.seat_count(_replay))
 	log_panel.get_parent().add_child(standings)
 	log_panel.get_parent().move_child(standings, log_panel.get_index())
-
-
-func _standings_label(text: String, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	return label
 
 
 ## The standings and the greyed-out boards at `snap` (ReplaySeats.standings):
@@ -414,27 +333,15 @@ func _standings_label(text: String, font_size: int, color: Color) -> Label:
 ## isolated seat dimmed, its board greyed out (AT-5.4.2). The watched
 ## seat's name is marked ●.
 func _refresh_standings(snap: Dictionary) -> void:
-	for entry: Dictionary in ReplaySeats.standings(_replay, snap):
+	var entries := ReplaySeats.standings(_replay, snap)
+	for entry: Dictionary in entries:
 		var seat: int = entry["seat"]
-		if seat >= _standing_rows.size():
-			continue
-		var row: Dictionary = _standing_rows[seat]
-		var isolated: bool = entry["isolated"]
-		(row["marker"] as Label).text = "►" if entry["turn"] else ("*" if entry["first"] else "")
-		var seat_name := row["name"] as Label
-		seat_name.text = ("● " if seat == _seat else "") + str(entry["name"])
-		seat_name.add_theme_color_override("font_color", TurnTrackerModule.NAME_COLOR if entry["turn"]
-				else TurnTrackerModule.ISOLATED_NAME_COLOR if isolated else TurnTrackerModule.DIM_NAME_COLOR)
-		(row["tag"] as Label).visible = entry["counter_opponent"]
-		var points := row["points"] as Label
-		points.text = tr("STR_GB_COUNTER_POINTS_FMT") \
-				.replace("{N}", str(entry["points"])) \
-				.replace("{GOAL}", str(CounterResolver.COUNTER_POINTS_TO_WIN))
-		points.add_theme_color_override("font_color", TurnTrackerModule.ISOLATED_NAME_COLOR if isolated
-				else TurnTrackerModule.NAME_COLOR)
+		if seat == _seat:
+			entry["name"] = "● " + str(entry["name"])
 		var pboard := board_for(seat) as PlayerBoardScript
 		if pboard != null:
-			pboard.set_isolated(isolated)
+			pboard.set_isolated(entry["isolated"])
+	standings.show_standings(entries)
 
 
 func _exit_tree() -> void:
@@ -535,8 +442,10 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 			var p2_name: String = _replay.player_names[1] if _replay.player_names.size() > 1 else "P2"
 			var ps0: PlayerState = _player_states[0]
 			var ps1: PlayerState = _player_states[1]
-			_sync_hand_display(p1_hand_grid, p1_hand_title, ps0.hand, p1_name)
-			_sync_hand_display(p2_hand_grid, p2_hand_title, ps1.hand, p2_name)
+			_sync_hand_display(p1_hand_grid, p1_hand_title, ps0.hand,
+					tr("STR_RV_HAND_TITLE_FMT") % [p1_name, ps0.hand.size()])
+			_sync_hand_display(p2_hand_grid, p2_hand_title, ps1.hand,
+					tr("STR_RV_HAND_TITLE_FMT") % [p2_name, ps1.hand.size()])
 
 			# Highlight active player's hand title
 			p1_hand_title.add_theme_color_override("font_color", ACTIVE_COLOR if current_pid == 0 else INACTIVE_COLOR)
@@ -590,20 +499,20 @@ func _flight_place(loc: Dictionary) -> FlightPlace:
 ## The one hand panel at an All Together table: the watched seat's hand,
 ## its title naming the seat, gold on that seat's turn.
 func _sync_watched_hand(turn_seat: int) -> void:
-	var names := ReplaySeats.display_names(_replay)
 	var ps: PlayerState = _player_states[_seat]
-	_sync_hand_display(p1_hand_grid, p1_hand_title, ps.hand, names[_seat])
-	p1_hand_title.text = tr("STR_RV_SEAT_HAND_TITLE_FMT").replace("{SEAT}", str(_seat + 1)) \
-			.replace("{NAME}", names[_seat]).replace("{N}", str(ps.hand.size()))
+	_sync_hand_display(p1_hand_grid, p1_hand_title, ps.hand, tr("STR_RV_SEAT_HAND_TITLE_FMT")
+			.replace("{SEAT}", str(_seat + 1)).replace("{NAME}", _names[_seat])
+			.replace("{N}", str(ps.hand.size())))
 	p1_hand_title.add_theme_color_override("font_color", ACTIVE_COLOR if turn_seat == _seat else INACTIVE_COLOR)
 
 
-func _sync_hand_display(grid: HBoxContainer, title: Label, hand_cards: Array, player_name: String) -> void:
+## `hand_cards` in `grid`, `title` reading `title_text`.
+func _sync_hand_display(grid: HBoxContainer, title: Label, hand_cards: Array, title_text: String) -> void:
 	# Clear existing cards
 	for child in grid.get_children():
 		child.queue_free()
 
-	title.text = tr("STR_RV_HAND_TITLE_FMT") % [player_name, hand_cards.size()]
+	title.text = title_text
 
 	for card_data in hand_cards:
 		var card: Control = card_scene.instantiate()
@@ -1434,7 +1343,9 @@ func _on_play_from_here_pressed() -> void:
 	var snap: Dictionary = _replay.snapshots[_snapshot_index]
 	# A save of the current snapshot + replay metadata; at an All Together
 	# table a full one, you in the watched seat and every other seat a bot.
-	var data := ReplaySeats.play_from_here_save(_replay, snap, _seat)
+	# The seat you leave (the recorder's) plays at the menu's bot difficulty.
+	var data := ReplaySeats.play_from_here_save(_replay, snap, _seat,
+			BotConfig.difficulty_at_table(NetworkManager.bot_difficulty, true))
 	NetworkManager.mode = NetworkManager.Mode.SOLO
 	# Seats the table again (Solo v Bot) or clears a stale one (Head-to-head).
 	LocalTableSetup.apply_save(data)

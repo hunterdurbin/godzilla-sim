@@ -61,6 +61,25 @@ func test_an_all_together_replay_opens_from_the_seat_no_bot_played() -> void:
 	assert_int(ReplaySeats.recorder_seat(_at_replay([HARD, HARD, NO_BOT]))).is_equal(2)
 
 
+func test_an_all_together_replay_opens_from_its_recorded_human_seat() -> void:
+	var replay := _at_replay([HARD, HARD, HARD, HARD])
+	replay.human_seat = 3
+	assert_int(ReplaySeats.recorder_seat(replay)).is_equal(3)
+	# Through a file: the key survives.
+	var loaded := ReplayData.new()
+	loaded.from_dict(JSON.parse_string(JSON.stringify(replay.to_dict())))
+	assert_int(loaded.human_seat).is_equal(3)
+	assert_int(ReplaySeats.recorder_seat(loaded)).is_equal(3)
+	replay.human_seat = 9 # out of range: the fallback
+	assert_int(ReplaySeats.recorder_seat(replay)).is_equal(0)
+
+
+func test_a_head_to_head_replay_never_writes_a_human_seat() -> void:
+	var replay := _h2h_replay()
+	replay.human_seat = 1
+	assert_bool(replay.to_dict().has("human_seat")).is_false()
+
+
 func test_an_all_together_replay_with_no_human_seat_opens_from_seat_0() -> void:
 	assert_int(ReplaySeats.recorder_seat(_at_replay([HARD, HARD, HARD]))).is_equal(0)
 	var no_difficulties := _at_replay([HARD, HARD, HARD])
@@ -137,6 +156,7 @@ func test_play_from_here_at_head_to_head_is_the_solo_save_it_was() -> void:
 	assert_int(int(data["game_seed"])).is_equal(9)
 	assert_array(data["player_names"]).is_equal(["Ann", "Bob"])
 	assert_bool(data.has("table")).is_false()
+	assert_bool(data.has("human_seat")).is_false()
 	assert_bool(GameSerializer.is_all_together_save(data)).is_false()
 	assert_object(GameSerializer.local_table_from_save(data)).is_null()
 
@@ -144,13 +164,15 @@ func test_play_from_here_at_head_to_head_is_the_solo_save_it_was() -> void:
 func test_play_from_here_at_all_together_is_a_full_table_save_seating_you_in_the_watched_seat() -> void:
 	var replay := _at_replay([NO_BOT, HARD, BotConfig.Difficulty.EASY, HARD])
 	var snap := _snap(1, COUNTER, 3, [2, 4, 0, 1])
-	var data := ReplaySeats.play_from_here_save(replay, snap, 2)
+	var data := ReplaySeats.play_from_here_save(replay, snap, 2, BotConfig.Difficulty.NORMAL)
 	assert_bool(GameSerializer.is_all_together_save(data)).is_true()
+	assert_int(int(data["human_seat"])).is_equal(2)
 	assert_str(data["mode"]).is_equal("solo_bot")
 	assert_int(int(data["counter_opponent_id"])).is_equal(3)
 	assert_str(data["format"]).is_equal("rumble_west")
-	# You sit in seat 2: no bot there; the recorder's seat no bot played.
-	assert_array(data["bot_difficulties"]).is_equal([NO_BOT, HARD, NO_BOT, HARD])
+	# You sit in seat 2: no bot there; the recorder's vacated seat a NORMAL bot.
+	var normal := BotConfig.Difficulty.NORMAL
+	assert_array(data["bot_difficulties"]).is_equal([normal, HARD, NO_BOT, HARD])
 	assert_int((data["players"] as Array).size()).is_equal(4)
 	assert_int(int(data["first_player_id"])).is_equal(2)
 	assert_array(data["deck_names"]).is_equal(["A", "B", "C", "D"])
@@ -159,7 +181,8 @@ func test_play_from_here_at_all_together_is_a_full_table_save_seating_you_in_the
 	assert_object(setup).is_not_null()
 	assert_int(setup.seat_count()).is_equal(4)
 	assert_str(setup.format).is_equal("rumble_west")
-	assert_array(setup.difficulties).is_equal([NO_BOT, HARD, NO_BOT, HARD])
+	assert_array(setup.difficulties).is_equal([normal, HARD, NO_BOT, HARD])
+	assert_int(GameSerializer.human_seat_of_save(data)).is_equal(2)
 	# A replay records no deck picks: the menu's selections stay.
 	assert_array(GameSerializer.deck_picks_from_save(data)).is_empty()
 

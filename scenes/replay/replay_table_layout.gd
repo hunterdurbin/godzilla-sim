@@ -15,15 +15,13 @@ extends RefCounted
 ## once (a replay seeks; nothing animates).
 ##
 ## The board's row leaves `AllTogetherLayout.RIGHT_INSET` free for its
-## system buttons; the replay has none there, so the row's boards use its
-## whole width, a GAP in from each edge (`row_rects`, `row_height`).
-
-## What the replay's row adds to AllTogetherLayout's width: its right inset,
-## less the GAP kept at the right edge.
-const EXTRA_WIDTH := AllTogetherLayout.RIGHT_INSET - AllTogetherLayout.GAP
+## system buttons; the replay has none there, so its row keeps one GAP free
+## at the right edge as at the left (`row_rects`, `row_height`).
 
 ## The row's height at most, over the board column's.
 const ROW_SHARE := 0.5
+## The row's free right edge.
+const RIGHT_INSET := AllTogetherLayout.GAP
 
 ## The opponents' row (BoardColumn's first child; the watched board under it).
 var row: Control
@@ -41,20 +39,45 @@ func _init(table_row: Control, watched_seat: int, seats: int, boards: Dictionary
 	_boards = boards
 
 
+## Lay `boards` (every seat's PlayerBoard, by seat: unparented, each
+## mirrored unless it is `watched_seat`'s) into the empty `column`: an
+## "OpponentRow" with every other seat's board in seat order from the
+## watched seat (placed by position and size, `apply`), the watched seat's
+## board under it filling the rest. Returns the layout, already wired to
+## the row's resizes; size it with `fit`.
+static func build(column: Control, boards: Array[Control], watched_seat: int) -> ReplayTableLayout:
+	var table_row := Control.new()
+	table_row.name = "OpponentRow"
+	table_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(table_row)
+	var row_boards: Dictionary[int, Control] = {}
+	for seat in range(boards.size()):
+		if seat != watched_seat:
+			row_boards[seat] = boards[seat]
+	var layout := ReplayTableLayout.new(table_row, watched_seat, boards.size(), row_boards)
+	for seat in layout.order:
+		var pboard: Control = row_boards[seat]
+		table_row.add_child(pboard) # tree order = seat order, left to right
+		# Placed by position and size: anchors at the top-left, or the
+		# scene's full-rect anchors would fight them.
+		pboard.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	column.add_child(boards[watched_seat])
+	table_row.resized.connect(layout.apply)
+	return layout
+
+
 ## The opponents' boards' rects in a row of `row_size` on `turn_seat`'s turn
-## (row-local; seat → Rect2): AllTogetherLayout.row_rects over the row's
-## whole width.
+## (row-local; seat → Rect2): AllTogetherLayout.row_rects with the replay's
+## right edge.
 static func row_rects(seat_order: Array[int], turn_seat: int, row_size: Vector2) -> Dictionary[int, Rect2]:
-	return AllTogetherLayout.row_rects(seat_order, turn_seat,
-			row_size + Vector2(EXTRA_WIDTH, 0.0))
+	return AllTogetherLayout.row_rects(seat_order, turn_seat, row_size, RIGHT_INSET)
 
 
 ## The row's height for `seat_order` in `width` (the tallest board any turn
-## draws), at most `max_height`: AllTogetherLayout.needed_row_height over the
-## row's whole width.
+## draws), at most `max_height`: AllTogetherLayout.needed_row_height with the
+## replay's right edge.
 static func row_height(seat_order: Array[int], width: float, max_height: float) -> float:
-	return AllTogetherLayout.needed_row_height(seat_order,
-			width + EXTRA_WIDTH, max_height)
+	return AllTogetherLayout.needed_row_height(seat_order, width, max_height, RIGHT_INSET)
 
 
 ## Lay the row out for `turn_seat`'s turn (a step's turn seat).

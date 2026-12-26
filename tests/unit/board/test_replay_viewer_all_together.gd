@@ -146,23 +146,49 @@ func test_the_seat_picker_switches_board_hand_and_log_reader() -> void:
 	assert_object(_viewer._hand_places[2].grid).is_null()
 
 
+func test_switching_seats_frees_the_old_boards_and_closes_what_was_open() -> void:
+	await _open(_at_replay())
+	var old_boards: Array[Control] = _viewer.player_boards.duplicate()
+	_viewer._show_card_preview(GameSerializer.id_to_card("%s_0_0" % _battle_id))
+	_viewer._show_gallery("Test", [GameSerializer.id_to_card("%s_0_0" % _battle_id)])
+	_viewer.watch_seat(1)
+	await get_tree().process_frame
+	for pboard in old_boards:
+		assert_bool(is_instance_valid(pboard)).is_false()
+	assert_bool(_viewer._preview_container.visible).is_false()
+	assert_bool(_viewer._gallery_overlay.visible).is_false()
+	assert_bool(_viewer._zoom_overlay.visible).is_false()
+
+
+func test_a_long_name_is_cut_on_its_seat_button_and_whole_in_its_tooltip() -> void:
+	var replay := _at_replay()
+	replay.player_names[2] = "Abcdefghijklmnopqrstuvwx" # 24 letters
+	await _open(replay)
+	await get_tree().process_frame
+	var btn: Button = _viewer.seat_buttons[2]
+	assert_bool(btn.clip_text).is_true()
+	assert_str(btn.tooltip_text).contains("Abcdefghijklmnopqrstuvwx")
+	assert_float(btn.size.x).is_less_equal(SeatPicker.BUTTON_MAX_WIDTH + 0.5)
+
+
 func test_the_standings_follow_each_snapshot() -> void:
 	await _open(_at_replay())
-	var rows: Array = _viewer._standing_rows
+	var rows: Array[StandingsPanel.Row] = _viewer.standings.rows
 	assert_int(rows.size()).is_equal(4)
-	assert_str((rows[3]["points"] as Label).text).is_equal("4 / 10")
-	assert_bool((rows[3]["tag"] as Label).visible).is_false()
+	assert_str(rows[3].points.text).is_equal("4 / 10")
+	assert_bool(rows[3].tag.visible).is_false()
+	assert_str(rows[2].seat_name.text).is_equal("● Ann") # the watched seat
 
 	_viewer._render_snapshot(1) # counter phase, no choice yet
 	for seat in range(4):
 		assert_bool(_viewer.board_for(seat).is_isolated()).is_false()
-	assert_bool((rows[3]["tag"] as Label).visible).is_false()
+	assert_bool(rows[3].tag.visible).is_false()
 
 	_viewer._render_snapshot(2) # against seat 3: seats 0 and 2 isolated
-	assert_bool((rows[3]["tag"] as Label).visible).is_true()
+	assert_bool(rows[3].tag.visible).is_true()
 	assert_array(range(4).map(func(seat: int) -> bool: return _viewer.board_for(seat).is_isolated())) \
 			.is_equal([true, false, true, false])
-	assert_str((rows[1]["marker"] as Label).text).is_equal("►")
+	assert_str(rows[1].marker.text).is_equal("►")
 
 
 func test_play_from_here_is_offered_at_a_boundary() -> void:
