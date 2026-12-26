@@ -82,7 +82,7 @@ func _on_control(conn_id: int, msg: Dictionary) -> void:
 			conn_mgr.send_control(conn_id, {"type": "ERROR", "code": "version", "server_version": GAME_VERSION})
 			conn_mgr.close_connection(conn_id, 4001, "Version mismatch")
 			return
-		_conn_hello[conn_id] = {"name": ChatFilter.filter(str(msg.get("name", "Player"))), "version": version}
+		_conn_hello[conn_id] = {"name": ChatFilter.sanitize_name(str(msg.get("name", "Player")), "Player"), "version": version}
 		conn_mgr.send_control(conn_id, {"type": "WELCOME", "peer_id": conn_id})
 		return
 

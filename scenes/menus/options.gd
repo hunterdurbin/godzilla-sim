@@ -17,6 +17,7 @@ const _LOCALE_CYCLE := ["en", "ja"]
 
 
 func _ready() -> void:
+	player_name_edit.max_length = ChatFilter.NAME_MAX_LENGTH
 	player_name_edit.text = GameSettings.player_name
 	player_name_edit.text_changed.connect(_on_player_name_changed)
 	automation_button.pressed.connect(_on_automation_pressed)
