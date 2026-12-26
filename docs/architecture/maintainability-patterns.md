@@ -540,6 +540,44 @@ class FlightPose: xf, size, follow (live Control), card_data, face_down, alpha, 
 | Typed card accessor module (§ 3) | Fails the deletion test (pass-through); only its check survives (T5) |
 | Deepening EffectHandler | 75 of its 101 functions are pass-throughs, which is shallow, but it passes the deletion test: removing it spreads module knowledge across ~370 card scripts, and it is the card-script seam CLAUDE.md fixes. Its co-change with CardMover (19 PRs) mostly goes away with T2 |
 
+## Second deepening round (2026-12-26)
+
+A second review, weighted to the last 150 commits (mostly `scenes/board/` and `scripts/session/`). Track: hunterdurbin/godzilla-sim-issue-tracker#360, whose decision table is cited here by row. The track is frozen at these tickets (row 1).
+
+| Module | Decided shape | Rows | Ticket |
+|---|---|---|---|
+| Card search | `CardSearch` takes the format's printing and matches trait aliases; the deck builder's copy goes | 15 | hunterdurbin/godzilla-sim-issue-tracker#362 |
+| `RemotePrompts` | See below | 3–13 | hunterdurbin/godzilla-sim-issue-tracker#363, hunterdurbin/godzilla-sim-issue-tracker#364 |
+| Match end | MatchHost runs it, then announces `match_ended` (ADR 0014, addendum) | 16–20 | hunterdurbin/godzilla-sim-issue-tracker#365 |
+| Looking in the replay | The replay mounts the board's zoom and card-list overlays; `place_content` and the hover preview are shared; LookController stays board-only | 14, 21–24 | hunterdurbin/godzilla-sim-issue-tracker#361, hunterdurbin/godzilla-sim-issue-tracker#366 |
+| SelectionController | Splits into `PlayDrag` (T1's drag helper), `CardPreviews` and `ChoicePanel`'s own opening and closing; the rest is renamed `ActionOffers` | 25–28 | hunterdurbin/godzilla-sim-issue-tracker#367, hunterdurbin/godzilla-sim-issue-tracker#368, hunterdurbin/godzilla-sim-issue-tracker#369 |
+| Pad cursor | One public snapshot and one way to place it; then one definition per element kind | 29, 30 | hunterdurbin/godzilla-sim-issue-tracker#370, hunterdurbin/godzilla-sim-issue-tracker#371 |
+| `CardBadges` | PlayerBoard takes a `SeatDisplay` whole; one module draws a card's badges. After hunterdurbin/godzilla-sim-issue-tracker#238 | 31 | hunterdurbin/godzilla-sim-issue-tracker#372 |
+| Extras lists | One list module for replays, saves and online saves | 34, 35 | hunterdurbin/godzilla-sim-issue-tracker#373 |
+| `DeckDraft` | Owns the deck being edited and returns why a change is refused. Waits for the next deck builder feature | 32, 33 | hunterdurbin/godzilla-sim-issue-tracker#374 |
+
+### RemotePrompts
+
+- **Shallow today.** A prompt kind's argument order is known by its sender, its resend, its RPC and its answer check.
+- **Covers** everything the host waits on a remote seat for (GLOSSARY: Remote prompt): engine choices, the action context and the advance confirmation. Reveals, highlights and the effect stack stay out, since nobody waits for them.
+- **Interface.** Callers open a prompt, pass on an answer, resend or clear. Each kind has one private definition: encode, RPC, decode, legal answer.
+- **Owner.** MultiplayerSync, which has the RPCs, the seat map, the resync and the match reset. The RPC functions stay there as thin entries, with the sender guard as their first statement.
+- **Wire unchanged.** A test records the messages from before the change and must still pass after it.
+
+### SelectionController limits
+
+Moving code without cutting its dependence on the board only adds shallow modules. A check caps `PlayDrag` and `CardPreviews` at 5 board members each and the remaining controller at 25 (42 before).
+
+### Considered, not adopted (second round)
+
+| Candidate | Why not |
+|---|---|
+| One LookController for the board and the replay | The overlays are already standalone scenes, so mounting them shares more with less |
+| A separate match-end module beside MatchHost | A pass-through: MatchHost already owns start and restart |
+| One public class per remote prompt kind | Widens the interface; no caller needs a kind's class |
+| Gallery overlays as BoardAsks asks | T1 keeps their seam. Look again once `RemotePrompts` has taken the remote half |
+| Splitting BotPlayer's helpers further | The current split preserves the order of random draws; high risk with no behaviour gain |
+
 ## Appendix: change-coupling script
 
 Run from the repository root with `python3 -I`:

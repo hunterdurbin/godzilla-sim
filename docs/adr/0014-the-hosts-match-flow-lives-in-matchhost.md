@@ -64,3 +64,5 @@ A host now hears a decline from MatchHost too: `rematch_declined` emits `rematch
 - a decline resets the negotiation before the end panel updates, not after.
 
 Decided 2026-12-17 (hunterdurbin/godzilla-sim-issue-tracker#275).
+
+**Addendum 2026-12-26: the match end moves too** (hunterdurbin/godzilla-sim-issue-tracker#360 rows 16–20; hunterdurbin/godzilla-sim-issue-tracker#365, not built yet). This replaces "the dedicated server keeps its stats upload and its game-end wiring" above. On game end MatchHost broadcasts the final state, clears the pending prompt, sends the result, finishes, saves and sends the replay where one is kept, reports the stats, then announces `match_ended`. Both boards react to that signal: GameBoard shows the end panel, and HeadlessBoard tells its room. Each board supplies the stats report's details, or says the match is not reported, so MatchHost never checks the network mode. A separate match-end module was rejected as a pass-through. One behaviour change is intended: a GameBoard host always sends the final state and clears the pending prompt, as the dedicated server does.
