@@ -1019,7 +1019,7 @@ func _play_snapshot(data: Dictionary) -> void:
 	NetworkManager.mode = GameSerializer.load_mode(str(data.get("mode", "")), NetworkManager.mode)
 	# An All Together snapshot keeps its table (seats, bot difficulties, format)
 	# for the load and Rematch, as Extras' Load Game does.
-	GameSerializer.apply_save_table(data)
+	LocalTableSetup.apply_save(data)
 	GameSerializer.pending_load = data
 	NetworkManager.change_scene(GAME_BOARD_SCENE)
 
