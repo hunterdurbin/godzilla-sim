@@ -157,11 +157,12 @@ func forget_stand_ins(area: String, index: int) -> void:
 
 ## How far down a new stand-in at place `area` / `index` is drawn: under
 ## every stand-in, not freed yet, at the place or over it — its own, and
-## those at the whole area (-1); for -1, every place of the area. 0 for
-## none.
+## those at the whole area (-1); for -1, every place of the area. 1 for
+## none: the first stand-in is drawn one under BoardZ.FLIGHT_STAND_IN, so it
+## never ties with a landed card parked there (Q321).
 func depth(area: String, index: int) -> int:
 	var live: Array[StandIn] = []
-	var out := 0
+	var out := 1
 	for s in _stand_ins:
 		if not s.is_live():
 			continue

@@ -24,12 +24,13 @@ extends RefCounted
 ## | 61 | MOBILE_VIEW_TOGGLE | |
 ## | 90 / 91 | TOAST / TOAST_TOGGLE | turn toast, mobile log/CP/tracker panels / their toggles |
 ## | 100 | DRAG | a dragged card |
-## | 105..120 | FLIGHT_STAND_IN - depth | a flight card waiting to take off (`stand_in_z`) |
+## | 120 | FLIGHT_STAND_IN | a flight card waiting to take off; a landed card parked for its next flight |
+## | 105..119 | stand_in_z(depth) | a field place's stand-in, `depth` (1 and up) under FLIGHT_STAND_IN |
 ## | 125 | FLIGHT | a flight card on its way (direct, vanish, reveal, rage face) |
 ## | 130 | SHOWCASE | the card a Showcase plays |
 ## | 140 | PROMPT_OVERLAY, HOVER_PREVIEW, END_GAME, GAMEPAD_CURSOR | the surfaces a person opens: card select, deck search, deck arrange, grid viewer, board editor; the hover preview; the end-game panel; the pad cursor |
 ## | 145 | MINIMIZE_CHIP | above the passive viewers, so it stays clickable |
-## | 150 | BANNER | the active-ability banner, above the prompts |
+## | 150 | BANNER | the active-ability banner: it labels a prompt overlay (140), so it sits over the prompts and so over the flights too |
 ## | 200 | CARD_ZOOM, RECONNECT, MOBILE_CHAT | card zoom, reconnect overlay, mobile chat bar |
 ## | 250 | NAV_DEBUG, PAD_HINT_ROW | the pad-nav debug overlay; the replay viewer's pad hints |
 ##
@@ -50,6 +51,11 @@ extends RefCounted
 ##
 ## The higher-z-is-not-input-priority gotcha still holds: GUI picking is
 ## tree order (scenes/README.md § Presentation gotchas).
+##
+## Shared beyond the board: scenes/cards (Card, CardManager), scenes/slots
+## (Slot), the replay viewer and, through Card, the deck builder draw with
+## these values too, so a change here moves them as well (Q320). It lives in
+## scenes/board because the board is what the bands are ordered for.
 
 const BOARD := 0
 const HAND_FAN_MAX := 49
@@ -63,9 +69,9 @@ const MOBILE_VIEW_TOGGLE := 61
 const TOAST := 90
 const TOAST_TOGGLE := 91
 const DRAG := 100
-## The top waiting flight card; one `depth` down is drawn under it.
+## A waiting flight card, and a landed card parked for its next flight.
 const FLIGHT_STAND_IN := 120
-## How far down a waiting flight card goes (`stand_in_z`): the band stays
+## How far down a field place's stand-in goes (`stand_in_z`): the band stays
 ## above DRAG.
 const STAND_IN_DEPTH_MAX := 15
 const FLIGHT := 125
@@ -94,10 +100,13 @@ const REPLAY_PREVIEW := PROMPT_OVERLAY - 1
 
 
 ## A hand card's z: its fan index, capped under HOVER.
-static func hand_fan(index: int) -> int:
+static func hand_fan_z(index: int) -> int:
 	return clampi(index, BOARD, HAND_FAN_MAX)
 
 
-## A waiting flight card's z, `depth` stand-ins down (clamped to the band).
+## A field place's stand-in's z, `depth` stand-ins down (clamped to
+## 1..STAND_IN_DEPTH_MAX). Depth starts at 1 (FieldHolds.depth), so the first
+## stand-in is drawn under FLIGHT_STAND_IN and never ties with a landed card
+## parked there (Q321).
 static func stand_in_z(depth: int) -> int:
-	return FLIGHT_STAND_IN - clampi(depth, 0, STAND_IN_DEPTH_MAX)
+	return FLIGHT_STAND_IN - clampi(depth, 1, STAND_IN_DEPTH_MAX)

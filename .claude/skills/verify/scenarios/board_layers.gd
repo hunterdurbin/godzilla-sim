@@ -13,6 +13,11 @@ extends RefCounted
 ## Run: .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/board_layers.gd <shots>
 ## (SCENARIO_MOBILE=1 for the mobile layout; SCENARIO_SEATS=4 SCENARIO_LOCAL=0 for All
 ## Together, seat 0 drawn at the bottom).
+## Assumes the viewer is seat 0, drawn at the bottom: part A's destroyed
+## zones (6-8, indices 5-7) are picked to sit near the middle of that
+## layout, and part B's search_deck(0, ...) is not awaited, so its overlay
+## must open on the viewer's own board. With another seat at the bottom the
+## parts still run but no longer test what they name (Q323).
 
 const DRAINED_TICKS := 80
 

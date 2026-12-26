@@ -173,7 +173,7 @@ func _ensure_panel() -> void:
 		return
 	_panel = PanelContainer.new()
 	_panel.name = "EffectStackDisplay"
-	_panel.z_index = BoardZ.HUD # Just below the choice panel (56)
+	_panel.z_index = BoardZ.HUD # Just below the choice panel (BoardZ.CHOICE)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.07, 0.10, 0.9)
 	style.set_corner_radius_all(8)

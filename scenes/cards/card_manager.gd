@@ -406,7 +406,7 @@ func _move_card_to_position(card: Control, target_pos: Vector2, target_rotation:
 	# in sync by arrange_cards, still stacks it): a big hand never climbs
 	# into the hover band.
 	if target_z >= 0:
-		target_z = BoardZ.hand_fan(target_z)
+		target_z = BoardZ.hand_fan_z(target_z)
 	# Store the target position and rotation for this card
 	card_target_positions[card] = target_pos
 	card_target_rotations[card] = target_rotation

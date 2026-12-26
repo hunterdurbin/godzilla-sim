@@ -98,7 +98,10 @@ parked on the minimize chip while a viewer opens; read its `RESULT` line.
 `SCENARIO_SEATS=4 SCENARIO_LOCAL=0`) checks the draw layers (BoardZ,
 hunterdurbin/godzilla-sim-issue-tracker#255): a Showcase over the
 follow-up destroy's stand-ins queued with it, a deck search and a card zoom
-over the flights still playing; read its `RESULT` lines.
+over the flights still playing; read its `RESULT` lines. It assumes seat 0
+is drawn at the bottom (its destroyed zones 6-8 sit mid-board there, and its
+unawaited `search_deck(0, …)` opens on the viewer's board): keep that if you
+change the seat setup.
 `scenarios/board_layout.gd` shoots the board on every seat's turn
 (`turn_<seat>`, flights off, solid turn outline): run it before and after a
 board layout change at a fixed seed and diff the PNGs.

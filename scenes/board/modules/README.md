@@ -107,15 +107,23 @@ debug overlay on top.
   non-top-level one, and a later-added top_level sibling wins over an
   earlier one: give anything that must stay on top its own band, never a
   tie.
-- A flight card is made at `FLIGHT_STAND_IN` (`stand_in_z(depth)` for a
-  field place's stand-ins) and lifted as it takes off (`FLIGHT`,
+- A flight card is made at `FLIGHT_STAND_IN` (`stand_in_z(depth)`, depth
+  1 and up, for a field place's stand-ins, so the first one never ties with
+  a parked card) and lifted as it takes off (`FLIGHT`,
   `SHOWCASE`); a landed card parked for the next step of an advance drops
   back to `FLIGHT_STAND_IN`.
 - A node built from a `.tscn` sets its layer in its script's `_init`, so a
   host can still lower it before adding it (the replay viewer's log
-  outline).
-- The mobile hand and opponent stacks sit at `CHOICE`, so their cards' own
-  z (fan, hover, drag) adds to it.
+  outline). A `@tool` script sets it in `_ready` behind
+  `not Engine.is_editor_hint()` instead (NavDebugOverlay): an editor save
+  would write a z set in the editor into the scene.
+- Only the mobile button stacks sit at `CHOICE`. Hand cards live under the
+  root-level `Node2D` hands, not under a stack, so their z (fan, hover,
+  drag) is absolute.
+- `BoardZ` lives in `scenes/board/` but is shared: scenes/cards (Card,
+  CardManager), scenes/slots (Slot), the replay viewer and, through Card,
+  the deck builder use it too, so a
+  band change moves them as well.
 - z is not input priority: GUI picking is tree order (scenes/README.md
   § Presentation gotchas).
 

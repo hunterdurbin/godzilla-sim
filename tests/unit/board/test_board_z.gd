@@ -216,8 +216,9 @@ func test_the_bands_stack_in_order() -> void:
 		assert_int(order[i]).override_failure_message("band %d over band %d" % [i, i - 1]) \
 				.is_greater(order[i - 1])
 	assert_int(BoardZ.stand_in_z(999)).is_equal(BoardZ.stand_in_z(BoardZ.STAND_IN_DEPTH_MAX))
-	assert_int(BoardZ.stand_in_z(-3)).is_equal(BoardZ.FLIGHT_STAND_IN)
-	assert_int(BoardZ.hand_fan(500)).is_equal(BoardZ.HAND_FAN_MAX)
+	assert_int(BoardZ.stand_in_z(-3)).is_equal(BoardZ.FLIGHT_STAND_IN - 1)
+	assert_int(BoardZ.stand_in_z(1)).is_less(BoardZ.FLIGHT_STAND_IN)
+	assert_int(BoardZ.hand_fan_z(500)).is_equal(BoardZ.HAND_FAN_MAX)
 	assert_int(BoardZ.REPLAY_LOG_OUTLINE).is_less(BoardZ.HOVER)
 	assert_int(BoardZ.REPLAY_PREVIEW).is_greater(BoardZ.SHOWCASE)
 	assert_int(BoardZ.REPLAY_PREVIEW).is_less(BoardZ.PROMPT_OVERLAY)
