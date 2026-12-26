@@ -256,6 +256,13 @@ func test_save_metadata_of_an_old_head_to_head_save() -> void:
 	assert_array(meta["deck_names"]).contains_exactly(["", ""])
 
 
+## JSON reads the turn back as a float; the save lists print it as is
+## (hunterdurbin/godzilla-sim-issue-tracker#354).
+func test_save_metadata_reads_the_turn_as_an_int() -> void:
+	var meta := GameSerializer.save_metadata(_through_json({"turn_number": 5}))
+	assert_str(str(meta["turn_number"])).is_equal("5")
+
+
 func test_seats_line_joins_every_seat() -> void:
 	assert_str(GameSerializer.seats_line(["A", "B"])).is_equal("A vs B")
 	assert_str(GameSerializer.seats_line(["A", "", "C", "D"])).is_equal("A vs  vs C vs D")

@@ -454,7 +454,7 @@ static func save_metadata(data: Dictionary) -> Dictionary:
 	return {
 		"timestamp": data.get("timestamp", ""),
 		"player_names": names,
-		"turn_number": data.get("turn_number", 0),
+		"turn_number": int(data.get("turn_number", 0)),
 		"mode": data.get("mode", ""),
 		"deck_names": decks,
 		"game_version": data.get("game_version", ""),
