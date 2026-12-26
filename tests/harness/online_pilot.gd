@@ -1070,6 +1070,8 @@ func _handle_end_game() -> void:
 		if not NetworkManager.is_host():
 			_log("rematch %d before reset: turn label '%s'" % [matches_done, _turn_label_text()])
 		await _shot("end_game_panel")
+		if not _check_rematch_pick_shows_lobby_deck():
+			return
 
 	if drill == "claimwin-return":
 		if not _claimwin_return_end_panel():
@@ -1235,15 +1237,30 @@ func _changes_deck() -> bool:
 	return listen_mode and matches_done == 1
 
 
+## --listen, the first match end: the client's rematch pick shows the deck
+## it sent from the lobby, which its lobby records for its own seat
+## (hunterdurbin/godzilla-sim-issue-tracker#356). False after a FAIL.
+func _check_rematch_pick_shows_lobby_deck() -> bool:
+	if not listen_mode or NetworkManager.is_host() or matches_done != 1:
+		return true
+	var rds: Control = end_game.rematch_deck_select
+	if rds == null or not rds.visible:
+		_log("rematch pick check: deck select not offered — skipping")
+		return true
+	var shown: String = rds.current_selection
+	_log("rematch pick shows '%s' (lobby deck '%s')" % [shown, _lobby_deck])
+	if shown != _lobby_deck:
+		_fail("the client's rematch pick shows '%s', not its lobby deck '%s'" % [shown, _lobby_deck])
+		return false
+	return true
+
+
 func _drive_rematch_deck_change() -> void:
 	var rds: Control = end_game.rematch_deck_select
 	if rds == null or not rds.visible:
 		_log("deck change: rematch deck select not available — skipping")
 		return
 	var current := DecklistManager.get_player_deck_name(session.table.viewer())
-	if current.is_empty():
-		# A LAN client only sends its lobby deck; its own seat stays unnamed.
-		current = _lobby_deck
 	var target := _pick_valid_deck(current)
 	if target.is_empty():
 		_log("deck change: no alternative valid deck — skipping")

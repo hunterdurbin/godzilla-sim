@@ -247,7 +247,8 @@ func setup_rematch_deck_select() -> void:
 
 ## Offers the rematch deck pick afresh (no change picked yet, enabled) with
 ## the decks legal at this table, the current one selected, or none when this
-## screen has no current pick (a loaded Head-to-head save records none). A
+## screen has no current pick (a loaded Head-to-head save records none) or
+## its pick is not legal here. A
 ## current pick that is not on disk as saved (a loaded save's deck, since
 ## deleted, renamed or edited) is offered as its own entry, marked
 ## "(from save)", beside the disk deck of that name if there is one
@@ -293,8 +294,9 @@ func populate_rematch_deck_select() -> void:
 		rematch_deck_select.select_deck(DeckListView.FROM_SAVE_KEY)
 	elif valid_set.has(current_deck):
 		rematch_deck_select.select_deck(current_deck)
-	elif current_deck.is_empty():
-		# The picker's remembered pick is not what Rematch would play.
+	else:
+		# No current pick, or one not listed here (not legal at this table):
+		# the picker's remembered pick is not what Rematch would play.
 		rematch_deck_select.clear_selection()
 	rematch_deck_select.visible = true
 

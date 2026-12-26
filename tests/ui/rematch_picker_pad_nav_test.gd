@@ -2,10 +2,10 @@ extends Node
 
 ## Controller regression test for the end panel's rematch deck pick
 ## (hunterdurbin/godzilla-sim-issue-tracker#356). Boots a solo GameBoard, ends
-## the match, and drives PHYSICAL joypad events: from the Rematch button the
-## dpad reaches the picker and comes back, A opens the deck list, A on a row
-## picks that deck and focus returns to the picker. Saves a throwaway deck and
-## restores user://deck_select.cfg.
+## the match, and drives PHYSICAL joypad events: from the Rematch button dpad
+## up or left reaches the picker and down or right comes back, A opens the
+## deck list, A on a row picks that deck and focus returns to the picker.
+## Saves a throwaway deck and restores user://deck_select.cfg.
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> RematchPickerPadNavTest
@@ -92,10 +92,18 @@ func _drive() -> String:
 	await _press_button(JOY_BUTTON_DPAD_DOWN)
 	if _focus_owner() != rematch:
 		return "dpad down from the picker did not return to Rematch: %s" % str(_focus_owner())
+	# Left reaches it too, and right comes back.
+	await _press_button(JOY_BUTTON_DPAD_LEFT)
+	if _focus_owner() != picker:
+		return "dpad left from Rematch did not reach the picker: %s" % str(_focus_owner())
+	await _press_button(JOY_BUTTON_DPAD_RIGHT)
+	if _focus_owner() != rematch:
+		return "dpad right from the picker did not return to Rematch: %s" % str(_focus_owner())
 	await _press_button(JOY_BUTTON_DPAD_UP)
+	if _focus_owner() != picker:
+		return "dpad up from Rematch did not reach the picker again: %s" % str(_focus_owner())
 
 	# A opens the list; A on a row picks it and focus comes back.
-	picker.grab_focus()
 	await _press_button(JOY_BUTTON_A)
 	await _tick(5)
 	var row := _focus_owner() as DeckRow

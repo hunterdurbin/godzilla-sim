@@ -155,19 +155,14 @@ func selection_matches_disk(player_id: int) -> bool:
 	var data := load_decklist(picked["deck_name"])
 	if data.is_empty():
 		return false
+	# The disk monsters go through the build a selection did (unknown cards
+	# dropped), so both sides count the same cards.
 	var disk_monsters: Array = []
 	for card: Dictionary in _build_monster_deck(data["monster"]):
 		disk_monsters.append({"card_number": card["id"], "quantity": 1})
-	return _card_counts(picked["monster_entries"]) == _card_counts(disk_monsters) \
-			and _card_counts(picked["main_entries"]) == _card_counts(data["main"])
-
-
-static func _card_counts(entries: Array) -> Dictionary:
-	var counts: Dictionary = {}
-	for entry: Dictionary in entries:
-		var card_number := str(entry["card_number"])
-		counts[card_number] = int(counts.get(card_number, 0)) + int(entry["quantity"])
-	return counts
+	return same_deck_contents(
+			{"monster": picked["monster_entries"], "main": picked["main_entries"]},
+			{"monster": disk_monsters, "main": data["main"]})
 
 
 func get_player_monster_deck(player_id: int) -> Array[Dictionary]:

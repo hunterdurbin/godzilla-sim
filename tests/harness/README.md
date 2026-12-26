@@ -161,7 +161,10 @@ match 2, the client match 3 — the runner checks one choice per match and,
 with 2+ games, that both sides chose. Then the action-context and
 confirmation sends (both pilots turn auto-draw off, so the client answers
 draw confirmations), game end, the
-replay send, and `execute_rematch` twice: rematch 1 the host asks first and
+replay send (at the first match end the client's rematch deck pick must
+show the deck it sent from the lobby, which LanLobby records for its own
+seat, else the client FAILs; hunterdurbin/godzilla-sim-issue-tracker#356),
+and `execute_rematch` twice: rematch 1 the host asks first and
 the client then asks with a changed deck (the host starts it from
 `rpc_rematch_with_deck`), rematch 2 the client asks first and the host
 then asks with a changed deck (the host starts it from its own press). The
