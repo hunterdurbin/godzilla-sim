@@ -7,20 +7,33 @@ extends GdUnitTestSuite
 
 const SEAT := 0
 const GONE := "Gone Deck (350)"
+const CFG := "user://deck_select.cfg"
 
-var _end_game: EndGameController
+
+## The real EndGameController with the decks on disk chosen by the test.
+class ListedEndGame extends EndGameController:
+	var listed: Variant = null # Array[String]; null = the real disk
+
+	func _listed_decks() -> Array[String]:
+		return super() if listed == null else listed
+
+var _end_game: ListedEndGame
+var _saved_cfg: Variant # the file's text, null when there was none
 var _picker: VBoxContainer
 var _on_disk: String
 var _saved_deck: Variant
 
 
 func before_test() -> void:
+	_saved_cfg = null
+	if FileAccess.file_exists(CFG):
+		_saved_cfg = FileAccess.get_file_as_string(CFG)
 	_saved_deck = DecklistManager._player_decks[SEAT]
 	_on_disk = DecklistManager.get_all_decklists()[0]
 	_picker = auto_free(load("res://scenes/deck_builder/DeckSelect.tscn").instantiate())
 	_picker.persist_key = "rematch_deck"
 	add_child(_picker)
-	_end_game = auto_free(EndGameController.new())
+	_end_game = auto_free(ListedEndGame.new())
 	_end_game._table = TableView.new()
 	_end_game._table.bind([TableView.Fill.new(TableView.SeatKind.LOCAL),
 			TableView.Fill.new(TableView.SeatKind.LOCAL)] as Array[TableView.Fill], SEAT)
@@ -29,6 +42,10 @@ func before_test() -> void:
 
 func after_test() -> void:
 	DecklistManager._player_decks[SEAT] = _saved_deck
+	if _saved_cfg == null:
+		DirAccess.remove_absolute(CFG)
+	else:
+		FileAccess.open(CFG, FileAccess.WRITE).store_string(_saved_cfg)
 
 
 func test_a_pick_that_is_not_on_disk_is_the_current_entry_marked_from_save() -> void:
@@ -50,6 +67,41 @@ func test_the_from_save_entry_replaces_a_remembered_pick_of_the_same_name() -> v
 	_end_game.populate_rematch_deck_select()
 
 	assert_str(_picker._picker_folder_label.text).is_equal(tr("STR_DLV_FROM_SAVE"))
+
+
+func test_one_other_deck_is_enough_to_offer_the_pick() -> void:
+	_pick_from_save()
+	_end_game.listed = ["Only Other"] as Array[String]
+
+	_end_game.populate_rematch_deck_select()
+
+	assert_bool(_picker.visible).is_true()
+
+
+func test_no_other_deck_hides_the_pick() -> void:
+	_pick_from_save()
+	_end_game.listed = [] as Array[String]
+
+	_end_game.populate_rematch_deck_select()
+
+	assert_bool(_picker.visible).is_false()
+
+
+func test_choosing_the_saved_deck_in_the_expanded_list_remembers_nothing() -> void:
+	_picker.select_deck(_on_disk)
+	_pick_from_save()
+	_end_game.populate_rematch_deck_select()
+	var remembered := FileAccess.get_file_as_string(CFG)
+
+	_picker._on_picker_pressed()
+	var overlay: Control = _picker._active_overlay
+	var list: DeckListView = overlay.find_children("*", "VBoxContainer", true, false) \
+			.filter(func(n: Node) -> bool: return n is DeckListView)[0]
+	list._on_row_selected(GONE)
+	await await_idle_frame() # the pick closed the overlay
+
+	assert_str(FileAccess.get_file_as_string(CFG)).is_equal(remembered)
+	assert_str(_picker.current_selection).is_equal(GONE)
 
 
 func test_another_deck_can_be_picked_and_the_saved_one_taken_back() -> void:

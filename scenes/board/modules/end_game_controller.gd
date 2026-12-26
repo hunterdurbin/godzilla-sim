@@ -256,7 +256,7 @@ func populate_rematch_deck_select() -> void:
 	rematch_deck_select.set_disabled(false)
 
 	var current_deck := DecklistManager.get_player_deck_name(_table.viewer())
-	var all_decks := DecklistManager.get_all_decklists()
+	var all_decks := _listed_decks()
 	var valid_set: Dictionary = {}
 	var skip_validation: bool = not _table.has_remote_seats()
 	for deck_name in all_decks:
@@ -286,6 +286,11 @@ func populate_rematch_deck_select() -> void:
 	if from_save or valid_set.has(current_deck):
 		rematch_deck_select.select_deck(current_deck)
 	rematch_deck_select.visible = true
+
+
+## Every deck on disk (a test lists its own).
+func _listed_decks() -> Array[String]:
+	return DecklistManager.get_all_decklists()
 
 
 func _on_rematch_deck_selected(deck_name: String) -> void:
