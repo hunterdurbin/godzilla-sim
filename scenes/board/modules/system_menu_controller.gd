@@ -100,15 +100,12 @@ func _on_save_game_pressed() -> void:
 		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
 		_: mode_str = "solo"
 	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _table.has_kind(TableView.SeatKind.BOT) else ""
-	var d_names: Array[String] = [
-		DecklistManager.get_player_deck_name(0),
-		DecklistManager.get_player_deck_name(1),
-	]
+	var d_names := DecklistManager.get_player_deck_names(_session.turn_manager.game_state.seat_count())
 	# Capture a seed from the current RNG state so loading this save produces
 	# deterministic bot behavior (the original seed is stale — RNG has advanced).
 	var save_seed: int = randi()
 	print("[Save] Capturing game_seed=%d for save file" % save_seed)
-	var data := GameSerializer.serialize_game_state(_session.turn_manager.game_state, _session.first_player_id, mode_str, diff_str, d_names, save_seed)
+	var data := GameSerializer.serialize_game_state(_session.turn_manager.game_state, _session.first_player_id, mode_str, diff_str, d_names, save_seed, _session.turn_manager.session_config)
 	var path := GameSerializer.save_game_to_file(data)
 	if not path.is_empty():
 		save_game_button.text = tr("STR_GB_SAVED")
