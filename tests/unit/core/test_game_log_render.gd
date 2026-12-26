@@ -248,3 +248,29 @@ func test_first_player_drawn_names_the_seat_and_is_a_system_line() -> void:
 	assert_int(GameLog.kind_of(token)).is_equal(GameLog.Kind.SYSTEM)
 	assert_str(GameLog.render_plain(token)).contains("Bob")
 	assert_str(GameLog.render_plain(token, 1)).contains("You")
+
+
+# --- All Together counter lines (hunterdurbin/godzilla-sim-issue-tracker#345) ---
+
+func test_counter_opponent_and_points_lines_render_for_viewer_and_names() -> void:
+	var chosen := GameLog.counter_opponent_chosen(0, 1)
+	assert_int(GameLog.kind_of(chosen)).is_equal(GameLog.Kind.TURN_PHASE)
+	assert_str(GameLog.render_plain(chosen)).contains("Alice").contains("Bob")
+	assert_str(GameLog.render_plain(chosen, 0)).contains("You").contains("Bob")
+	assert_str(GameLog.render_plain(chosen, 1)).contains("Alice").contains("You")
+
+	var scored := GameLog.counter_points_scored(1, 3, 7)
+	assert_int(GameLog.kind_of(scored)).is_equal(GameLog.Kind.RULE_ACTION)
+	assert_str(GameLog.render_plain(scored)).contains("Bob").contains("3").contains("7")
+	assert_str(GameLog.render_plain(scored, 1)).contains("You")
+
+
+func test_counter_lines_name_the_defender_only_when_the_token_carries_one() -> void:
+	var plain := GameLog.render_plain(GameLog.counter_succeeded(0, 5, 3))
+	assert_str(plain).not_contains("Bob")
+	var named := GameLog.counter_succeeded(0, 5, 3, 0, 0, 1)
+	assert_str(GameLog.render_plain(named)).contains("Bob")
+	assert_str(GameLog.render_plain(named, 1)).contains("You")
+	assert_str(GameLog.render_plain(GameLog.counter_failed(0, 1, 3, 0, 0, 1))).contains("Bob")
+	assert_str(GameLog.render_plain(GameLog.counter_immunity(0, 4, 5, 1))).contains("Bob")
+	assert_bool(GameLog.counter_failed(0, 1, 3).has("defender_id")).is_false()

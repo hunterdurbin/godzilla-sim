@@ -517,6 +517,8 @@ func _choose_counter_opponent() -> void:
 		if answer in candidates:
 			chosen = answer
 	game_state.counter_opponent_id = chosen
+	if game_state.is_all_together():
+		log_message.emit(GameLog.counter_opponent_chosen(turn_player_id, chosen))
 	if events:
 		events.counter_opponent_chosen.emit(turn_player_id, chosen)
 

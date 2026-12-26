@@ -939,6 +939,11 @@ STR_LOG_CARD_CRUSHED_FMT,{DESTROY_ICON} {CARD} in {ZONE} was crushed,{DESTROY_IC
 STR_LOG_COUNTER_SUCCESS_FMT,Counter SUCCESS! [b]{PLAYER}[/b] CP {CP} >= Threat {THREAT},撃退成功! [b]{PLAYER}[/b] 撃退力 {CP} >= 脅威度 {THREAT}
 STR_LOG_COUNTER_FAIL_FMT,Counter failed. [b]{PLAYER}[/b] CP {CP} < Threat {THREAT},撃退失敗。 [b]{PLAYER}[/b] 撃退力 {CP} < 脅威度 {THREAT}
 STR_LOG_COUNTER_IMMUNE_FMT,Counter IMMUNE! [b]{PLAYER}[/b] CP {CP} <= Threshold {THRESHOLD} — no rank up,撃退無効! [b]{PLAYER}[/b] 撃退力 {CP} <= 閾値 {THRESHOLD} — 等級アップなし
+STR_LOG_COUNTER_SUCCESS_VS_FMT,Counter SUCCESS! [b]{PLAYER}[/b] vs [b]{OPPONENT}[/b]: CP {CP} >= Threat {THREAT},撃退成功! [b]{PLAYER}[/b] 対 [b]{OPPONENT}[/b]: 撃退力 {CP} >= 脅威度 {THREAT}
+STR_LOG_COUNTER_FAIL_VS_FMT,Counter failed. [b]{PLAYER}[/b] vs [b]{OPPONENT}[/b]: CP {CP} < Threat {THREAT},撃退失敗。 [b]{PLAYER}[/b] 対 [b]{OPPONENT}[/b]: 撃退力 {CP} < 脅威度 {THREAT}
+STR_LOG_COUNTER_IMMUNE_VS_FMT,Counter IMMUNE! [b]{PLAYER}[/b] vs [b]{OPPONENT}[/b]: CP {CP} <= Threshold {THRESHOLD} — no rank up,撃退無効! [b]{PLAYER}[/b] 対 [b]{OPPONENT}[/b]: 撃退力 {CP} <= 閾値 {THRESHOLD} — 等級アップなし
+STR_LOG_COUNTER_OPPONENT_CHOSEN_FMT,[b]{PLAYER}[/b] chose [b]{OPPONENT}[/b] as the counter opponent,[b]{PLAYER}[/b] は [b]{OPPONENT}[/b] を撃退フェイズの対戦相手に選んだ。
+STR_LOG_COUNTER_POINTS_SCORED_FMT,[b]{PLAYER}[/b] scored {N} counter points (total {T}),[b]{PLAYER}[/b] は撃退ポイントを{N}点獲得した（合計{T}点）。
 STR_LOG_COUNTER_PREVENTED_FMT,Counter PREVENTED — [b]{PLAYER}[/b] cannot be countered,撃退不可 — [b]{PLAYER}[/b] は撃退できない
 STR_LOG_COUNTER_PREVENTED_BY_FMT,Counter PREVENTED by {CARD} — [b]{PLAYER}[/b] cannot be countered,撃退不可 — {CARD}により[b]{PLAYER}[/b] は撃退できない
 STR_LOG_THREAT_BREAKDOWN_FMT, ({BASE} base + {RAGE} rage + {EFFECTS} effects),（基本 {BASE} + 怒り {RAGE} + 効果 {EFFECTS}）

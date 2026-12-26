@@ -466,3 +466,84 @@ func test_force_counter_can_win_and_retreats_only_at_rank_iv() -> void:
 	state.players[3].counter_points = 6
 	await session["action_handler"].force_counter(state, 2, 3)
 	assert_array(endings).contains_exactly([[3, CounterResolver.REASON_COUNTER_POINT_VICTORY]])
+
+
+# --- Log lines (hunterdurbin/godzilla-sim-issue-tracker#345, part b of #235) ---
+
+func _types(tokens: Array, type: String) -> Array:
+	return tokens.filter(func(t: Dictionary) -> bool: return t.get("type", "") == type)
+
+
+func test_at_logs_the_counter_opponent_once_when_chosen() -> void:
+	var state := _flow_table(4, [5, 2, 5])
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_opponent": [3]}
+	var tm := States.make_turn_manager(state, input)
+	var logged: Array = []
+	tm.log_message.connect(func(token: Dictionary) -> void: logged.append(token))
+
+	await _play_p0_turn(tm)
+
+	var lines := _types(logged, "counter_opponent_chosen")
+	assert_int(lines.size()).is_equal(1)
+	assert_int(lines[0]["player_id"]).is_equal(0)
+	assert_int(lines[0]["opponent_id"]).is_equal(3)
+	tm.teardown()
+
+
+func test_head_to_head_logs_no_counter_opponent_line() -> void:
+	var state := _flow_table(2, [3])
+	var tm := States.make_turn_manager(state, ScriptedPlayerInput.new())
+	var logged: Array = []
+	tm.log_message.connect(func(token: Dictionary) -> void: logged.append(token))
+
+	await _play_p0_turn(tm)
+
+	assert_array(_types(logged, "counter_opponent_chosen")).is_empty()
+	tm.teardown()
+
+
+func test_at_counter_logs_name_the_defender_and_the_points_once() -> void:
+	var state := _counter_state(3)
+	var session := States.make_session(state)
+	var logged: Array = []
+	session["effect_handler"].log_message.connect(func(token: Dictionary) -> void: logged.append(token))
+
+	await session["action_handler"].resolve_counter(state)
+
+	var wins := _types(logged, "counter_succeeded")
+	assert_int(wins.size()).is_equal(1)
+	assert_int(wins[0]["defender_id"]).is_equal(2)
+	var points := _types(logged, "counter_points_scored")
+	assert_int(points.size()).is_equal(1)
+	assert_int(points[0]["player_id"]).is_equal(0)
+	assert_int(points[0]["points"]).is_equal(3)
+	assert_int(points[0]["total"]).is_equal(3)
+
+
+func test_at_failed_counter_names_the_defender_and_scores_no_line() -> void:
+	var state := _counter_state(2, {"current_monster": Cards.monster(2, 20000)})
+	var session := States.make_session(state)
+	var logged: Array = []
+	session["effect_handler"].log_message.connect(func(token: Dictionary) -> void: logged.append(token))
+
+	await session["action_handler"].resolve_counter(state)
+
+	assert_int(_types(logged, "counter_failed")[0]["defender_id"]).is_equal(2)
+	assert_array(_types(logged, "counter_points_scored")).is_empty()
+
+
+func test_head_to_head_counter_tokens_are_unchanged() -> void:
+	var state := States.make_state({
+		"p0": {"monster_zone": 2, "zone_cards": {0: Cards.battle(1, 9000)}},
+		"p1": {"current_monster": Cards.monster(1, 5000), "monster_zone": 7, "monster_deck": Cards.monster_line()},
+	})
+	var session := States.make_session(state)
+	var logged: Array = []
+	session["effect_handler"].log_message.connect(func(token: Dictionary) -> void: logged.append(token))
+
+	await session["action_handler"].resolve_counter(state)
+
+	assert_array(_types(logged, "counter_points_scored")).is_empty()
+	for token: Dictionary in logged:
+		assert_bool(token.has("defender_id")).is_false()

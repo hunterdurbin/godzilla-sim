@@ -32,6 +32,8 @@ func resolve_counter(state: GameState) -> void:
 	var total_cp: int = numbers["total_cp"]
 	var threat: int = numbers["threat"]
 	_note_counter_passives(player.player_id, opponent.player_id)
+	# All Together lines name the counter opponent (head-to-head: unchanged).
+	var defender_id: int = opponent.player_id if state.is_all_together() else -1
 
 	if numbers["prevented"]:
 		if effect_handler:
@@ -50,13 +52,13 @@ func resolve_counter(state: GameState) -> void:
 	if immunity_threshold > 0 and total_cp >= threat and total_cp <= immunity_threshold:
 		# Counter is immune — monster retreats but does NOT rank up
 		if effect_handler:
-			effect_handler.log_message.emit(GameLog.counter_immunity(player.player_id, total_cp, immunity_threshold))
+			effect_handler.log_message.emit(GameLog.counter_immunity(player.player_id, total_cp, immunity_threshold, defender_id))
 		events.counter_immunity_triggered.emit(player.player_id, total_cp, immunity_threshold)
 		_apply_counter_retreat(opponent)
 	elif total_cp >= threat:
 		if effect_handler:
 			effect_handler.log_message.emit(GameLog.counter_succeeded(player.player_id, total_cp, threat,
-					numbers["rage_threat"], numbers["effect_threat"]))
+					numbers["rage_threat"], numbers["effect_threat"], defender_id))
 		events.counter_succeeded.emit(player.player_id, total_cp, threat, numbers["rage_threat"], numbers["effect_threat"])
 		var points: int = opponent.get_monster_rank()
 		_apply_counter_retreat(opponent)
@@ -77,7 +79,7 @@ func resolve_counter(state: GameState) -> void:
 	else:
 		if effect_handler:
 			effect_handler.log_message.emit(GameLog.counter_failed(player.player_id, total_cp, threat,
-					numbers["rage_threat"], numbers["effect_threat"]))
+					numbers["rage_threat"], numbers["effect_threat"], defender_id))
 		events.counter_failed.emit(player.player_id, total_cp, threat, numbers["rage_threat"], numbers["effect_threat"])
 
 
@@ -123,6 +125,8 @@ func _score_counter_points(state: GameState, counterer_id: int, points: int) -> 
 		return false
 	var counterer := state.players[counterer_id]
 	counterer.counter_points += points
+	if effect_handler:
+		effect_handler.log_message.emit(GameLog.counter_points_scored(counterer_id, points, counterer.counter_points))
 	if events:
 		events.counter_points_scored.emit(counterer_id, points, counterer.counter_points)
 	if counterer.counter_points < COUNTER_POINTS_TO_WIN:
