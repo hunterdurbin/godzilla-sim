@@ -13,6 +13,10 @@ extends Node
 ## lines and chat arrive through the board's ClientBoard / HostBoard
 ## adapters.
 
+## A chat line's length cap: the local fields' max_length, and what a
+## received line is cut to.
+const CHAT_MAX_LENGTH := 200
+
 var _board: Node
 var _session: GameSession
 var _table: TableView
@@ -53,6 +57,7 @@ func _ready() -> void:
 	_chat_input = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/ChatInput")
 	_chat_char_count = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/CharCount")
 	if _chat_input:
+		_chat_input.max_length = CHAT_MAX_LENGTH
 		_chat_input.text_submitted.connect(_on_chat_submitted)
 		_chat_input.text_changed.connect(_on_chat_text_changed)
 		# Click (or the controller's pad_chat button) only — dpad focus
@@ -208,7 +213,7 @@ func receive_log(text: String) -> void:
 func receive_chat(sender_player_id: int, text: String) -> void:
 	if sender_player_id < 0 or sender_player_id > 1:
 		return
-	var filtered := ChatFilter.filter(text)
+	var filtered := ChatFilter.filter(text.left(CHAT_MAX_LENGTH))
 	var token := {"type": "chat", "sender_id": sender_player_id, "text": filtered}
 	log_tokens.append(token)
 	_show(token)

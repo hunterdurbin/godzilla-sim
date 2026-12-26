@@ -247,9 +247,16 @@ static func is_viewer(player_id: int, viewer_seat: int) -> bool:
 	return viewer_seat != NO_VIEWER and player_id == viewer_seat
 
 
-## A player as `viewer_seat` reads them: "You" for their own seat.
+## Remote text (chat, player names) as BBCode that shows it literally.
+## to_plain_text reverses it.
+static func escape_bbcode(text: String) -> String:
+	return text.replace("[", "[lb]")
+
+
+## A player as `viewer_seat` reads them in BBCode: "You" for their own seat.
 static func _who(player_id: int, viewer_seat: int) -> String:
-	return String(TranslationServer.translate("STR_LOG_YOU")) if is_viewer(player_id, viewer_seat) else player_name(player_id)
+	return String(TranslationServer.translate("STR_LOG_YOU")) if is_viewer(player_id, viewer_seat) \
+			else escape_bbcode(player_name(player_id))
 
 
 ## A player's possessive as `viewer_seat` reads it, mid-sentence: "your"
@@ -258,7 +265,7 @@ static func _who(player_id: int, viewer_seat: int) -> String:
 static func _whose(player_id: int, viewer_seat: int) -> String:
 	if is_viewer(player_id, viewer_seat):
 		return String(TranslationServer.translate("STR_LOG_YOUR"))
-	return String(TranslationServer.translate("STR_LOG_POSSESSIVE_FMT")).replace("{PLAYER}", player_name(player_id))
+	return String(TranslationServer.translate("STR_LOG_POSSESSIVE_FMT")).replace("{PLAYER}", escape_bbcode(player_name(player_id)))
 
 
 ## "your Zone 3" / "Bob's Zone 3" (`zone_index` 0-based).
@@ -1012,12 +1019,12 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				# No winner: an All Together concession abandons the match
 				# (TurnManager.concede; hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
 				return TranslationServer.translate("STR_LOG_MATCH_ABANDONED_FMT") \
-					.replace("{REASON}", render_reason(reason_key))
+					.replace("{REASON}", escape_bbcode(render_reason(reason_key)))
 			# render_reason parses piped keys such as concede_reason_key's
 			# "|player=N" (hunterdurbin/godzilla-sim-issue-tracker#304).
 			return TranslationServer.translate("STR_LOG_GAME_OVER_FMT") \
 				.replace("{PLAYER}", _who(token.get("winner_id", 0), viewer_seat)) \
-				.replace("{REASON}", render_reason(reason_key))
+				.replace("{REASON}", escape_bbcode(render_reason(reason_key)))
 		"burst_played":
 			var rank: int = int(token.get("burst_rank", 0))
 			var prefix := _icon_or_fallback("res://assets/effects/icons/%s/bursts/Burst%d.png" % [_icon_locale_dir(), rank], "STR_LOG_BURST_FALLBACK_PREFIX_FMT", rank)
@@ -1332,7 +1339,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return ""
 		"chat":
 			var sender_id: int = int(token.get("sender_id", -1))
-			var pname := _who(sender_id, viewer_seat) if sender_id >= 0 else String(token.get("sender_name", ""))
+			var pname := _who(sender_id, viewer_seat) if sender_id >= 0 else escape_bbcode(String(token.get("sender_name", "")))
 			return chat_message(pname, String(token.get("text", "")))
 		"coin_flip_won":
 			return TranslationServer.translate("STR_LOG_COIN_FLIP_WON_FMT") \
@@ -1388,7 +1395,7 @@ static func render_plain(token: Dictionary, viewer_seat: int = NO_VIEWER, names_
 static func turn_banner_text(token: Dictionary, viewer_seat: int = NO_VIEWER) -> String:
 	return TranslationServer.translate("STR_LOG_TURN_BANNER_FMT") \
 		.replace("{N}", str(int(token.get("turn", 0)))) \
-		.replace("{PLAYER}", _who(int(token.get("player_id", 0)), viewer_seat))
+		.replace("{PLAYER}", to_plain_text(_who(int(token.get("player_id", 0)), viewer_seat)))
 
 
 ## The `⤷ from "<entry>"` caption of an automatic ability's resolution entry
@@ -1470,10 +1477,12 @@ static func to_plain_text(bbcode: String) -> String:
 	# Strip [color=...]...[/color] keeping inner text
 	regex.compile("\\[color=[^\\]]*\\](.*?)\\[/color\\]")
 	text = regex.sub(text, "$1", true)
-	return text
+	# Last, so escaped remote text is never stripped as a tag.
+	return text.replace("[lb]", "[")
 
 
 # --- Chat -----------------------------------------------------------------
 
+## `pname` is BBCode (already escaped); `text` is the typed line.
 static func chat_message(pname: String, text: String) -> String:
-	return "[color=#e6d279]%s: %s[/color]" % [_bold(pname), text]
+	return "[color=#e6d279]%s: %s[/color]" % [_bold(pname), escape_bbcode(text)]
