@@ -40,7 +40,7 @@ func resolve_counter(state: GameState) -> void:
 			# The line names the preventing card (hunterdurbin/godzilla-sim-issue-tracker#123 row 22).
 			var preventer := queries.counter_preventer(opponent.player_id, total_cp)
 			effect_handler.log_message.emit(GameLog.counter_prevented(opponent.player_id,
-					str(preventer.get("id", ""))))
+					str(preventer.get("id", "")), player.player_id if state.is_all_together() else -1))
 		events.counter_prevented.emit(opponent.player_id)
 		return
 
@@ -101,7 +101,8 @@ func force_counter(state: GameState, target_player_id: int, counterer_id: int = 
 	## counter points (hunterdurbin/godzilla-sim-issue-tracker#211 row 17);
 	## nobody scores for -1 or a self-counter (EBP04-027 on its own turn,
 	## scripts/cards/all_together/ledger.md). Signals: GameEvents
-	## counter_points_scored when someone scores.
+	## counter_points_scored when someone scores, after its GameLog
+	## counter_points_scored line (one per score).
 	var target := state.players[target_player_id]
 	var winner_id: int = counterer_id
 	if not state.is_all_together():
@@ -120,7 +121,8 @@ func _score_counter_points(state: GameState, counterer_id: int, points: int) -> 
 	## card at its printed rank (AT-5.4.3;
 	## hunterdurbin/godzilla-sim-issue-tracker#211 row 17) — and end the game
 	## on a counter-point victory at 10 (AT-5.4.4) through game_over. Returns
-	## whether the game ended. Does nothing at Head-to-head or for -1.
+	## whether the game ended. Logs one GameLog.counter_points_scored line
+	## per score. Does nothing at Head-to-head or for -1.
 	if not state.is_all_together() or counterer_id < 0:
 		return false
 	var counterer := state.players[counterer_id]

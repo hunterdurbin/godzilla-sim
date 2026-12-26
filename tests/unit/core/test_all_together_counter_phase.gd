@@ -547,3 +547,19 @@ func test_head_to_head_counter_tokens_are_unchanged() -> void:
 	assert_array(_types(logged, "counter_points_scored")).is_empty()
 	for token: Dictionary in logged:
 		assert_bool(token.has("defender_id")).is_false()
+
+
+func test_force_counter_at_logs_exactly_one_points_line() -> void:
+	var state := _counter_state(3)
+	state.current_phase = CardEnums.GamePhase.MAIN
+	state.counter_opponent_id = -1
+	var session := States.make_session(state)
+	var logged: Array = []
+	session["effect_handler"].log_message.connect(func(token: Dictionary) -> void: logged.append(token))
+
+	await session["action_handler"].force_counter(state, 2, 1)
+
+	var lines := _types(logged, "counter_points_scored")
+	assert_int(lines.size()).is_equal(1)
+	assert_int(lines[0]["player_id"]).is_equal(1)
+	assert_int(lines[0]["points"]).is_equal(3)

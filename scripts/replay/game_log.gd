@@ -792,8 +792,20 @@ static func inherited_life_milestone(milestone: int) -> Dictionary:
 ## printed passive (EBP04-031/032) or the card whose ability applied a
 ## lasting modifier (EBP04-014; hunterdurbin/godzilla-sim-issue-tracker#123
 ## row 22). Older tokens carry no card and render the card-less text.
-static func counter_prevented(player_id: int, card_id: String) -> Dictionary:
-	return {"type": "counter_prevented", "player_id": player_id, "card_id": card_id}
+## `counterer_id` >= 0 (All Together only) names whose counter was prevented
+## (`player_id` is the defender, already named).
+static func counter_prevented(player_id: int, card_id: String, counterer_id: int = -1) -> Dictionary:
+	var token := {"type": "counter_prevented", "player_id": player_id, "card_id": card_id}
+	if counterer_id >= 0:
+		token["counterer_id"] = counterer_id
+	return token
+
+
+static func _counterer_suffix(token: Dictionary, viewer_seat: int) -> String:
+	if int(token.get("counterer_id", -1)) < 0:
+		return ""
+	return String(TranslationServer.translate("STR_LOG_COUNTER_PREVENTED_VS_SUFFIX_FMT")) \
+		.replace("{OPPONENT}", _who(int(token["counterer_id"]), viewer_seat))
 
 
 static func _vs_key(key: String, token: Dictionary) -> String:
@@ -1285,7 +1297,8 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{T}", str(int(token.get("total", 0))))
 		"counter_prevented":
 			return _named_or("STR_LOG_COUNTER_PREVENTED_BY_FMT", "STR_LOG_COUNTER_PREVENTED_FMT", token) \
-				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				+ _counterer_suffix(token, viewer_seat)
 		"invade1_blocked":
 			return _named_or("STR_LOG_INVADE1_BLOCKED_BY_FMT", "STR_AH_INVADE1_BLOCKED", token)
 		"end_phase_draw_blocked":

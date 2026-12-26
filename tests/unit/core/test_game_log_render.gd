@@ -261,7 +261,7 @@ func test_counter_opponent_and_points_lines_render_for_viewer_and_names() -> voi
 
 	var scored := GameLog.counter_points_scored(1, 3, 7)
 	assert_int(GameLog.kind_of(scored)).is_equal(GameLog.Kind.RULE_ACTION)
-	assert_str(GameLog.render_plain(scored)).contains("Bob").contains("3").contains("7")
+	assert_str(GameLog.render_plain(scored)).contains("Bob").contains("7 (+3)")
 	assert_str(GameLog.render_plain(scored, 1)).contains("You")
 
 
@@ -274,3 +274,16 @@ func test_counter_lines_name_the_defender_only_when_the_token_carries_one() -> v
 	assert_str(GameLog.render_plain(GameLog.counter_failed(0, 1, 3, 0, 0, 1))).contains("Bob")
 	assert_str(GameLog.render_plain(GameLog.counter_immunity(0, 4, 5, 1))).contains("Bob")
 	assert_bool(GameLog.counter_failed(0, 1, 3).has("defender_id")).is_false()
+
+
+func test_counter_points_line_shows_the_new_total_and_the_gain() -> void:
+	assert_str(GameLog.render_plain(GameLog.counter_points_scored(1, 1, 8))).contains("Bob").contains("8 (+1)")
+	assert_str(GameLog.render_plain(GameLog.counter_points_scored(1, 3, 8), 1)).contains("You").contains("8 (+3)")
+
+
+func test_counter_prevented_names_the_counterer_only_at_all_together() -> void:
+	var plain := GameLog.counter_prevented(1, "EBP04-031_T_0")
+	assert_bool(plain.has("counterer_id")).is_false()
+	assert_str(GameLog.render_plain(plain)).not_contains("Alice")
+	assert_str(GameLog.render_plain(GameLog.counter_prevented(1, "EBP04-031_T_0", 0))).contains("Alice")
+	assert_str(GameLog.render_plain(GameLog.counter_prevented(1, "", 0), 0)).contains("You")
