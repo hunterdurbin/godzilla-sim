@@ -40,10 +40,12 @@ const PHASE_METRICS: Array[String] = [
 
 
 ## Whether a replay file's dictionary is one these metrics read: a
-## Head-to-head game of 2 seats (a file naming no table or seat count is one).
+## Head-to-head game naming 2 players (a file naming no table is Head-to-head;
+## an older All Together file may name none, but lists every player).
 static func is_supported(replay: Dictionary) -> bool:
-	return ReplayData.seats_of(replay)["table"] == GameState.Table.HEAD_TO_HEAD \
-			and int(replay.get("seat_count", 2)) == 2
+	var seats := ReplayData.seats_of(replay)
+	return seats["table"] == GameState.Table.HEAD_TO_HEAD \
+			and (seats["player_names"] as Array).size() == 2
 
 
 ## One game → {file, seed, mode, bot_difficulty, winner_id, total_turns,
@@ -123,10 +125,8 @@ static func analyze_game(replay: Dictionary, id_to_card: Callable) -> Dictionary
 
 
 ## Cross-game aggregate: win rates, per-phase winner-minus-loser deltas, and
-## ranked tuning signals with suggested BotConfig knobs. Skipped games (the
-## {} analyze_game returns) are not counted.
+## ranked tuning signals with suggested BotConfig knobs.
 static func aggregate(games: Array) -> Dictionary:
-	games = _analyzed(games)
 	var wins: Dictionary = {"p0": 0, "p1": 0, "draw": 0}
 	var reasons: Dictionary = {}
 	var total_turns: int = 0
@@ -194,7 +194,6 @@ static func aggregate(games: Array) -> Dictionary:
 
 
 static func to_markdown(report: Dictionary, games: Array) -> String:
-	games = _analyzed(games)
 	var md: Array[String] = []
 	var wr: Dictionary = report["win_rate"]
 	md.append("# Replay Stats Report")
@@ -241,9 +240,6 @@ static func to_markdown(report: Dictionary, games: Array) -> String:
 
 
 # --- Internals ---
-
-static func _analyzed(games: Array) -> Array:
-	return games.filter(func(game: Dictionary) -> bool: return not game.is_empty())
 
 ## Per-phase per-player means over the turns in that phase.
 static func _phase_summary(per_turn: Array[Dictionary]) -> Dictionary:

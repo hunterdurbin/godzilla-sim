@@ -131,16 +131,5 @@ func test_analyze_game_skips_all_together_and_non_two_seat_replays() -> void:
 	for seats in [2, 3, 4]:
 		assert_dict(ReplayMetrics.analyze_game(_all_together_replay(seats), _lookup)).is_empty()
 	var three_seats := _replay()
-	three_seats["seat_count"] = 3
+	three_seats["player_names"] = ["A", "B", "C"]
 	assert_dict(ReplayMetrics.analyze_game(three_seats, _lookup)).is_empty()
-
-
-func test_aggregate_leaves_skipped_games_out() -> void:
-	var game := ReplayMetrics.analyze_game(_replay(), _lookup)
-	var skipped := ReplayMetrics.analyze_game(_all_together_replay(4), _lookup)
-	var report := ReplayMetrics.aggregate([game, skipped])
-
-	assert_dict(report).is_equal(ReplayMetrics.aggregate([game]))
-	assert_int(report["source"]["game_count"]).is_equal(1)
-	assert_str(ReplayMetrics.to_markdown(report, [skipped, game])) \
-			.is_equal(ReplayMetrics.to_markdown(report, [game]))

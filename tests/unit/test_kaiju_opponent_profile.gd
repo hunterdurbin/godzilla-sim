@@ -156,6 +156,15 @@ func test_all_together_games_are_skipped() -> void:
 			_all_together_games(3), OPP, _card_lookup, "d3")).is_empty()
 
 
+## A file from before the `table` key that names every seat of 3.
+func test_games_naming_three_players_without_a_table_are_skipped() -> void:
+	var games := _games(3)
+	for g: Dictionary in games:
+		g["player_names"] = ["Soda", OPP, "Kaiju"]
+
+	assert_dict(KaijuOpponentProfile.compute_profile(games, OPP, _card_lookup)).is_empty()
+
+
 func test_all_together_games_leave_head_to_head_profile_unchanged() -> void:
 	var mixed := _all_together_games(3) + _games(3)
 
