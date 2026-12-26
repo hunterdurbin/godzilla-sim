@@ -77,3 +77,20 @@ static func apply_save(data: Dictionary) -> void:
 	NetworkManager.local_table = GameSerializer.local_table_from_save(data)
 	if NetworkManager.local_table != null:
 		NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
+	_restore_deck_picks(data)
+
+
+## Each seat's saved deck pick back into DecklistManager's selections, where a
+## rematch reads them (hunterdurbin/godzilla-sim-issue-tracker#342). A save with
+## none (Head-to-head, or written before them) leaves the selections alone; a
+## seat with no usable pick has none selected.
+static func _restore_deck_picks(data: Dictionary) -> void:
+	var picks := GameSerializer.deck_picks_from_save(data)
+	if picks.is_empty():
+		return
+	DecklistManager.clear_selections()
+	for seat in range(mini(picks.size(), DecklistManager.SEATS)):
+		var pick := picks[seat]
+		if not pick.is_empty():
+			DecklistManager.set_player_deck_from_entries(seat, pick["deck_name"],
+					pick["monster_entries"], pick["main_entries"])
