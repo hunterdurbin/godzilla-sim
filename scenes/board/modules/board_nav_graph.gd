@@ -119,7 +119,7 @@ const PLAYMAT := {
 	"top_z8": {"up": ["top_z3"], "right": ["top_rage"], "down": ["bot_z8"], "left": ["top_z7"]},
 	"top_rage": {"up": ["top_z2"], "right": ["top_strategy_1"], "down": ["top_threat_total"], "left": ["top_z8"]},
 	# The totals sit on the divider edge of the mirrored board: CP under z7,
-	# threat under the rage display (TotalBreakdownChips).
+	# threat under the rage display (TotalBreakdownBadges).
 	"top_cp_total": {"up": ["top_z7"], "right": ["top_z8"], "down": ["bot_threat_total"], "left": ["top_z6"]},
 	"top_threat_total": {"up": ["top_rage"], "right": ["top_strategy_0"], "down": ["bot_cp_total"], "left": ["top_z8"]},
 	# Mirrored strategy column: strategy_1 sits ABOVE strategy_0 on the top board.

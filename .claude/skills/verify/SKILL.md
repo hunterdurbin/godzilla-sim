@@ -102,13 +102,15 @@ over the flights still playing; read its `RESULT` lines. It assumes seat 0
 is drawn at the bottom (its destroyed zones 6-8 sit mid-board there, and its
 unawaited `search_deck(0, …)` opens on the viewer's board): keep that if you
 change the seat setup.
-`scenarios/total_breakdown_chips.gd` hovers both seats' CP and threat
-labels, then walks the pad cursor onto them: the Total breakdown chips'
-order, running totals, struck 0, badges hidden and restored, an in-place
-update and the mirrored board's on-screen top edge
-(hunterdurbin/godzilla-sim-issue-tracker#238); read its `RESULT` line. Run
-it with `HEADFUL_FOCUS=1` when the shots all come out the same: a window
-that is covered stops drawing on macOS.
+`scenarios/total_breakdown_badges.gd` hovers both seats' CP and threat
+labels in both Total breakdown orders, then walks the pad cursor onto them:
+the badges' order, running totals (none on the first), the struck badge,
+the bonus, the rage band, the pill, the scrim, badges hidden and restored,
+an in-place update and the mirrored board's on-screen bottom-right corner
+(hunterdurbin/godzilla-sim-issue-tracker#238); read its `RESULT` line (the
+wrapper's `SCENARIO PASS` does not look at it). Run it with
+`HEADFUL_FOCUS=1` when the shots all come out the same: a window that is
+covered stops drawing on macOS.
 `scenarios/board_layout.gd` shoots the board on every seat's turn
 (`turn_<seat>`, flights off, solid turn outline): run it before and after a
 board layout change at a fixed seed and diff the PNGs.

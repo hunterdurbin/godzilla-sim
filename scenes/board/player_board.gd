@@ -151,10 +151,10 @@ var cp_label: Label
 var threat_label: Label
 ## The seat's Total breakdowns as last synced (sync_to_state: the engine's
 ## Shares, or the printed totals): the labels' sums, the badges' and the
-## chips' source (total_shares).
+## breakdown badges' source (total_shares).
 var _cp_shares: Array = []
 var _threat_shares: Array = []
-## The monster's zone (1-8) as last synced: where a monster Share's chip sits.
+## The monster's zone (1-8) as last synced: where a monster Share's badge sits (no card shown).
 var _shown_monster_zone: int = 1
 
 # Card-based info displays
@@ -832,7 +832,7 @@ func _setup_references() -> void:
 
 	cp_label = find_child("CPLabel", true, false) as Label
 	threat_label = find_child("ThreatLabel", true, false) as Label
-	# Hovering a total opens its breakdown (TotalBreakdownChips).
+	# Hovering a total opens its breakdown (TotalBreakdownBadges).
 	for total_label: Label in [cp_label, threat_label]:
 		if total_label:
 			total_label.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1025,8 +1025,8 @@ func apply_monster_gradient(monster_data: Dictionary) -> void:
 ## threat level X") as a plain value instead of a "+N" badge, a card that
 ## does not engage (5.16.1) with its counter power greyed out and a tooltip
 ## on it, and a battle card's "add … counter power to your total"
-## (EBP05-022) as a TotalCPBadge on the card. The chips that break a total
-## down (TotalBreakdownChips) read them through total_shares.
+## (EBP05-022) as a TotalCPBadge on the card. The badges that break a total
+## down (TotalBreakdownBadges) read them through total_shares.
 func sync_to_state(player_state: PlayerState, cp_shares: Array = [], threat_shares: Array = [], zone_rank_mods: Array = [], hand_rank_mods: Array = [], hand_power_mods: Array = []) -> void:
 	_cp_shares = MatchView.shown_shares(cp_shares, player_state, false)
 	_threat_shares = MatchView.shown_shares(threat_shares, player_state, true)
@@ -1715,7 +1715,7 @@ static func _slot_rect(slot: Slot, card: bool) -> Rect2:
 	return slot.get_global_rect()
 
 
-# --- Total breakdown (TotalBreakdownChips) ---
+# --- Total breakdown (TotalBreakdownBadges) ---
 
 ## The seat's CP (or threat) Total breakdown as last synced: TotalBreakdown
 ## Shares in board order (sync_to_state).
@@ -1723,11 +1723,17 @@ func total_shares(threat: bool) -> Array:
 	return _threat_shares if threat else _cp_shares
 
 
-## Where a Share's chip sits: the drawn rect (canvas coordinates, on-screen
-## orientation) of the place `loc` (BoardLocation) names — a zone, the
-## monster's zone, a strategy slot, or the rage stack (the rage display
-## while the stack is not shown). Rect2() for a place the board lacks.
+## Where a Share's badge sits: the drawn rect (canvas coordinates, on-screen
+## orientation, so its bottom-right is the on-screen corner on the mirrored
+## board too) of the card at the place `loc` (BoardLocation) names — a
+## zone's top card, the monster card, a strategy card — else the place
+## itself (the zone, the monster's zone, the strategy slot), or the rage
+## stack (the rage display while the stack is not shown). Rect2() for a
+## place the board lacks.
 func share_place_rect(loc: Dictionary) -> Rect2:
+	var card := _card_at(loc)
+	if card and card.is_visible_in_tree():
+		return drawn_rect(card).abs()
 	match BoardLocation.area_of(loc):
 		BoardLocation.AREA_ZONE:
 			return zone_drawn_rect(BoardLocation.index_of(loc))
@@ -1745,14 +1751,14 @@ func share_place_rect(loc: Dictionary) -> Rect2:
 	return Rect2()
 
 
-## The badge nodes a chip covers (the card's CP / threat modifier, total-CP,
-## rank and stack badges).
-const CHIP_HIDDEN_BADGES: Array[String] = ["ModifierBadge", "ThreatModifierBadge", "MonsterCPBadge",
+## The badge nodes a Total breakdown badge covers (the card's CP / threat
+## modifier, total-CP, rank and stack badges).
+const BREAKDOWN_HIDDEN_BADGES: Array[String] = ["ModifierBadge", "ThreatModifierBadge", "MonsterCPBadge",
 		"RankModifierBadge", "TotalCPBadge", "StackBadge"]
 
 
 ## Hides the badges of the cards at `locs` (BoardLocations) while a Total
-## breakdown's chips sit on them, and shows every other card's: [] restores
+## breakdown's badges sit on them, and shows every other card's: [] restores
 ## them all. Through modulate, so the syncs' own show / hide stays theirs.
 func hide_badges_at(locs: Array) -> void:
 	var hidden_cards: Array[Control] = []
@@ -1766,10 +1772,18 @@ func hide_badges_at(locs: Array) -> void:
 			cards.append(slot.get_card())
 	for card: Control in cards:
 		var alpha := 0.0 if card in hidden_cards else 1.0
-		for badge_name: String in CHIP_HIDDEN_BADGES:
+		for badge_name: String in BREAKDOWN_HIDDEN_BADGES:
 			var badge := card.get_node_or_null(badge_name) as CanvasItem
 			if badge:
 				badge.modulate.a = alpha
+
+
+## Hides (or shows again) the rage's "(+N)" threat text while a threat
+## breakdown's rage band covers the stack. Through modulate, like
+## hide_badges_at.
+func hide_rage_bonus(on: bool) -> void:
+	if rage_threat_label:
+		rage_threat_label.modulate.a = 0.0 if on else 1.0
 
 
 func _card_at(loc: Dictionary) -> Control:

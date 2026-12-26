@@ -2,8 +2,8 @@ extends GdUnitTestSuite
 
 ## PlayerBoard's badge for a battle card's "add … counter power to your
 ## total" (EBP05-022 / -060 / -064; EffectQueries.get_zone_total_cp_modifiers):
-## a TotalCPBadge on the card; the CP total label is hoverable (its chips,
-## TotalBreakdownChips, replace the old tooltip). The bonus reaches sync_to_state as its own Share of the CP
+## a TotalCPBadge on the card; the CP total label is hoverable (its badges,
+## TotalBreakdownBadges, replace the old tooltip). The bonus reaches sync_to_state as its own Share of the CP
 ## Total breakdown (TotalBreakdown.KIND_CP_TOTAL), on host and client alike.
 
 const States := preload("res://tests/fixtures/states.gd")

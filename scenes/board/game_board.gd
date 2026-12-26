@@ -90,8 +90,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var lobby_bot: LobbyBotController = $LobbyBotController
 ## scenes/board/modules/README.md, `gamepad_board_nav.gd` row.
 @onready var nav: GamepadBoardNav = $GamepadBoardNav
-## scenes/board/modules/README.md, `total_breakdown_chips.gd` row.
-@onready var total_breakdown_chips: TotalBreakdownChips = $TotalBreakdownChips
+## scenes/board/modules/README.md, `total_breakdown_badges.gd` row.
+@onready var total_breakdown_badges: TotalBreakdownBadges = $TotalBreakdownBadges
 ## Spotlight / controller-nav name table (public: the lesson runner reads it).
 @onready var board_targets: BoardTargets = $BoardTargets
 @onready var board_editor_overlay: BoardEditorOverlayUI = $BoardEditorOverlay
