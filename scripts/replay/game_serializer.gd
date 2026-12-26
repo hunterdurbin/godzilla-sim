@@ -242,7 +242,7 @@ static func load_mode(mode_str: String, fallback: NetworkManager.Mode) -> Networ
 ## MatchFactory.setup_from_save restores, and the table's per-seat bot
 ## difficulties and format from `config` (the match's SessionConfig), which
 ## local_table_from_save rebuilds, and each seat's `deck_picks`, which
-## restore_deck_picks replays. A Head-to-head save carries none of them:
+## LocalTableSetup.apply_save replays. A Head-to-head save carries none of them:
 ## it is the save written before them, read as Head-to-head. `deck_names`
 ## holds one per seat.
 static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0, config: SessionConfig = null) -> Dictionary:
@@ -310,21 +310,45 @@ static func local_table_from_save(data: Dictionary) -> LocalTableSetup:
 	return setup
 
 
-## Put an All Together save's per-seat deck picks back into DecklistManager's
-## selections, where a rematch reads them (hunterdurbin/godzilla-sim-issue-tracker#342).
-## A save with none (written before them, or Head-to-head) leaves the
-## selections as they are.
-static func restore_deck_picks(data: Dictionary) -> void:
-	if not is_all_together_save(data) or not data.has("deck_picks"):
-		return
-	DecklistManager.clear_selections()
-	var picks: Array = data["deck_picks"]
-	for seat in range(mini(picks.size(), DecklistManager.SEATS)):
-		var pick: Dictionary = picks[seat]
-		if pick.is_empty():
-			continue
-		DecklistManager.set_player_deck_from_entries(seat, str(pick["deck_name"]),
-				pick["monster_entries"], pick["main_entries"])
+## The per-seat deck picks an All Together save carries
+## (hunterdurbin/godzilla-sim-issue-tracker#342), one per saved seat in seat
+## order: {"deck_name", "monster_entries", "main_entries"} (entries rebuilt as
+## {"card_number": String, "quantity": int}), {} for a seat with no pick or a
+## malformed one. [] for a Head-to-head save or one written before them. Pure:
+## LocalTableSetup.apply_save puts them back into DecklistManager.
+## Note: an All Together save from before deck_picks, loaded and saved again,
+## records whatever the menu selections are at that moment.
+static func deck_picks_from_save(data: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not is_all_together_save(data) or not data.get("deck_picks") is Array:
+		return out
+	for pick: Variant in data["deck_picks"]:
+		out.append(_clean_deck_pick(pick))
+	return out
+
+
+static func _clean_deck_pick(pick: Variant) -> Dictionary:
+	if not pick is Dictionary or not (pick as Dictionary).get("deck_name") is String:
+		return {}
+	var monster: Variant = _clean_entries((pick as Dictionary).get("monster_entries"))
+	var main: Variant = _clean_entries((pick as Dictionary).get("main_entries"))
+	if monster == null or main == null:
+		return {}
+	return {"deck_name": pick["deck_name"], "monster_entries": monster, "main_entries": main}
+
+
+## `entries` as [{"card_number": String, "quantity": int}], null when it is not
+## a list of well-formed entries.
+static func _clean_entries(entries: Variant) -> Variant:
+	if not entries is Array:
+		return null
+	var out: Array = []
+	for entry: Variant in entries:
+		if not entry is Dictionary or not entry.get("card_number") is String \
+				or not (entry.get("quantity") is float or entry.get("quantity") is int):
+			return null
+		out.append({"card_number": str(entry["card_number"]), "quantity": int(entry["quantity"])})
+	return out
 
 
 # -- Versioned directory helpers --

@@ -24,7 +24,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `match_view.gd` / `host_match_view.gd` / `client_match_view.gd` | `MatchView` — the match as this screen shows it, on `GameSession.match` — and its two adapters: `HostMatchView` (the engine) and `ClientMatchView` (the state broadcasts); see § The match view |
 | `seat_container.gd` | Seat/player-slot mapping helper for board layouts |
 | `session_config.gd` / `net_context.gd` | Per-match configuration and network-context plumbing |
-| `local_table_setup.gd` | `LocalTableSetup` — a local All Together table as `scenes/menus/AllTogetherSetup` leaves it on `NetworkManager.local_table` (you plus 2–3 bots in the order added, each bot's difficulty, the format); `SessionConfig.from_singletons` seats it in Solo v Bot mode, decks from DecklistManager's per-seat selections (hunterdurbin/godzilla-sim-issue-tracker#234) |
+| `local_table_setup.gd` | `LocalTableSetup` — a local All Together table as `scenes/menus/AllTogetherSetup` leaves it on `NetworkManager.local_table` (you plus 2–3 bots in the order added, each bot's difficulty, the format); `SessionConfig.from_singletons` seats it in Solo v Bot mode; `LocalTableSetup.apply_save(data)` parks the table a save was taken at (Extras Load Game, F4 Load/Turn…), decks from DecklistManager's per-seat selections (hunterdurbin/godzilla-sim-issue-tracker#234), which `apply_save` first restores from an All Together save's `deck_picks` (#342) |
 | `state_codec.gd` | State encode/decode helpers used by sync |
 | `bound_label.gd` / `session_bound_label.gd` | Label bindings that track session state values |
 
