@@ -90,6 +90,11 @@ func decide_action(_valid_actions: Array) -> Array:
 	return [first["action"], first["params"]]
 
 
+## Forget the cached plan, so the next prompt searches again.
+func drop_plan() -> void:
+	_plan.clear()
+
+
 ## A plan step that plays a specific hand card must still point at the same
 ## card in the live hand (a mid-turn draw can differ from the rollout's).
 func _step_card_matches(bot: BotPlayer, step: Dictionary) -> bool:
@@ -406,6 +411,9 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 	var near_winning := player.monster_zone >= 6
 	var z8_blocked := opponent.zone_has_battle_card(7)
 	var out: Array[Dictionary] = []
+	# The live bot: it remembers the plays the engine cancelled this main
+	# phase, which every depth of the search shares.
+	var bot: BotPlayer = _bot_ref.get_ref()
 
 	# Combo awareness: inject the active combo's forced next action as the
 	# first candidate and keep its reserved pieces out of the generic pools
@@ -424,15 +432,20 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 			var combo_idx: int = combo_params.get("hand_index", -1)
 			if combo_idx >= 0 and combo_idx < player.hand.size():
 				combo_card = player.hand[combo_idx]
-			out.append(_candidate(combo_action[0], combo_params, combo_card))
+			if not bot.is_card_play_cancelled(combo_action[0], combo_card,
+					combo_params.get("zone_index", -1)):
+				out.append(_candidate(combo_action[0], combo_params, combo_card))
 
 	if CardEnums.ActionType.PLAY_MONSTER in valid:
 		for idx in re.get_playable_monsters(player):
+			if bot.is_card_play_cancelled(CardEnums.ActionType.PLAY_MONSTER, player.hand[idx]):
+				continue
 			out.append(_candidate(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": idx}, player.hand[idx]))
 
 	if CardEnums.ActionType.PLAY_STRATEGY in valid:
 		var strategy_pool := re.get_playable_strategy_cards(player).filter(
-				func(idx: int) -> bool: return idx not in combo_reserved)
+				func(idx: int) -> bool: return idx not in combo_reserved \
+						and not bot.is_card_play_cancelled(CardEnums.ActionType.PLAY_STRATEGY, player.hand[idx]))
 		var strategy_order := _score_hand_indices(strategy_pool, policy, player, opponent, near_winning, z8_blocked)
 		for i in range(mini(config.kaiju_strategy_candidates, strategy_order.size())):
 			var idx: int = strategy_order[i]
@@ -440,12 +453,16 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 					BotPlayer.strategy_play_params(player, idx), player.hand[idx]))
 
 	if CardEnums.ActionType.PLAY_BATTLE in valid:
+		# A card cancelled in every zone it may go to takes no candidate slot.
 		var battle_pool := re.get_playable_battle_cards(player, opponent).filter(
-				func(idx: int) -> bool: return idx not in combo_reserved)
+				func(idx: int) -> bool: return idx not in combo_reserved \
+						and not bot.open_zones(player.hand[idx],
+								re.get_valid_zones_for_card(player.hand[idx], player, opponent)).is_empty())
 		var battle_order := _score_hand_indices(battle_pool, policy, player, opponent, near_winning, z8_blocked)
 		for i in range(mini(config.kaiju_battle_candidates, battle_order.size())):
 			var idx: int = battle_order[i]
-			var zones: Array[int] = re.get_valid_zones_for_card(player.hand[idx], player, opponent)
+			var zones: Array[int] = bot.open_zones(player.hand[idx],
+					re.get_valid_zones_for_card(player.hand[idx], player, opponent))
 			var remaining: Array[int] = zones.duplicate()
 			for k in range(mini(config.kaiju_zone_candidates, zones.size())):
 				var zone: int = policy._pick_battle_zone(remaining, player, opponent, player.hand[idx])
@@ -477,7 +494,7 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 					func() -> Array[int]: return queries.get_counted_zone_cps(pid))
 			var dump_zone: int = -1
 			var dump_zone_cp: int = 0
-			for z in re.get_valid_zones_for_card(dump_card, player, opponent):
+			for z in bot.open_zones(dump_card, re.get_valid_zones_for_card(dump_card, player, opponent)):
 				if not player.zone_has_cards(z):  # any card: playing onto it cycles it out
 					continue
 				if rollout.tm.effect_handler.queries.should_stack_on_play(pid, dump_card, z):
@@ -506,7 +523,8 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 	if CardEnums.ActionType.INVADE in valid:
 		var invade_indices: Array[int] = []
 		invade_indices.assign(re.get_discardable_cards_for_invade(player, opponent).filter(
-				func(idx: int) -> bool: return idx not in invade_excludes))
+				func(idx: int) -> bool: return idx not in invade_excludes \
+						and not bot.is_card_play_cancelled(CardEnums.ActionType.INVADE, player.hand[idx])))
 		var prefers := policy.invasion_cost_preference(player) if not invade_indices.is_empty() else Callable()
 		for steps_wanted in [2, 1]:
 			var best_idx: int = -1
