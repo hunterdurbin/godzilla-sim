@@ -176,8 +176,10 @@ func test_a_showcased_card_holds_in_the_middle_of_the_board_half_its_height() ->
 	_queue.enqueue(_flight("MID", LogPlace.location(0, LogPlace.AREA_DECK),
 			LogPlace.location(0, LogPlace.AREA_ZONE, 2), CardFlight.CAUSE_PLAY_BATTLE, 1))
 	_seat0.sync_to_state(States.make_state({"p0": {"zone_cards": {2: card}}}).players[0])
-	# Mid-hold: past the travel in (FLIGHT_TIME / 8), before the hold ends.
-	await get_tree().create_timer(FlightQueue.FLIGHT_TIME / 8.0 + 0.05).timeout
+	# Wait for the hold itself (the card at the middle, at its showcase
+	# size) rather than a frame or time count, which samples mid-travel
+	# when a CI frame runs long (hunterdurbin/godzilla-sim-issue-tracker#331).
+	await _until(_holding_mid_board)
 
 	assert_int(_queue._flying.size()).is_equal(1)
 	if _queue._flying.size() == 1:
@@ -327,3 +329,14 @@ func _drained() -> void:
 			return
 		await get_tree().process_frame
 	fail("the flight queue never drained")
+
+
+## Whether the one flying card is held at the board's middle, half the
+## board's height (the Showcase hold, not the travel in or out).
+func _holding_mid_board() -> bool:
+	if _queue._flying.size() != 1:
+		return false
+	var drawn: Rect2 = PlayerBoardScriptRef.drawn_rect(_queue._flying[0])
+	var board: Rect2 = _root.get_global_rect()
+	return drawn.get_center().distance_to(board.get_center()) <= 1.0 \
+			and absf(drawn.size.y - board.size.y * FlightQueue.SHOWCASE_HEIGHT) <= 1.0
