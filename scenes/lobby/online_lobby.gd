@@ -11,6 +11,10 @@ extends Control
 ## code, the other joins, both submit a deck, and the SERVER starts the
 ## match (scene change driven by NetworkManager on START; no start button).
 
+## The joiner's seat: the host seats itself 0 and its one client 1
+## (NetworkManager._on_peer_connected).
+const CLIENT_SEAT := 1
+
 @onready var host_button: Button = $CenterContainer/VBoxContainer/HostPanel/HostButton
 @onready var code_label: Label = $CenterContainer/VBoxContainer/HostPanel/CodeLabel
 @onready var copy_button: Button = $CenterContainer/VBoxContainer/HostPanel/CopyButton
@@ -133,6 +137,11 @@ func _on_deck_selected(deck_name: String) -> void:
 		var data := DecklistManager.load_decklist(deck_name)
 		if data.is_empty():
 			return
+		# Record our own pick under the seat the host records it in
+		# (_rpc_send_deck_data), as public_lobby.gd does, so this screen's
+		# rematch pick shows the deck Rematch plays
+		# (hunterdurbin/godzilla-sim-issue-tracker#356).
+		DecklistManager.select_deck_for_player(CLIENT_SEAT, deck_name)
 		var payload := JSON.stringify({
 			"deck_name": deck_name,
 			"monster": data["monster"],
@@ -198,7 +207,7 @@ func _rpc_send_deck_data(payload_json: String) -> void:
 	_client_deck_name = data.get("deck_name", "Unknown")
 	var monster_entries: Array = data.get("monster", [])
 	var main_entries: Array = data.get("main", [])
-	DecklistManager.set_player_deck_from_entries(1, _client_deck_name, monster_entries, main_entries)
+	DecklistManager.set_player_deck_from_entries(CLIENT_SEAT, _client_deck_name, monster_entries, main_entries)
 	_client_deck_received = true
 	_update_start_button()
 
@@ -237,6 +246,10 @@ func _on_seated(_room: String, _player_id: int) -> void:
 
 
 func _send_deck(deck_name: String) -> void:
+	# Our own pick, under the seat the server gave us, as public_lobby.gd
+	# records it (hunterdurbin/godzilla-sim-issue-tracker#356).
+	if NetworkManager.local_player_id >= 0:
+		DecklistManager.select_deck_for_player(NetworkManager.local_player_id, deck_name)
 	if NetworkManager.send_deck_to_server(deck_name):
 		_deck_sent = true
 		status_label.text = tr("STR_LAN_DECK_SENT_FMT") % deck_name

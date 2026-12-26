@@ -145,6 +145,26 @@ func get_player_deck_entries(player_id: int) -> Dictionary:
 	}
 
 
+## Whether a seat's selection holds the same cards as the deck of its name on
+## disk (false when there is none). A loaded save's picks may not
+## (hunterdurbin/godzilla-sim-issue-tracker#356).
+func selection_matches_disk(player_id: int) -> bool:
+	var picked := get_player_deck_entries(player_id)
+	if picked.is_empty():
+		return false
+	var data := load_decklist(picked["deck_name"])
+	if data.is_empty():
+		return false
+	# The disk monsters go through the build a selection did (unknown cards
+	# dropped), so both sides count the same cards.
+	var disk_monsters: Array = []
+	for card: Dictionary in _build_monster_deck(data["monster"]):
+		disk_monsters.append({"card_number": card["id"], "quantity": 1})
+	return same_deck_contents(
+			{"monster": picked["monster_entries"], "main": picked["main_entries"]},
+			{"monster": disk_monsters, "main": data["main"]})
+
+
 func get_player_monster_deck(player_id: int) -> Array[Dictionary]:
 	if _player_decks[player_id] == null:
 		return []

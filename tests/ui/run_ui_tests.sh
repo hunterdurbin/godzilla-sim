@@ -61,6 +61,7 @@ main() {
 		"LessonPlaythroughTest|LESSON PLAYTHROUGH TEST: PASS|"
 		"LessonRunnerTeardownTest|LESSON RUNNER TEARDOWN: PASS|--verbose"
 		"LessonSelectPadNavTest|LESSON_SELECT_PAD_NAV_TEST_PASS|"
+		"RematchPickerPadNavTest|REMATCH_PICKER_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"ReplayViewerAtPadNavTest|REPLAY_VIEWER_AT_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"ReplayViewerPadNavTest|REPLAY_VIEWER_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"StrategyZoneChoiceTest|STRATEGY_ZONE_CHOICE_PASS|--quit-after 3000"

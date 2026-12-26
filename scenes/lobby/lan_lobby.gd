@@ -1,5 +1,9 @@
 extends Control
 
+## The joiner's seat: the host seats itself 0 and its one client 1
+## (NetworkManager._on_peer_connected).
+const CLIENT_SEAT := 1
+
 @onready var host_button: Button = $CenterContainer/VBoxContainer/HostPanel/HostButton
 @onready var port_edit: LineEdit = $CenterContainer/VBoxContainer/HostPanel/PortEdit
 @onready var join_button: Button = $CenterContainer/VBoxContainer/JoinPanel/JoinButton
@@ -150,6 +154,11 @@ func _on_deck_selected(deck_name: String) -> void:
 		var data := DecklistManager.load_decklist(deck_name)
 		if data.is_empty():
 			return
+		# Record our own pick under the seat the host records it in
+		# (_rpc_send_deck_data), as public_lobby.gd does, so this screen's
+		# rematch pick shows the deck Rematch plays
+		# (hunterdurbin/godzilla-sim-issue-tracker#356).
+		DecklistManager.select_deck_for_player(CLIENT_SEAT, deck_name)
 		var payload := JSON.stringify({
 			"deck_name": deck_name,
 			"monster": data["monster"],
@@ -200,7 +209,7 @@ func _rpc_send_deck_data(payload_json: String) -> void:
 	_client_deck_name = data.get("deck_name", "Unknown")
 	var monster_entries: Array = data.get("monster", [])
 	var main_entries: Array = data.get("main", [])
-	DecklistManager.set_player_deck_from_entries(1, _client_deck_name, monster_entries, main_entries)
+	DecklistManager.set_player_deck_from_entries(CLIENT_SEAT, _client_deck_name, monster_entries, main_entries)
 	_client_deck_received = true
 	_update_start_button()
 

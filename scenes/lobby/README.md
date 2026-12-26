@@ -22,3 +22,14 @@ All connection state lives in the `NetworkManager` autoload
 (`game_starting`, `server_seated`, `server_lobby_update`,
 `connection_failed`, `version_mismatch`, …). The match itself starts when
 NetworkManager loads `scenes/board/GameBoard.tscn`.
+
+## Deck picks
+
+Every lobby records this screen's own pick in `DecklistManager` under its
+own seat, not only the host's: the host as seat 0; a LAN or relay client as
+seat 1 (`CLIENT_SEAT`, the seat `NetworkManager._on_peer_connected` gives
+the joiner), besides sending it to the host, which records it there too;
+a dedicated-server or public-lobby player under the seat the server gave it
+(`NetworkManager.local_player_id`). The end screen's rematch deck pick reads
+it, so it shows the deck Rematch plays
+(hunterdurbin/godzilla-sim-issue-tracker#356).
