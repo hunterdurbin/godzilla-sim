@@ -354,6 +354,13 @@ bot or a lesson's scripted seat. The host's board only shows what it hands
 to the seats played there (ADR 0014).
 _Avoid_: Host board (for the flow), game driver, match runner
 
+**Remote prompt**:
+What the host is waiting for a remote seat to answer: an engine choice, that
+seat's game action, or an advance confirmation. At most one is open at a time.
+It stays open until the seat gives a legal answer, and is sent again when that
+player reconnects.
+_Avoid_: Pending interaction, remote request
+
 **Declining a rematch**:
 Leaving the room once the match is over. There is no other way to refuse: a
 player who declines does not return to that room, so no rematch follows.
