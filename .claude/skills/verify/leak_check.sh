@@ -24,7 +24,8 @@
 # driver finished every match, Godot exited and LEAKED is at most $LEAK_MAX
 # (default 0); else `LEAK CHECK FAIL (...)` (exit 1) with a by-class tally
 # and the first leaked instances. LEAKED / COROUTINES: harness_count_leaks
-# in tests/harness/lib.sh. A SCRIPT ERROR or Parse Error fails it too.
+# in tests/harness/lib.sh. A SCRIPT ERROR, a Parse Error or the plain engine
+# `ERROR: Parameter "obj" is null` fails it too.
 # Logs: $LOGDIR if set, else a fresh mktemp dir (printed); godot.log in it.
 # Wedge guard: tests/lib/wait_verdict.sh, killed after $LEAK_TIMEOUT
 # seconds (default 300) without the driver's DONE, or 30 s after it without
@@ -108,6 +109,12 @@ main() {
 	if [ -n "$errors" ]; then
 		echo "$errors"
 		why="${why:+$why; }a SCRIPT ERROR or Parse Error"
+		status=1
+	fi
+	local null_obj
+	null_obj=$(grep -c 'Parameter "obj" is null' "$log")
+	if [ "$null_obj" -gt 0 ]; then
+		why="${why:+$why; }$null_obj engine error(s) 'Parameter \"obj\" is null' (a freed object used)"
 		status=1
 	fi
 	if grep -q "^\[LeakCheck\] FAIL" "$log"; then
