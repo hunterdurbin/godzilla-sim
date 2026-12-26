@@ -523,7 +523,7 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 		var zone_card := player.get_zone_top_card(i)
 		if not zone_card.is_empty():
 			if _cannot_engage(player_id, zone_card, max_restricted_rank):
-				ModifierBreakdown.append_base(breakdown[i], "cp_no_engage", 0, zone_card, i, player_id, "z%d" % i)
+				ModifierBreakdown.append_base(breakdown[i], "cp_no_engage", 0, zone_card, i, player_id, BoardLocation.zone(player_id, i))
 			var effect := get_effect(zone_card)
 			if effect:
 				var ctx := _build_context(player_id, zone_card)
@@ -531,8 +531,8 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 				# the same sum (the card dict stores 0).
 				if has_trigger(zone_card, "get_variable_counter_power"):
 					ModifierBreakdown.append_base(breakdown[i], "cp_var_base",
-						effect.get_variable_counter_power(ctx), zone_card, i, player_id, "z%d" % i)
-				ModifierBreakdown.append(breakdown[i], "cp", effect.get_counter_power_modifier(ctx), zone_card, i, player_id, "z%d" % i)
+						effect.get_variable_counter_power(ctx), zone_card, i, player_id, BoardLocation.zone(player_id, i))
+				ModifierBreakdown.append(breakdown[i], "cp", effect.get_counter_power_modifier(ctx), zone_card, i, player_id, BoardLocation.zone(player_id, i))
 
 	# Field CP modifiers (bonuses a card grants to other zones): this
 	# player's battle cards, monster (e.g. EBP02-021, 041, 043) and
@@ -556,7 +556,7 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 		for zone_idx in opp_mods:
 			if zone_idx >= 0 and zone_idx < 8:
 				ModifierBreakdown.append(breakdown[zone_idx], "cp", opp_mods[zone_idx], opp_monster, zone_idx,
-						opponent.player_id, "monster")
+						opponent.player_id, BoardLocation.monster(opponent.player_id))
 
 	# Rule 5.19.1 double, applied: the fixed increase each battle card got
 	# when the doubling effect was first applied (ValueChange.
@@ -570,7 +570,7 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 			for inc: Dictionary in ValueChange.turn_cp_increases(zone_card, game_state.turn_number):
 				ModifierBreakdown.append(breakdown[i], "cp_double", int(inc["amount"]),
 						{"id": inc["source_id"], "name": inc["source_name"]}, i,
-						int(inc["owner"]), str(inc["src_loc"]))
+						int(inc["owner"]), BoardLocation.read(inc["src_loc"]))
 
 	# Lasting counter-power modifiers ("+N counter power for the rest of the
 	# turn", LastingModifier): live turn only, like the applied doubles.
@@ -581,7 +581,7 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 		for mod: Dictionary in lasting_modifier.in_effect(zone_card, LastingModifier.Stat.COUNTER_POWER):
 			ModifierBreakdown.append(breakdown[i], "cp", int(mod["amount"]),
 					LastingModifier.source_card(mod), i,
-					int(mod["owner"]), str(mod["src_loc"]))
+					int(mod["owner"]), BoardLocation.read(mod["src_loc"]))
 
 	# Rule 5.19.1 double, projected: a counter view before that counter phase
 	# has begun shows the increase EBP02-029's "at the beginning of the
@@ -602,7 +602,7 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 					var base_cp: int = player.get_zone_top_card(zone_idx).get("counter_power", 0)
 					ModifierBreakdown.append(breakdown[zone_idx], "cp_double",
 						ValueChange.double_increase(base_cp + ModifierBreakdown.sum(breakdown[zone_idx])),
-						opp_monster, zone_idx, opponent.player_id, "monster")
+						opp_monster, zone_idx, opponent.player_id, BoardLocation.monster(opponent.player_id))
 
 	return breakdown
 
@@ -618,15 +618,16 @@ func _append_field_cp_mods(breakdown: Array, player_id: int, source_owner_id: in
 	## An opponent's card is asked with `player_id` as its ctx.opponent
 	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
 	var source_owner := game_state.players[source_owner_id]
-	var sources: Array = []  # [card, src_loc]
+	var sources: Array = []  # [card, BoardLocation]
 	for i in range(8):
 		var zone_card := source_owner.get_zone_top_card(i)
 		if not zone_card.is_empty():
-			sources.append([zone_card, "z%d" % i])
-	sources.append([source_owner.current_monster, "monster"])
-	for sz_card in source_owner.strategy_zones:
+			sources.append([zone_card, BoardLocation.zone(source_owner_id, i)])
+	sources.append([source_owner.current_monster, BoardLocation.monster(source_owner_id)])
+	for si in range(source_owner.strategy_zones.size()):
+		var sz_card: Dictionary = source_owner.strategy_zones[si]
 		if not sz_card.is_empty():
-			sources.append([sz_card, "strategy"])
+			sources.append([sz_card, BoardLocation.strategy(source_owner_id, si)])
 	for source: Array in sources:
 		var card: Dictionary = source[0]
 		var effect := get_effect(card)
@@ -711,10 +712,10 @@ func get_threat_level_breakdown(player_id: int) -> Array:
 		if has_trigger(player.current_monster, "get_variable_threat_level"):
 			ModifierBreakdown.append_base(entries, "threat_var_base",
 				me.get_variable_threat_level(monster_ctx),
-				player.current_monster, -1, player_id, "monster")
+				player.current_monster, -1, player_id, BoardLocation.monster(player_id))
 		ModifierBreakdown.append(entries, "threat",
 			me.get_threat_level_modifier(monster_ctx),
-			player.current_monster, -1, player_id, "monster")
+			player.current_monster, -1, player_id, BoardLocation.monster(player_id))
 
 	# Battle cards in zones (e.g. Crystal tokens grant +1000 TL)
 	for i in range(8):
@@ -723,15 +724,17 @@ func get_threat_level_breakdown(player_id: int) -> Array:
 			var ze := get_effect(zone_card)
 			if ze:
 				ModifierBreakdown.append(entries, "threat",
-					ze.get_threat_level_modifier(_build_context(player_id, zone_card)), zone_card, i, player_id, "z%d" % i)
+					ze.get_threat_level_modifier(_build_context(player_id, zone_card)), zone_card, i, player_id, BoardLocation.zone(player_id, i))
 
 	# Strategy cards
-	for sz_card in player.strategy_zones:
+	for si in range(player.strategy_zones.size()):
+		var sz_card: Dictionary = player.strategy_zones[si]
 		if not sz_card.is_empty():
 			var se := get_effect(sz_card)
 			if se:
 				ModifierBreakdown.append(entries, "threat",
-					se.get_threat_level_modifier(_build_context(player_id, sz_card)), sz_card, -1, player_id, "strategy")
+					se.get_threat_level_modifier(_build_context(player_id, sz_card)), sz_card, -1, player_id,
+					BoardLocation.strategy(player_id, si))
 
 	return entries
 
@@ -793,15 +796,17 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 		var ze := get_effect(zone_card)
 		if ze:
 			ModifierBreakdown.append(entries, "play_rank",
-				ze.get_hand_play_rank_modifier(_build_context(player_id, zone_card), card), zone_card, i, player_id, "z%d" % i)
+				ze.get_hand_play_rank_modifier(_build_context(player_id, zone_card), card), zone_card, i, player_id, BoardLocation.zone(player_id, i))
 
 	# Check active strategy cards (e.g. EBP02-039)
-	for sz_card in player.strategy_zones:
+	for si in range(player.strategy_zones.size()):
+		var sz_card: Dictionary = player.strategy_zones[si]
 		if not sz_card.is_empty():
 			var effect := get_effect(sz_card)
 			if effect:
 				ModifierBreakdown.append(entries, "play_rank",
-					effect.get_play_rank_modifier_for_card(_build_context(player_id, sz_card), card), sz_card, -1, player_id, "strategy")
+					effect.get_play_rank_modifier_for_card(_build_context(player_id, sz_card), card), sz_card, -1, player_id,
+					BoardLocation.strategy(player_id, si))
 
 	# The opponent's cards that change battle cards in this hand (EBP05-065).
 	if CardUtils.is_battle(card):
@@ -825,7 +830,7 @@ func get_opponent_battle_hand_rank_breakdown(player_id: int, card: Dictionary) -
 			ModifierBreakdown.append(entries, "play_rank",
 				get_effect(source).get_opponent_battle_hand_rank_modifier(
 						_build_context_against(opponent_id, source, player_id), card),
-				source, -1, opponent_id, "opponent")
+				source, -1, opponent_id, BoardLocation.of_card(game_state, opponent_id, source))
 	return entries
 
 
@@ -1601,7 +1606,7 @@ func get_field_rank_breakdown(player_id: int) -> Array:
 				var before: int = base_rank if applied == 0 else maxi(1, base_rank + applied)
 				var effective: int = maxi(1, base_rank + applied + rank_mod)
 				ModifierBreakdown.append(breakdown[i], "field_rank", effective - before,
-						opponent.current_monster, i, opponent_id, "monster")
+						opponent.current_monster, i, opponent_id, BoardLocation.monster(opponent_id))
 		applied += rank_mod
 	return breakdown
 
@@ -1721,7 +1726,7 @@ func get_strategy_hand_rank_breakdown(player_id: int, card: Dictionary) -> Array
 				ModifierBreakdown.append(entries, "play_rank",
 					effect.get_strategy_hand_rank_modifier(
 						_build_context_against(source_id, source.current_monster, player_id), card, player_id),
-					source.current_monster, -1, source_id, "monster")
+					source.current_monster, -1, source_id, BoardLocation.monster(source_id))
 		for i in range(8):
 			var zone_card := source.get_zone_top_card(i)
 			if zone_card.is_empty():
@@ -1733,5 +1738,5 @@ func get_strategy_hand_rank_breakdown(player_id: int, card: Dictionary) -> Array
 				ModifierBreakdown.append(entries, "play_rank",
 					ze.get_strategy_hand_rank_modifier(
 						_build_context_against(source_id, zone_card, player_id), card, player_id),
-					zone_card, -1, source_id, "z%d" % i)
+					zone_card, -1, source_id, BoardLocation.zone(source_id, i))
 	return entries

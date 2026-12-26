@@ -269,7 +269,7 @@ func test_5_19_1_double_breakdown_names_the_source() -> void:
 	assert_int(int(entries[0]["amount"])).is_equal(5000)
 	assert_str(str(entries[0]["source"])).is_equal("EBP02-029")
 	assert_int(int(entries[0]["owner"])).is_equal(1)
-	assert_str(str(entries[0]["src_loc"])).is_equal("monster")
+	assert_dict(entries[0]["src_loc"]).is_equal(BoardLocation.monster(1))
 
 
 func test_5_19_1_double_is_projected_in_counter_views_before_it_resolves() -> void:

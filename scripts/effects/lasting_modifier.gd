@@ -46,7 +46,7 @@ enum Duration {
 }
 
 ## Card-dict key: an Array of {stat, amount, turn, turn_player, source_id,
-## source_name, owner, src_loc}.
+## source_name, owner, src_loc (a BoardLocation)}.
 const KEY := "lasting_modifiers"
 
 
@@ -87,7 +87,7 @@ func apply(player_id: int, target: Dictionary, stat: Stat, amount: int, duration
 		"source_id": str(source.get("id", "")),
 		"source_name": str(source.get("name", "")),
 		"owner": source_owner,
-		"src_loc": ValueChange.source_location(game_state, source_owner, source),
+		"src_loc": BoardLocation.of_card(game_state, source_owner, source),
 	})
 	in_play[KEY] = entries
 	match stat:

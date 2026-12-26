@@ -10,8 +10,8 @@ extends RefCounted
 ##     "source_name": String,  # display-name fallback when the tr key is missing
 ##     "zone": int,            # affected zone index for per-zone stats, -1 otherwise
 ##     "owner": int,           # player id controlling the source card, -1 unknown
-##     "src_loc": String }     # source card's board location: "z<idx>", "monster",
-##                             # "strategy", or "" (hand/self/unknown)
+##     "src_loc": Dictionary } # source card's BoardLocation (BoardLocation.NONE =
+##                             # hand/self/unknown)
 ##
 ## "cp_var_base"/"threat_var_base" are variable printed BASE stats ("this
 ## card's counter power X is ..."): they count toward the same sums as
@@ -43,7 +43,7 @@ static func template_id(card_data: Dictionary) -> String:
 	return parts[0] if not parts.is_empty() else id
 
 
-static func entry(stat: String, amount: int, source_card: Dictionary, zone: int = -1, owner: int = -1, src_loc: String = "") -> Dictionary:
+static func entry(stat: String, amount: int, source_card: Dictionary, zone: int = -1, owner: int = -1, src_loc: Dictionary = {}) -> Dictionary:
 	return {
 		"stat": stat,
 		"amount": amount,
@@ -55,14 +55,14 @@ static func entry(stat: String, amount: int, source_card: Dictionary, zone: int 
 	}
 
 
-static func append(list: Array, stat: String, amount: int, source_card: Dictionary, zone: int = -1, owner: int = -1, src_loc: String = "") -> void:
+static func append(list: Array, stat: String, amount: int, source_card: Dictionary, zone: int = -1, owner: int = -1, src_loc: Dictionary = {}) -> void:
 	## Append an entry unless the contribution is zero.
 	if amount == 0:
 		return
 	list.append(entry(stat, amount, source_card, zone, owner, src_loc))
 
 
-static func append_base(list: Array, stat: String, amount: int, source_card: Dictionary, zone: int = -1, owner: int = -1, src_loc: String = "") -> void:
+static func append_base(list: Array, stat: String, amount: int, source_card: Dictionary, zone: int = -1, owner: int = -1, src_loc: Dictionary = {}) -> void:
 	## Like append() but keeps zero amounts — variable printed bases must stay
 	## visible (X = 0 is a real value, not "no modifier").
 	list.append(entry(stat, amount, source_card, zone, owner, src_loc))
@@ -229,7 +229,7 @@ static func zone_total_cp(q: EffectQueries, pid: int) -> Array:
 	var out: Array = []
 	for i in range(8):
 		var zone_entries: Array = []
-		append(zone_entries, "cp_total", int(mods[i]), player.get_zone_top_card(i), i, pid, "z%d" % i)
+		append(zone_entries, "cp_total", int(mods[i]), player.get_zone_top_card(i), i, pid, BoardLocation.zone(pid, i))
 		out.append(zone_entries)
 	return out
 
@@ -272,7 +272,7 @@ static func build_board(eh: EffectHandler, gs: GameState) -> Dictionary:
 
 		var monster_entries: Array = []
 		var monster_mod: int = in_cp_view(q, pid, func() -> int: return q.get_monster_cp_modifier(pid))
-		append(monster_entries, "cp", monster_mod, player.current_monster, -1, pid, "monster")
+		append(monster_entries, "cp", monster_mod, player.current_monster, -1, pid, BoardLocation.monster(pid))
 		monster_cp.append(monster_entries)
 
 		var strategy_slots: Array = []
@@ -280,7 +280,7 @@ static func build_board(eh: EffectHandler, gs: GameState) -> Dictionary:
 		for si in range(strategy_mods.size()):
 			var slot_entries: Array = []
 			if si < player.strategy_zones.size():
-				append(slot_entries, "cp", int(strategy_mods[si]), player.strategy_zones[si], -1, pid, "strategy")
+				append(slot_entries, "cp", int(strategy_mods[si]), player.strategy_zones[si], -1, pid, BoardLocation.strategy(pid, si))
 			strategy_slots.append(slot_entries)
 		strategy_cp.append(strategy_slots)
 	return {
@@ -330,14 +330,14 @@ static func zoom_entries(eh: EffectHandler, player_id: int, location: String, in
 		"monster":
 			var monster_mod: int = in_cp_view(q, player_id,
 					func() -> int: return q.get_monster_cp_modifier(player_id))
-			append(out, "cp", monster_mod, player.current_monster, -1, player_id, "monster")
+			append(out, "cp", monster_mod, player.current_monster, -1, player_id, BoardLocation.monster(player_id))
 			out.append_array(in_threat_view(q, player_id,
 					func() -> Array: return q.get_threat_level_breakdown(player_id)))
 		"strategy":
 			var mods: Array = in_cp_view(q, player_id,
 					func() -> Array: return q.get_strategy_cp_modifiers(player_id))
 			if index >= 0 and index < mods.size() and index < player.strategy_zones.size():
-				append(out, "cp", int(mods[index]), player.strategy_zones[index], -1, player_id, "strategy")
+				append(out, "cp", int(mods[index]), player.strategy_zones[index], -1, player_id, BoardLocation.strategy(player_id, index))
 		"hand":
 			if index >= 0 and index < player.hand.size():
 				out = hand_entries(eh, player_id, player.hand[index])
@@ -361,6 +361,8 @@ static func _normalize_value(value: Variant) -> void:
 		value["amount"] = int(value.get("amount", 0))
 		value["zone"] = int(value.get("zone", -1))
 		value["owner"] = int(value.get("owner", -1))
+		if value.has("src_loc"):
+			value["src_loc"] = BoardLocation.read(value["src_loc"])
 
 
 static func _per_player(breakdowns: Dictionary, key: String, player_id: int) -> Array:

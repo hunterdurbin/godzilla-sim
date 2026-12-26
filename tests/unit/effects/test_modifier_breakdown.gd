@@ -15,17 +15,17 @@ func _wire(state: GameState) -> EffectHandler:
 	return States.make_session(state)["effect_handler"]
 
 
-## owner -2 / src_loc "|skip|" = don't check (entries assembled outside the
-## queries layer).
-func _assert_entry(e: Dictionary, stat: String, amount: int, source: String, zone: int = -1, owner: int = -2, src_loc: String = "|skip|") -> void:
+## owner -2 / src_loc null = don't check (entries assembled outside the
+## queries layer); src_loc is a BoardLocation.
+func _assert_entry(e: Dictionary, stat: String, amount: int, source: String, zone: int = -1, owner: int = -2, src_loc: Variant = null) -> void:
 	assert_str(str(e.get("stat"))).is_equal(stat)
 	assert_int(int(e.get("amount"))).is_equal(amount)
 	assert_str(str(e.get("source"))).is_equal(source)
 	assert_int(int(e.get("zone"))).is_equal(zone)
 	if owner != -2:
 		assert_int(int(e.get("owner", -1))).is_equal(owner)
-	if src_loc != "|skip|":
-		assert_str(str(e.get("src_loc", ""))).is_equal(src_loc)
+	if src_loc != null:
+		assert_dict(BoardLocation.read(e.get("src_loc"))).is_equal(src_loc)
 
 
 func _assert_zone_cp_sums_match(handler: EffectHandler, player_id: int) -> void:
@@ -48,7 +48,7 @@ func test_zone_cp_own_effect_source() -> void:
 
 	var breakdown: Array = handler.queries.get_zone_cp_breakdown(0)
 	assert_int(breakdown[7].size()).is_equal(1)
-	_assert_entry(breakdown[7][0], "cp", 3000, "EBP01-017", 7, 0, "z7")
+	_assert_entry(breakdown[7][0], "cp", 3000, "EBP01-017", 7, 0, BoardLocation.zone(0, 7))
 	for i in range(7):
 		assert_int(breakdown[i].size()).is_equal(0)
 	_assert_zone_cp_sums_match(handler, 0)
@@ -67,7 +67,7 @@ func test_zone_cp_field_source_from_strategy() -> void:
 
 	var breakdown: Array = handler.queries.get_zone_cp_breakdown(0)
 	assert_int(breakdown[1].size()).is_equal(1)
-	_assert_entry(breakdown[1][0], "cp", 3000, "EBP04-082", 1, 0, "strategy")
+	_assert_entry(breakdown[1][0], "cp", 3000, "EBP04-082", 1, 0, BoardLocation.strategy(0, 0))
 	_assert_zone_cp_sums_match(handler, 0)
 
 	# Not active on the opponent's turn — entry disappears.
@@ -219,7 +219,7 @@ func test_strategy_hand_rank_source_and_filter() -> void:
 
 	var entries: Array = handler.queries.get_strategy_hand_rank_breakdown(0, held)
 	assert_int(entries.size()).is_equal(1)
-	_assert_entry(entries[0], "play_rank", 3, "EBP04-028", -1, 1, "monster")
+	_assert_entry(entries[0], "play_rank", 3, "EBP04-028", -1, 1, BoardLocation.monster(1))
 	assert_int(ModifierBreakdown.sum(entries)) \
 		.is_equal(handler.queries.get_strategy_hand_rank_modifier(0, held))
 
@@ -250,9 +250,9 @@ func test_strategy_hand_rank_one_entry_per_copy() -> void:
 
 	var entries: Array = handler.queries.get_strategy_hand_rank_breakdown(0, held)
 	assert_int(entries.size()).is_equal(3)
-	_assert_entry(entries[0], "play_rank", -2, "EBP04-068", -1, 0, "z1")
-	_assert_entry(entries[1], "play_rank", -2, "EBP04-068", -1, 0, "z3")
-	_assert_entry(entries[2], "play_rank", -2, "EBP04-068", -1, 0, "z5")
+	_assert_entry(entries[0], "play_rank", -2, "EBP04-068", -1, 0, BoardLocation.zone(0, 1))
+	_assert_entry(entries[1], "play_rank", -2, "EBP04-068", -1, 0, BoardLocation.zone(0, 3))
+	_assert_entry(entries[2], "play_rank", -2, "EBP04-068", -1, 0, BoardLocation.zone(0, 5))
 	assert_int(ModifierBreakdown.sum(entries)).is_equal(-6)
 	assert_int(handler.queries.get_strategy_hand_rank_modifier(0, held)).is_equal(-6)
 
@@ -353,7 +353,7 @@ func test_zone_cp_variable_base_entry() -> void:
 
 	var breakdown: Array = handler.queries.get_zone_cp_breakdown(0)
 	assert_int(breakdown[2].size()).is_equal(1)
-	_assert_entry(breakdown[2][0], "cp_var_base", 9000, "EBP04-047", 2, 0, "z2")
+	_assert_entry(breakdown[2][0], "cp_var_base", 9000, "EBP04-047", 2, 0, BoardLocation.zone(0, 2))
 	_assert_zone_cp_sums_match(handler, 0)
 	assert_int(handler.queries.get_effective_zone_cp(0, 2)).is_equal(9000)
 	assert_int(ModifierBreakdown.variable_zone_bases(breakdown)[2]).is_equal(9000)
@@ -369,7 +369,7 @@ func test_zone_cp_variable_base_zero_still_reported() -> void:
 
 	var breakdown: Array = handler.queries.get_zone_cp_breakdown(0)
 	assert_int(breakdown[2].size()).is_equal(1)
-	_assert_entry(breakdown[2][0], "cp_var_base", 0, "EBP04-047", 2, 0, "z2")
+	_assert_entry(breakdown[2][0], "cp_var_base", 0, "EBP04-047", 2, 0, BoardLocation.zone(0, 2))
 	assert_int(handler.queries.get_effective_zone_cp(0, 2)).is_equal(0)
 	assert_int(ModifierBreakdown.variable_zone_bases(breakdown)[2]).is_equal(0)
 
@@ -398,8 +398,8 @@ func test_variable_base_survives_engagement_gating_and_is_restricted() -> void:
 
 	var breakdown: Array = handler.queries.get_zone_cp_breakdown(0)
 	assert_int(breakdown[2].size()).is_equal(2)
-	_assert_entry(breakdown[2][0], "cp_no_engage", 0, "EBP04-047", 2, 0, "z2")
-	_assert_entry(breakdown[2][1], "cp_var_base", 9000, "EBP04-047", 2, 0, "z2")
+	_assert_entry(breakdown[2][0], "cp_no_engage", 0, "EBP04-047", 2, 0, BoardLocation.zone(0, 2))
+	_assert_entry(breakdown[2][1], "cp_var_base", 9000, "EBP04-047", 2, 0, BoardLocation.zone(0, 2))
 	# Non-engaging subtraction: 3 x 2000 printed + 9000 resolved X.
 	assert_int(handler.queries.get_non_engaging_cp(0)).is_equal(15000)
 	# Counter math (base total + modifiers - non-engaging) nets to zero.
@@ -422,7 +422,7 @@ func test_threat_variable_base_entry() -> void:
 
 	var entries: Array = handler.queries.get_threat_level_breakdown(0)
 	assert_int(entries.size()).is_equal(1)
-	_assert_entry(entries[0], "threat_var_base", 6000, "EBP04-031", -1, 0, "monster")
+	_assert_entry(entries[0], "threat_var_base", 6000, "EBP04-031", -1, 0, BoardLocation.monster(0))
 	assert_int(handler.get_threat_level_modifier(0)).is_equal(6000)
 	assert_int(handler.get_effective_threat_level(0)) \
 		.is_equal(state.players[0].get_threat_level() + 6000)
@@ -433,7 +433,7 @@ func test_threat_variable_base_entry() -> void:
 	state.players[0].clear_zone(1)
 	var zeroed: Array = handler.queries.get_threat_level_breakdown(0)
 	assert_int(zeroed.size()).is_equal(1)
-	_assert_entry(zeroed[0], "threat_var_base", 0, "EBP04-031", -1, 0, "monster")
+	_assert_entry(zeroed[0], "threat_var_base", 0, "EBP04-031", -1, 0, BoardLocation.monster(0))
 
 
 func test_hand_entries_include_variable_base_preview() -> void:
@@ -506,7 +506,7 @@ func test_zone_zoom_lists_the_total_cp_bonus_on_host_and_client() -> void:
 	var packed: Dictionary = ModifierBreakdown.build_all(handler, state, 0)
 	var client := ModifierBreakdown.collect(packed, 0, "zone", 2)
 	assert_int(client.size()).is_equal(1)
-	_assert_entry(client[0], "cp_total", 4000, "EBP05-022", 2, 0, "z2")
+	_assert_entry(client[0], "cp_total", 4000, "EBP05-022", 2, 0, BoardLocation.zone(0, 2))
 	for pid in 2:
 		for i in 8:
 			assert_array(ModifierBreakdown.zoom_entries(handler, pid, "zone", i)) \

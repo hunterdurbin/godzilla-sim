@@ -358,7 +358,7 @@ func _board_cp_in_view(q: EffectQueries, pid: int, discount: float) -> float:
 			continue
 		var fragile: int = 0
 		for entry in breakdown[zone_idx]:
-			if entry.get("src_loc", "") == "strategy":
+			if BoardLocation.area_of(BoardLocation.read(entry.get("src_loc"))) == BoardLocation.AREA_STRATEGY:
 				fragile += entry.get("amount", 0)
 		total += cp - discount * maxf(0.0, fragile)
 	return total

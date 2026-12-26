@@ -28,7 +28,7 @@ func _panel_texts() -> Array[String]:
 
 func test_total_cp_bonus_has_its_own_section() -> void:
 	var card: Dictionary = Real.instance("EBP05-022")
-	var entry := ModifierBreakdown.entry("cp_total", 4000, card, 2, 0, "z2")
+	var entry := ModifierBreakdown.entry("cp_total", 4000, card, 2, 0, BoardLocation.zone(0, 2))
 	_zoom.show_card(card, 0, [entry])
 	await await_idle_frame()
 
@@ -43,7 +43,7 @@ func test_total_cp_bonus_has_its_own_section() -> void:
 
 func test_negative_total_bonus_reads_as_a_loss() -> void:
 	var card: Dictionary = Real.instance("EBP05-022")
-	_zoom.show_card(card, 0, [ModifierBreakdown.entry("cp_total", -2000, card, 2, 0, "z2")])
+	_zoom.show_card(card, 0, [ModifierBreakdown.entry("cp_total", -2000, card, 2, 0, BoardLocation.zone(0, 2))])
 	await await_idle_frame()
 
 	var amount: Label = null
