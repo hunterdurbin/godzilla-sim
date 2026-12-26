@@ -1782,8 +1782,9 @@ func hide_badges_at(locs: Array) -> void:
 ## breakdown's rage band covers the stack. Through modulate, like
 ## hide_badges_at.
 func hide_rage_bonus(on: bool) -> void:
-	if rage_threat_label:
-		rage_threat_label.modulate.a = 0.0 if on else 1.0
+	for label: Label in [rage_label, rage_threat_label]:
+		if label:
+			label.modulate.a = 0.0 if on else 1.0
 
 
 func _card_at(loc: Dictionary) -> Control:

@@ -256,6 +256,17 @@ func _hover_target() -> Dictionary:
 	return {}
 
 
+## While the pad cursor opened this breakdown, its ring goes round the pill
+## that now covers the label (GamepadBoardNav.fit_cursor).
+func _fit_pad_cursor() -> void:
+	var nav: Node = _board.get("nav") if _board else null
+	if nav == null or not nav.has_method("fit_cursor") or not is_instance_valid(_open_board):
+		return
+	var label: Label = _open_board.threat_label if _open_threat else _open_board.cp_label
+	if label and nav.cursor_control() == label:
+		nav.fit_cursor(_pill.get_global_rect())
+
+
 func _badge_hovered() -> bool:
 	var hovered: Control = get_viewport().gui_get_hovered_control()
 	while hovered:
@@ -427,20 +438,6 @@ func _make_item(style: String) -> Control:
 	item.set_meta("style", style)
 	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(item)
-	if style == STYLE_RAGE:
-		var outline := Panel.new()
-		outline.name = "Outline"
-		outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var frame := StyleBoxFlat.new()
-		frame.draw_center = false
-		frame.border_color = THREAT_COLOR
-		frame.border_width_left = 2
-		frame.border_width_right = 2
-		frame.border_width_top = 2
-		frame.corner_radius_top_left = 4
-		frame.corner_radius_top_right = 4
-		outline.add_theme_stylebox_override("panel", frame)
-		item.add_child(outline)
 	var badge := PanelContainer.new()
 	badge.name = "Badge"
 	badge.mouse_filter = Control.MOUSE_FILTER_STOP if style == STYLE_STRUCK else Control.MOUSE_FILTER_IGNORE
@@ -606,13 +603,11 @@ func _caption_at(label: Label, right: float, top: float, inv: Transform2D) -> vo
 	label.position = inv * Vector2(right - label.size.x, top)
 
 
-## The rage band: an outline over the stack, the band across its middle
-## (kept clear of the label's pill), the running total above the band.
+## The rage band across the stack's middle (kept clear of the label's
+## pill), the running total above the band. The stack's own count and
+## "(+N)" fade while it shows (PlayerBoard.hide_rage_bonus): the band says both.
 func _place_rage(item: Control, stack: Rect2, inv: Transform2D) -> void:
 	item.position = Vector2.ZERO
-	var outline := item.get_node("Outline") as Control
-	outline.position = inv * stack.position
-	outline.size = stack.size
 	var badge := item.get_node("Badge") as Control
 	var size_now := badge.get_combined_minimum_size().max(Vector2(BAND_MIN_WIDTH, BAND_HEIGHT))
 	var view := get_viewport_rect().size
@@ -684,4 +679,5 @@ func _place_pill(inv: Transform2D) -> void:
 	pos.y = clampf(pos.y, 0.0, maxf(0.0, view.y - size_now.y))
 	_pill.position = inv * pos
 	_pill.size = size_now
+	_fit_pad_cursor()
 	_pill.visible = true

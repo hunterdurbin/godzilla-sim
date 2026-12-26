@@ -1588,6 +1588,16 @@ func browse_hovered_hand_card() -> Control:
 ## (pointer mode, another focus context on top, an overlay open). The lesson
 ## layer compares it with the step's targets on pad A
 ## (hunterdurbin/godzilla-sim-issue-tracker#190).
+## Puts the visible ring round `rect` (global) for the current element, as
+## TotalBreakdownBadges does while its pill covers the focused total label.
+## The next _update_cursor sizes it from the element again.
+func fit_cursor(rect: Rect2) -> void:
+	if _cursor == null or not _cursor.visible:
+		return
+	_cursor.global_position = rect.position - Vector2(CURSOR_PAD, CURSOR_PAD)
+	_cursor.size = rect.size + Vector2(CURSOR_PAD, CURSOR_PAD) * 2.0
+
+
 func cursor_control() -> Control:
 	if _element.is_empty() or not _is_active():
 		return null
