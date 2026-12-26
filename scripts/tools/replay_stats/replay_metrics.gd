@@ -10,8 +10,13 @@ extends RefCounted
 ## Game phases use the same latched high-water mark as KaijuEvaluator:
 ## once either monster has reached a zone threshold (or a turn threshold
 ## passes), the game stays in that phase even when monsters retreat.
+##
+## Head-to-head only: every metric assumes one opponent, so All Together
+## replays, and any with other than 2 seats, are skipped (is_supported).
+## N-seat metrics come with hunterdurbin/godzilla-sim-issue-tracker#237.
 
-const SCHEMA_VERSION: int = 1
+## 2: All Together and non-2-seat replays are left out of the report.
+const SCHEMA_VERSION: int = 2
 
 ## Metric key → BotConfig knob paths an agent should consider adjusting when
 ## the winner-minus-loser delta on that metric is large.
@@ -34,9 +39,19 @@ const PHASE_METRICS: Array[String] = [
 ]
 
 
+## Whether a replay file's dictionary is one these metrics read: a
+## Head-to-head game of 2 seats (a file naming no table or seat count is one).
+static func is_supported(replay: Dictionary) -> bool:
+	return ReplayData.seats_of(replay)["table"] == GameState.Table.HEAD_TO_HEAD \
+			and int(replay.get("seat_count", 2)) == 2
+
+
 ## One game → {file, seed, mode, bot_difficulty, winner_id, total_turns,
 ## per_turn: [...], phases: {early/mid/late: {p0: {...means}, p1: {...}}}}.
+## {} for a replay that is not supported (is_supported).
 static func analyze_game(replay: Dictionary, id_to_card: Callable) -> Dictionary:
+	if not is_supported(replay):
+		return {}
 	var snapshots: Array = replay.get("snapshots", [])
 	var turns: Dictionary = {} # turn_number -> {first, last, tokens: []}
 	var turn_order: Array[int] = []
@@ -108,8 +123,10 @@ static func analyze_game(replay: Dictionary, id_to_card: Callable) -> Dictionary
 
 
 ## Cross-game aggregate: win rates, per-phase winner-minus-loser deltas, and
-## ranked tuning signals with suggested BotConfig knobs.
+## ranked tuning signals with suggested BotConfig knobs. Skipped games (the
+## {} analyze_game returns) are not counted.
 static func aggregate(games: Array) -> Dictionary:
+	games = _analyzed(games)
 	var wins: Dictionary = {"p0": 0, "p1": 0, "draw": 0}
 	var reasons: Dictionary = {}
 	var total_turns: int = 0
@@ -177,6 +194,7 @@ static func aggregate(games: Array) -> Dictionary:
 
 
 static func to_markdown(report: Dictionary, games: Array) -> String:
+	games = _analyzed(games)
 	var md: Array[String] = []
 	var wr: Dictionary = report["win_rate"]
 	md.append("# Replay Stats Report")
@@ -223,6 +241,9 @@ static func to_markdown(report: Dictionary, games: Array) -> String:
 
 
 # --- Internals ---
+
+static func _analyzed(games: Array) -> Array:
+	return games.filter(func(game: Dictionary) -> bool: return not game.is_empty())
 
 ## Per-phase per-player means over the turns in that phase.
 static func _phase_summary(per_turn: Array[Dictionary]) -> Dictionary:

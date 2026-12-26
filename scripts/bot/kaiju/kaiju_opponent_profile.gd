@@ -7,6 +7,9 @@ extends RefCounted
 ## bot_simulation_runner never does — headless sim seed-determinism depends
 ## on config.kaiju_opponent_profile staying empty there.
 ##
+## Head-to-head replays only (ReplayMetrics.is_supported): All Together games
+## neither count nor take one of the MAX_GAMES slots.
+##
 ## compute_profile() is pure (fixture replay dicts in unit tests);
 ## build_for_opponent_async() adds the disk scan, spreading full JSON parses
 ## one per frame so match setup never hitches.
@@ -30,9 +33,15 @@ static func build_for_opponent_async(opponent_name: String, id_to_card: Callable
 		tree: SceneTree, opponent_deck: String = "") -> Dictionary:
 	if opponent_name in IGNORED_NAMES:
 		return {}
-	var candidates := _list_candidates(opponent_name)
+	var replays: Array = await load_replays(_list_candidates(opponent_name), tree)
+	return compute_profile(replays, opponent_name, id_to_card, opponent_deck)
+
+
+## The first MAX_GAMES supported replays among `paths`, in order, one full
+## parse per frame when a `tree` is given.
+static func load_replays(paths: Array[String], tree: SceneTree) -> Array:
 	var replays: Array = []
-	for path in candidates:
+	for path in paths:
 		if replays.size() >= MAX_GAMES:
 			break
 		if tree != null:
@@ -42,13 +51,14 @@ static func build_for_opponent_async(opponent_name: String, id_to_card: Callable
 			continue
 		var parsed: Variant = JSON.parse_string(f.get_as_text())
 		f.close()
-		if parsed is Dictionary:
+		if parsed is Dictionary and ReplayMetrics.is_supported(parsed):
 			replays.append(parsed)
-	return compute_profile(replays, opponent_name, id_to_card, opponent_deck)
+	return replays
 
 
 ## Pure core. `replays` is Array[Dictionary], newest-first. Games that don't
-## involve opponent_name, are sims, or have fewer than 2 turns are skipped.
+## involve opponent_name, are sims, are not supported, or have fewer than 2
+## turns are skipped.
 static func compute_profile(replays: Array, opponent_name: String,
 		id_to_card: Callable, opponent_deck: String = "") -> Dictionary:
 	if opponent_name in IGNORED_NAMES:
@@ -59,7 +69,7 @@ static func compute_profile(replays: Array, opponent_name: String,
 	var weight_total: float = 0.0
 	for i in range(replays.size()):
 		var replay: Dictionary = replays[i]
-		if str(replay.get("mode", "")) == "sim":
+		if str(replay.get("mode", "")) == "sim" or not ReplayMetrics.is_supported(replay):
 			continue
 		var names: Array = replay.get("player_names", [])
 		var opp_pid: int = names.find(opponent_name)

@@ -104,10 +104,43 @@ func test_aggregate_reports_win_rate_and_signals() -> void:
 	var report := ReplayMetrics.aggregate([game, game])
 	assert_float(report["win_rate"]["p0"]).is_equal(1.0)
 	assert_float(report["win_rate"]["p1"]).is_equal(0.0)
-	assert_int(report["schema_version"]).is_equal(1)
+	assert_int(report["schema_version"]).is_equal(2)
 	assert_bool(report["signals"].is_empty()).is_false()
 	var top: Dictionary = report["signals"][0]
 	assert_bool(top.has("suggested_knobs")).is_true()
 	# Markdown renders without error and mentions the win rate table.
 	var md := ReplayMetrics.to_markdown(report, [game, game])
 	assert_bool(md.contains("Winner vs loser by phase")).is_true()
+
+
+## _replay() as an All Together file would be: the table, the seat count and a
+## player state per seat (hunterdurbin/godzilla-sim-issue-tracker#347).
+func _all_together_replay(seats: int) -> Dictionary:
+	var replay := _replay()
+	replay["version"] = ReplayData.REPLAY_VERSION
+	replay["table"] = GameState.Table.ALL_TOGETHER
+	replay["seat_count"] = seats
+	replay["winner_id"] = seats - 1
+	for snap: Dictionary in replay["snapshots"]:
+		while (snap["players"] as Array).size() < seats:
+			snap["players"].append(_player(1, 0, 5, _empty_zones()))
+	return replay
+
+
+func test_analyze_game_skips_all_together_and_non_two_seat_replays() -> void:
+	for seats in [2, 3, 4]:
+		assert_dict(ReplayMetrics.analyze_game(_all_together_replay(seats), _lookup)).is_empty()
+	var three_seats := _replay()
+	three_seats["seat_count"] = 3
+	assert_dict(ReplayMetrics.analyze_game(three_seats, _lookup)).is_empty()
+
+
+func test_aggregate_leaves_skipped_games_out() -> void:
+	var game := ReplayMetrics.analyze_game(_replay(), _lookup)
+	var skipped := ReplayMetrics.analyze_game(_all_together_replay(4), _lookup)
+	var report := ReplayMetrics.aggregate([game, skipped])
+
+	assert_dict(report).is_equal(ReplayMetrics.aggregate([game]))
+	assert_int(report["source"]["game_count"]).is_equal(1)
+	assert_str(ReplayMetrics.to_markdown(report, [skipped, game])) \
+			.is_equal(ReplayMetrics.to_markdown(report, [game]))

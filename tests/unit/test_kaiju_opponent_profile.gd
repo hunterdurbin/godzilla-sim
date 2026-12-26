@@ -134,3 +134,47 @@ func test_deck_match_boost_applies() -> void:
 	var boosted := KaijuOpponentProfile.compute_profile(games, OPP, _card_lookup, "special")
 	# Boosting the (newest, 4000/card) game pulls the mean further up.
 	assert_float(boosted["cp_per_card"]).is_greater(neutral["cp_per_card"])
+
+
+## The fixture games as All Together files, the profiled player at seat 2
+## (hunterdurbin/godzilla-sim-issue-tracker#347).
+func _all_together_games(n: int) -> Array:
+	var games := _games(n)
+	for g: Dictionary in games:
+		g["table"] = GameState.Table.ALL_TOGETHER
+		g["seat_count"] = 3
+		g["player_names"] = ["Soda", "Kaiju", OPP]
+		g["deck_names"] = ["d1", "d2", "d3"]
+		g["winner_id"] = 2
+		for snap: Dictionary in g["snapshots"]:
+			snap["players"].append(_pstate(3))
+	return games
+
+
+func test_all_together_games_are_skipped() -> void:
+	assert_dict(KaijuOpponentProfile.compute_profile(
+			_all_together_games(3), OPP, _card_lookup, "d3")).is_empty()
+
+
+func test_all_together_games_leave_head_to_head_profile_unchanged() -> void:
+	var mixed := _all_together_games(3) + _games(3)
+
+	assert_dict(KaijuOpponentProfile.compute_profile(mixed, OPP, _card_lookup)) \
+			.is_equal(KaijuOpponentProfile.compute_profile(_games(3), OPP, _card_lookup))
+
+
+func test_all_together_files_take_no_scan_slot() -> void:
+	var paths: Array[String] = []
+	var games := _all_together_games(KaijuOpponentProfile.MAX_GAMES) + _games(3)
+	for i in range(games.size()):
+		var path := "user://test_profile_%d_%d.json" % [Time.get_ticks_usec(), i]
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(JSON.stringify(games[i], "\t"))
+		f.close()
+		paths.append(path)
+
+	var loaded: Array = await KaijuOpponentProfile.load_replays(paths, null)
+	for path in paths:
+		DirAccess.remove_absolute(path)
+
+	assert_int(loaded.size()).is_equal(3)
