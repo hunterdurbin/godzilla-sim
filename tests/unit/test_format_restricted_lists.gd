@@ -66,3 +66,60 @@ func test_same_named_different_cards_stay_legal() -> void:
 			if FormatValidator.is_card_valid_for_format(id, format_id):
 				assert_array(_errors(format_id, entries)).is_empty()
 				assert_dict(_invalid(format_id, entries)).is_empty()
+
+
+# --- get_card_limit: the deck builder's per-card limit query ---
+
+func _limit(format_id: String, card_id: String, main_entries: Array = [],
+		monster_entries: Array = []) -> Dictionary:
+	return FormatValidator.get_card_limit(format_id, card_id, monster_entries, main_entries)
+
+
+func test_limit_is_four_for_an_unlisted_card() -> void:
+	assert_dict(_limit("rumble_west", "ESD01-010")).is_equal({"limit": 4, "partner": ""})
+
+
+func test_limit_of_a_restricted_0_card_is_zero_in_every_printing() -> void:
+	for format_id in ["rumble_west", "rumble_east", "bulkzilla"]:
+		assert_int(_limit(format_id, "EBP01-079")["limit"]).is_equal(0)
+		assert_int(_limit(format_id, "EBP03-016+")["limit"]).is_equal(0)
+
+
+func test_limit_of_a_restricted_1_card_is_one() -> void:
+	assert_int(_limit("rumble_west", "EBP01-077")["limit"]).is_equal(1)
+	assert_int(_limit("rumble_east", "EBP01-077+")["limit"]).is_equal(1)
+	# Bulkzilla lists nothing as restricted_1.
+	assert_int(_limit("bulkzilla", "EBP01-077")["limit"]).is_equal(4)
+
+
+func test_unrestricted_has_no_format_limits() -> void:
+	for id in ["EBP01-079", "EBP03-016", "EBP01-077"]:
+		assert_int(_limit("unrestricted", id)["limit"]).is_equal(4)
+	var main := [{"card_number": "EBP02-003", "quantity": 1}]
+	assert_dict(_limit("unrestricted", "EBP03-035", main)).is_equal({"limit": 4, "partner": ""})
+
+
+func test_choice_pair_alone_has_the_normal_limit() -> void:
+	assert_int(_limit("rumble_west", "EBP02-003")["limit"]).is_equal(4)
+	var main := [{"card_number": "EBP02-003", "quantity": 2}]
+	assert_int(_limit("rumble_west", "EBP02-003", main)["limit"]).is_equal(4)
+
+
+func test_choice_partner_in_either_deck_drops_the_limit_to_zero() -> void:
+	var held := [{"card_number": "EBP02-003+", "quantity": 1}]
+	var blocked := {"limit": 0, "partner": "EBP02-003"}
+	assert_dict(_limit("rumble_west", "EBP03-035", held)).is_equal(blocked)
+	assert_dict(_limit("rumble_west", "EBP03-035", [], held)).is_equal(blocked)
+	var other := [{"card_number": "EBP03-035", "quantity": 1}]
+	assert_dict(_limit("rumble_east", "EBP02-003", other)).is_equal(
+			{"limit": 0, "partner": "EBP03-035"})
+
+
+func test_unlimited_copies_card_keeps_its_high_limit() -> void:
+	var id := ""
+	for cid: String in CardData.CARD_TEMPLATES:
+		if CardData.CARD_TEMPLATES[cid].get("unlimited_copies", false):
+			id = cid
+			break
+	assert_str(id).is_not_empty()
+	assert_int(_limit("unrestricted", id)["limit"]).is_equal(DeckValidator.UNLIMITED_COPIES)

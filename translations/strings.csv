@@ -658,6 +658,9 @@ STR_DB_FORMAT_INFO_CHOICE_RESTRICTED,Choice-Restricted Cards,選択制限カー�
 STR_DB_FORMAT_INFO_RESTRICTED_RULE,Limit of 1 copy per deck.,1デッキにつき1枚まで。
 STR_DB_FORMAT_INFO_RESTRICTED_0,Restricted Cards (0 copies),制限カード (0枚)
 STR_DB_FORMAT_INFO_RESTRICTED_0_RULE,Not allowed in this format (0 copies per deck).,このフォーマットでは使用不可 (1デッキにつき0枚)。
+STR_DB_LIMIT_BANNED_FMT,%s can't be added: 0 copies allowed in this format.,%s は追加できません: このフォーマットでは0枚までです。
+STR_DB_LIMIT_CHOICE_FMT,%s: choice restricted with %s.,%s: %s と選択制限の組です。
+STR_DB_LIMIT_REACHED_FMT,%s: limit of %d reached.,%s: 上限の%d枚に達しています。
 STR_DB_FORMAT_INFO_CHOICE_RULE,Paired cards cannot be used in the same deck.,ペアのカードは同じデッキで使用できません。
 STR_DS_SELECT_DECK,SELECT DECK,デッキを選択
 STR_DS_SELECT_YOUR_DECK,SELECT YOUR DECK,あなたのデッキを選択

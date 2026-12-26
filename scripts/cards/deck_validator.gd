@@ -18,6 +18,11 @@ const ERR_BELOW_MIN_RANK := "STR_VALIDATE_BELOW_MIN_RANK_FMT"
 const ERR_STRATEGY_COUNT := "STR_VALIDATE_STRATEGY_COUNT_FMT"
 const ERR_OVERLORD_IN_MAIN := "STR_VALIDATE_OVERLORD_IN_MAIN_FMT"
 
+## Copies of one card number allowed across monster + main decks.
+const MAX_COPIES := 4
+## What a card with `unlimited_copies` shows as its limit (a whole main deck).
+const UNLIMITED_COPIES := 50
+
 # --- Warning message translation keys ---
 const WARN_NO_SHARED_TRAITS := "STR_VALIDATE_NO_SHARED_TRAITS_FMT"
 const WARN_MULTIPLE_OVERLORDS := "STR_VALIDATE_MULTIPLE_OVERLORDS_FMT"
@@ -127,7 +132,7 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 
 	# --- Cross-deck copy limit ---
 	for cn in card_number_counts:
-		if card_number_counts[cn] > 4:
+		if card_number_counts[cn] > MAX_COPIES:
 			var tmpl: Dictionary = CardData.CARD_TEMPLATES.get(cn, {})
 			if not tmpl.get("unlimited_copies", false):
 				errors.append(Loc.t(ERR_COPY_LIMIT) % [cn, card_number_counts[cn]])
@@ -179,7 +184,7 @@ static func get_invalid_cards(monster_entries: Array, main_entries: Array, print
 		if allowed_colors.size() > 1 and not _has_allowed_color(tmpl, allowed_colors):
 			invalid[cn] = true
 		var base: String = cn.trim_suffix("+")
-		if card_number_counts.get(base, 0) > 4 and not tmpl.get("unlimited_copies", false):
+		if card_number_counts.get(base, 0) > MAX_COPIES and not tmpl.get("unlimited_copies", false):
 			invalid[cn] = true
 
 	# Main deck checks
@@ -202,7 +207,7 @@ static func get_invalid_cards(monster_entries: Array, main_entries: Array, print
 		if allowed_colors.size() > 1 and not _has_allowed_color(tmpl, allowed_colors):
 			invalid[cn] = true
 		var base: String = cn.trim_suffix("+")
-		if card_number_counts.get(base, 0) > 4 and not tmpl.get("unlimited_copies", false):
+		if card_number_counts.get(base, 0) > MAX_COPIES and not tmpl.get("unlimited_copies", false):
 			invalid[cn] = true
 		var card_type: int = tmpl.get("card_type", -1)
 		var traits: Array = CardData.get_printed_field(tmpl, "traits", printing, [])
@@ -217,6 +222,11 @@ static func get_invalid_cards(monster_entries: Array, main_entries: Array, print
 				invalid[cn] = true
 
 	return invalid
+
+
+static func copy_limit(template: Dictionary) -> int:
+	## The deck-building copy limit before any format list (FormatValidator).
+	return UNLIMITED_COPIES if template.get("unlimited_copies", false) else MAX_COPIES
 
 
 static func warnings(monster_entries: Array, main_entries: Array) -> Array[String]:

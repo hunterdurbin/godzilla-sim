@@ -60,6 +60,8 @@ var sort_option: OptionButton
 
 # --- Right panel: pool section ---
 var pool_count_label: Label
+var limit_notice_label: Label
+var _limit_notice_timer: Timer
 var pool_grid: GridContainer
 var pool_scroll: ScrollContainer
 
@@ -700,6 +702,24 @@ func _build_pool_section(parent: VBoxContainer) -> void:
 	pool_zoom_in_button = _make_zoom_button("+", "Zoom in pool")
 	header.add_child(pool_zoom_in_button)
 
+	# Why the last add was refused; hides itself again.
+	limit_notice_label = Label.new()
+	limit_notice_label.add_theme_font_size_override("font_size", 14)
+	limit_notice_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.2, 1))
+	limit_notice_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	limit_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	limit_notice_label.clip_text = true
+	limit_notice_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	limit_notice_label.mouse_filter = Control.MOUSE_FILTER_PASS # tooltip when trimmed
+	limit_notice_label.visible = false
+	header.add_child(limit_notice_label)
+
+	_limit_notice_timer = Timer.new()
+	_limit_notice_timer.one_shot = true
+	_limit_notice_timer.wait_time = LIMIT_NOTICE_SECONDS
+	_limit_notice_timer.timeout.connect(limit_notice_label.hide)
+	section.add_child(_limit_notice_timer)
+
 	# Scroll + grid
 	pool_scroll = ScrollContainer.new()
 	pool_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1127,6 +1147,7 @@ func _sort_by_type(a: Dictionary, b: Dictionary) -> bool:
 # ============================================================
 
 const POOL_BATCH_SIZE := 15
+const LIMIT_NOTICE_SECONDS := 4.0
 
 func _refresh_pool_display() -> void:
 	# Ordinal focus position, captured BEFORE the clear — restored (clamped)
@@ -1164,26 +1185,39 @@ func _load_pool_cards_batched(cards: Array[Dictionary], gen: int, restore_idx: i
 			return
 
 
-func _update_pool_badge(card_id: String) -> void:
+## Every pool card is refreshed, not only the clicked one: adding a card can
+## change another's limit (a choice-restricted partner, another printing).
+func _update_pool_badges() -> void:
 	for wrapper in pool_grid.get_children():
-		var card_node: Control = wrapper.get_child(0)
-		if card_node.card_data.get("id", "") != card_id:
-			continue
-		if _is_token(card_node.card_data):
-			break
-		# Remove old badge if present
-		for child in wrapper.get_children():
-			if child is Label:
-				child.queue_free()
-		# Update modulate and add new badge
-		var count := _get_card_count_in_deck(card_id)
-		var max_copies := _get_max_copies(card_node.card_data)
-		var at_max: bool = count >= max_copies
-		card_node.modulate = Color(0.5, 0.5, 0.5, 0.7) if at_max else Color.WHITE
-		if count > 0:
-			var badge := _create_badge("%d/%d" % [count, max_copies])
-			wrapper.add_child(badge)
-		break
+		if not wrapper.is_queued_for_deletion():
+			_apply_pool_badge(wrapper, wrapper.get_child(0))
+
+
+## "held/limit" on a pool card with copies in the deck or a limit the format
+## lowered; dimmed once no more copies fit.
+func _apply_pool_badge(wrapper: Control, card_node: Control) -> void:
+	var card_data: Dictionary = card_node.card_data
+	if _is_token(card_data):
+		return
+	var card_id: String = card_data.get("id", "")
+	var count := _get_card_count_in_deck(card_id)
+	var limit: int = _card_limit(card_id)["limit"]
+	var at_max: bool = count >= limit
+	card_node.modulate = Color(0.5, 0.5, 0.5, 0.7) if at_max else Color.WHITE
+
+	var badge: Label = null
+	for child in wrapper.get_children():
+		if child is Label and not child.is_queued_for_deletion():
+			badge = child
+	if count == 0 and limit >= DeckValidator.copy_limit(card_data):
+		if badge:
+			badge.queue_free()
+		return
+	var text := "%d/%d" % [count, limit]
+	if badge:
+		badge.text = text
+	else:
+		wrapper.add_child(_create_badge(text))
 
 
 func _create_card_wrapper(card_data: Dictionary, is_pool: bool, deck_qty: int = 0) -> PanelContainer:
@@ -1286,13 +1320,7 @@ func _create_card_wrapper(card_data: Dictionary, is_pool: bool, deck_qty: int = 
 			var badge := _create_badge("Token")
 			wrapper.add_child(badge)
 		else:
-			var count := _get_card_count_in_deck(card_data.get("id", ""))
-			var max_copies := _get_max_copies(card_data)
-			if count > 0:
-				var badge := _create_badge("%d/%d" % [count, max_copies])
-				wrapper.add_child(badge)
-				if count >= max_copies:
-					card_node.modulate = Color(0.5, 0.5, 0.5, 0.7)
+			_apply_pool_badge(wrapper, card_node)
 	else:
 		var is_monster_type: bool = card_data.get("card_type", -1) == CardEnums.CardType.MONSTER
 		var in_monster: bool = not _showing_monster_tab and _is_in_monster_deck(card_id)
@@ -1487,17 +1515,14 @@ func _on_pool_card_clicked(card_node: Control) -> void:
 	if _showing_monster_tab:
 		if card_data.get("card_type", -1) != CardEnums.CardType.MONSTER:
 			return
-		var displaced_id := _add_to_monster_deck(card_id)
-		_has_unsaved_changes = true
-		_refresh_deck_display()
-		_update_pool_badge(card_id)
-		if not displaced_id.is_empty() and displaced_id != card_id:
-			_update_pool_badge(displaced_id)
-	else:
-		_add_to_main_deck(card_id)
-		_has_unsaved_changes = true
-		_refresh_deck_display()
-		_update_pool_badge(card_id)
+		if not _add_to_monster_deck(card_id):
+			return
+	elif not _add_to_main_deck(card_id):
+		return
+	limit_notice_label.hide()
+	_has_unsaved_changes = true
+	_refresh_deck_display()
+	_update_pool_badges()
 
 	_update_deck_stats()
 
@@ -1513,7 +1538,7 @@ func _on_deck_card_clicked(card_node: Control) -> void:
 
 	_has_unsaved_changes = true
 	_refresh_deck_display()
-	_update_pool_badge(card_id)
+	_update_pool_badges()
 	_update_deck_stats()
 
 
@@ -1528,7 +1553,7 @@ func _on_deck_card_right_clicked(card_node: Control) -> void:
 
 	_has_unsaved_changes = true
 	_refresh_deck_display()
-	_update_pool_badge(card_id)
+	_update_pool_badges()
 	_update_deck_stats()
 
 
@@ -1552,7 +1577,7 @@ func _on_pool_card_secondary(card_node: Control) -> void:
 		_remove_from_main_deck(card_id)
 	_has_unsaved_changes = true
 	_refresh_deck_display()
-	_update_pool_badge(card_id)
+	_update_pool_badges()
 	_update_deck_stats()
 
 
@@ -1574,46 +1599,82 @@ func _on_deck_card_secondary(card_node: Control) -> void:
 	_remove_all_from_main_deck(card_id)
 	_has_unsaved_changes = true
 	_refresh_deck_display()
-	_update_pool_badge(card_id)
+	_update_pool_badges()
 	_update_deck_stats()
 
 
-func _add_to_monster_deck(card_id: String) -> String:
+## False when the card can't be added: no template, a full monster deck, or a
+## format limit (the notice says which).
+func _add_to_monster_deck(card_id: String) -> bool:
 	var template: Dictionary = CardData.CARD_TEMPLATES.get(card_id, {})
 	if template.is_empty():
-		return ""
+		return false
 	var rank: int = template.get("rank", 0)
 	# Replace existing card at same rank
+	var replaced: Dictionary = {}
 	for entry in _monster_entries:
 		var existing: Dictionary = CardData.CARD_TEMPLATES.get(entry["card_number"], {})
 		if existing.get("rank", 0) == rank:
-			var displaced_id: String = entry["card_number"]
-			entry["card_number"] = card_id
-			_sort_monster_entries()
-			return displaced_id
-	if _monster_entries.size() >= 4:
-		return ""
-	_monster_entries.append({"card_number": card_id, "quantity": 1})
+			replaced = entry
+			break
+	# Swapping in another printing of the same card adds no copy.
+	var adds_copy: bool = replaced.is_empty() \
+			or replaced["card_number"].trim_suffix("+") != card_id.trim_suffix("+")
+	if adds_copy:
+		# Only the format's lists block here; the plain copy limit is left to
+		# validation, as before.
+		var others: Array = _monster_entries.filter(
+				func(e): return replaced.is_empty() or e["card_number"] != replaced["card_number"])
+		var info := FormatValidator.get_card_limit(_format, card_id, others, _main_entries)
+		if info["limit"] < DeckValidator.copy_limit(template) \
+				and _get_card_count_in_deck(card_id) >= info["limit"]:
+			_show_limit_notice(card_id, info)
+			return false
+	if not replaced.is_empty():
+		replaced["card_number"] = card_id
+	elif _monster_entries.size() >= 4:
+		return false
+	else:
+		_monster_entries.append({"card_number": card_id, "quantity": 1})
 	_sort_monster_entries()
-	return ""
+	return true
 
 
-func _add_to_main_deck(card_id: String) -> void:
-	var count := _get_card_count_in_deck(card_id)
-	var template: Dictionary = CardData.CARD_TEMPLATES.get(card_id, {})
-	var max_copies := _get_max_copies(template)
-	if count >= max_copies:
-		return
+## False when the format's per-card limit is reached (the notice says why).
+func _add_to_main_deck(card_id: String) -> bool:
+	var info := _card_limit(card_id)
+	if _get_card_count_in_deck(card_id) >= info["limit"]:
+		_show_limit_notice(card_id, info)
+		return false
 	# Deck-size and Step-2 limits are deliberately NOT enforced here:
 	# over-filling then shaving down is a supported workflow. Illegal
 	# decks save fine and are flagged at deck-select time instead.
+	_put_in_main_deck(card_id)
+	return true
 
+
+## Adds one copy without the limit check: for moves between the two decks,
+## which add no copy and so must never lose a card.
+func _put_in_main_deck(card_id: String) -> void:
 	for entry in _main_entries:
 		if entry["card_number"] == card_id:
 			entry["quantity"] += 1
 			return
 	_main_entries.append({"card_number": card_id, "quantity": 1})
 	_sort_main_entries()
+
+
+func _show_limit_notice(card_id: String, info: Dictionary) -> void:
+	var line := _format_card_line(card_id)
+	if not info["partner"].is_empty():
+		limit_notice_label.text = tr("STR_DB_LIMIT_CHOICE_FMT") % [line, _format_card_line(info["partner"])]
+	elif info["limit"] == 0:
+		limit_notice_label.text = tr("STR_DB_LIMIT_BANNED_FMT") % line
+	else:
+		limit_notice_label.text = tr("STR_DB_LIMIT_REACHED_FMT") % [line, info["limit"]]
+	limit_notice_label.tooltip_text = limit_notice_label.text
+	limit_notice_label.show()
+	_limit_notice_timer.start()
 
 
 func _remove_from_monster_deck(card_id: String) -> void:
@@ -1639,10 +1700,10 @@ func _remove_all_from_main_deck(card_id: String) -> void:
 
 func _move_monster_to_main(card_id: String) -> void:
 	_remove_from_monster_deck(card_id)
-	_add_to_main_deck(card_id)
+	_put_in_main_deck(card_id)
 	_has_unsaved_changes = true
 	_refresh_deck_display()
-	_update_pool_badge(card_id)
+	_update_pool_badges()
 	_update_deck_stats()
 
 
@@ -1663,15 +1724,13 @@ func _move_monster_to_monster(card_id: String) -> void:
 	# If displacing, remove from monster and add displaced to main
 	if not displaced_id.is_empty():
 		_remove_from_monster_deck(displaced_id)
-		_add_to_main_deck(displaced_id)
+		_put_in_main_deck(displaced_id)
 	# Add to monster deck
 	_monster_entries.append({"card_number": card_id, "quantity": 1})
 	_sort_monster_entries()
 	_has_unsaved_changes = true
 	_refresh_deck_display()
-	_update_pool_badge(card_id)
-	if not displaced_id.is_empty():
-		_update_pool_badge(displaced_id)
+	_update_pool_badges()
 	_update_deck_stats()
 
 
@@ -1748,10 +1807,8 @@ func _get_step2_count() -> int:
 	return count
 
 
-func _get_max_copies(card_data: Dictionary) -> int:
-	if card_data.get("unlimited_copies", false):
-		return 50
-	return 4
+func _card_limit(card_id: String) -> Dictionary:
+	return FormatValidator.get_card_limit(_format, card_id, _monster_entries, _main_entries)
 
 
 # ============================================================
@@ -1954,6 +2011,7 @@ func _on_sort_changed(index: int) -> void:
 
 func _on_format_changed(index: int) -> void:
 	_format = FormatValidator.FORMATS[index]["id"]
+	limit_notice_label.hide()
 	default_mode_check.set_pressed_no_signal(_format == GameSettings.default_format)
 	_apply_filters()
 	_refresh_pool_display()
