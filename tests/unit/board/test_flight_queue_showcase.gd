@@ -11,6 +11,10 @@ const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const PlayerBoardScriptRef := preload("res://scenes/board/player_board.gd")
 
+## Speed for tests that read the board mid-flight over a few frames: the
+## flight lasts ~1.4 s (hold 0.7 s), not ~175 ms.
+const SLOW := 1.0
+
 const BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
 """
@@ -65,6 +69,7 @@ func _zone_card(i: int) -> Control:
 
 
 func test_a_played_battle_card_is_hidden_in_its_zone_until_it_lands() -> void:
+	_queue.speed_override = SLOW # frame-count checks mid-flight: a slow frame cannot skip the flight (#331)
 	var card := Cards.battle(1, 3000, "B1")
 	_seat0.sync_to_state(States.make_state({"p0": {"hand": [card]}}).players[0])
 	await get_tree().process_frame
@@ -108,6 +113,7 @@ func test_a_showcase_follows_a_freed_zone_card_to_where_it_last_stood() -> void:
 
 
 func test_plays_queued_together_showcase_one_after_another() -> void:
+	_queue.speed_override = SLOW # frame-count checks mid-flight: a slow frame cannot skip the flight (#331)
 	var a := Cards.battle(1, 3000, "A")
 	var b := Cards.strategy(1, "S")
 	_queue.enqueue(_flight("A", LogPlace.location(1, LogPlace.AREA_HAND),
@@ -130,6 +136,7 @@ func test_plays_queued_together_showcase_one_after_another() -> void:
 
 
 func test_a_resolving_ability_card_hides_only_while_it_is_away() -> void:
+	_queue.speed_override = SLOW # frame-count checks mid-flight: a slow frame cannot skip the flight (#331)
 	var src := Cards.battle(1, 3000, "SRC")
 	_seat0.sync_to_state(States.make_state({"p0": {"zone_cards": {4: src}}}).players[0])
 	await get_tree().process_frame
@@ -158,6 +165,7 @@ func test_a_monster_play_lands_on_the_invading_monster() -> void:
 
 
 func test_clearing_the_queue_shows_every_held_card() -> void:
+	_queue.speed_override = SLOW # frame-count checks mid-flight: a slow frame cannot skip the flight (#331)
 	var card := Cards.battle(1, 3000, "T_tok_1")
 	_queue.enqueue(_flight("T_tok_1", {}, LogPlace.location(0, LogPlace.AREA_ZONE, 6),
 			CardFlight.CAUSE_PLAY_BATTLE, 1))
@@ -172,6 +180,7 @@ func test_clearing_the_queue_shows_every_held_card() -> void:
 
 
 func test_a_showcased_card_holds_in_the_middle_of_the_board_half_its_height() -> void:
+	_queue.speed_override = SLOW # frame-count checks mid-flight: a slow frame cannot skip the flight (#331)
 	var card := Cards.battle(1, 3000, "MID")
 	_queue.enqueue(_flight("MID", LogPlace.location(0, LogPlace.AREA_DECK),
 			LogPlace.location(0, LogPlace.AREA_ZONE, 2), CardFlight.CAUSE_PLAY_BATTLE, 1))
@@ -179,7 +188,11 @@ func test_a_showcased_card_holds_in_the_middle_of_the_board_half_its_height() ->
 	# Wait for the hold itself (the card at the middle, at its showcase
 	# size) rather than a frame or time count, which samples mid-travel
 	# when a CI frame runs long (hunterdurbin/godzilla-sim-issue-tracker#331).
-	await _until(_holding_mid_board)
+	await _until(_holding_mid_board, "showcase hold")
+	# It holds: still there two frames on.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_holding_mid_board()).is_true()
 
 	assert_int(_queue._flying.size()).is_equal(1)
 	if _queue._flying.size() == 1:
@@ -315,12 +328,12 @@ func _shown(card: Control) -> bool:
 	return is_instance_valid(card) and not PlayerBoardScriptRef.is_in_flight(card)
 
 
-func _until(cond: Callable) -> void:
+func _until(cond: Callable, what: String = "the condition") -> void:
 	for _i in range(600):
 		if cond.call():
 			return
 		await get_tree().process_frame
-	fail("never happened")
+	fail("%s never happened" % what)
 
 
 func _drained() -> void:
