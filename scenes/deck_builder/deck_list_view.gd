@@ -27,6 +27,16 @@ const ROW_INDENT := 18
 ## Optional persist key — when set, last-selected deck is remembered across scenes.
 @export var persist_key: String = ""
 
+## A deck that is not on disk (a loaded save's, since deleted or renamed),
+## offered as the first entry, marked "(from save)", and never remembered as
+## the last pick (hunterdurbin/godzilla-sim-issue-tracker#350). "" = none.
+var from_save_deck: String = "":
+	set(value):
+		from_save_deck = value
+		if is_node_ready():
+			_rebuild()
+			_update_picker_button()
+
 var current_selection: String = "":
 	get:
 		return _selected_deck
@@ -332,7 +342,8 @@ func select_deck(deck_name: String) -> void:
 		row.set_selected(n == deck_name)
 	_update_move_button()
 	_update_picker_button()
-	if not persist_key.is_empty() and not deck_name.is_empty():
+	if not persist_key.is_empty() and not deck_name.is_empty() \
+			and deck_name != from_save_deck:
 		_save_last_selected(deck_name)
 
 
@@ -445,6 +456,10 @@ func _rebuild() -> void:
 	_folder_headers.clear()
 
 	var any_visible := false
+	if not from_save_deck.is_empty() \
+			and (_search_text.is_empty() or FuzzyMatch.score(_search_text, from_save_deck) >= 0):
+		_add_from_save_row()
+		any_visible = true
 	# Skip the root header entirely when there are no subfolders to group against —
 	# a flat list shouldn't display an "Uncategorized" header.
 	var has_subfolders := _folder_order.size() > 1
@@ -575,6 +590,21 @@ func _add_deck_row(entry: Dictionary) -> void:
 		row.set_selected(true)
 
 
+## The entry for `from_save_deck`: no file, so no thumbnail, folder or ⋯ menu.
+func _add_from_save_row() -> void:
+	var row := DeckRow.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.set_data(from_save_deck, "", null)
+	row.set_note(tr("STR_DLV_FROM_SAVE"))
+	row.selected.connect(_on_row_selected)
+	row.activated.connect(_on_row_activated)
+	_list_vbox.add_child(row)
+	row.set_compact_mode(_compact_rows)
+	_row_buttons[from_save_deck] = row
+	if from_save_deck == _selected_deck:
+		row.set_selected(true)
+
+
 func _on_folder_toggled(pressed: bool, folder: String) -> void:
 	_collapsed_folders[folder] = not pressed
 	_save_state()
@@ -646,7 +676,11 @@ func _update_picker_button() -> void:
 		return
 	_picker_label.text = _selected_deck
 	var folder := DecklistManager.get_deck_folder(_selected_deck)
-	if folder.is_empty():
+	# A from-save deck has no folder: the line under its name marks it instead
+	# (never trimmed away, however long the name).
+	if _selected_deck == from_save_deck:
+		_picker_folder_label.text = tr("STR_DLV_FROM_SAVE")
+	elif folder.is_empty():
 		_picker_folder_label.text = tr("STR_DLV_ROOT")
 	else:
 		_picker_folder_label.text = folder
@@ -734,6 +768,7 @@ func _open_expanded_overlay() -> void:
 	inner.show_row_actions = true
 	inner.show_format_filter = true
 	inner.persist_key = persist_key
+	inner.from_save_deck = from_save_deck
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inner.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# The ✕ joins the inner list's focus mesh as its top band — set before

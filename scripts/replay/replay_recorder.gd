@@ -27,8 +27,10 @@ var _scene_tree: SceneTree  # Needed for deferred frame callback
 
 ## Start recording `game_state`'s match. `deck_names` holds one per seat;
 ## at an All Together table `config` (the match's SessionConfig) gives the
-## format and each seat's bot difficulty, and `bot_difficulty` is unused.
-func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: String, deck_names: Array[String], scene_tree: SceneTree, config: SessionConfig = null) -> void:
+## format and each seat's bot difficulty, and `bot_difficulty` is unused;
+## `human_seat` (the screen's seat, TableView.viewer()) is recorded there as
+## the seat the human played (-1: none).
+func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: String, deck_names: Array[String], scene_tree: SceneTree, config: SessionConfig = null, human_seat: int = -1) -> void:
 	_game_state = game_state
 	_scene_tree = scene_tree
 	_replay = ReplayData.new()
@@ -50,6 +52,8 @@ func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: S
 		for seat in range(game_state.seat_count()):
 			difficulties.append(saved[seat] if seat < saved.size() else LocalTableSetup.NO_BOT)
 		_replay.bot_difficulties = difficulties
+		if human_seat >= 0 and human_seat < game_state.seat_count():
+			_replay.human_seat = human_seat
 
 
 ## Whether start() ran (a recorder opened early takes log tokens before).

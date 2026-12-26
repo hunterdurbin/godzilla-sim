@@ -21,6 +21,7 @@ var _thumb_holder: Control
 var _thumb: TextureRect
 var _placeholder: Label
 var _name_label: Label
+var _note_label: Label
 var _actions_button: Button
 var _last_click_time: int = -1
 
@@ -87,6 +88,14 @@ func _init() -> void:
 	_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_name_label)
 
+	_note_label = Label.new()
+	_note_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_note_label.add_theme_font_size_override("font_size", 11)
+	_note_label.add_theme_color_override("font_color", Color(0.65, 0.5, 0.35, 1))
+	_note_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_note_label.visible = false
+	box.add_child(_note_label)
+
 	_actions_button = Button.new()
 	_actions_button.text = "⋯"
 	GamepadHelper.make_pad_focusable(_actions_button)
@@ -120,6 +129,12 @@ func set_data(p_deck_name: String, p_folder: String, texture: Texture2D) -> void
 		_thumb.texture = null
 		_thumb.visible = false
 		_placeholder.text = p_deck_name.substr(0, 1).to_upper() if not p_deck_name.is_empty() else "?"
+
+
+## A short mark after the name, never trimmed.
+func set_note(note: String) -> void:
+	_note_label.text = note
+	_note_label.visible = not note.is_empty()
 
 
 func set_selected(value: bool) -> void:
