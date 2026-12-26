@@ -224,6 +224,10 @@ func _populate_save_list_for_online(saves: Array[Dictionary]) -> void:
 			continue
 		if _save_filter_current_version and e.get("game_version", "") != current_ver:
 			continue
+		# Online All Together is hunterdurbin/godzilla-sim-issue-tracker#236:
+		# an All Together save is loaded locally only.
+		if GameSerializer.is_all_together_save(e):
+			continue
 		filtered.append(e)
 
 	var fav_count := 0
@@ -257,13 +261,12 @@ func _populate_save_list_for_online(saves: Array[Dictionary]) -> void:
 		var line1 := ""
 		if not lbl.is_empty():
 			line1 = "[%s] " % lbl
-		line1 += tr("STR_EXTRAS_SAVE_LINE_FMT") % [ts, names[0], names[1], turn, mode]
+		# Every seat's name and deck (an All Together save's three or four).
+		line1 += tr("STR_EXTRAS_SAVE_LINE_FMT") % [ts, names[0], " vs ".join(PackedStringArray(names.slice(1))), turn, mode]
 		if not ver.is_empty() and ver != current_ver:
 			line1 += "  (v%s)" % ver
 
-		var line2 := ""
-		if not str(decks[0]).is_empty() or not str(decks[1]).is_empty():
-			line2 = "%s vs %s" % [str(decks[0]), str(decks[1])]
+		var line2 := GameSerializer.seats_line(decks)
 
 		info_btn.text = line1 if line2.is_empty() else line1 + "\n" + line2
 		var path: String = entry["path"]
@@ -1145,18 +1148,23 @@ func _build_save_row(entry: Dictionary, current_ver: String) -> HBoxContainer:
 	var line1 := ""
 	if not lbl.is_empty():
 		line1 = "[%s] " % lbl
-	line1 += tr("STR_EXTRAS_SAVE_LINE_FMT") % [ts, names[0], names[1], turn, mode]
+	# Every seat's name and deck (an All Together save's three or four).
+	line1 += tr("STR_EXTRAS_SAVE_LINE_FMT") % [ts, names[0], " vs ".join(PackedStringArray(names.slice(1))), turn, mode]
 	if not ver.is_empty() and ver != current_ver:
 		line1 += "  (v%s)" % ver
 
-	var line2 := ""
-	if not str(decks[0]).is_empty() or not str(decks[1]).is_empty():
-		line2 = "%s vs %s" % [str(decks[0]), str(decks[1])]
+	var line2 := GameSerializer.seats_line(decks)
 
 	info_btn.text = line1 if line2.is_empty() else line1 + "\n" + line2
 	info_btn.pressed.connect(func():
 		SfxManager.play("ui_click")
 		_save_popup.hide()
+		# An All Together table seats its one human first
+		# (LocalTableSetup.HUMAN_SEAT): no seat to choose.
+		if GameSerializer.is_all_together_save(entry):
+			NetworkManager.local_player_id = LocalTableSetup.HUMAN_SEAT
+			_launch_load_game(path)
+			return
 		_show_player_choice_dialog(names, func(chosen_id: int):
 			NetworkManager.local_player_id = chosen_id
 			_launch_load_game(path)
@@ -1372,6 +1380,13 @@ func _launch_load_game(path: String) -> void:
 	# Set network mode based on saved game mode
 	# (a lesson's preset board plays as SOLO: GameSerializer.load_mode)
 	NetworkManager.mode = GameSerializer.load_mode(str(data.get("mode", "solo")), NetworkManager.Mode.SOLO)
+	# An All Together save seats its table again, as the setup screen left it
+	# (seats, per-seat bot difficulties, format): SessionConfig.from_singletons
+	# reads it for the load and every rematch (local only, a Solo v Bot game).
+	# A Head-to-head save seats none.
+	NetworkManager.local_table = GameSerializer.local_table_from_save(data)
+	if NetworkManager.local_table != null:
+		NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
 	if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:
 		var diff_str: String = data.get("bot_difficulty", "NORMAL")
 		var diff := BotConfig.Difficulty.NORMAL
