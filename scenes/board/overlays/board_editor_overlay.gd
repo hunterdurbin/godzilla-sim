@@ -940,10 +940,7 @@ func _serialize_current() -> Dictionary:
 		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
 		NetworkManager.Mode.LESSON: mode_str = GameSerializer.MODE_LESSON
 	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _table.has_kind(TableView.SeatKind.BOT) else ""
-	var d_names: Array[String] = [
-		DecklistManager.get_player_deck_name(0),
-		DecklistManager.get_player_deck_name(1),
-	]
+	var d_names := DecklistManager.get_player_deck_names(_session.game_state.seat_count())
 	var data := GameSerializer.serialize_game_state(
 			_session.game_state, _session.first_player_id, mode_str,
 			diff_str, d_names, randi())
