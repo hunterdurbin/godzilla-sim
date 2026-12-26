@@ -43,6 +43,7 @@ func test_each_entry_kind_comes_from_the_kind_table() -> void:
 		GameLog.turn_start(2, 1): GameLog.Kind.TURN_PHASE,
 		GameLog.phase_start(CardEnums.GamePhase.MAIN): GameLog.Kind.TURN_PHASE,
 		GameLog.seed_announce(7): GameLog.Kind.SYSTEM,
+		GameLog.first_player_drawn(0): GameLog.Kind.SYSTEM,
 		{"type": "chat", "sender_id": 0, "text": "hi"}: GameLog.Kind.CHAT,
 	}
 	for token: Dictionary in cases:

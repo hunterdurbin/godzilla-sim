@@ -173,6 +173,7 @@ func begin() -> void:
 			# (hunterdurbin/godzilla-sim-issue-tracker#236): no coin flip or
 			# remote chooser for it; the drawn first player starts.
 			push_error("[MatchHost] An All Together table with remote seats has no online start (hunterdurbin/godzilla-sim-issue-tracker#236): starting the drawn first player, seat %d." % tm.first_player_id)
+		# AT-4.2.1: log the draw so the log shows who starts
 		log_message.emit(GameLog.first_player_drawn(tm.first_player_id))
 		_decide_first_player(tm.first_player_id)
 	elif _session.table.has_remote_seats():
