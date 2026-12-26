@@ -742,7 +742,13 @@ func _build_replay_row(entry: Dictionary, current_ver: String) -> HBoxContainer:
 		line1 = "[%s] " % lbl
 	# Every seat's name and deck (an All Together replay's three or four;
 	# hunterdurbin/godzilla-sim-issue-tracker#344).
-	line1 += tr("STR_EXTRAS_REPLAY_LINE_FMT") % [ts, names[0], " vs ".join(PackedStringArray(names.slice(1))), turns, winner_name]
+	var others := " vs ".join(PackedStringArray(names.slice(1)))
+	# A replay with no winner (-1) reads as abandoned
+	# (hunterdurbin/godzilla-sim-issue-tracker#346).
+	if winner < 0:
+		line1 += tr("STR_EXTRAS_REPLAY_LINE_ABANDONED_FMT") % [ts, names[0], others, turns]
+	else:
+		line1 += tr("STR_EXTRAS_REPLAY_LINE_FMT") % [ts, names[0], others, turns, winner_name]
 	if not ver.is_empty() and ver != current_ver:
 		line1 += "  (v%s)" % ver
 
