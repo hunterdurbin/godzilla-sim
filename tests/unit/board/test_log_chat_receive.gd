@@ -54,3 +54,37 @@ func test_an_empty_line_is_ignored() -> void:
 
 		assert_array(_log_chat.log_tokens).is_empty()
 	assert_int(_board.mobile.notified).is_equal(0)
+
+
+## The host's raw log lines are remote text too
+## (hunterdurbin/godzilla-sim-issue-tracker#353).
+func test_a_raw_log_line_renders_literally() -> void:
+	var forged := "[url=x]y[/url] [img]res://icon.svg[/img]"
+	_log_chat.receive_log(forged)
+
+	var label: RichTextLabel = auto_free(RichTextLabel.new())
+	label.bbcode_enabled = true
+	label.append_text(str(_log_chat.log_tokens[0]))
+	assert_str(label.get_parsed_text()).is_equal(forged)
+	assert_array(GameLog.render_plain_lines(_log_chat.log_tokens)).is_equal([forged])
+
+
+func test_a_raw_string_key_is_left_for_the_view_to_translate() -> void:
+	_log_chat.receive_log("STR_LOG_EXPORT_FAILED")
+
+	assert_array(_log_chat.log_tokens).is_equal(["STR_LOG_EXPORT_FAILED"])
+
+
+func test_only_token_dictionaries_are_taken_from_the_host() -> void:
+	for entry: Variant in ["[b]forged[/b]", "STR_X", 3, ["x"], null]:
+		_log_chat.append_remote_entry(entry)
+	var token := GameLog.player_pass(1)
+	_log_chat.append_remote_entry(token)
+
+	assert_array(_log_chat.log_tokens).is_equal([token])
+
+
+func test_a_local_line_is_still_a_string() -> void:
+	_log_chat.append_local_entry("STR_LOG_EXPORT_FAILED")
+
+	assert_array(_log_chat.log_tokens).is_equal(["STR_LOG_EXPORT_FAILED"])

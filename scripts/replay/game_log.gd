@@ -247,7 +247,8 @@ static func is_viewer(player_id: int, viewer_seat: int) -> bool:
 	return viewer_seat != NO_VIEWER and player_id == viewer_seat
 
 
-## Remote text (chat, player names) as BBCode that shows it literally.
+## Remote text (chat, player names, host or replay strings) as BBCode that
+## shows it literally.
 ## to_plain_text reverses it.
 static func escape_bbcode(text: String) -> String:
 	return text.replace("[", "[lb]")
@@ -303,7 +304,7 @@ static func card_number(raw_id: String) -> String:
 
 ## A card's chip label: its name in the current locale (`CARD_<id>_NAME`),
 ## else the English name from CardData, else the card number; long names
-## shortened.
+## shortened. BBCode: an unknown card's number is remote text, escaped.
 static func card_label(raw_id: String) -> String:
 	var number := _strip_card_id(raw_id)
 	var label := number
@@ -321,7 +322,7 @@ static func card_label(raw_id: String) -> String:
 		label = raw_name
 	if label.length() > 18:
 		label = label.left(15) + "..."
-	return label
+	return escape_bbcode(label)
 
 
 static func card_link(raw_id: String, meta_prefix: String = "") -> String:
@@ -329,8 +330,9 @@ static func card_link(raw_id: String, meta_prefix: String = "") -> String:
 	## id, so a chip knows which copy it names (its places, LogLocator;
 	## hunterdurbin/godzilla-sim-issue-tracker#131); the label is
 	## card_label's. `meta_prefix` HIDDEN_META_PREFIX marks a replay's
-	## hidden card.
-	if _strip_card_id(raw_id).is_empty():
+	## hidden card. "" for an id with a bracket (no card has one; it would
+	## end the [url] tag).
+	if _strip_card_id(raw_id).is_empty() or raw_id.contains("[") or raw_id.contains("]"):
 		return ""
 	return "[url=%s%s]❰%s❱[/url]" % [meta_prefix, raw_id, card_label(raw_id)]
 
@@ -1371,7 +1373,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 		"log_exported":
 			return TranslationServer.translate("STR_LOG_EXPORTED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
-				.replace("{FILE}", str(token.get("file", "")))
+				.replace("{FILE}", escape_bbcode(str(token.get("file", ""))))
 		_:
 			return ""
 

@@ -60,3 +60,24 @@ func test_a_name_with_markup_renders_literally_as_a_possessive() -> void:
 	var bbcode := GameLog.render(GameLog.effect_destroyed_card(0, "A", 1, 2, "B"), 0)
 
 	assert_str(_shown(bbcode)).contains(GameLog.player_names[1] + "'s")
+
+
+## Token fields from a modified host or a crafted replay file
+## (hunterdurbin/godzilla-sim-issue-tracker#353).
+func test_a_card_id_with_brackets_makes_no_link() -> void:
+	for raw_id: String in ["x][img]res://icon.svg[/img", "[b]X", "X]", "EBP01-001_0]"]:
+		assert_str(GameLog.card_link(raw_id)).override_failure_message(raw_id).is_empty()
+	assert_str(GameLog.card_link("EBP01-001_0_1")).starts_with("[url=EBP01-001_0_1]❰")
+
+
+func test_an_unknown_cards_label_is_escaped() -> void:
+	assert_str(GameLog.card_label("[b]X")).is_equal("[lb]b]X")
+	assert_str(GameLog.card_label("NOPE-999_0_1")).is_equal("NOPE-999")
+
+
+func test_an_exported_file_name_renders_literally() -> void:
+	var file := "[url=x]log[/url].txt"
+	var token := GameLog.log_exported(0, file)
+
+	assert_str(_shown(GameLog.render(token))).contains(file)
+	assert_str(GameLog.render_plain(token)).contains(file)
