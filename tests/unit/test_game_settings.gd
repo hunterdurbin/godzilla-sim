@@ -106,3 +106,30 @@ func test_saves_disabled_keeps_the_saved_file() -> void:
 
 func test_saves_disabled_is_off_by_default() -> void:
 	assert_bool(_probe_settings().saves_disabled).is_false()
+
+
+## Total breakdown order (hunterdurbin/godzilla-sim-issue-tracker#238):
+## battle zones first by default, saved and read back like every visual
+## option, an unknown value clamped.
+func test_total_breakdown_order_defaults_to_battle_zones_first() -> void:
+	assert_int(_probe_settings().total_breakdown_order) \
+			.is_equal(GameSettingsScript.TotalBreakdownOrder.BATTLE_FIRST)
+
+
+func test_total_breakdown_order_persists() -> void:
+	var settings := _probe_settings()
+	settings.total_breakdown_order = GameSettingsScript.TotalBreakdownOrder.STRATEGY_FIRST
+	settings.save()
+	var fresh: GameSettingsScript = auto_free(GameSettingsScript.new())
+	fresh.settings_path = PROBE_PATH
+	fresh._load()
+	assert_int(fresh.total_breakdown_order).is_equal(GameSettingsScript.TotalBreakdownOrder.STRATEGY_FIRST)
+
+
+func test_total_breakdown_order_clamps_an_unknown_value() -> void:
+	var fresh := _probe_settings()
+	var config := ConfigFile.new()
+	config.set_value("visual", "total_breakdown_order", 7)
+	assert_int(config.save(PROBE_PATH)).is_equal(OK)
+	fresh._load()
+	assert_int(fresh.total_breakdown_order).is_equal(GameSettingsScript.TotalBreakdownOrder.STRATEGY_FIRST)
