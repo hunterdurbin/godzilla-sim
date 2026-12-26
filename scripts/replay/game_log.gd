@@ -55,8 +55,8 @@ const KEY_STEPS := "steps"
 
 static var player_names: Array[String] = ["Player 1", "Player 2"]
 
-## render()'s viewer seat for a log nobody plays in (replays): both players
-## by name.
+## render()'s viewer seat for a log nobody plays in (a Head-to-head replay,
+## the server): both players by name.
 const NO_VIEWER := -1
 
 ## Hidden information (GLOSSARY "Log entry"; hunterdurbin/godzilla-sim-issue-tracker#123
@@ -931,7 +931,7 @@ static func _icon_or_fallback(icon_path: String, fallback_key: String, rank: int
 static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
 	## Render a log token as BBCode in the current locale. The viewer's own
 	## seat reads "You" (hunterdurbin/godzilla-sim-issue-tracker#123 row 10);
-	## NO_VIEWER (replays) names both players. Hidden cards (KEY_HIDDEN) are
+	## NO_VIEWER (a Head-to-head replay) names both players. Hidden cards (KEY_HIDDEN) are
 	## counted, the same text on both seats (row 16); `names_hidden` (a
 	## replay, row 18) names them as hidden chips instead.
 	var t: String = token.get("type", "")

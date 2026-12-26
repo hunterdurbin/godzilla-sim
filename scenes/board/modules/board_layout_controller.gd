@@ -265,9 +265,10 @@ func _hand_face_down(seat: int) -> bool:
 		# Multiplayer: local player always face-up, opponent always face-down
 		return not _table.shows_hand(seat)
 	if _table.has_kind(TableView.SeatKind.BOT):
-		# Bot mode: P1 (human) face-up, P2 (bot) follows the bot-cards toggle
-		# (HandController.bot_cards_button)
-		return seat != 0 and not _board.hand.bot_cards_shown()
+		# Bot mode: the human's hand face up (any seat: a replay's Play From
+		# Here seats you where you watched, hunterdurbin/godzilla-sim-issue-tracker#346),
+		# each bot's following the bot-cards toggle (HandController.bot_cards_button)
+		return _table.kind(seat) == TableView.SeatKind.BOT and not _board.hand.bot_cards_shown()
 	if _table.is_lesson():
 		# Lesson: the scripted seat's hand is face down, the human's face up
 		return _session.is_automated_seat(seat)
