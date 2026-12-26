@@ -119,6 +119,8 @@ const KIND_BY_TYPE: Dictionary[String, Kind] = {
 	"counter_failed": Kind.ACTION,
 	"counter_immunity": Kind.ACTION,
 	"counter_prevented": Kind.ACTION,
+	"counter_opponent_chosen": Kind.TURN_PHASE,
+	"counter_points_scored": Kind.RULE_ACTION,
 	# Abilities and card notes.
 	"ability_resolved": Kind.ABILITY,
 	"revenge_triggered": Kind.ABILITY, # render-only: older replays
@@ -729,16 +731,39 @@ static func battle_card_crushed(card_id: String, player_id: int, zone_index: int
 	return {"type": "battle_card_crushed", "card_id": card_id, "player_id": player_id, "zone_index": zone_index}
 
 
-static func counter_succeeded(player_id: int, total_cp: int, threat: int, rage_threat: int = 0, effect_threat: int = 0) -> Dictionary:
-	return {"type": "counter_succeeded", "player_id": player_id, "total_cp": total_cp, "threat": threat, "threat_rage": rage_threat, "threat_effects": effect_threat}
+## `defender_id` >= 0 (All Together only) names the counter opponent
+## (AT-5.4.1) on the rendered line; -1 leaves the token as it always was.
+static func counter_succeeded(player_id: int, total_cp: int, threat: int, rage_threat: int = 0, effect_threat: int = 0, defender_id: int = -1) -> Dictionary:
+	var token := {"type": "counter_succeeded", "player_id": player_id, "total_cp": total_cp, "threat": threat, "threat_rage": rage_threat, "threat_effects": effect_threat}
+	return _with_defender(token, defender_id)
 
 
-static func counter_failed(player_id: int, total_cp: int, threat: int, rage_threat: int = 0, effect_threat: int = 0) -> Dictionary:
-	return {"type": "counter_failed", "player_id": player_id, "total_cp": total_cp, "threat": threat, "threat_rage": rage_threat, "threat_effects": effect_threat}
+static func counter_failed(player_id: int, total_cp: int, threat: int, rage_threat: int = 0, effect_threat: int = 0, defender_id: int = -1) -> Dictionary:
+	var token := {"type": "counter_failed", "player_id": player_id, "total_cp": total_cp, "threat": threat, "threat_rage": rage_threat, "threat_effects": effect_threat}
+	return _with_defender(token, defender_id)
 
 
-static func counter_immunity(player_id: int, total_cp: int, threshold: int) -> Dictionary:
-	return {"type": "counter_immunity", "player_id": player_id, "total_cp": total_cp, "threshold": threshold}
+static func counter_immunity(player_id: int, total_cp: int, threshold: int, defender_id: int = -1) -> Dictionary:
+	var token := {"type": "counter_immunity", "player_id": player_id, "total_cp": total_cp, "threshold": threshold}
+	return _with_defender(token, defender_id)
+
+
+static func _with_defender(token: Dictionary, defender_id: int) -> Dictionary:
+	if defender_id >= 0:
+		token["defender_id"] = defender_id
+	return token
+
+
+## All Together: `player_id`'s counter phase is against `opponent_id`, the
+## counter opponent they chose (AT-5.4.1).
+static func counter_opponent_chosen(player_id: int, opponent_id: int) -> Dictionary:
+	return {"type": "counter_opponent_chosen", "player_id": player_id, "opponent_id": opponent_id}
+
+
+## All Together: `player_id` scored `points` counter points, `total` now
+## (AT-5.4.3).
+static func counter_points_scored(player_id: int, points: int, total: int) -> Dictionary:
+	return {"type": "counter_points_scored", "player_id": player_id, "points": points, "total": total}
 
 
 # Engine and card notes. Each renders one fixed STR key; a FMT key's
@@ -767,8 +792,30 @@ static func inherited_life_milestone(milestone: int) -> Dictionary:
 ## printed passive (EBP04-031/032) or the card whose ability applied a
 ## lasting modifier (EBP04-014; hunterdurbin/godzilla-sim-issue-tracker#123
 ## row 22). Older tokens carry no card and render the card-less text.
-static func counter_prevented(player_id: int, card_id: String) -> Dictionary:
-	return {"type": "counter_prevented", "player_id": player_id, "card_id": card_id}
+## `counterer_id` >= 0 (All Together only) names whose counter was prevented
+## (`player_id` is the defender, already named).
+static func counter_prevented(player_id: int, card_id: String, counterer_id: int = -1) -> Dictionary:
+	var token := {"type": "counter_prevented", "player_id": player_id, "card_id": card_id}
+	if counterer_id >= 0:
+		token["counterer_id"] = counterer_id
+	return token
+
+
+static func _counterer_suffix(token: Dictionary, viewer_seat: int) -> String:
+	if int(token.get("counterer_id", -1)) < 0:
+		return ""
+	return String(TranslationServer.translate("STR_LOG_COUNTER_PREVENTED_VS_SUFFIX_FMT")) \
+		.replace("{OPPONENT}", _who(int(token["counterer_id"]), viewer_seat))
+
+
+static func _vs_key(key: String, token: Dictionary) -> String:
+	## The counter line's variant that names the defender (All Together:
+	## the token carries `defender_id`), else the head-to-head key.
+	return key.replace("_FMT", "_VS_FMT") if int(token.get("defender_id", -1)) >= 0 else key
+
+
+static func _defender_name(token: Dictionary, viewer_seat: int) -> String:
+	return _who(int(token.get("defender_id", 0)), viewer_seat) if int(token.get("defender_id", -1)) >= 0 else ""
 
 
 static func _threat_breakdown_suffix(token: Dictionary) -> String:
@@ -1220,25 +1267,38 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{N}", str(int(token.get("turn", 0)))) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"counter_succeeded":
-			return TranslationServer.translate("STR_LOG_COUNTER_SUCCESS_FMT") \
+			return TranslationServer.translate(_vs_key("STR_LOG_COUNTER_SUCCESS_FMT", token)) \
+				.replace("{OPPONENT}", _defender_name(token, viewer_seat)) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CP}", str(token.get("total_cp", 0))) \
 				.replace("{THREAT}", str(token.get("threat", 0))) \
 				+ _threat_breakdown_suffix(token)
 		"counter_failed":
-			return TranslationServer.translate("STR_LOG_COUNTER_FAIL_FMT") \
+			return TranslationServer.translate(_vs_key("STR_LOG_COUNTER_FAIL_FMT", token)) \
+				.replace("{OPPONENT}", _defender_name(token, viewer_seat)) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CP}", str(token.get("total_cp", 0))) \
 				.replace("{THREAT}", str(token.get("threat", 0))) \
 				+ _threat_breakdown_suffix(token)
 		"counter_immunity":
-			return TranslationServer.translate("STR_LOG_COUNTER_IMMUNE_FMT") \
+			return TranslationServer.translate(_vs_key("STR_LOG_COUNTER_IMMUNE_FMT", token)) \
+				.replace("{OPPONENT}", _defender_name(token, viewer_seat)) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CP}", str(token.get("total_cp", 0))) \
 				.replace("{THRESHOLD}", str(token.get("threshold", 0)))
+		"counter_opponent_chosen":
+			return TranslationServer.translate("STR_LOG_COUNTER_OPPONENT_CHOSEN_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{OPPONENT}", _who(int(token.get("opponent_id", 0)), viewer_seat))
+		"counter_points_scored":
+			return TranslationServer.translate("STR_LOG_COUNTER_POINTS_SCORED_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{N}", str(int(token.get("points", 0)))) \
+				.replace("{T}", str(int(token.get("total", 0))))
 		"counter_prevented":
 			return _named_or("STR_LOG_COUNTER_PREVENTED_BY_FMT", "STR_LOG_COUNTER_PREVENTED_FMT", token) \
-				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				+ _counterer_suffix(token, viewer_seat)
 		"invade1_blocked":
 			return _named_or("STR_LOG_INVADE1_BLOCKED_BY_FMT", "STR_AH_INVADE1_BLOCKED", token)
 		"end_phase_draw_blocked":
