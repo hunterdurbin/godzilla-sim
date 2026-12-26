@@ -770,7 +770,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 11
 placeholder_text = "STR_GB_CHAT_PLACEHOLDER"
-max_length = 200
 
 [node name="CharCount" type="Label" parent="LogPanel/LogVBox/ChatRow" unique_id=15493704]
 layout_mode = 2

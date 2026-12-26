@@ -8,7 +8,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | File | Role |
 |---|---|
 | `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bots`, `presentation_gate`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it |
-| `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
+| `multiplayer_sync.gd` | **The match's `@rpc` surface (all 49 match RPCs; connection/lobby RPCs live on NetworkManager and the lobbies, under the same `RpcSenderGuard`).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
 | `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
@@ -49,6 +49,34 @@ dropped) and calls a port with typed arguments:
   / with deck / declined) go to whichever port matches the receiving side.
   Chat never trusts the seat in its RPC argument: the host uses the seat
   map, a client attributes it to its opponent.
+
+**Who may send it** (hunterdurbin/godzilla-sim-issue-tracker#204). Every
+handler is `any_peer`, and the dedicated server relays one client's
+broadcast to the other under the original sender's peer id, so the
+direction gate alone let a modified client reset its opponent into a
+rematch, end its game or open prompts on it. A client takes a host ->
+client RPC (the `client_board` ones above, the ability banner) only through
+`_from_authority(&"<handler>")`, the handler's first statement: from
+`net.host_peer_id` (peer 1 in every mode: LAN host, relay host, dedicated
+server) or as a direct call (sender 0, no RPC: tests); anything else is
+dropped with one `[RpcGuard] Rejected RPC ...` warning per sender and
+RPC. On the host it drops the RPC silently, as the old gate did. The
+host side keeps its seat checks (`_sender_seat()`, `_pending_matches`), and
+the four peer-to-peer RPCs (chat, rematch requested / with deck / declined)
+stay open on a client: they are the opponent's own.
+The rule itself is `RpcSenderGuard` (`scripts/net/rpc_sender_guard.gd`),
+which NetworkManager shares: a client seated on the dedicated server hears
+its opponent's RPCs on every node of its tree, so NetworkManager's
+host -> client RPCs and the public lobby's deck request open with
+`from_host_only` (a client takes them only from the host; the host never
+does), its two-way version exchange and leaving with `from_authority` (the
+host takes its client's); the lobbies' client -> host deck sends run only
+on LAN / the WebSocket relay.
+`scripts/tools/check_rpc_sender_guard.py` holds every `@rpc` handler under
+`scripts/` and `scenes/` to one of these kinds (or a listed exemption with
+its reason). The harness's `--malicious` client (`MALICIOUS=1
+tests/harness/run_harness.sh`) broadcasts forged host -> client RPCs
+through the server's relay; its opponent fails if one gets through.
 
 | Board | `client_board` | `host_board` |
 |---|---|---|

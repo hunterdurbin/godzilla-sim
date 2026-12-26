@@ -168,7 +168,7 @@ func _fetch_rooms() -> void:
 		row.add_theme_constant_override("separation", 15)
 
 		var label := Label.new()
-		label.text = "%s  [%s]" % [ChatFilter.filter(host_name), format_label]
+		label.text = "%s  [%s]" % [ChatFilter.sanitize_name(host_name, code), format_label]
 		label.add_theme_font_size_override("font_size", 18)
 		row.add_child(label)
 
@@ -359,7 +359,7 @@ func _on_match_declined() -> void:
 func _rpc_request_deck() -> void:
 	# Host returned from a bot game and may have missed our initial deck send.
 	# Re-send so the auto-start handshake can complete.
-	if NetworkManager.is_host():
+	if not NetworkManager.from_host_only(&"_rpc_request_deck"):
 		return
 	_send_deck_to_host()
 

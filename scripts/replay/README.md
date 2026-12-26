@@ -56,3 +56,9 @@ Design note: the log is transmitted as token Dictionaries, not rendered
 strings — rendering happens client-side per locale. When adding a log event,
 add a token constructor here, its kind in `GameLog.KIND_BY_TYPE`, and a
 `STR_LOG_*` key in `translations/strings.csv`.
+
+Remote text (chat lines, player names) goes into the BBCode through
+`GameLog.escape_bbcode`; `to_plain_text` reverses it.
+`LogChat.CHAT_MAX_LENGTH` caps the chat fields and every received line.
+Received text is cleaned where it arrives: chat in `LogChat.receive_chat`,
+names through `ChatFilter.sanitize_name`.
