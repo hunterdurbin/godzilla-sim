@@ -12,7 +12,7 @@ func _errors(format_id: String, main_entries: Array) -> Array[String]:
 func _invalid(format_id: String, main_entries: Array) -> Dictionary:
 	var m := FormatValidator.get_format(format_id)
 	var invalid: Dictionary = {}
-	FormatValidator._flag_pool_invalid(m.get("card_pool", {}), format_id, [], main_entries, invalid)
+	FormatValidator._flag_pool_invalid(m["card_pool"], format_id, [], main_entries, invalid)
 	return invalid
 
 
@@ -46,61 +46,23 @@ func test_bulkzilla_bans_restricted_0_cards() -> void:
 	assert_array(_errors("bulkzilla", entries)).has_size(1)
 
 
-# --- Restricted lists key by card NAME (Q664) ---------------------------------
-# Q664 "Q: If a version of the same card without the (   ), can I put 2 or more
-# copies of it in my deck? A: No, you cannot." -> any printing of Oxygen
-# Destroyer counts toward the one-copy limit, including future ones.
-
-const _FAKE_OD := "EBP01-901"
-const _FAKE_OTHER := "EBP01-902"
-
-
-func before_test() -> void:
-	CardData.CARD_TEMPLATES[_FAKE_OD] = {"id": _FAKE_OD, "name": "Oxygen Destroyer"}
-	CardData.CARD_TEMPLATES[_FAKE_OTHER] = {"id": _FAKE_OTHER, "name": "Not Oxygen Destroyer"}
+func test_every_listed_id_exists() -> void:
+	for f in FormatValidator.FORMATS:
+		var pool: Dictionary = f.get("card_pool", {})
+		var ids: Array = []
+		ids.append_array(pool.get("restricted_0", []))
+		ids.append_array(pool.get("restricted_1", []))
+		for pair in pool.get("choice_restricted", []):
+			ids.append_array(pair)
+		for id in ids:
+			assert_bool(CardData.CARD_TEMPLATES.has(id)).override_failure_message("%s: unknown id %s" % [f["id"], id]).is_true()
 
 
-func after_test() -> void:
-	CardData.CARD_TEMPLATES.erase(_FAKE_OD)
-	CardData.CARD_TEMPLATES.erase(_FAKE_OTHER)
-
-
-func test_second_printing_with_same_name_counts_toward_limit() -> void:
-	var entries := [
-		{"card_number": "EBP01-077", "quantity": 1},
-		{"card_number": _FAKE_OD, "quantity": 1},
-	]
-	assert_array(_errors("rumble_west", entries)).has_size(1)
-	var invalid := _invalid("rumble_west", entries)
-	assert_dict(invalid).contains_keys(["EBP01-077", _FAKE_OD])
-
-
-func test_plus_printing_and_new_printing_combine() -> void:
-	var entries := [
-		{"card_number": "EBP01-077+", "quantity": 1},
-		{"card_number": _FAKE_OD, "quantity": 1},
-	]
-	assert_array(_errors("rumble_east", entries)).has_size(1)
-
-
-func test_single_copy_of_new_printing_alone_is_fine() -> void:
-	var entries := [{"card_number": _FAKE_OD, "quantity": 1}]
-	assert_array(_errors("rumble_west", entries)).is_empty()
-
-
-func test_different_name_does_not_count() -> void:
-	var entries := [
-		{"card_number": "EBP01-077", "quantity": 1},
-		{"card_number": _FAKE_OTHER, "quantity": 1},
-	]
-	assert_array(_errors("rumble_west", entries)).is_empty()
-	assert_dict(_invalid("rumble_west", entries)).is_empty()
-
-
-func test_unrestricted_format_has_no_name_limit() -> void:
-	var entries := [
-		{"card_number": "EBP01-077", "quantity": 1},
-		{"card_number": _FAKE_OD, "quantity": 1},
-	]
-	assert_array(_errors("unrestricted", entries)).is_empty()
-	assert_dict(_invalid("unrestricted", entries)).is_empty()
+func test_same_named_different_cards_stay_legal() -> void:
+	# Names aren't unique: these share a name with restricted cards but are not them.
+	for id in ["EBP03-017", "EBP04-015", "EPR-020", "EPR-019"]:
+		var entries := [{"card_number": id, "quantity": 1}]
+		for format_id in ["rumble_east", "rumble_west"]:
+			if FormatValidator.is_card_valid_for_format(id, format_id):
+				assert_array(_errors(format_id, entries)).is_empty()
+				assert_dict(_invalid(format_id, entries)).is_empty()
