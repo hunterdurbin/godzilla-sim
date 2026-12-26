@@ -55,8 +55,8 @@ const KEY_STEPS := "steps"
 
 static var player_names: Array[String] = ["Player 1", "Player 2"]
 
-## render()'s viewer seat for a log nobody plays in (replays): both players
-## by name.
+## render()'s viewer seat for a log nobody plays in (a Head-to-head replay,
+## the server): both players by name.
 const NO_VIEWER := -1
 
 ## Hidden information (GLOSSARY "Log entry"; hunterdurbin/godzilla-sim-issue-tracker#123
@@ -939,14 +939,14 @@ static func _icon_or_fallback(icon_path: String, fallback_key: String, rank: int
 static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
 	## Render a log token as BBCode in the current locale. The viewer's own
 	## seat reads "You" (hunterdurbin/godzilla-sim-issue-tracker#123 row 10);
-	## NO_VIEWER (replays) names both players. Hidden cards (KEY_HIDDEN) are
+	## NO_VIEWER (a Head-to-head replay) names both players. Hidden cards (KEY_HIDDEN) are
 	## counted, the same text on both seats (row 16); `names_hidden` (a
 	## replay, row 18) names them as hidden chips instead.
 	var t: String = token.get("type", "")
 	match t:
 		"turn_start":
 			return TranslationServer.translate("STR_LOG_TURN_START_FMT") \
-				.replace("{N}", str(token.get("turn", 0))) \
+				.replace("{N}", str(int(token.get("turn", 0)))) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"phase_start":
 			return TranslationServer.translate("STR_LOG_PHASE_START_FMT") \
@@ -970,7 +970,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			# No longer written (draws log cards_drawn); kept so older replays
 			# still render.
 			return TranslationServer.translate("STR_LOG_START_PHASE_DRAW_FMT") \
-				.replace("{N}", str(token.get("count", 0)))
+				.replace("{N}", str(int(token.get("count", 0))))
 		"player_pass":
 			return TranslationServer.translate("STR_LOG_PLAYER_PASS_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
@@ -991,21 +991,21 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate("STR_LOG_GAINED_RAGE_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{N}", str(token.get("rage", 0))) \
+				.replace("{N}", str(int(token.get("rage", 0)))) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"rage_gained":
 			return TranslationServer.translate("STR_LOG_RAGE_GAINED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{AMOUNT}", str(token.get("amount", 0))) \
-				.replace("{N}", str(token.get("total", 0))) \
+				.replace("{AMOUNT}", str(int(token.get("amount", 0)))) \
+				.replace("{N}", str(int(token.get("total", 0)))) \
 				.replace("{SOURCE}", _source(token))
 		"played_monster":
 			return TranslationServer.translate("STR_LOG_PLAYED_MONSTER_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{N}", str(token.get("rage", 0)))
+				.replace("{N}", str(int(token.get("rage", 0))))
 		"invaded":
 			var key := "STR_LOG_INVADED_STEP2_FMT" if token.get("is_step2", false) else "STR_LOG_INVADED_FMT"
 			if token.get("cost_milled", false):
@@ -1034,7 +1034,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{BURST_PREFIX}", prefix) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{N}", str(token.get("rage", 0)))
+				.replace("{N}", str(int(token.get("rage", 0))))
 		"revenge_triggered":
 			# No longer written: the <Revenge> ability resolution entry says
 			# it (hunterdurbin/godzilla-sim-issue-tracker#123 row 4); kept so
@@ -1081,7 +1081,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate("STR_LOG_EFFECT_RAGE_FROM_MILL_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{N}", str(token.get("rage", 0))) \
+				.replace("{N}", str(int(token.get("rage", 0)))) \
 				.replace("{MILLED_CARD}", card_link(token.get("milled_id", ""))) \
 				.replace("{SOURCE}", _source(token))
 		"effect_gained_rage":
@@ -1090,8 +1090,8 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate("STR_LOG_RAGE_GAINED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{AMOUNT}", str(token.get("amount", 0))) \
-				.replace("{N}", str(token.get("rage", 0))) \
+				.replace("{AMOUNT}", str(int(token.get("amount", 0)))) \
+				.replace("{N}", str(int(token.get("rage", 0)))) \
 				.replace("{SOURCE}", _source(token))
 		"effect_destroyed_card":
 			return TranslationServer.translate("STR_LOG_EFFECT_DESTROYED_FMT") \
@@ -1274,8 +1274,8 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate("STR_LOG_RAGE_REDUCED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{AMOUNT}", str(token.get("amount", 0))) \
-				.replace("{N}", str(token.get("total", 0)))
+				.replace("{AMOUNT}", str(int(token.get("amount", 0)))) \
+				.replace("{N}", str(int(token.get("total", 0))))
 		"cards_drawn":
 			var count := int(token.get("count", 0))
 			return TranslationServer.translate("STR_LOG_DREW_ONE_FMT" if count == 1 else "STR_LOG_DREW_FMT") \
@@ -1292,22 +1292,22 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate(_vs_key("STR_LOG_COUNTER_SUCCESS_FMT", token)) \
 				.replace("{OPPONENT}", _defender_name(token, viewer_seat)) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
-				.replace("{CP}", str(token.get("total_cp", 0))) \
-				.replace("{THREAT}", str(token.get("threat", 0))) \
+				.replace("{CP}", str(int(token.get("total_cp", 0)))) \
+				.replace("{THREAT}", str(int(token.get("threat", 0)))) \
 				+ _threat_breakdown_suffix(token)
 		"counter_failed":
 			return TranslationServer.translate(_vs_key("STR_LOG_COUNTER_FAIL_FMT", token)) \
 				.replace("{OPPONENT}", _defender_name(token, viewer_seat)) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
-				.replace("{CP}", str(token.get("total_cp", 0))) \
-				.replace("{THREAT}", str(token.get("threat", 0))) \
+				.replace("{CP}", str(int(token.get("total_cp", 0)))) \
+				.replace("{THREAT}", str(int(token.get("threat", 0)))) \
 				+ _threat_breakdown_suffix(token)
 		"counter_immunity":
 			return TranslationServer.translate(_vs_key("STR_LOG_COUNTER_IMMUNE_FMT", token)) \
 				.replace("{OPPONENT}", _defender_name(token, viewer_seat)) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
-				.replace("{CP}", str(token.get("total_cp", 0))) \
-				.replace("{THRESHOLD}", str(token.get("threshold", 0)))
+				.replace("{CP}", str(int(token.get("total_cp", 0)))) \
+				.replace("{THRESHOLD}", str(int(token.get("threshold", 0))))
 		"counter_opponent_chosen":
 			return TranslationServer.translate("STR_LOG_COUNTER_OPPONENT_CHOSEN_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
@@ -1354,7 +1354,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"seed":
 			return TranslationServer.translate("STR_LOG_SEED_FMT") \
-				.replace("{N}", str(token.get("seed", 0)))
+				.replace("{N}", str(int(token.get("seed", 0))))
 		"opponent_wants_rematch":
 			var key := "STR_LOG_OPPONENT_WANTS_REMATCH_NEW_DECK" if token.get("new_deck", false) else "STR_LOG_OPPONENT_WANTS_REMATCH"
 			return TranslationServer.translate(key)

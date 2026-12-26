@@ -10,7 +10,10 @@ extends RefCounted
 ## `format` and `bot_difficulties` (per seat, the SessionConfig's
 ## BotConfig.Difficulty ints, LocalTableSetup.NO_BOT for a seat no bot
 ## plays; its `bot_difficulty` is ""), with every seat's name and deck, and
-## each snapshot every seat's PlayerState and the `counter_opponent_id`. A
+## each snapshot every seat's PlayerState and the `counter_opponent_id`; and
+## `human_seat`, the seat the recorder's human played
+## (hunterdurbin/godzilla-sim-issue-tracker#346, Q292; absent in a file
+## recorded before it, or with no local human). A
 ## file that names no table is Head-to-head: a Head-to-head file is written
 ## as before them, version 1, key for key, and an older file loads unchanged.
 
@@ -46,6 +49,9 @@ var format: String = ""
 ## Per seat, the bot's BotConfig.Difficulty or LocalTableSetup.NO_BOT
 ## (written at All Together only, in place of `bot_difficulty`).
 var bot_difficulties: Array[int] = []
+## The seat the recorder's human played (written at All Together only, when
+## known); -1 = not recorded (ReplaySeats.recorder_seat falls back).
+var human_seat: int = -1
 var snapshots: Array[Dictionary] = []
 # Each snapshot: { turn_number, current_player_id, phase, players: [serialized, one per seat], log_lines: [],
 #   flights: [] (CardFlight dicts, full ids; missing in replays recorded before
@@ -86,6 +92,8 @@ func to_dict() -> Dictionary:
 		data["seat_count"] = seat_count
 		data["format"] = format
 		data["bot_difficulties"] = Array(bot_difficulties)
+		if human_seat >= 0:
+			data["human_seat"] = human_seat
 	return data
 
 
@@ -108,6 +116,7 @@ func from_dict(data: Dictionary) -> void:
 	bot_difficulties = []
 	for d: Variant in data.get("bot_difficulties", []):
 		bot_difficulties.append(int(d))
+	human_seat = int(data.get("human_seat", -1))
 	mode = data.get("mode", "")
 	bot_difficulty = data.get("bot_difficulty", "")
 	winner_id = data.get("winner_id", -1)

@@ -742,7 +742,13 @@ func _build_replay_row(entry: Dictionary, current_ver: String) -> HBoxContainer:
 		line1 = "[%s] " % lbl
 	# Every seat's name and deck (an All Together replay's three or four;
 	# hunterdurbin/godzilla-sim-issue-tracker#344).
-	line1 += tr("STR_EXTRAS_REPLAY_LINE_FMT") % [ts, names[0], " vs ".join(PackedStringArray(names.slice(1))), turns, winner_name]
+	var others := " vs ".join(PackedStringArray(names.slice(1)))
+	# A replay with no winner (-1) reads as abandoned
+	# (hunterdurbin/godzilla-sim-issue-tracker#346).
+	if winner < 0:
+		line1 += tr("STR_EXTRAS_REPLAY_LINE_ABANDONED_FMT") % [ts, names[0], others, turns]
+	else:
+		line1 += tr("STR_EXTRAS_REPLAY_LINE_FMT") % [ts, names[0], others, turns, winner_name]
 	if not ver.is_empty() and ver != current_ver:
 		line1 += "  (v%s)" % ver
 
@@ -1159,10 +1165,10 @@ func _build_save_row(entry: Dictionary, current_ver: String) -> HBoxContainer:
 	info_btn.pressed.connect(func():
 		SfxManager.play("ui_click")
 		_save_popup.hide()
-		# An All Together table seats its one human first
-		# (LocalTableSetup.HUMAN_SEAT): no seat to choose.
+		# An All Together table seats its one human where the save says
+		# (GameSerializer.human_seat_of_save): no seat to choose.
 		if GameSerializer.is_all_together_save(entry):
-			NetworkManager.local_player_id = LocalTableSetup.HUMAN_SEAT
+			NetworkManager.local_player_id = int(entry.get("human_seat", LocalTableSetup.HUMAN_SEAT))
 			_launch_load_game(path)
 			return
 		_show_player_choice_dialog(names, func(chosen_id: int):

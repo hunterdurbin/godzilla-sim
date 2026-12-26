@@ -259,17 +259,23 @@ func update_hand_visibility() -> void:
 		_board.board_for(seat).set_hand_face_down(_hand_face_down(seat))
 
 
-## Whether `seat`'s hand shows face down at this screen.
+## Whether `seat`'s hand shows face down at this screen (`hand_face_down`).
 func _hand_face_down(seat: int) -> bool:
-	if _table.has_remote_seats():
-		# Multiplayer: local player always face-up, opponent always face-down
-		return not _table.shows_hand(seat)
-	if _table.has_kind(TableView.SeatKind.BOT):
-		# Bot mode: P1 (human) face-up, P2 (bot) follows the bot-cards toggle
-		# (HandController.bot_cards_button)
-		return seat != 0 and not _board.hand.bot_cards_shown()
-	if _table.is_lesson():
-		# Lesson: the scripted seat's hand is face down, the human's face up
-		return _session.is_automated_seat(seat)
-	# Solo: every hand always face-up
+	return hand_face_down(_table, seat, _board.hand.bot_cards_shown(),
+			_session.is_automated_seat(seat))
+
+
+## Whether `seat`'s hand shows face down at a screen seated as `table`:
+## multiplayer, every hand but this screen's; Solo v Bot, each bot's unless
+## `bot_cards_shown` (HandController.bot_cards_button) and never the human's,
+## at any seat (a replay's Play From Here seats you where you watched,
+## hunterdurbin/godzilla-sim-issue-tracker#346); a lesson, the scripted
+## seat's (`automated`); hotseat Solo, none. Pure (tests/unit/board/test_hand_face_down.gd).
+static func hand_face_down(table: TableView, seat: int, bot_cards_shown: bool, automated: bool) -> bool:
+	if table.has_remote_seats():
+		return not table.shows_hand(seat)
+	if table.has_kind(TableView.SeatKind.BOT):
+		return table.kind(seat) == TableView.SeatKind.BOT and not bot_cards_shown
+	if table.is_lesson():
+		return automated
 	return false
