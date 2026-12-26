@@ -32,13 +32,15 @@ func resolve_counter(state: GameState) -> void:
 	var total_cp: int = numbers["total_cp"]
 	var threat: int = numbers["threat"]
 	_note_counter_passives(player.player_id, opponent.player_id)
+	# All Together lines name the counter opponent (head-to-head: unchanged).
+	var defender_id: int = opponent.player_id if state.is_all_together() else -1
 
 	if numbers["prevented"]:
 		if effect_handler:
 			# The line names the preventing card (hunterdurbin/godzilla-sim-issue-tracker#123 row 22).
 			var preventer := queries.counter_preventer(opponent.player_id, total_cp)
 			effect_handler.log_message.emit(GameLog.counter_prevented(opponent.player_id,
-					str(preventer.get("id", ""))))
+					str(preventer.get("id", "")), player.player_id if state.is_all_together() else -1))
 		events.counter_prevented.emit(opponent.player_id)
 		return
 
@@ -50,13 +52,13 @@ func resolve_counter(state: GameState) -> void:
 	if immunity_threshold > 0 and total_cp >= threat and total_cp <= immunity_threshold:
 		# Counter is immune — monster retreats but does NOT rank up
 		if effect_handler:
-			effect_handler.log_message.emit(GameLog.counter_immunity(player.player_id, total_cp, immunity_threshold))
+			effect_handler.log_message.emit(GameLog.counter_immunity(player.player_id, total_cp, immunity_threshold, defender_id))
 		events.counter_immunity_triggered.emit(player.player_id, total_cp, immunity_threshold)
 		_apply_counter_retreat(opponent)
 	elif total_cp >= threat:
 		if effect_handler:
 			effect_handler.log_message.emit(GameLog.counter_succeeded(player.player_id, total_cp, threat,
-					numbers["rage_threat"], numbers["effect_threat"]))
+					numbers["rage_threat"], numbers["effect_threat"], defender_id))
 		events.counter_succeeded.emit(player.player_id, total_cp, threat, numbers["rage_threat"], numbers["effect_threat"])
 		var points: int = opponent.get_monster_rank()
 		_apply_counter_retreat(opponent)
@@ -77,7 +79,7 @@ func resolve_counter(state: GameState) -> void:
 	else:
 		if effect_handler:
 			effect_handler.log_message.emit(GameLog.counter_failed(player.player_id, total_cp, threat,
-					numbers["rage_threat"], numbers["effect_threat"]))
+					numbers["rage_threat"], numbers["effect_threat"], defender_id))
 		events.counter_failed.emit(player.player_id, total_cp, threat, numbers["rage_threat"], numbers["effect_threat"])
 
 
@@ -99,7 +101,8 @@ func force_counter(state: GameState, target_player_id: int, counterer_id: int = 
 	## counter points (hunterdurbin/godzilla-sim-issue-tracker#211 row 17);
 	## nobody scores for -1 or a self-counter (EBP04-027 on its own turn,
 	## scripts/cards/all_together/ledger.md). Signals: GameEvents
-	## counter_points_scored when someone scores.
+	## counter_points_scored when someone scores, after its GameLog
+	## counter_points_scored line (one per score).
 	var target := state.players[target_player_id]
 	var winner_id: int = counterer_id
 	if not state.is_all_together():
@@ -118,11 +121,14 @@ func _score_counter_points(state: GameState, counterer_id: int, points: int) -> 
 	## card at its printed rank (AT-5.4.3;
 	## hunterdurbin/godzilla-sim-issue-tracker#211 row 17) — and end the game
 	## on a counter-point victory at 10 (AT-5.4.4) through game_over. Returns
-	## whether the game ended. Does nothing at Head-to-head or for -1.
+	## whether the game ended. Logs one GameLog.counter_points_scored line
+	## per score. Does nothing at Head-to-head or for -1.
 	if not state.is_all_together() or counterer_id < 0:
 		return false
 	var counterer := state.players[counterer_id]
 	counterer.counter_points += points
+	if effect_handler:
+		effect_handler.log_message.emit(GameLog.counter_points_scored(counterer_id, points, counterer.counter_points))
 	if events:
 		events.counter_points_scored.emit(counterer_id, points, counterer.counter_points)
 	if counterer.counter_points < COUNTER_POINTS_TO_WIN:

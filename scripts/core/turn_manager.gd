@@ -505,7 +505,8 @@ func _choose_counter_opponent() -> void:
 	## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). From here until
 	## the counter phase ends the other opponents are isolated
 	## (GameState.is_isolated, AT-5.4.2). At Head-to-head, the opponent, with
-	## no prompt. Signals: GameEvents.counter_opponent_chosen.
+	## no prompt. At All Together the choice is logged
+	## (GameLog.counter_opponent_chosen). Signals: GameEvents.counter_opponent_chosen.
 	var turn_player_id := game_state.current_player_id
 	var candidates := game_state.counter_opponent_candidates(turn_player_id)
 	var chosen: int = candidates[0]
@@ -517,6 +518,8 @@ func _choose_counter_opponent() -> void:
 		if answer in candidates:
 			chosen = answer
 	game_state.counter_opponent_id = chosen
+	if game_state.is_all_together():
+		log_message.emit(GameLog.counter_opponent_chosen(turn_player_id, chosen))
 	if events:
 		events.counter_opponent_chosen.emit(turn_player_id, chosen)
 
