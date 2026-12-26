@@ -42,6 +42,10 @@ var _nav: Node = null
 var _refresh_timer: Timer = null
 
 
+func _init() -> void:
+	z_index = BoardZ.NAV_DEBUG
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if Engine.is_editor_hint():

@@ -43,7 +43,7 @@ var _revealed_active: bool = false
 
 func _ready() -> void:
 	visible = false
-	z_index = 100
+	z_index = BoardZ.PROMPT_OVERLAY
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
 	BoardModule.bind_match_reset(self, _on_match_reset)
 	var vbox := get_node(panel_name + "/VBox")

@@ -91,7 +91,7 @@ func _show_choice() -> void:
 		container.anchor_bottom = 1.0
 		container.offset_top = -90.0
 		container.offset_bottom = -4.0
-		container.z_index = 55
+		container.z_index = BoardZ.HUD
 		_board.add_child(container)
 	else:
 		_board.action_panel.add_child(container)

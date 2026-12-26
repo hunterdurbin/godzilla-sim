@@ -397,7 +397,7 @@ func _build_preview_container() -> void:
 	_preview_container = Control.new()
 	_preview_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_preview_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview_container.z_index = 50
+	_preview_container.z_index = BoardZ.REPLAY_PREVIEW
 	_preview_container.visible = false
 	log_panel.add_child(_preview_container)
 
@@ -497,7 +497,7 @@ func _build_zoom_overlay() -> void:
 	_zoom_overlay = ColorRect.new()
 	_zoom_overlay.color = Color(0, 0, 0, 0.7)
 	_zoom_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_zoom_overlay.z_index = 200
+	_zoom_overlay.z_index = BoardZ.CARD_ZOOM
 	_zoom_overlay.visible = false
 	_zoom_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_zoom_overlay)
@@ -560,7 +560,7 @@ func _build_gallery_overlay() -> void:
 	_gallery_overlay = ColorRect.new()
 	_gallery_overlay.color = Color(0, 0, 0, 0.6)
 	_gallery_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_gallery_overlay.z_index = 100
+	_gallery_overlay.z_index = BoardZ.PROMPT_OVERLAY
 	_gallery_overlay.visible = false
 	_gallery_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_gallery_overlay.gui_input.connect(_on_gallery_overlay_input)
@@ -830,8 +830,8 @@ func _build_log_outline() -> void:
 	## Above the boards and hand panels, below the zoom / gallery overlays
 	## built after it; ignores the mouse.
 	_log_outline = log_outline_scene.instantiate() as LogOutlineOverlay
-	# Under the card preview (z 50): the scene's z 60 is the board's.
-	_log_outline.z_index = 49
+	# Under a hover (BoardZ.REPLAY_LOG_OUTLINE): the scene's LOG_OUTLINE is the board's.
+	_log_outline.z_index = BoardZ.REPLAY_LOG_OUTLINE
 	add_child(_log_outline)
 	_log_outline.players_provider = func() -> Array: return _player_states
 	_log_outline.rect_provider = _log_outline_rects
@@ -1041,7 +1041,7 @@ func _on_gallery_card_focus_entered(card: Control) -> void:
 
 func _build_pad_hint_row() -> void:
 	_pad_hint_row = OverlayHintRow.new()
-	_pad_hint_row.z_index = 250
+	_pad_hint_row.z_index = BoardZ.PAD_HINT_ROW
 	add_child(_pad_hint_row)
 	# Margin 56 clears the transport row that spans the bottom edge.
 	_pad_hint_row.set_anchors_and_offsets_preset(

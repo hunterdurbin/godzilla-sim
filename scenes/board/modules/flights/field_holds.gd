@@ -143,7 +143,7 @@ func clear() -> void:
 
 
 ## Stand-in `card` was made at place `area` / `index` (a zone's, a strategy
-## zone's, the monster's), `below` stand-ins down (FlightQueue.FLY_Z - below): it counts
+## zone's, the monster's), `below` stand-ins down (BoardZ.stand_in_z): it counts
 ## toward `depth` until it is freed or `forget_stand_ins`.
 func add_stand_in(area: String, index: int, card: Control, below: int) -> void:
 	_stand_ins.append(StandIn.new(area, index, card, below))

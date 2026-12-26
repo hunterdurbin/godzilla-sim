@@ -63,7 +63,7 @@ func build(prompt: String, option_texts: Array[String], card_ids: Array[String],
 	panel_style.content_margin_top = 10
 	panel_style.content_margin_bottom = 10
 	add_theme_stylebox_override("panel", panel_style)
-	z_index = 56
+	z_index = BoardZ.CHOICE
 
 	# Explicitly position the rect with its BOTTOM edge at bottom_y — do not
 	# rely on grow directions (a min-size overflow expands DOWNWARD from the

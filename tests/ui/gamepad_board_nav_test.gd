@@ -613,7 +613,7 @@ func _ready() -> void:
 	await _tick(2)
 	var hovered: Control = nav._hovered_card
 	assert(hovered != null and hovered == nav._cursor_card, "cursor did not hover its card")
-	assert(hovered.z_index == 50, "hovered card not raised (z_index %d)" % hovered.z_index)
+	assert(hovered.z_index == BoardZ.HOVER, "hovered card not raised (z_index %d)" % hovered.z_index)
 
 	# --- Hand-hint cluster mirrors hand_card_hint_actions() while hovering ---
 	assert(hovered == nav.browse_hovered_hand_card(),
@@ -636,7 +636,7 @@ func _ready() -> void:
 	if hand.managed_cards.size() >= 2:
 		await _tap(&"pad_nav_right")
 		assert(nav._hovered_card != hovered, "hover did not move with the cursor")
-		assert(hovered.z_index != 50 or hovered == nav._hovered_card,
+		assert(hovered.z_index != BoardZ.HOVER or hovered == nav._hovered_card,
 			"previous card kept its raised z_index")
 	nav._enter_element("ap_end_main")
 	await _tick(1)
@@ -653,7 +653,7 @@ func _ready() -> void:
 	assert(not nav._is_active(), "module still active under zone stack viewer")
 	assert(nav._element == "", "cursor not parked under zone stack viewer")
 	assert(nav._hovered_card == null, "hand card stayed hovered under the modal")
-	assert(parked_card.z_index != 50, "hand card stayed raised under the modal")
+	assert(parked_card.z_index != BoardZ.HOVER, "hand card stayed raised under the modal")
 	assert(not nav._cursor.visible, "cursor ring stayed visible under the modal")
 	assert(not hint_cluster.visible, "hint cluster stayed visible under the modal")
 	board.zone_stack_view_overlay.try_close()

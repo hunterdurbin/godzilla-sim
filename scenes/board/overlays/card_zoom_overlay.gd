@@ -107,7 +107,7 @@ var _hints: OverlayHintRow
 
 func _ready() -> void:
 	visible = false
-	z_index = 200
+	z_index = BoardZ.CARD_ZOOM
 	set_process(false)
 	# Visibility (not show_card/hide_zoom) drives the stick polling and the
 	# nav suppression: the board also hides the overlay by setting visible

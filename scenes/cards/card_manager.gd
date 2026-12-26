@@ -402,6 +402,11 @@ func restore_drop_handled_card_position() -> void:
 
 
 func _move_card_to_position(card: Control, target_pos: Vector2, target_rotation: float, animate: bool, target_z: int = -1) -> void:
+	# A fan index past BoardZ.HAND_FAN_MAX shares the cap (tree order, kept
+	# in sync by arrange_cards, still stacks it): a big hand never climbs
+	# into the hover band.
+	if target_z >= 0:
+		target_z = BoardZ.hand_fan(target_z)
 	# Store the target position and rotation for this card
 	card_target_positions[card] = target_pos
 	card_target_rotations[card] = target_rotation
@@ -450,7 +455,7 @@ func _on_card_drag_started(card: Control) -> void:
 	if card in managed_cards:
 		dragged_card = card
 		dragged_card_original_index = managed_cards.find(card)
-		card.z_index = 100
+		card.z_index = BoardZ.DRAG
 		hand_card_drag_started.emit(card)
 
 

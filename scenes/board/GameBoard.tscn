@@ -909,7 +909,6 @@ theme_override_font_sizes/font_size = 14
 text = "STR_GB_SORT"
 
 [node name="NavDebugOverlay" type="Control" parent="." unique_id=250710181]
-z_index = 150
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

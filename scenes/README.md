@@ -35,7 +35,9 @@ grep** (they fail only at runtime).
 - Full-rect overlays need anchors baked in the .tscn (`anchors_preset=15` +
   grow flags) — setting them in `_ready` can leave the node 0×0.
 - High `z_index` ≠ input priority: GUI picking is tree order; early-tree
-  overlays need `_input` + `make_input_local` hit tests.
+  overlays need `_input` + `make_input_local` hit tests. Board layers come
+  from `BoardZ` (`board/board_z.gd`): the bands and the tie rules are in
+  `board/modules/README.md` § Draw layers (BoardZ).
 - Reparenting a card with a hover tween: kill the tween + reset scale first,
   zero anchors, use `global_position` after.
 - Card badges must `hide()`, not `queue_free()` — deferred free races with

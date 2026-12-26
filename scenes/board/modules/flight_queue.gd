@@ -192,7 +192,6 @@ const STAGGER := 0.08
 ## for when that Control is freed mid-flight.
 const META_LAST_TO := &"flight_last_to"
 const FLIP_TIME := 0.08
-const FLY_Z := 200
 ## The group every card drawn for a flight is in (`make_card`, the rage
 ## places' faces): what the Quiet board's safety net looks for
 ## (`_sweep_loose`).
@@ -694,6 +693,7 @@ func _pending_to(loc: Dictionary, top_id: String) -> Entry:
 ## card when `is_viewers` (`make_card`; `_is_viewers_entry`).
 func _spawn(id: String, card_data: Dictionary, face_down: bool, is_viewers: bool) -> Control:
 	var fly := make_card(_board, id, card_data, face_down, is_viewers)
+	fly.z_index = BoardZ.FLIGHT
 	fly.set_meta(META_ORIGIN, "a flying card id=%s" % id)
 	_flying.append(fly)
 	return fly
@@ -701,9 +701,13 @@ func _spawn(id: String, card_data: Dictionary, face_down: bool, is_viewers: bool
 
 ## A card drawn on top of `stage` (the queue's board) for a flight: what the
 ## queue flies, and what a place stands in for a card it holds
-## (`LeavingHold.take_off` hands it over). Shows `id` (`card_data` when the
-## place had it, else looked up), face down when `face_down` or the id is
-## hidden; it ignores the mouse. `is_viewers` is its `Card.is_viewers_card`:
+## (`LeavingHold.take_off` hands it over). It is drawn as a waiting card
+## (BoardZ.FLIGHT_STAND_IN) and lifted as it takes off (BoardZ.FLIGHT, or
+## BoardZ.SHOWCASE): a top_level card's tie goes to the later one, so the
+## layer, not the order cards are made in, keeps a card on its way over the
+## cards still waiting (hunterdurbin/godzilla-sim-issue-tracker#255).
+## Shows `id` (`card_data` when the place had it, else looked up), face
+## down when `face_down` or the id is hidden; it ignores the mouse. `is_viewers` is its `Card.is_viewers_card`:
 ## whether the place it flies for is on the viewer's side
 ## (`FlightPlace.is_viewers_side`), so custom card-back mode 1 shows the
 ## custom back only on the viewer's cards
@@ -716,7 +720,7 @@ static func make_card(stage: Node, id: String, card_data: Dictionary, face_down:
 	# Card.tscn turns about its middle (hover); a flight's transforms place
 	# its top-left corner.
 	fly.pivot_offset = Vector2.ZERO
-	fly.z_index = FLY_Z
+	fly.z_index = BoardZ.FLIGHT_STAND_IN
 	fly.add_to_group(FLIGHT_CARD_GROUP)
 	_ignore_mouse(fly)
 	stage.add_child(fly)
@@ -921,6 +925,7 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 		from_xf = stood.card_xf(fly.size)
 	else:
 		from_xf = _xf_of(fly)
+	fly.z_index = BoardZ.FLIGHT
 	var natural: Vector2 = fly.size
 	var from_aim := _leaving_aim(entry, k, natural, from_xf)
 	# A hand card it lands as, followed as the fan settles; else its pose,
@@ -1010,6 +1015,7 @@ func _take_off_vanish(entry: Entry, k: int, epoch: int) -> void:
 	if fly == null or _group_speed <= 0.0:
 		_land(entry, k, fly, epoch)
 		return
+	fly.z_index = BoardZ.FLIGHT
 	var natural: Vector2 = fly.size
 	var from_aim := _leaving_aim(entry, k, natural, _xf_of(fly))
 	var shrunk := Transform2D(0.0, Vector2.ONE * VANISH_SCALE, 0.0, natural * (1.0 - VANISH_SCALE) / 2.0)
@@ -1043,6 +1049,7 @@ func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
 		return
 	if LogPlace.area_of(entry.to()) == LogPlace.AREA_RAGE:
 		rage_card_launched.emit(landing.rect())
+	fly.z_index = BoardZ.FLIGHT
 	var natural := fly.size
 	var from_aim := _leaving_aim(entry, k, natural, _xf_of(fly))
 	var to_aim := Aim.following(entry.arriving, k, natural, landing.card_xf(natural))
@@ -1093,6 +1100,9 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 			fly.set_face_down(false)
 	else:
 		fly = _spawn(id, data, false, _is_viewers_entry(entry))
+	# Over every other flight card, the follow-ups' stand-ins queued after
+	# it included (hunterdurbin/godzilla-sim-issue-tracker#255).
+	fly.z_index = BoardZ.SHOWCASE
 	var natural: Vector2 = fly.size
 	var turned := int(fly.card_data.get("card_type", -1)) == CardEnums.CardType.STRATEGY \
 			if "card_data" in fly else false
@@ -1282,6 +1292,7 @@ func _land(entry: Entry, k: int, fly: Control, epoch: int) -> void:
 	if fly and entry.next and entry.next.stand_ins[0] == null:
 		entry.next.stand_ins[0] = fly # it takes the stack on from here
 		fly.remove_meta(META_LAST_TO) # that flight's target is not this one's
+		fly.z_index = BoardZ.FLIGHT_STAND_IN # waiting again, until that flight takes off
 		# Parked where it landed until that flight takes off, following
 		# the place it landed on (`_process`).
 		if entry.arriving:

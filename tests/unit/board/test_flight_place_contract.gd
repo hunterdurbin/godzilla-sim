@@ -754,7 +754,7 @@ func test_a_later_flight_from_a_field_place_stands_under_its_stand_ins() -> void
 	var next := BoardReads.stand_ins(_root)
 	assert_int(next.size()).is_equal(1)
 	if next.size() == 1:
-		assert_int(next[0].z_index).is_equal(FlightQueue.FLY_Z)
+		assert_int(next[0].z_index).is_equal(BoardZ.FLIGHT_STAND_IN)
 	_board.reset_flight_places()
 
 
