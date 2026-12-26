@@ -9,6 +9,7 @@
 | `bot_zone_picker.gd` | Battle-zone priority and own/opponent zone-target picking |
 | `bot_invasion.gd` | Invade decisions: which card, when blocked by rage/cost, best/worst invade picks |
 | `bot_selections.gd` | Discard-index and evolution-card picking |
+| `bot_cancelled_plays.gd` | The (action, card base id, zone) plays the engine cancelled this main phase; `BotPlayer` and the KAIJU candidates leave them out (§ Cancelled plays) |
 | `bot_config.gd` | `BotConfig` — difficulty presets (`Difficulty` enum incl. `KAIJU`), tuning knobs, and the `kaiju_eval_weights` per-phase evaluation weights |
 | `bot_combo.gd` | Combo planning base (multi-turn play sequences) |
 | `bot_combo_shin.gd` | The Shin counter-retreat setup combo (see `docs/combos/shin-combo-paths.md`) |
@@ -147,6 +148,18 @@ Three engine hooks are read generically, with no bot hint:
 - `get_opponent_battle_hand_rank_modifier` (EBP05-065 Hunter Nebula):
   KAIJU's projection of the opponent's next-turn counter power unlocks that
   many fewer of their hand ranks (`KaijuEvaluator._opp_hand_rank_raise`).
+
+## Cancelled plays
+
+The engine offers no play it will cancel, and the bot declines no payable
+cost. Should a card break that, the bot would re-offer the cancelled play
+forever, so it remembers each one (`GameEvents.play_cancelled` after its own
+submit) until the next turn and leaves it out
+(hunterdurbin/godzilla-sim-issue-tracker#334). A new main-phase chooser asks
+`is_play_cancelled` / `open_zones`; one that does not is caught by
+`_refuse_cancelled`, which warns and passes. KAIJU rollouts run on scratch
+matches, so `kaiju_planner.gd` filters candidates through the live bot's
+memory and drops its cached plan on a cancel.
 
 ## All Together table
 

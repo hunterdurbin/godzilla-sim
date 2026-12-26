@@ -69,6 +69,12 @@ var _zones: RefCounted = null
 # Split-out decision helpers (see scripts/bot/README.md)
 var _scoring: RefCounted = null
 
+# Plays the engine cancelled this main phase, and the card play last
+# submitted: {action, card_id, zone}
+# (hunterdurbin/godzilla-sim-issue-tracker#334).
+var _cancelled := preload("res://scripts/bot/bot_cancelled_plays.gd").new()
+var _submitted: Dictionary = {}
+
 # KAIJU turn-plan search (scripts/bot/kaiju/), lazily created when
 # config.use_planner. Holds a weakref back to this bot.
 var _planner: RefCounted = null
@@ -359,9 +365,79 @@ func _on_awaiting_action(valid_actions: Array) -> void:
 		action_params = await _planner.decide_action(valid_actions)
 	else:
 		action_params = _decide_main_action(valid_actions)
+	action_params = _refuse_cancelled(action_params)
 	var action: CardEnums.ActionType = action_params[0]
 	var params: Dictionary = action_params[1]
+	_remember_submitted(action, params)
 	turn_manager.submit_action(action, params)
+
+
+# --- Cancelled plays ---
+
+## Note the card play about to be submitted, so a play_cancelled during it
+## names it. Connects to the engine's bus on the first prompt.
+func _remember_submitted(action: CardEnums.ActionType, params: Dictionary) -> void:
+	_submitted = {}
+	if turn_manager.events == null:
+		return
+	if not turn_manager.events.play_cancelled.is_connected(_on_play_cancelled):
+		turn_manager.events.play_cancelled.connect(_on_play_cancelled)
+	var card := _hand_card(params)
+	if not card.is_empty():
+		_submitted = {"action": action, "card_id": CardUtils.base_id(card),
+				"zone": params.get("zone_index", -1)}
+
+
+func _on_play_cancelled(player_id: int) -> void:
+	if player_id != bot_player_id or _submitted.is_empty():
+		return
+	var turn := game_state.turn_number
+	var action: CardEnums.ActionType = _submitted["action"]
+	var card_id: String = _submitted["card_id"]
+	if _cancelled.has_any_zone(turn, action, card_id):
+		push_warning("[Bot] p%d: %s %s cancelled again this main phase" % [
+				bot_player_id + 1, CardEnums.ActionType.keys()[action], card_id])
+	_cancelled.add(turn, action, card_id, _submitted["zone"])
+	_submitted = {}
+	# The plan was searched with the cancelled play succeeding.
+	if _planner != null:
+		(_planner as KaijuPlanner).drop_plan()
+
+
+## Whether this play of `card` was cancelled this main phase. `zone` is the
+## battle zone, -1 for an action without one.
+func is_card_play_cancelled(action: CardEnums.ActionType, card: Dictionary, zone: int = -1) -> bool:
+	return _cancelled.has(game_state.turn_number, action, CardUtils.base_id(card), zone)
+
+
+## is_card_play_cancelled for a submit_action's `params`, against the live hand.
+func is_play_cancelled(action: CardEnums.ActionType, params: Dictionary) -> bool:
+	var card := _hand_card(params)
+	return not card.is_empty() and is_card_play_cancelled(action, card, params.get("zone_index", -1))
+
+
+## `zones` less those where playing battle card `card` was cancelled.
+func open_zones(card: Dictionary, zones: Array[int]) -> Array[int]:
+	return zones.filter(func(zone: int) -> bool:
+		return not is_card_play_cancelled(CardEnums.ActionType.PLAY_BATTLE, card, zone))
+
+
+## The last guard: the choosers leave cancelled plays out, and one that gets
+## through anyway (a path that does not filter) becomes a PASS.
+func _refuse_cancelled(action_params: Array) -> Array:
+	var action: CardEnums.ActionType = action_params[0]
+	if not is_play_cancelled(action, action_params[1]):
+		return action_params
+	push_warning("[Bot] p%d: chose a cancelled play again (%s %s); passing instead" % [
+			bot_player_id + 1, CardEnums.ActionType.keys()[action],
+			CardUtils.base_id(_hand_card(action_params[1]))])
+	return [CardEnums.ActionType.PASS, {}]
+
+
+func _hand_card(params: Dictionary) -> Dictionary:
+	var hand: Array[Dictionary] = game_state.players[bot_player_id].hand
+	var at: int = params.get("hand_index", -1)
+	return hand[at] if at >= 0 and at < hand.size() else {}
 
 
 func _prime_scripted_decisions(decisions: Array) -> void:
@@ -442,12 +518,15 @@ func _decide_main_action(valid_actions: Array) -> Array:
 	if CardEnums.ActionType.PLAY_MONSTER in valid_actions:
 		if not combo_monster_rules.get("skip_all", false):
 			var force_idx: int = combo_monster_rules.get("force_play_idx", -1)
-			if force_idx >= 0:
+			if force_idx >= 0 \
+					and not is_play_cancelled(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": force_idx}):
 				return [CardEnums.ActionType.PLAY_MONSTER, {"hand_index": force_idx}]
 			var playable := rules_engine.get_playable_monsters(player)
 			var exclude_idx: int = combo_monster_rules.get("exclude_idx", -1)
 			if exclude_idx >= 0:
 				playable = playable.filter(func(idx: int) -> bool: return idx != exclude_idx)
+			playable = playable.filter(func(idx: int) -> bool:
+				return not is_play_cancelled(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": idx}))
 			if not playable.is_empty():
 				return [CardEnums.ActionType.PLAY_MONSTER, {"hand_index": playable[0]}]
 
@@ -463,7 +542,7 @@ func _decide_main_action(valid_actions: Array) -> Array:
 	#       This overrides normal card scoring to enforce correct play order.
 	if not _active_combo_plan.is_empty():
 		var combo_exec := _get_combo_execution_action(valid_actions, player, opponent)
-		if not combo_exec.is_empty():
+		if not combo_exec.is_empty() and not is_play_cancelled(combo_exec[0], combo_exec[1]):
 			combo_stats["executed"] += 1
 			_combo_log_state("EXEC_%s" % CardEnums.ActionType.keys()[combo_exec[0]])
 			return combo_exec
@@ -613,6 +692,8 @@ func _decide_best_card_play(valid_actions: Array, player: PlayerState, opponent:
 		var playable := rules_engine.get_playable_strategy_cards(player)
 		for hand_idx in playable:
 			var card: Dictionary = player.hand[hand_idx]
+			if is_card_play_cancelled(CardEnums.ActionType.PLAY_STRATEGY, card):
+				continue
 			var score := _score_card(card, player, opponent, near_winning, z8_blocked)
 			score = _get_combo_adjusted_score(hand_idx, score)
 			if score > best_score:
@@ -637,7 +718,8 @@ func _decide_best_card_play(valid_actions: Array, player: PlayerState, opponent:
 		var entries: Array[Dictionary] = []
 		for hand_idx in battle_playable:
 			var b_card: Dictionary = player.hand[hand_idx]
-			var valid_zones := rules_engine.get_valid_zones_for_card(b_card, player, opponent)
+			var valid_zones := open_zones(b_card,
+					rules_engine.get_valid_zones_for_card(b_card, player, opponent))
 			if valid_zones.is_empty():
 				continue
 			var b_score := _score_card(b_card, player, opponent, near_winning, z8_blocked)
