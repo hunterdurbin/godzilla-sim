@@ -196,4 +196,8 @@ static func _normalize_win_condition(reason: String, is_disconnect: bool) -> Str
 		return "counter"
 	if "concede" in reason.to_lower():
 		return "concede"
+	if reason == "STR_LOG_REASON_NO_STRATEGIES":
+		return "no_strategies"
+	if reason == "STR_LOG_REASON_INHERITED_LIFE":
+		return "inherited_life"
 	return reason
