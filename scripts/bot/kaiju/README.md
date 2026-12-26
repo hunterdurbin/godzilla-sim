@@ -129,7 +129,8 @@ derived value after. Consequences:
 - **Opponent profile** (`KaijuOpponentProfile`, LIVE ONLY — wired by
   game_session, never by the sim runner, keeping headless sims
   seed-deterministic): scans the current version's replays for games against
-  this opponent (≥ 3 required), and blends measured tendencies into the
+  this opponent (≥ 3 required; Head-to-head only, All Together replays are
+  skipped), and blends measured tendencies into the
   evaluator with a trust ramp — `cp_per_card` replaces the static
   `opp_cp_growth` prior, `counters_per_turn` scales the defensive terms,
   `invade_tempo`/`early_invader` scale invasion threat.

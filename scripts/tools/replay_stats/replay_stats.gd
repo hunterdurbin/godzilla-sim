@@ -31,11 +31,14 @@ func _ready() -> void:
 		if replay.is_empty():
 			push_warning("[ReplayStats] Skipping unreadable replay %s" % path)
 			continue
+		if not ReplayMetrics.is_supported(replay):
+			print("[ReplayStats] Skipping %s: not a Head-to-head replay" % path.get_file())
+			continue
 		var game := ReplayMetrics.analyze_game(replay, GameSerializer.id_to_card)
 		game["file"] = path.get_file()
 		games.append(game)
 	if games.is_empty():
-		push_error("[ReplayStats] No readable replays")
+		push_error("[ReplayStats] No readable Head-to-head replays")
 		AppQuit.quit(get_tree(), 1)
 		return
 
