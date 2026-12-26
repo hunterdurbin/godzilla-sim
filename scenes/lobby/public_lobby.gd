@@ -168,7 +168,7 @@ func _fetch_rooms() -> void:
 		row.add_theme_constant_override("separation", 15)
 
 		var label := Label.new()
-		label.text = "%s  [%s]" % [ChatFilter.filter(host_name), format_label]
+		label.text = "%s  [%s]" % [ChatFilter.sanitize_name(host_name, code), format_label]
 		label.add_theme_font_size_override("font_size", 18)
 		row.add_child(label)
 
