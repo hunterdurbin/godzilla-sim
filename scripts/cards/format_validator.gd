@@ -8,11 +8,19 @@ class_name FormatValidator
 ##   exclude_cards      : Array[String] — ban list; wins over every include above
 ##   restricted_0       : Array[String] — 0 copies allowed across monster + main
 ##   restricted_1       : Array[String] — max 1 copy across monster + main
-##                        (every version of the card counts, "+" included:
-##                        Q664 "Q: If a version of the same card without the
-##                        (   ), can I put 2 or more copies of it in my deck?
-##                        A: No, you cannot.", EBP01-077; _count_by_base)
 ##   choice_restricted  : Array[Array[String]] — pair lists; only one per pair allowed
+##
+## The restricted/choice lists are keyed by card ID, deliberately, and every
+## version of a listed id counts ("+" included; _count_by_base).
+## Q664 "Q: If a version of the same card without the (   ), can I put 2 or
+## more copies of it in my deck? A: No, you cannot." (EBP01-077); JA
+## "Q: （　）の注釈文がないバージョンのカードであれば、デッキに２枚以上入れられますか？
+## A: いいえ、入れられません。" The "(   )" is the annotation (reminder) text, not
+## the name: a version without it is the same card. So a REPRINT of a
+## restricted card (a new number for the same card) must be added BY ID to the
+## format's list. Do not key by name: names are not unique (EBP03-016
+## "Godzilla(2003)" shares its name with EBP03-017, EBP04-015 and EPR-020, and
+## EBP01-079 "Gravity Beam" with EPR-019, all different cards).
 ## Formats without a `card_pool` (e.g. unrestricted) accept every card except
 ## the ERRATA_REPLACED_BY ones and run no other per-pool checks — standard
 ## deck-building rules (DeckValidator) still apply.

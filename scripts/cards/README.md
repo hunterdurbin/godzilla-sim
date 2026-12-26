@@ -52,6 +52,8 @@ picks etc.) — re-map to the canonical dict by id, don't trust field types.
    (ESD01-016 -> EPR-004) goes in `FormatValidator.ERRATA_REPLACED_BY`
    instead: banned in every format, Unrestricted included, and the validator's
    error says which number to use instead.
+   A reprint of a restricted card goes in that format's `restricted_*` lists
+   by id too (Q664: a version without the annotation is the same card).
 6. Regenerate trigger_map (pre-commit hook does it; never while a headless
    run is live).
 7. Give it a row in `all_together/ledger.md` (scope, status, deciding
