@@ -171,6 +171,16 @@ func _ready() -> void:
 		warning.add_theme_color_override("font_color", Color(1.0, 0.8, 0.2))
 		warning.add_theme_font_size_override("font_size", 13)
 		$VBoxContainer/TopBar.add_child(warning)
+	# An All Together replay shows two seats until the N-seat viewer
+	# (hunterdurbin/godzilla-sim-issue-tracker#346) lands; that ticket removes
+	# this notice and the Play From Here hold (_render_snapshot).
+	if _replay.is_all_together():
+		var notice := Label.new()
+		notice.name = "AllTogetherNotice"
+		notice.text = tr("STR_RV_ALL_TOGETHER_TWO_SEATS")
+		notice.add_theme_color_override("font_color", Color(1.0, 0.8, 0.2))
+		notice.add_theme_font_size_override("font_size", 13)
+		$VBoxContainer/TopBar.add_child(notice)
 
 	# Set player names for log display
 	GameLog.player_names = _replay.player_names.duplicate()
@@ -180,6 +190,13 @@ func _ready() -> void:
 
 	# Render first snapshot (meshes the pad focus graph at its end)
 	_render_snapshot(0)
+
+
+## Whether Play From Here may start at `snap`: a boundary snapshot of a
+## Head-to-head replay. An All Together replay plays from nowhere until the
+## N-seat viewer builds its save (hunterdurbin/godzilla-sim-issue-tracker#346).
+func can_play_from(snap: Dictionary) -> bool:
+	return bool(snap.get("is_boundary", false)) and not _replay.is_all_together()
 
 
 func _exit_tree() -> void:
@@ -301,7 +318,7 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 	prev_turn_button.disabled = index <= 0
 	next_button.disabled = index >= total_steps - 1
 	next_turn_button.disabled = index >= total_steps - 1
-	play_from_here_button.disabled = not snap.get("is_boundary", false)
+	play_from_here_button.disabled = not can_play_from(snap)
 
 	# The hand rows were rebuilt — re-mesh and put the pad cursor back.
 	_wire_pad_mesh()

@@ -154,7 +154,9 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 			_sync.flush_broadcast()
 		_sync.send_game_ended(winner_id, reason_key)
 	# Save replay (host)
-	if _session.replay_recorder:
+	# A recorder opened but never started (its match was never built) has
+	# nothing to save.
+	if _session.replay_recorder != null and _session.replay_recorder.is_started():
 		_session.replay_recorder.finish(winner_id, reason_key, _session.first_player_id)
 		_session.replay_recorder.save()
 		# Send replay to client so they get a complete copy

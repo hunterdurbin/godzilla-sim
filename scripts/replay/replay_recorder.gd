@@ -62,7 +62,7 @@ func on_state_changed() -> void:
 	## (GameSession.setup_replay_recorder). Debounces to one snapshot per
 	## frame so a single game action that fires multiple signals (hand_changed +
 	## deck_changed, etc.) produces only one snapshot.
-	if _snapshot_pending:
+	if _snapshot_pending or _replay == null:
 		return
 	_snapshot_pending = true
 	_scene_tree.process_frame.connect(_capture_snapshot, CONNECT_ONE_SHOT)
@@ -92,6 +92,8 @@ func _capture_snapshot() -> void:
 
 
 func _do_capture(is_boundary: bool) -> void:
+	if _replay == null:
+		return # not started: no match to snapshot yet
 	var snap := {
 		"turn_number": _game_state.turn_number,
 		"current_player_id": _game_state.current_player_id,
@@ -111,7 +113,10 @@ func _do_capture(is_boundary: bool) -> void:
 	_replay.snapshots.append(snap)
 
 
+## The finished replay; null for a recorder never started.
 func finish(winner_id: int, reason: String, first_player_id: int) -> ReplayData:
+	if _replay == null:
+		return null
 	# Flush any pending snapshot
 	if _snapshot_pending:
 		_snapshot_pending = false
@@ -128,7 +133,10 @@ func finish(winner_id: int, reason: String, first_player_id: int) -> ReplayData:
 	return _replay
 
 
+## Save the finished replay; "" when there is none (never started).
 func save() -> String:
+	if _replay == null:
+		return ""
 	var ver := ReplayData._get_game_version()
 	var fname := "replay_%s.json" % _replay.timestamp.replace(" ", "_").replace(":", "").replace("-", "")
 	var path := ReplayData.get_version_recent_dir(ver) + fname

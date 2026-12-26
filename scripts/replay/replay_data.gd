@@ -99,13 +99,11 @@ func from_dict(data: Dictionary) -> void:
 	timestamp = data.get("timestamp", "")
 	timestamp_unix = data.get("timestamp_unix", 0.0)
 	game_seed = data.get("game_seed", 0)
-	table = _table_of(data)
-	var pn: Array = data.get("player_names", [])
-	var dn: Array = data.get("deck_names", [])
-	seat_count = int(data.get("seat_count", maxi(2, pn.size()))) if is_all_together() else 2
-	var seats := maxi(seat_count, maxi(2, pn.size()))
-	player_names = _per_seat(pn, seats, func(seat: int) -> String: return "Player %d" % (seat + 1))
-	deck_names = _per_seat(dn, maxi(seats, dn.size()), func(_seat: int) -> String: return "")
+	var seats := seats_of(data)
+	table = seats["table"]
+	seat_count = seats["seat_count"]
+	player_names = seats["player_names"]
+	deck_names = seats["deck_names"]
 	format = str(data.get("format", ""))
 	bot_difficulties = []
 	for d: Variant in data.get("bot_difficulties", []):
@@ -123,11 +121,22 @@ func from_dict(data: Dictionary) -> void:
 		snapshots.append(s)
 
 
-## The table `data` (a replay file's dictionary) names; none = Head-to-head.
-static func _table_of(data: Dictionary) -> GameState.Table:
-	if int(data.get("table", GameState.Table.HEAD_TO_HEAD)) == GameState.Table.ALL_TOGETHER:
-		return GameState.Table.ALL_TOGETHER
-	return GameState.Table.HEAD_TO_HEAD
+## The seats a replay file's dictionary names: `table` (Head-to-head where
+## it names none), `seat_count` (2 at Head-to-head) and every seat's
+## `player_names` and `deck_names`, at least two ("Player N" and "" where it
+## names none). Shared by from_dict and the list's metadata_of.
+static func seats_of(data: Dictionary) -> Dictionary:
+	var at := int(data.get("table", GameState.Table.HEAD_TO_HEAD)) == GameState.Table.ALL_TOGETHER
+	var pn: Array = data.get("player_names", [])
+	var dn: Array = data.get("deck_names", [])
+	var count := int(data.get("seat_count", maxi(2, pn.size()))) if at else 2
+	var seats := maxi(count, maxi(2, pn.size()))
+	return {
+		"table": GameState.Table.ALL_TOGETHER if at else GameState.Table.HEAD_TO_HEAD,
+		"seat_count": count,
+		"player_names": _per_seat(pn, seats, func(seat: int) -> String: return "Player %d" % (seat + 1)),
+		"deck_names": _per_seat(dn, maxi(seats, dn.size()), func(_seat: int) -> String: return ""),
+	}
 
 
 ## `values` as `seats` strings, `fallback.call(seat)` past its end.
@@ -253,23 +262,18 @@ static func _load_metadata_from_file(path: String) -> Dictionary:
 ## deck (at least two), the table (Head-to-head where the file names none)
 ## and its seat count.
 static func metadata_of(data: Dictionary) -> Dictionary:
-	var seats_only := {}
-	for key: String in ["player_names", "deck_names", "table", "seat_count"]:
-		if data.has(key):
-			seats_only[key] = data[key]
-	var replay := ReplayData.new()
-	replay.from_dict(seats_only) # no snapshots: the list reads no state
+	var seats := seats_of(data)
 	return {
 		"timestamp": data.get("timestamp", ""),
-		"player_names": Array(replay.player_names),
+		"player_names": Array(seats["player_names"]),
 		"winner_id": data.get("winner_id", -1),
 		"turns": data.get("total_turns", 0),
 		"mode": data.get("mode", ""),
-		"deck_names": Array(replay.deck_names),
+		"deck_names": Array(seats["deck_names"]),
 		"game_version": data.get("game_version", ""),
 		"label": data.get("label", ""),
-		"table": int(replay.table),
-		"seat_count": replay.seat_count,
+		"table": int(seats["table"]),
+		"seat_count": seats["seat_count"],
 	}
 
 

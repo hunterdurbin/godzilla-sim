@@ -95,11 +95,12 @@ MatchHost stays for the next start.
   inside, so a board's per-match wiring connects before MatchHost's), binds
   it, sets up each BOT seat's BotPlayer (`GameSession.setup_bots`: one per
   BOT seat, at its seat's `SessionConfig.bot_difficulties` entry, else
-  `NetworkManager.bot_config`) and, for a screen that plays a seat and is not a lesson, the
-  replay recorder (opened first thing, before the seed line, which it records
-  with every MatchHost log line; started once the match is built:
-  hunterdurbin/godzilla-sim-issue-tracker#344). `begin()` resumes a loaded save (`match_resumed` first;
-  a lesson's runner resumes its own) or decides the first player: All
+  `NetworkManager.bot_config`) and, for a screen that plays a seat and is
+  not a lesson, the replay recorder (opened first thing, before the seed
+  line, which it records with every MatchHost log line; started once the
+  match is built: hunterdurbin/godzilla-sim-issue-tracker#344). `begin()`
+  resumes a loaded save (`match_resumed` first; a lesson's runner resumes
+  its own) or decides the first player: All
   Together the drawn one (AT-4.2.1;
   hunterdurbin/godzilla-sim-issue-tracker#269), Head-to-head with a remote
   seat the coin flip (its winner chooses), with a bot the human here

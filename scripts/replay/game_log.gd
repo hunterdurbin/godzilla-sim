@@ -202,7 +202,8 @@ static func _icon(size: int, category: String, filename: String) -> String:
 
 
 ## The seat names as `local_id`'s screen shows them, a clash told apart:
-## Head-to-head's opponent of the same name reads "<name> (2)"; at an All
+## Head-to-head's opponent of the same name reads "<name> (2)" (seat 1 for
+## a screen with no seat, NO_VIEWER: a replay or the server); at an All
 ## Together table every seat but `local_id`'s whose name another seat shares
 ## reads "<name> (<seat number>)", e.g. "Bot (2)"
 ## (hunterdurbin/godzilla-sim-issue-tracker#344).
@@ -211,7 +212,7 @@ static func disambiguate(names: Array[String], local_id: int) -> Array[String]:
 		if names[0] != names[1]:
 			return names
 		var result: Array[String] = names.duplicate()
-		var opponent_id := 1 - local_id
+		var opponent_id := 1 - local_id if local_id >= 0 else 1
 		result[opponent_id] = "%s (2)" % result[opponent_id]
 		return result
 	var told_apart: Array[String] = names.duplicate()

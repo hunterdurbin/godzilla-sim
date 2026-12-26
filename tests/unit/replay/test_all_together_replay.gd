@@ -198,6 +198,19 @@ func test_an_old_version_one_file_loads_unchanged() -> void:
 	assert_int(meta["seat_count"]).is_equal(2)
 
 
+## A recorder opened but never started (its match never built) records
+## nothing and finishes with no replay.
+func test_an_unstarted_recorder_has_no_replay() -> void:
+	var recorder := ReplayRecorder.new()
+	recorder.on_log_message(GameLog.seed_announce(1))
+	recorder.on_phase_boundary(0)
+	recorder.on_state_changed()
+
+	assert_bool(recorder.is_started()).is_false()
+	assert_object(recorder.finish(-1, "", 0)).is_null()
+	assert_str(recorder.save()).is_empty()
+
+
 ## A file short of names (the oldest) still reads two seats.
 func test_a_file_without_names_reads_two_default_seats() -> void:
 	var replay := ReplayData.new()
@@ -213,6 +226,8 @@ func test_head_to_head_names_the_clashing_opponent_two() -> void:
 	assert_array(Array(GameLog.disambiguate(_names(["Bot", "Bot"]), 0))).is_equal(["Bot", "Bot (2)"])
 	assert_array(Array(GameLog.disambiguate(_names(["Bot", "Bot"]), 1))).is_equal(["Bot (2)", "Bot"])
 	assert_array(Array(GameLog.disambiguate(_names(["Ann", "Bob"]), 0))).is_equal(["Ann", "Bob"])
+	# A screen with no seat (a replay, the server) numbers seat 1.
+	assert_array(Array(GameLog.disambiguate(_names(["Bot", "Bot"]), GameLog.NO_VIEWER))).is_equal(["Bot", "Bot (2)"])
 
 
 func test_all_together_numbers_each_clashing_seat_but_the_viewers() -> void:

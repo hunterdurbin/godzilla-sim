@@ -508,9 +508,7 @@ func setup_replay_recorder() -> ReplayRecorder:
 		NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE: mode_str = "online"
 		_: mode_str = "unknown"
 	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if table.has_kind(TableView.SeatKind.BOT) else ""
-	var d_names: Array[String] = []
-	for seat in range(turn_manager.game_state.seat_count()):
-		d_names.append(DecklistManager.get_player_deck_name(seat))
+	var d_names := DecklistManager.get_player_deck_names(turn_manager.game_state.seat_count())
 	replay_recorder.start(turn_manager.game_state, seed_val, mode_str, diff_str, d_names, get_tree(), turn_manager.session_config)
 	turn_manager.log_message.connect(replay_recorder.on_log_message)
 	# Effect-layer tokens (played_*, rage_gained, invaded, evolution, effect_*)
