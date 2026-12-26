@@ -690,6 +690,7 @@ STR_RV_PHASE_COUNTER,Counter,撃退
 STR_RV_PHASE_END,End,エンド
 STR_RV_TURN_LABEL_FMT,Step %d/%d — Turn %d — %s — %s,ステップ %d/%d — ターン %d — %s — %s
 STR_RV_GAME_OVER_FMT,"  [GAME OVER — %s wins]","  [ゲーム終了 — %s の勝利]"
+STR_RV_ALL_TOGETHER_TWO_SEATS,"All Together replay: only 2 seats shown until the N-seat viewer lands","みんなで！のリプレイ: 全席表示に対応するまで 2 席のみ表示されます"
 STR_RV_VERSION_MISMATCH_FMT,"Warning: replay recorded on v%s (current v%s) — may not work as expected","警告: このリプレイは v%s で記録されました (現バージョン v%s) — 正しく再生されない可能性があります"
 STR_RV_HAND_TITLE_FMT,"%s Hand (%d)","%s の手札 (%d)"
 STR_RV_GALLERY_TITLE_FMT,"%s (%d)","%s (%d)"
