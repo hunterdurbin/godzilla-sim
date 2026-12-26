@@ -9,6 +9,13 @@ extends RefCounted
 ##
 ## Runs on the host side only. In multiplayer, the host sends the finished
 ## replay to the client via RPC at game end so both players get a full copy.
+##
+## It takes log tokens before start(): MatchHost creates it before it builds
+## the match (GameSession.open_replay_recorder), so the seed line it
+## announces first lands in the first snapshot with the engine's
+## (hunterdurbin/godzilla-sim-issue-tracker#344). At an All Together table it
+## records every seat, the table and the counter opponent (ReplayData's
+## class comment).
 
 var _replay: ReplayData
 var _game_state: GameState
@@ -18,7 +25,10 @@ var _snapshot_pending: bool = false  # Debounce flag — at most one snapshot pe
 var _scene_tree: SceneTree  # Needed for deferred frame callback
 
 
-func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: String, deck_names: Array[String], scene_tree: SceneTree) -> void:
+## Start recording `game_state`'s match. `deck_names` holds one per seat;
+## at an All Together table `config` (the match's SessionConfig) gives the
+## format and each seat's bot difficulty, and `bot_difficulty` is unused.
+func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: String, deck_names: Array[String], scene_tree: SceneTree, config: SessionConfig = null) -> void:
 	_game_state = game_state
 	_scene_tree = scene_tree
 	_replay = ReplayData.new()
@@ -30,6 +40,21 @@ func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: S
 	_replay.bot_difficulty = bot_difficulty
 	_replay.deck_names = deck_names
 	_replay.player_names = game_state.player_names.duplicate()
+	if game_state.is_all_together():
+		_replay.table = game_state.table
+		_replay.seat_count = game_state.seat_count()
+		_replay.bot_difficulty = ""
+		_replay.format = config.format if config != null else ""
+		var difficulties: Array[int] = []
+		var saved: Array[int] = config.bot_difficulties if config != null else ([] as Array[int])
+		for seat in range(game_state.seat_count()):
+			difficulties.append(saved[seat] if seat < saved.size() else LocalTableSetup.NO_BOT)
+		_replay.bot_difficulties = difficulties
+
+
+## Whether start() ran (a recorder opened early takes log tokens before).
+func is_started() -> bool:
+	return _replay != null
 
 
 func on_state_changed() -> void:
@@ -73,13 +98,14 @@ func _do_capture(is_boundary: bool) -> void:
 		"phase": int(_game_state.current_phase),
 		"sub_phase": _game_state.current_sub_phase,
 		"is_boundary": is_boundary,
-		"players": [
-			GameSerializer.serialize_player_state(_game_state.players[0]),
-			GameSerializer.serialize_player_state(_game_state.players[1]),
-		],
+		"players": _game_state.players.map(GameSerializer.serialize_player_state),
 		"log_lines": Array(_pending_logs),
 		"flights": Array(_pending_flights),
 	}
+	if _game_state.is_all_together():
+		# The isolation of the other opponents is derived from it, never
+		# stored (GameState.opponent_pool).
+		snap["counter_opponent_id"] = _game_state.counter_opponent_id
 	_pending_logs = [] as Array
 	_pending_flights = [] as Array
 	_replay.snapshots.append(snap)
