@@ -645,6 +645,29 @@ func test_all_together_starts_with_the_drawn_first_player() -> void:
 	assert_array(_logged("coin_flip_won")).is_empty()
 
 
+## The draw is logged once at match start, naming the drawn seat
+## (hunterdurbin/godzilla-sim-issue-tracker#330); no chooser lines.
+func test_all_together_logs_who_was_drawn_to_go_first() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	_bind([LOCAL, LOCAL, LOCAL], 0)
+
+	_host.start(cfg)
+
+	var logged := _logged("first_player_drawn")
+	assert_array(logged).has_size(1)
+	assert_int(int(logged[0].get("player_id"))).is_equal(_session.turn_manager.first_player_id)
+	assert_array(_logged("first_player_chose")).is_empty()
+
+
+## Head-to-head never logs the draw.
+func test_head_to_head_does_not_log_a_drawn_first_player() -> void:
+	_start([LOCAL, LOCAL], 0)
+
+	assert_array(_logged("first_player_drawn")).is_empty()
+
+
 ## An All Together rematch seats the same table again and starts its newly
 ## drawn first player; the screen's table view is refreshed for it.
 func test_an_all_together_restart_seats_the_table_again() -> void:

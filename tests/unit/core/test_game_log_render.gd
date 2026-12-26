@@ -237,3 +237,13 @@ func test_every_log_string_uses_glyphs_that_render() -> void:
 				if code > 127 and not cjk and not font.has_char(code) and not FALLBACK_SYMBOLS.contains(ch):
 					missing.append("%s: %s" % [row[0], ch])
 	assert_array(missing).is_empty()
+
+
+# --- First player drawn (hunterdurbin/godzilla-sim-issue-tracker#330) --------
+
+func test_first_player_drawn_names_the_seat_and_is_a_system_line() -> void:
+	var token := GameLog.first_player_drawn(1)
+
+	assert_int(GameLog.kind_of(token)).is_equal(GameLog.Kind.SYSTEM)
+	assert_str(GameLog.render_plain(token)).contains("Bob")
+	assert_str(GameLog.render_plain(token, 1)).contains("You")
