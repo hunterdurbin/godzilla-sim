@@ -84,6 +84,15 @@ Related pieces elsewhere:
   lesson, B (leading `pad_cancel`, twins swallowed) → main menu; while a
   lesson is hosted the board and the lesson layer own the pad. Regression
   test: `tests/ui/LessonSelectPadNavTest.tscn`.
+- `scenes/board/modules/end_game_controller.gd` — the end panel's rematch
+  deck pick: no explicit neighbours: Godot's geometric focus takes the
+  pad from Rematch (focused at the match end, the end panel's
+  `register_modal` provider) to the picker button
+  (`DeckListView.pad_focus_targets()`) on D-pad up or left, and back on
+  down or right; A opens the
+  deck list, A on a row picks it and focus returns to the picker.
+  Regression test: `tests/ui/RematchPickerPadNavTest.tscn` (solo desktop
+  layout; hunterdurbin/godzilla-sim-issue-tracker#356).
 - `scenes/replay/replay_viewer.gd` — screen focus context landing on
   Play/Pause; one `wire_band_stack` mesh over Exit / both hand rows /
   transport buttons / the two sliders (sliders sit in their OWN bands —
