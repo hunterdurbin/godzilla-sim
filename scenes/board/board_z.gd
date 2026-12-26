@@ -20,6 +20,7 @@ extends RefCounted
 ## | 55 | HUD | effect stack, first-player UI, mobile menu backdrop |
 ## | 56 | CHOICE | choice panel, selection rows, mobile stacks/prompt/menu panel, FAB backdrop |
 ## | 57 | MOBILE_FAB | mobile action buttons |
+## | 58 | TOTAL_BREAKDOWN | a CP / threat total's breakdown chips and arrows (TotalBreakdownChips) |
 ## | 60 | LOG_OUTLINE | the log's hover outline |
 ## | 61 | MOBILE_VIEW_TOGGLE | |
 ## | 90 / 91 | TOAST / TOAST_TOGGLE | turn toast, mobile log/CP/tracker panels / their toggles |
@@ -64,6 +65,7 @@ const MOBILE_CHROME := 50
 const HUD := 55
 const CHOICE := 56
 const MOBILE_FAB := 57
+const TOTAL_BREAKDOWN := 58
 const LOG_OUTLINE := 60
 const MOBILE_VIEW_TOGGLE := 61
 const TOAST := 90

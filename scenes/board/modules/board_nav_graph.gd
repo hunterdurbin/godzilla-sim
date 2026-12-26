@@ -89,6 +89,8 @@ const ROW_TOP_LINE: Array[String] = ["discard", "z5", "z4", "z3", "z2", "z1", "m
 ##
 ##   top r1:  discard | z5 | z4 | z3 | z2 | z1 | monster_deck
 ##   top r2:  deck    | z6 | z7 | z8 | rage | strategy(1 over 0)
+##   totals:  top cp_total (under z7) / threat_total (under rage); bot
+##            threat_total (over rage) / cp_total (over z7)
 ##   bot r1:  strategy(0 over 1) | rage | z8 | z7 | z6 | deck
 ##   bot r2:  monster_deck | z1 | z2 | z3 | z4 | z5 | discard
 ##   hand:    below bot r2
@@ -113,9 +115,13 @@ const PLAYMAT := {
 	# strategy column over bot_z6.
 	"top_deck": {"up": ["top_discard"], "right": ["top_z6"], "down": ["bot_strategy_0"], "left": ["log_panel"]},
 	"top_z6": {"up": ["top_z5"], "right": ["top_z7"], "down": ["bot_strategy_0"], "left": ["top_deck"]},
-	"top_z7": {"up": ["top_z4"], "right": ["top_z8"], "down": ["bot_rage"], "left": ["top_z6"]},
+	"top_z7": {"up": ["top_z4"], "right": ["top_z8"], "down": ["top_cp_total"], "left": ["top_z6"]},
 	"top_z8": {"up": ["top_z3"], "right": ["top_rage"], "down": ["bot_z8"], "left": ["top_z7"]},
-	"top_rage": {"up": ["top_z2"], "right": ["top_strategy_1"], "down": ["bot_z7"], "left": ["top_z8"]},
+	"top_rage": {"up": ["top_z2"], "right": ["top_strategy_1"], "down": ["top_threat_total"], "left": ["top_z8"]},
+	# The totals sit on the divider edge of the mirrored board: CP under z7,
+	# threat under the rage display (TotalBreakdownChips).
+	"top_cp_total": {"up": ["top_z7"], "right": ["top_z8"], "down": ["bot_threat_total"], "left": ["top_z6"]},
+	"top_threat_total": {"up": ["top_rage"], "right": ["top_strategy_0"], "down": ["bot_cp_total"], "left": ["top_z8"]},
 	# Mirrored strategy column: strategy_1 sits ABOVE strategy_0 on the top board.
 	"top_strategy_1": {"up": ["top_z1", "top_monster_deck"], "right": ["tracker", "sys_export_log"], "down": ["top_strategy_0"], "left": ["top_rage"]},
 	"top_strategy_0": {"up": ["top_strategy_1"], "right": ["tracker"], "down": ["bot_z6"], "left": ["top_rage"]},
@@ -125,9 +131,11 @@ const PLAYMAT := {
 	"bot_strategy_0": {"up": ["top_z6", "top_deck"], "right": ["bot_rage"], "down": ["bot_strategy_1"], "left": ["log_panel"]},
 	"bot_strategy_1": {"up": ["bot_strategy_0"], "right": ["bot_rage"], "down": ["bot_monster_deck", "bot_z1"], "left": ["log_panel"]},
 	"bot_strategy_2": {"up": ["bot_strategy_1"], "right": ["bot_rage"], "down": ["bot_monster_deck", "bot_z1"], "left": ["log_panel"]},
-	"bot_rage": {"up": ["top_z7"], "right": ["bot_z8"], "down": ["bot_z1", "bot_z2"], "left": ["bot_strategy_0"]},
+	"bot_threat_total": {"up": ["top_cp_total"], "right": ["bot_z8"], "down": ["bot_rage"], "left": ["bot_strategy_0"]},
+	"bot_rage": {"up": ["bot_threat_total"], "right": ["bot_z8"], "down": ["bot_z1", "bot_z2"], "left": ["bot_strategy_0"]},
+	"bot_cp_total": {"up": ["top_threat_total"], "right": ["bot_z6"], "down": ["bot_z7"], "left": ["bot_z8"]},
 	"bot_z8": {"up": ["top_z8"], "right": ["bot_z7"], "down": ["bot_z3"], "left": ["bot_rage"]},
-	"bot_z7": {"up": ["top_rage"], "right": ["bot_z6"], "down": ["bot_z4"], "left": ["bot_z8"]},
+	"bot_z7": {"up": ["bot_cp_total"], "right": ["bot_z6"], "down": ["bot_z4"], "left": ["bot_z8"]},
 	"bot_z6": {"up": ["top_strategy_0"], "right": ["bot_deck"], "down": ["bot_z5"], "left": ["bot_z7"]},
 	"bot_deck": {"up": ["top_strategy_0"], "right": ["tracker"], "down": ["bot_discard"], "left": ["bot_z6"]},
 

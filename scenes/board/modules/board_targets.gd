@@ -115,6 +115,12 @@ func resolve_id(id: String) -> Dictionary:
 		"cp":
 			var cp: Control = board.get_node_or_null("LayoutContainer/CPDisplay")
 			return {"kind": "cp", "control": cp, "idx": 0, "pid": pid} if cp else {}
+		# The totals themselves: the pad cursor on one opens its breakdown
+		# (TotalBreakdownChips).
+		"cp_total":
+			return {"kind": "total", "control": board.cp_label, "idx": 0, "pid": pid} if board.cp_label else {}
+		"threat_total":
+			return {"kind": "total", "control": board.threat_label, "idx": 0, "pid": pid} if board.threat_label else {}
 	return {}
 
 

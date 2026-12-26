@@ -2,8 +2,8 @@ extends GdUnitTestSuite
 
 ## PlayerBoard's badge for a battle card's "add … counter power to your
 ## total" (EBP05-022 / -060 / -064; EffectQueries.get_zone_total_cp_modifiers):
-## a TotalCPBadge on the card, plus a line naming it on the CP total label's
-## tooltip. The bonus reaches sync_to_state as its own Share of the CP
+## a TotalCPBadge on the card; the CP total label is hoverable (its chips,
+## TotalBreakdownChips, replace the old tooltip). The bonus reaches sync_to_state as its own Share of the CP
 ## Total breakdown (TotalBreakdown.KIND_CP_TOTAL), on host and client alike.
 
 const States := preload("res://tests/fixtures/states.gd")
@@ -33,7 +33,7 @@ func _sync(board: Control, player: PlayerState, total: Array) -> void:
 	board.sync_to_state(player, shares)
 
 
-func test_total_bonus_badges_its_card_and_names_it_on_the_total() -> void:
+func test_total_bonus_badges_its_card() -> void:
 	var board := _board()
 	var player := _player()
 	_sync(board, player, [0, 0, 4000, 0, 0, 0, 0, 0])
@@ -43,7 +43,7 @@ func test_total_bonus_badges_its_card_and_names_it_on_the_total() -> void:
 	assert_object(badge).is_not_null()
 	assert_bool(badge.visible).is_true()
 	assert_str(badge.text).contains("+4000")
-	assert_str(board.cp_label.tooltip_text).contains("+4,000")
+	assert_str(board.cp_label.tooltip_text).is_empty()
 	assert_int(board.cp_label.mouse_filter).is_equal(Control.MOUSE_FILTER_PASS)
 
 
@@ -59,7 +59,6 @@ func test_total_bonus_badge_hides_when_the_bonus_lapses() -> void:
 	# Hidden, never queue_free'd (scenes/README.md: the deferred free races).
 	assert_bool(is_instance_valid(badge) and not badge.is_queued_for_deletion()).is_true()
 	assert_bool(badge.visible).is_false()
-	assert_str(board.cp_label.tooltip_text).is_empty()
 
 
 func test_total_bonus_badge_fits_a_narrow_card() -> void:
