@@ -102,6 +102,11 @@ static func serialize_player_state(ps: PlayerState) -> Dictionary:
 		"cards_destroyed_this_turn": cards_to_ids(ps.cards_destroyed_this_turn),
 		"abilities_activated": ps.abilities_activated.duplicate(),
 	}
+	# All Together counter points (AT-5.4.3); a Head-to-head seat never
+	# scores any, so its save stays as before
+	# (hunterdurbin/godzilla-sim-issue-tracker#268).
+	if ps.counter_points != 0:
+		data["counter_points"] = ps.counter_points
 	data.merge(per_copy_state_to_dict(ps))
 	return data
 
@@ -146,6 +151,9 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 	ps.has_invaded_this_turn = data.get("has_invaded_this_turn", false)
 	ps.has_played_monster_this_turn = data.get("has_played_monster_this_turn", false)
 	ps.invasion_zones_crossed = data.get("invasion_zones_crossed", 0)
+	# All Together counter points (AT-5.4.3); absent in saves before
+	# hunterdurbin/godzilla-sim-issue-tracker#268.
+	ps.counter_points = int(data.get("counter_points", 0))
 
 	# Reconstruct card dictionaries from IDs
 	ps.current_monster = id_to_card(data.get("current_monster", ""))
@@ -229,8 +237,16 @@ static func load_mode(mode_str: String, fallback: NetworkManager.Mode) -> Networ
 	return fallback
 
 
+## A save of `gs`: every seat and, at an All Together table, the table and
+## the counter opponent (hunterdurbin/godzilla-sim-issue-tracker#268), which
+## MatchFactory.setup_from_save restores. A Head-to-head save carries
+## neither: it is the save written before them, read as Head-to-head.
+## `deck_names` holds one per seat.
 static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0) -> Dictionary:
-	return {
+	var players: Array = []
+	for player in gs.players:
+		players.append(serialize_player_state(player))
+	var data := {
 		"version": 1,
 		"game_version": ProjectSettings.get_setting("application/config/version", ""),
 		"timestamp": Time.get_datetime_string_from_system(false, true).replace("T", " "),
@@ -245,11 +261,15 @@ static func serialize_game_state(gs: GameState, first_player_id: int, mode: Stri
 		"deck_names": Array(deck_names),
 		"game_seed": game_seed,
 		"label": "",
-		"players": [
-			serialize_player_state(gs.players[0]),
-			serialize_player_state(gs.players[1]),
-		],
+		"players": players,
 	}
+	if gs.is_all_together():
+		data["table"] = int(gs.table)
+		# Set from the counter-opponent choice to the counter phase's end
+		# (AT-5.4.1, 5.4.2): a save in between resumes against it, unasked
+		# (hunterdurbin/godzilla-sim-issue-tracker#272).
+		data["counter_opponent_id"] = gs.counter_opponent_id
+	return data
 
 
 # -- Versioned directory helpers --

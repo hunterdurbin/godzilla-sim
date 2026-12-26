@@ -100,10 +100,7 @@ func _on_save_game_pressed() -> void:
 		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
 		_: mode_str = "solo"
 	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _table.has_kind(TableView.SeatKind.BOT) else ""
-	var d_names: Array[String] = [
-		DecklistManager.get_player_deck_name(0),
-		DecklistManager.get_player_deck_name(1),
-	]
+	var d_names := DecklistManager.get_player_deck_names(_session.turn_manager.game_state.seat_count())
 	# Capture a seed from the current RNG state so loading this save produces
 	# deterministic bot behavior (the original seed is stale — RNG has advanced).
 	var save_seed: int = randi()

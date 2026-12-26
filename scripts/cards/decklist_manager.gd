@@ -112,6 +112,16 @@ func get_player_deck_name(player_id: int) -> String:
 	return _player_decks[player_id]["deck_name"]
 
 
+## The deck name of each of a table's `seat_count` seats, in seat order
+## ("" for a seat with no selection): what a save records
+## (hunterdurbin/godzilla-sim-issue-tracker#268).
+func get_player_deck_names(seat_count: int) -> Array[String]:
+	var names: Array[String] = []
+	for seat in range(seat_count):
+		names.append(get_player_deck_name(seat) if seat < SEATS else "")
+	return names
+
+
 func get_player_monster_deck(player_id: int) -> Array[Dictionary]:
 	if _player_decks[player_id] == null:
 		return []
