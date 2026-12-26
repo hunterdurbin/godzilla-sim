@@ -1126,10 +1126,7 @@ func _on_choice_requested(player_id: int, options: Array[String], _prompt: Strin
 	if scripted is int and scripted >= 0 and scripted < options.size():
 		player_input.resolve_choice(bot_player_id, scripted)
 		return
-	var pick: int = _scoring._forced_choice(options)
-	if pick >= 0:
-		player_input.resolve_choice(bot_player_id, pick)
-		return
+	var pick: int
 	match config.choice_pick_mode:
 		0:
 			pick = 0
@@ -1195,12 +1192,17 @@ func _sort_cards_by_value(cards: Array[Dictionary]) -> Array[Dictionary]:
 	return _scoring._sort_cards_by_value(cards)
 
 
-func _on_deck_search_requested(player_id: int, matching_cards: Array[Dictionary], _all_cards: Array[Dictionary], prompt: String, allow_skip: bool = true) -> void:
+func _on_deck_search_requested(player_id: int, matching_cards: Array[Dictionary], _all_cards: Array[Dictionary], prompt: String, allow_skip: bool = true, decline: PlayerInput.SearchDecline = PlayerInput.SearchDecline.NONE) -> void:
 	if player_id != bot_player_id:
 		return
 	await _delay()
 
 	var scripted: Variant = _pop_scripted("deck_search")
+	# An Evolve that can't be played into its zone: the search gains nothing,
+	# so the bot doesn't evolve (hunterdurbin/godzilla-sim-issue-tracker#328).
+	if decline == PlayerInput.SearchDecline.EVOLVE_BLOCKED:
+		player_input.resolve_deck_search(bot_player_id, PlayerInput.DECLINED_SEARCH)
+		return
 	if scripted is String:
 		if scripted.is_empty() and allow_skip:
 			player_input.resolve_deck_search(bot_player_id, {})

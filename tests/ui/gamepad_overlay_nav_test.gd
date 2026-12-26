@@ -142,7 +142,8 @@ func _ready() -> void:
 		search_result[0] = picked
 		close.call()
 		return true
-	search.show_prompt([dicts[0], dicts[1]], dicts, "test search", true, search_cb)
+	search.show_prompt([dicts[0], dicts[1]], dicts, "test search", true,
+		PlayerInput.SearchDecline.NONE, search_cb)
 	await _tick(2)
 	assert(GamepadHelper.is_top_context(search), "deck search did not take the focus context")
 	assert(_is_grid_card(_focus_owner(board)), "deck search first card not focused")
@@ -198,6 +199,26 @@ func _ready() -> void:
 		"skip did not resolve with an empty pick")
 	assert(nav._is_active(), "board cursor did not resume after skip")
 	_assert_no_focus(board, "after deck search skip")
+
+	# --- An Evolve's deck search: "Don't evolve" beside Skip, reached by dpad
+	# down from the grid then right; A answers it ------------------------------
+	assert(not search._dont_evolve.visible, "a plain deck search offers Don't evolve")
+	search_result[0] = null
+	search.show_prompt([dicts[0], dicts[1]], dicts, "test evolve", true,
+		PlayerInput.SearchDecline.EVOLVE, search_cb)
+	await _tick(2)
+	assert(search._dont_evolve.visible, "an Evolve's deck search has no Don't evolve button")
+	await _press_button(JOY_BUTTON_DPAD_DOWN)
+	assert(search._skip.has_focus(), "dpad down did not reach Skip: %s" % str(_focus_owner(board)))
+	await _press_button(JOY_BUTTON_DPAD_RIGHT)
+	assert(search._dont_evolve.has_focus(),
+		"dpad right from Skip did not reach Don't evolve: %s" % str(_focus_owner(board)))
+	await _press_button(JOY_BUTTON_A)
+	await _tick(2)
+	assert(not search.visible, "A on Don't evolve did not close the deck search")
+	assert(search_result[0] != null and PlayerInput.is_declined_search(search_result[0]),
+		"Don't evolve did not resolve as a decline")
+	_assert_no_focus(board, "after Don't evolve")
 
 	# --- Card select: A picks, cross-link reaches the selection, A unpicks,
 	# Confirm resolves ----------------------------------------------------------

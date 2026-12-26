@@ -47,7 +47,7 @@ func _listen(input: LessonPlayerInput) -> void:
 
 
 func _on_deck_search(pid: int, matching: Array[Dictionary], _all: Array[Dictionary], _prompt: String,
-		allow_skip: bool) -> void:
+		allow_skip: bool, _decline: PlayerInput.SearchDecline) -> void:
 	var offered: Array[String] = []
 	for card in matching:
 		offered.append(CardUtils.base_id(card))

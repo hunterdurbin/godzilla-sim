@@ -249,12 +249,11 @@ func choose_option(player_id: int, options: Array[String], prompt: String) -> in
 	return _defaults.choose_option(player_id, options, prompt)
 
 
-func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> Dictionary:
+func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: SearchDecline = SearchDecline.NONE) -> Dictionary:
 	if not is_scripted_seat(player_id):
 		_report_opened(player_id, "search_cards")
-		var found: Dictionary = await super(player_id, matching, all_cards, prompt, allow_skip)
-		_report_answer(player_id, {"choice": "search_cards", "skip": true} if found.is_empty()
-				else {"choice": "search_cards", "card": CardUtils.base_id(found)})
+		var found: Dictionary = await super(player_id, matching, all_cards, prompt, allow_skip, decline)
+		_report_answer(player_id, search_answer_entry(found))
 		return found
 	var entry: Dictionary = _scripted_answer(player_id, "search_cards", matching.size() + int(allow_skip))
 	if entry.has("card"):
@@ -264,7 +263,16 @@ func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[
 	elif entry.get("skip", false) == true and allow_skip:
 		return {}
 	_diverge_on_bad_answer(player_id, entry, "search_cards")
-	return _defaults.search_cards(player_id, matching, all_cards, prompt, allow_skip)
+	return _defaults.search_cards(player_id, matching, all_cards, prompt, allow_skip, decline)
+
+
+## A search_cards answer in the script-entry shape.
+static func search_answer_entry(found: Dictionary) -> Dictionary:
+	if PlayerInput.is_declined_search(found):
+		return {"choice": "search_cards", "decline": true}
+	if found.is_empty():
+		return {"choice": "search_cards", "skip": true}
+	return {"choice": "search_cards", "card": CardUtils.base_id(found)}
 
 
 func select_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> Array[Dictionary]:

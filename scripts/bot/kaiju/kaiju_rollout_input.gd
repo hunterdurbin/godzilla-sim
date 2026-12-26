@@ -69,12 +69,14 @@ func choose_option(player_id: int, options: Array[String], prompt: String) -> in
 	return pick
 
 
-func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> Dictionary:
+func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: SearchDecline = SearchDecline.NONE) -> Dictionary:
 	var bot := _bot_for(player_id)
 	if bot == null:
-		return super(player_id, matching, all_cards, prompt, allow_skip)
+		return super(player_id, matching, all_cards, prompt, allow_skip, decline)
 	var selected: Dictionary
-	if "evolve" in prompt.to_lower():
+	if decline == PlayerInput.SearchDecline.EVOLVE_BLOCKED:
+		selected = PlayerInput.DECLINED_SEARCH
+	elif "evolve" in prompt.to_lower():
 		selected = bot._pick_evolution_card(matching)
 	else:
 		selected = bot._pick_best_card(matching)

@@ -41,7 +41,7 @@ extends Node
 ##
 ## Handler signatures (resolve callback always last) and ANSWER values; every
 ## resolve_cb also takes the overlay's `close: Callable` last and returns bool:
-##   "deck_search":    (matching, all_cards, prompt, allow_skip, resolve_cb)
+##   "deck_search":    (matching, all_cards, prompt, allow_skip, decline, resolve_cb)
 ##                      resolve_cb takes (Dictionary selected card ({} = skip), close)
 ##                      value: that Dictionary
 ##   "deck_arrange":   (cards, prompt, resolve_cb)
@@ -362,17 +362,17 @@ func _translate(raw: String) -> String:
 
 # --- Per-prompt dispatchers (host side) ---
 
-func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, allow_skip: bool = true) -> void:
+func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, allow_skip: bool = true, decline: PlayerInput.SearchDecline = PlayerInput.SearchDecline.NONE) -> void:
 	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != _viewer():
 		var matching_json := JSON.stringify(StateCodec.cards_to_ids(matching))
 		var all_json := JSON.stringify(StateCodec.cards_to_ids(all_cards))
-		_send_to_remote(player_id, "deck_search", [matching_json, all_json, prompt, allow_skip], func(peer):
+		_send_to_remote(player_id, "deck_search", [matching_json, all_json, prompt, allow_skip, decline], func(peer):
 			RpcLogger.log_send("deck_search_requested", matching_json.length() + all_json.length() + prompt.length())
-			multiplayer_sync._rpc_deck_search_requested.rpc_id(peer, matching_json, all_json, prompt, allow_skip))
+			multiplayer_sync._rpc_deck_search_requested.rpc_id(peer, matching_json, all_json, prompt, allow_skip, decline))
 		return
-	show_deck_search(matching, all_cards, prompt, allow_skip, player_id)
+	show_deck_search(matching, all_cards, prompt, allow_skip, decline, player_id)
 
 
 func _on_deck_arrange_requested(player_id: int, cards: Array, prompt: String) -> void:
@@ -657,9 +657,10 @@ func _close_gallery_if_still_open(key: String, token: int) -> void:
 		closer.call()
 
 
-func show_deck_search(matching: Array, all_cards: Array, prompt: String, allow_skip: bool, seat: int = -1) -> void:
+func show_deck_search(matching: Array, all_cards: Array, prompt: String, allow_skip: bool,
+		decline: PlayerInput.SearchDecline, seat: int = -1) -> void:
 	_show_banner()
-	_show("deck_search", [matching, all_cards, _translate(prompt), allow_skip,
+	_show("deck_search", [matching, all_cards, _translate(prompt), allow_skip, decline,
 			_answer_deck_search.bind(_answer_seat(seat))], _answer_seat(seat))
 
 

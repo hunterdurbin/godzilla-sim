@@ -220,7 +220,7 @@ func answer_search_with(card_id: String, searches: Array[Array] = []) -> void:
 
 
 func _on_search(pid: int, matching: Array[Dictionary], _all: Array[Dictionary], _prompt: String,
-		_skip: bool, card_id: String, searches: Array[Array]) -> void:
+		_skip: bool, _decline: PlayerInput.SearchDecline, card_id: String, searches: Array[Array]) -> void:
 	if pid != HUMAN:
 		return # the scripted seat answers from its own script
 	searches.append(base_ids(matching))

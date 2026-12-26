@@ -198,12 +198,9 @@ func test_ebp02_055_blocks_an_effect_play(from: int,
 ## "Nothing will happen. Shuffle the deck and continue the game."); and the
 ## player may skip it all (Q124 "…can I choose not to activate Evolution at
 ## all, including the searching and shuffling of my deck? A: Yes, you may.").
-## The engine asks "search and shuffle" / "don't evolve" first; the search
-## offers nothing to pick.
-const _CHOICE_SEARCH := 0
-const _CHOICE_DECLINE := 1
-
-
+## The deck search opens with nothing to pick and offers "Don't evolve"
+## beside Skip, as a playable Evolve's does
+## (hunterdurbin/godzilla-sim-issue-tracker#341).
 ## A state where p0's zone `["zone"]` can't be played into, by `blocker`:
 ##   spacegodzilla — p1's EBP02-055 (Head-to-head);
 ##   monster_zone — p0's own monster's zone (5.11.1.1). The base card sits
@@ -234,12 +231,12 @@ func _blocked_evolve_state(blocker: String) -> Dictionary:
 	return {"state": state, "zone": zone, "base": base}
 
 
-func _run_blocked_evolve(blocker: String, answer: int) -> Dictionary:
+func _run_blocked_evolve(blocker: String, answer: Dictionary) -> Dictionary:
 	var built := _blocked_evolve_state(blocker)
 	var state: GameState = built["state"]
 	var zone: int = built["zone"]
 	var input := ScriptedPlayerInput.new()
-	input.answers = {"choose_option": [answer]}
+	input.answers = {"search_cards": [answer]}
 	var s := _session(state, input)
 	var handler: EffectHandler = s["effect_handler"]
 	var p0: PlayerState = state.players[0]
@@ -254,41 +251,76 @@ func _run_blocked_evolve(blocker: String, answer: int) -> Dictionary:
 	assert_bool(await handler.perform_evolution(0, zone)) \
 		.override_failure_message("evolve vs %s" % blocker).is_false()
 
-	assert_int(input.count_calls("choose_option")).override_failure_message(blocker).is_equal(1)
-	assert_array(p0.zones[zone]).contains_exactly([built["base"]])
-	assert_array(p0.main_deck).contains_exactly_in_any_order([filler, target])
-	return {"s": s, "input": input, "shuffles": shuffles[0]}
-
-
-func test_a_refused_evolve_searches_and_shuffles(blocker: String,
-		test_parameters := [
-			["spacegodzilla"],
-			["monster_zone"],
-			["all_together"],
-		]) -> void:
-	var run := await _run_blocked_evolve(blocker, _CHOICE_SEARCH)
-	var input: ScriptedPlayerInput = run["input"]
-
+	assert_int(input.count_calls("choose_option")).override_failure_message(blocker).is_equal(0)
 	var searches := input.calls_of("search_cards")
 	assert_int(searches.size()).override_failure_message(blocker).is_equal(1)
 	if searches.size() == 1:  # an index error would abort the whole run
 		assert_array(searches[0]["matching"]).override_failure_message(blocker).is_empty()
-	assert_int(run["shuffles"]).override_failure_message(blocker).is_equal(1)
-	_teardown(run["s"])
+		assert_bool(searches[0]["allow_skip"]).override_failure_message(blocker).is_true()
+		assert_int(searches[0]["decline"]).override_failure_message(blocker) \
+			.is_equal(PlayerInput.SearchDecline.EVOLVE_BLOCKED)
+		assert_str(searches[0]["prompt"]).is_equal(
+				tr("STR_EFF_EVOLVE_BLOCKED_FMT") % (zone + 1))
+	assert_array(p0.zones[zone]).contains_exactly([built["base"]])
+	assert_array(p0.main_deck).contains_exactly_in_any_order([filler, target])
+	return {"s": s, "shuffles": shuffles[0]}
 
 
-func test_a_refused_evolve_declined_does_not_search_or_shuffle(blocker: String,
+func test_a_refused_evolve_skipped_shuffles(blocker: String,
 		test_parameters := [
 			["spacegodzilla"],
 			["monster_zone"],
 			["all_together"],
 		]) -> void:
-	var run := await _run_blocked_evolve(blocker, _CHOICE_DECLINE)
-	var input: ScriptedPlayerInput = run["input"]
+	var run := await _run_blocked_evolve(blocker, {})
+	assert_int(run["shuffles"]).override_failure_message(blocker).is_equal(1)
+	_teardown(run["s"])
 
-	assert_int(input.count_calls("search_cards")).override_failure_message(blocker).is_equal(0)
+
+func test_a_refused_evolve_declined_does_not_shuffle(blocker: String,
+		test_parameters := [
+			["spacegodzilla"],
+			["monster_zone"],
+			["all_together"],
+		]) -> void:
+	var run := await _run_blocked_evolve(blocker, PlayerInput.DECLINED_SEARCH)
 	assert_int(run["shuffles"]).override_failure_message(blocker).is_equal(0)
 	_teardown(run["s"])
+
+
+## A playable Evolve's search: Skip is "searched, found nothing" (Q798 "If a
+## valid card exists in the deck when searching, can you choose not to find
+## it? A: Yes, you may." — 12.6.2 探した場合、山札をシャッフルする), "Don't
+## evolve" is Q124 (no search, no shuffle: the deck keeps its order).
+## hunterdurbin/godzilla-sim-issue-tracker#341.
+func test_a_playable_evolve_skip_shuffles_and_decline_does_not(decline: bool,
+		test_parameters := [[false], [true]]) -> void:
+	var base := Cards.battle(2, 2000, "BASE")
+	base["evolution_rank"] = 5
+	base["evolution_trait"] = EVO_TRAIT
+	var state := States.make_state({"p0": {"zone_cards": {1: base}}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"search_cards": [PlayerInput.DECLINED_SEARCH if decline else {}]}
+	var s := _session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+	var p0: PlayerState = state.players[0]
+	var target := Cards.battle(3, 3000, "TARGET", [EVO_TRAIT])
+	var filler := Cards.battle(1, 1000, "FILLER")
+	p0.main_deck.assign([filler, target])
+	var shuffles: Array[int] = [0]
+	p0.deck_changed.connect(func() -> void: shuffles[0] += 1)
+
+	assert_bool(await handler.perform_evolution(0, 1)).is_false()
+
+	var searches := input.calls_of("search_cards")
+	assert_int(searches.size()).is_equal(1)
+	if searches.size() == 1:
+		assert_int(searches[0]["decline"]).is_equal(PlayerInput.SearchDecline.EVOLVE)
+	assert_int(shuffles[0]).is_equal(0 if decline else 1)
+	assert_array(p0.zones[1]).contains_exactly([base])
+	if decline:
+		assert_array(p0.main_deck).contains_exactly([filler, target])
+	_teardown(s)
 
 
 # --- EBP03-051 Godzilla Jr.: stacks on Little Godzilla when played by an effect ---
