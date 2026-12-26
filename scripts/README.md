@@ -63,8 +63,10 @@ same reason (`_unhandled_input`/`_input` + `_process` injection).
    a lesson uses `LessonPlayerInput` (see [tutorial/README.md](tutorial/README.md)).
 3. All gameplay notifications ride the **GameEvents bus**
    (`core/game_events.gd`); UI/sync/sfx subscribe — engine never calls them.
-4. All 47 `@rpc`s live in `session/multiplayer_sync.gd` — the single network
-   surface. It hands what it receives to typed board ports (`ClientBoard`
+4. All 49 match `@rpc`s live in `session/multiplayer_sync.gd` — the match's
+   network surface; connection/lobby RPCs (NetworkManager, the lobbies)
+   follow `RpcSenderGuard` (`net/rpc_sender_guard.gd`), enforced by
+   `tools/check_rpc_sender_guard.py`. It hands what it receives to typed board ports (`ClientBoard`
    for a client, `HostBoard` for the host), each implemented by GameBoard,
    the harness stub and the dedicated server's HeadlessBoard
    (see [session/README.md](session/README.md)).

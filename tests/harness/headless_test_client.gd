@@ -24,6 +24,8 @@ const DEFAULT_CODE_FILE := "/tmp/godzilla_test_room_code.txt"
 const HANDSHAKE_TIMEOUT_S := 30.0
 const PLAY_TIMEOUT_S := 600.0
 const MAX_TURNS := 100
+## The marker of a --malicious client's forged host -> client RPCs.
+const FORGED := "STR_FORGED_BY_PEER"
 
 var peer: GameServerPeer
 var board: Node
@@ -48,7 +50,11 @@ var conceded := false
 # --drop-forever: drop and never return (claim-win drill — the opponent waits
 # out the grace period and claims; pass --grace=N to the server).
 # --malicious: interleave invalid/forged RPCs with normal play; the server
-# must reject them all and the game must still complete cleanly.
+# must reject them all and the game must still complete cleanly. It also
+# broadcasts forged host -> client RPCs, which the server's relay hands the
+# opponent under this client's peer id: the opponent must refuse them
+# (MultiplayerSync._from_authority) and fails if one gets through
+# (hunterdurbin/godzilla-sim-issue-tracker#204).
 # --rematch[=N]: after each match ends, request a rematch until N rematches
 # have been played (bare --rematch = 1, i.e. two full games; both clients must
 # pass the same flag).
@@ -66,6 +72,9 @@ var _did_drop := false
 var _reconnecting := false
 var _my_room := ""
 var _my_token := ""
+## Set when this client asks for a rematch: an execute rematch without one is
+## a forgery that got past the sender guard.
+var _rematch_asked := false
 
 
 func _ready() -> void:
@@ -194,6 +203,9 @@ func _on_control(msg: Dictionary) -> void:
 
 func _on_prompt(kind: String, args: Array) -> void:
 	print("[TestClient %s] Prompt: %s %s" % [_tag(), kind, str(args).left(120)])
+	if kind == "choice" and str(args[1]) == FORGED:
+		_fail("took a forged choice prompt from the opponent")
+		return
 	match kind:
 		"first_player_choice":
 			answered_first_player = true
@@ -361,12 +373,19 @@ func _hand_index_params(playable: Dictionary, key: String) -> Dictionary:
 
 
 func _on_match_ended(winner_id: int, reason_key: String) -> void:
+	if reason_key == FORGED:
+		_fail("took a forged game end from the opponent")
+		return
+	if NetworkManager.format == FORGED:
+		_fail("took a forged NetworkManager format from the opponent")
+		return
 	matches_completed += 1
 	print("[TestClient %s] Match %d ended: winner=%d reason=%s (after %d actions)" % [
 		_tag(), matches_completed, winner_id, reason_key, actions_submitted])
 	if do_rematch and matches_completed <= rematch_target:
 		print("[TestClient %s] Requesting rematch %d/%d" % [_tag(), matches_completed, rematch_target])
 		await get_tree().create_timer(1.0).timeout
+		_rematch_asked = true
 		sync_node._rpc_rematch_requested.rpc()
 		return
 	match_over = true
@@ -374,6 +393,10 @@ func _on_match_ended(winner_id: int, reason_key: String) -> void:
 
 ## Server told us to reset for the rematch — mirror the real client's reset.
 func _on_rematch_executed() -> void:
+	if not _rematch_asked:
+		_fail("took a forged execute rematch from the opponent")
+		return
+	_rematch_asked = false
 	print("[TestClient %s] Rematch executing — resetting client state" % _tag())
 	session_node.client_match.reset()
 	sync_node.reset_for_rematch()
@@ -406,6 +429,17 @@ func _send_garbage() -> void:
 	sync_node._rpc_zone_target_resolved.rpc_id(1, 5)
 	sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify({"id": "EBP01-001"}))
 	sync_node._rpc_claim_win.rpc_id(1)
+	# Forged host -> client RPCs, broadcast: the server drops them (a client
+	# sent them) and relays them to the opponent, who must refuse them.
+	sync_node._rpc_execute_rematch.rpc()
+	sync_node._rpc_receive_game_ended.rpc(my_pid, FORGED)
+	sync_node._rpc_choice_requested.rpc(JSON.stringify([FORGED]), FORGED, "[]", "[]")
+	# And a connection RPC: NetworkManager is on every client's tree too. Sent
+	# to the opponent's peer only (the server's room has no NetworkManager
+	# node to resolve it on), which the relay announced to this client.
+	for peer_id: int in multiplayer.get_peers():
+		if peer_id != 1:
+			NetworkManager._rpc_assign_format.rpc_id(peer_id, FORGED, true)
 
 
 func _drop_and_reconnect() -> void:
