@@ -287,3 +287,36 @@ func test_counter_prevented_names_the_counterer_only_at_all_together() -> void:
 	assert_str(GameLog.render_plain(plain)).not_contains("Alice")
 	assert_str(GameLog.render_plain(GameLog.counter_prevented(1, "EBP04-031_T_0", 0))).contains("Alice")
 	assert_str(GameLog.render_plain(GameLog.counter_prevented(1, "", 0), 0)).contains("You")
+
+
+# --- Replay round trip ---------------------------------------------------------
+
+## A replay reads its tokens back from JSON, where every int is a float: each
+## line reads as it did live (hunterdurbin/godzilla-sim-issue-tracker#354).
+func test_numbers_read_the_same_after_a_json_round_trip() -> void:
+	var tokens: Array[Dictionary] = [
+		GameLog.turn_start(3, 1),
+		GameLog.turn_end(3, 1),
+		{"type": "start_phase_draw", "count": 2},
+		GameLog.cards_drawn(0, 2),
+		GameLog.gained_rage(0, 4, "A"),
+		GameLog.rage_gained(0, 2, 6),
+		GameLog.rage_reduced(0, 1, 5),
+		GameLog.played_monster(0, "A", 3),
+		GameLog.burst_played(0, "A", 3, 7),
+		{"type": "effect_gained_rage_from_mill", "player_id": 0, "rage": 2, "milled_id": "A"},
+		{"type": "effect_gained_rage", "player_id": 0, "amount": 2, "rage": 6},
+		GameLog.counter_succeeded(0, 6000, 5000, 1000, 500),
+		GameLog.counter_succeeded(0, 6000, 5000, 0, 0, 1),
+		GameLog.counter_failed(0, 0, 5000),
+		GameLog.counter_immunity(0, 4000, 5000),
+		GameLog.counter_points_scored(0, 1, 3),
+		GameLog.counter_power_increased(0, "A", 2, 1000),
+		GameLog.counter_prevention_granted(0, "A", 5000),
+		GameLog.seed_announce(2226684259),
+	]
+	for token in tokens:
+		var replayed: Dictionary = JSON.parse_string(JSON.stringify(token))
+		var live := GameLog.render(token)
+		assert_str(live).override_failure_message(str(token)).is_not_empty()
+		assert_str(GameLog.render(replayed)).override_failure_message(str(token)).is_equal(live)
