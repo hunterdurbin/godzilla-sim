@@ -38,24 +38,11 @@ const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 ## A wired label of the All Together column: it toggles the acting seat's
 ## setting (`_label_seat`).
 const TABLE_SEAT := -2
-const STANDINGS_WIDTH := 210.0
-const STANDING_FONT := 12
-const STANDING_SMALL_FONT := 10
 const ACTIVE_COLOR := Color(1.0, 0.9, 0.3, 1.0)
 const INACTIVE_PHASE_COLOR := Color(0.4, 0.4, 0.5, 1.0)
 const INACTIVE_SUB_COLOR := Color(0.35, 0.35, 0.4, 1.0)
-const NAME_COLOR := Color(1.0, 1.0, 1.0, 1.0)
-const DIM_NAME_COLOR := Color(0.6, 0.6, 0.7, 1.0)
-const ISOLATED_NAME_COLOR := Color(0.4, 0.4, 0.45, 1.0)
-const COUNTER_OPPONENT_COLOR := Color(1.0, 0.45, 0.35, 1.0)
-
-
-## One seat's row of the All Together standings (`refresh_table`).
-class StandingRow extends RefCounted:
-	var marker: Label
-	var seat_name: Label
-	var tag: Label
-	var points: Label
+const NAME_COLOR := StandingsPanel.NAME_COLOR
+const DIM_NAME_COLOR := StandingsPanel.DIM_NAME_COLOR
 
 var _board: Node
 var _session: GameSession
@@ -90,10 +77,10 @@ var _tracker_root: Control
 var _collapsed: bool = false
 
 # All Together (build_table): the standings panel AllTogetherLayout places
-# under the log (null at Head-to-head), its rows by seat, and the
-# turn seat's phase column (header, phases, sub-phases as `_phases[0]`'s).
-var standings: PanelContainer = null
-var _standing_rows: Array[StandingRow] = []
+# under the log (null at Head-to-head; StandingsPanel, shared with the replay
+# viewer), and the turn seat's phase column (header, phases, sub-phases as
+# `_phases[0]`'s).
+var standings: StandingsPanel = null
 var _table_header: Label = null
 var _table_phases: Array[Label] = []
 ## Per phase, its sub-phase labels.
@@ -599,59 +586,9 @@ func _apply_table_phases(player_id: int, phase_idx: int, sub_phase: int) -> void
 
 
 func _build_standings(seats: int) -> void:
-	standings = PanelContainer.new()
-	standings.name = "TableStandings"
-	standings.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	standings.custom_minimum_size = Vector2(STANDINGS_WIDTH, 0.0)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.05, 0.07, 0.8)
-	style.border_color = Color(0.35, 0.35, 0.45, 0.8)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 8.0
-	style.content_margin_right = 8.0
-	style.content_margin_top = 4.0
-	style.content_margin_bottom = 4.0
-	standings.add_theme_stylebox_override("panel", style)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 1)
-	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	standings.add_child(rows)
-	var title := _standing_label("STR_GB_COUNTER_POINTS_TITLE", STANDING_SMALL_FONT, DIM_NAME_COLOR)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	rows.add_child(title)
-	_standing_rows.clear()
-	for seat in range(seats):
-		var row := HBoxContainer.new()
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 4)
-		var standing := StandingRow.new()
-		standing.marker = _standing_label("", STANDING_FONT, ACTIVE_COLOR)
-		standing.marker.custom_minimum_size.x = 12.0
-		standing.seat_name = _standing_label("", STANDING_FONT, NAME_COLOR)
-		standing.seat_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		standing.seat_name.clip_text = true
-		standing.seat_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		standing.tag = _standing_label("STR_GB_COUNTER_OPPONENT_TAG", STANDING_SMALL_FONT, COUNTER_OPPONENT_COLOR)
-		standing.tag.visible = false
-		standing.points = _standing_label("", STANDING_FONT, NAME_COLOR)
-		standing.points.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		standing.points.custom_minimum_size.x = 44.0
-		for part: Label in [standing.marker, standing.seat_name, standing.tag, standing.points]:
-			row.add_child(part)
-		rows.add_child(row)
-		_standing_rows.append(standing)
+	standings = StandingsPanel.new()
+	standings.build(seats)
 	_board.add_child(standings)
-
-
-func _standing_label(text: String, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	return label
 
 
 ## The standings and the greyed-out boards as the match stands (MatchView):
@@ -665,19 +602,20 @@ func refresh_table() -> void:
 	var view: MatchView = _session.match
 	var turn_seat := view.current_seat()
 	var counter_opponent := view.counter_opponent()
-	for seat in range(_standing_rows.size()):
-		var row := _standing_rows[seat]
+	var entries: Array[Dictionary] = []
+	for seat in range(standings.rows.size()):
 		var player := view.player(seat)
 		var isolated := view.is_isolated(seat)
-		row.marker.text = "►" if seat == turn_seat else ("*" if seat == _session.first_player_id else "")
-		row.seat_name.text = GameLog.player_name(seat)
-		row.seat_name.add_theme_color_override("font_color", NAME_COLOR if seat == turn_seat
-				else ISOLATED_NAME_COLOR if isolated else DIM_NAME_COLOR)
-		row.tag.visible = seat == counter_opponent and seat != turn_seat
-		row.points.text = tr("STR_GB_COUNTER_POINTS_FMT") \
-				.replace("{N}", str(player.counter_points if player != null else 0)) \
-				.replace("{GOAL}", str(CounterResolver.COUNTER_POINTS_TO_WIN))
-		row.points.add_theme_color_override("font_color", ISOLATED_NAME_COLOR if isolated else NAME_COLOR)
+		entries.append({
+			"seat": seat,
+			"name": GameLog.player_name(seat),
+			"points": player.counter_points if player != null else 0,
+			"turn": seat == turn_seat,
+			"first": seat == _session.first_player_id,
+			"counter_opponent": seat == counter_opponent and seat != turn_seat,
+			"isolated": isolated,
+		})
 		var pboard := _board.board_for(seat) as PlayerBoardScript
 		if pboard != null:
 			pboard.set_isolated(isolated)
+	standings.show_standings(entries)

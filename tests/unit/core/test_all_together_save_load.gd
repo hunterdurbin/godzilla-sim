@@ -276,3 +276,47 @@ func test_a_kaiju_snapshot_of_an_all_together_table_is_an_error() -> void:
 	@warning_ignore("redundant_await")
 	await assert_error(func() -> void: KaijuRollout.snapshot(state)) \
 			.is_push_error("[KaijuRollout] snapshot of a 4-seat table: KAIJU rolls out Head-to-head only, seats 0 and 1.")
+
+
+## The human's seat (hunterdurbin/godzilla-sim-issue-tracker#346, Q292): an
+## All Together save names it, and a load seats the human there with every
+## other seat a bot; a save before the key seats the first seat no bot
+## played, else seat 0. A Head-to-head save never carries it.
+func test_an_all_together_save_round_trips_a_human_seat_other_than_0() -> void:
+	var cfg := _at_config()
+	cfg.bot_difficulties = [BotConfig.Difficulty.HARD, BotConfig.Difficulty.HARD,
+			LocalTableSetup.NO_BOT, BotConfig.Difficulty.EASY] as Array[int]
+	var save := _through_json(GameSerializer.serialize_game_state(
+			_at_state([1, 1, 1, 1]), 0, "solo_bot", "", _deck_names(["A", "B", "C", "D"]), 0, cfg, 2))
+	assert_int(int(save["human_seat"])).is_equal(2)
+	assert_int(GameSerializer.human_seat_of_save(save)).is_equal(2)
+	assert_int(int(GameSerializer.save_metadata(save)["human_seat"])).is_equal(2)
+	var setup := GameSerializer.local_table_from_save(save)
+	assert_array(setup.difficulties).is_equal([BotConfig.Difficulty.HARD, BotConfig.Difficulty.HARD,
+			LocalTableSetup.NO_BOT, BotConfig.Difficulty.EASY])
+
+
+func test_the_saved_human_seat_wins_over_the_difficulties() -> void:
+	var save := _through_json(GameSerializer.serialize_game_state(
+			_at_state([1, 1, 1, 1]), 0, "solo_bot", "", _deck_names(["A", "B", "C", "D"]), 0, _at_config(), 3))
+	assert_int(GameSerializer.human_seat_of_save(save)).is_equal(3)
+	assert_int(GameSerializer.local_table_from_save(save).difficulties[3]).is_equal(LocalTableSetup.NO_BOT)
+
+
+func test_a_save_before_the_human_seat_seats_the_first_seat_no_bot_played_else_0() -> void:
+	var save := _through_json(GameSerializer.serialize_game_state(
+			_at_state([1, 1, 1, 1]), 0, "solo_bot", "", _deck_names(["A", "B", "C", "D"]), 0, _at_config()))
+	assert_bool(save.has("human_seat")).is_false()
+	assert_int(GameSerializer.human_seat_of_save(save)).is_equal(0)
+	save["bot_difficulties"] = [2.0, 2.0, -1.0, 2.0]
+	assert_int(GameSerializer.human_seat_of_save(save)).is_equal(2)
+	save["bot_difficulties"] = [2.0, 2.0, 2.0, 2.0]
+	assert_int(GameSerializer.human_seat_of_save(save)).is_equal(LocalTableSetup.HUMAN_SEAT)
+	assert_int(GameSerializer.local_table_from_save(save).difficulties[0]).is_equal(LocalTableSetup.NO_BOT)
+
+
+func test_a_head_to_head_save_carries_no_human_seat() -> void:
+	var state := GameState.new(2, GameState.Table.HEAD_TO_HEAD)
+	var save := GameSerializer.serialize_game_state(state, 0, "solo", "", _deck_names(["A", "B"]), 0, null, 1)
+	assert_bool(save.has("human_seat")).is_false()
+	assert_int(GameSerializer.human_seat_of_save(save)).is_equal(LocalTableSetup.HUMAN_SEAT)
