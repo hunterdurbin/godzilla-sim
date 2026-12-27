@@ -9,7 +9,8 @@ For each kind this prints "ready" or "not ready" and what holds it back:
     (tracks are exempt), or a line that disagrees with the label;
   - the `Tests` run of origin/main's last commit, unless it passed;
   - a version that is already released, that differs between project.godot and
-    export_presets.cfg, or that belongs to the other kind.
+    export_presets.cfg, that the in-game updater can't read, or that belongs
+    to the other kind.
 Then the steps by hand, which it can't check itself.
 
 Reads origin/main (fetched first), not the working tree. Changes nothing.
@@ -40,8 +41,13 @@ LINES = {"critical for any build": "critical:unstable", "critical for stable": "
 RELEASE_LINE_RE = re.compile(r"^Release:[ \t]*(.*?)[ \t]*\r?$", re.MULTILINE)
 VERSION_RE = re.compile(r'^(?:config/version|application/short_version|application/version|version/name)="([^"]*)"',
                         re.MULTILINE)
-# A build that changes one of these needs the match on two machines.
-ONLINE_PATHS = ("scripts/session", "scripts/server", "scripts/net", "scenes/lobby")
+# The only version forms UpdateChecker.parse_version (scripts/services/update_checker.gd)
+# reads: a build with another one is never offered, nor offered an update.
+FORMS = {"unstable": re.compile(r"\d+\.\d+\.\d+-unstable\.\d+"),
+         "stable": re.compile(r"\d+\.\d+\.\d+-release(-hotfix\.\d+)?")}
+# A build that changes one of these needs the match on two machines. All of
+# the board: its ports, resync, concede and rematch are spread over it.
+ONLINE_PATHS = ("scripts/session", "scripts/server", "scripts/net", "scenes/lobby", "scenes/board")
 
 
 class ToolError(Exception):
@@ -110,7 +116,9 @@ def version_problems(kind: str, project: str, presets: str, tags: set[str]) -> l
         out.append(f"version {version} in project.godot, {', '.join(others)} in export_presets.cfg")
     if f"v{version}" in tags:
         out.append(f"version {version} is already released: raise it")
-    elif ("unstable" in version) != (kind == "unstable"):
+    elif not any(form.fullmatch(version) for form in FORMS.values()):
+        out.append(f"version {version}: the in-game updater can't read it (docs/agents/releasing.md)")
+    elif not FORMS[kind].fullmatch(version):
         out.append(f"version {version} is not a version for {kind}")
     return out
 
@@ -136,7 +144,8 @@ def main() -> int:
         sys.stderr.write(__doc__)
         return 2
     try:
-        run("git", "fetch", "--quiet", "--tags", "origin", "main")
+        # Release tags only: `sim-nightly` moves, and fetching a moved tag fails.
+        run("git", "fetch", "--quiet", "--no-tags", "origin", "main", "refs/tags/v*:refs/tags/v*")
         sha = run("git", "rev-parse", "origin/main").strip()
         project = run("git", "show", f"{sha}:project.godot")
         presets = run("git", "show", f"{sha}:export_presets.cfg")

@@ -1,9 +1,15 @@
 # Releasing: when a build can go out
 
-There are two kinds of release (`GLOSSARY.md` § Releases). A tag with
-`unstable` in it, e.g. `v0.1.13-unstable.1`, makes an **unstable build**; any
-other `v*` tag, e.g. `v0.1.13-release`, a **stable release**
-(`.github/workflows/release.yml`).
+There are two kinds of release (`GLOSSARY.md` § Releases), told apart by the
+version. The tag is `v` plus the version (`.github/workflows/release.yml`).
+
+| Kind | Version |
+|---|---|
+| Unstable build | `X.Y.Z-unstable.N` |
+| Stable release | `X.Y.Z-release`, or `X.Y.Z-release-hotfix.N` |
+
+Use no other form: the workflow would publish it as a stable release, but the
+in-game updater can't read it, so nobody is offered it.
 
 **Are we ready?** `python3 scripts/tools/release_check.py [unstable|stable]`.
 

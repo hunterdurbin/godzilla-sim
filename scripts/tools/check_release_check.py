@@ -54,6 +54,11 @@ CASES = [
     ("version of the other kind",
      [rc.version_problems("stable", PROJECT, PRESETS, set()), rc.version_problems("unstable", *RELEASE, set())],
      [["version 0.2.0-unstable.1 is not a version for stable"], ["version 0.2.0-release is not a version for unstable"]]),
+    ("hotfix version", rc.version_problems("stable", *(t.replace("release", "release-hotfix.1") for t in RELEASE), set()), []),
+    ("versions the updater can't read",
+     [len(rc.version_problems(k, PROJECT.replace("0.2.0-unstable.1", v), "", set()))
+      for v in ("0.2.0", "0.2.0-release.hotfix.1", "0.2.0-unstable", "0.2-release") for k in rc.KINDS], [1] * 8),
+    ("board code counts as online code", "scenes/board" in rc.ONLINE_PATHS, True),
     ("versions differ", rc.version_problems("unstable", PROJECT, PRESETS + 'version/name="0.1.9"\n', set()),
      ["version 0.2.0-unstable.1 in project.godot, 0.1.9 in export_presets.cfg"]),
     ("last release skips other tags", rc.last_release(["archive/x", "sim-nightly", "v0.1.12-unstable.16", "v0.1.11"]),
