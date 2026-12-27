@@ -249,6 +249,13 @@ func _refresh_select_hint() -> void:
 	_hint_row.set_hints([{"action": &"pad_chat", "text": tr(key)}] as Array[Dictionary])
 
 
+## A row's text: the engine's label in the UI's language (CardNames), marked
+## while its ability resolves.
+static func row_text(row: Dictionary) -> String:
+	var text := CardNames.in_label(str(row.get("label", "")), str(row.get("base_id", "")))
+	return ("▶ " + text) if str(row.get("status", "")) == "resolving" else text
+
+
 func _make_row(row: Dictionary) -> Control:
 	var hbox := HBoxContainer.new()
 	hbox.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -285,8 +292,7 @@ func _make_row(row: Dictionary) -> Control:
 		hbox.add_child(tag)
 
 	var label := Label.new()
-	var text: String = str(row.get("label", ""))
-	label.text = ("▶ " + text) if resolving else text
+	label.text = row_text(row)
 	label.tooltip_text = tr("STR_GB_STACK_RESOLVING") if resolving else ""
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL

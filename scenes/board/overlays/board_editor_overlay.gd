@@ -537,7 +537,7 @@ func _begin_placing(template: Dictionary) -> void:
 	_hand_strip.visible = true
 	_highlight_targets(true)
 	_set_status("Placing %s — click a zone / strategy / deck / discard target (ESC cancels)."
-			% template.get("name", template.get("id", "?")))
+			% CardNames.of(str(template.get("id", "?"))))
 
 
 func _stop_placing() -> void:
@@ -639,7 +639,7 @@ func _drop_card(op: String, pid: int, index: int) -> void:
 	apply_placement(op, pid, index, card)
 	_placed_count += 1
 	_set_status("Placed %s ×%d — keep clicking targets, ESC to stop."
-			% [_placing.get("name", "?"), _placed_count])
+			% [CardNames.of(str(_placing.get("id", "?"))), _placed_count])
 	_after_edit("place %s" % card.get("id", ""))
 
 
@@ -756,7 +756,7 @@ func _refresh_inspector() -> void:
 func _make_inspector_row(pid: int, container: String, i: int, card: Dictionary, total: int) -> Control:
 	var row := HBoxContainer.new()
 	var name_lbl := Label.new()
-	name_lbl.text = str(card.get("name", card.get("id", "?")))
+	name_lbl.text = CardNames.of(str(card.get("id", "?")))
 	name_lbl.clip_text = true
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.tooltip_text = str(card.get("id", ""))

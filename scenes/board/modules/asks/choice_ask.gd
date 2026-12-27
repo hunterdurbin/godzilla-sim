@@ -21,7 +21,7 @@ const KIND := &"choice"
 
 ## The seat choosing.
 var chooser: int = -1
-## The options' texts, untranslated.
+## The options' texts, as the engine sent them.
 var options: Array[String] = []
 
 var _prompt: String = ""
@@ -45,7 +45,7 @@ func render(ctx: AskContext) -> AskView:
 	ctx.disable_actions()
 	if not _shown:
 		_shown = true
-		ctx.show_choice_panel(options, _prompt, _card_ids, _source_refs)
+		ctx.show_choice_panel(_shown_options(), _prompt, _card_ids, _source_refs)
 	var offered: Array[int] = []
 	for i in range(options.size()):
 		if ctx.allows(_answer(i, BoardIntent.PROBE)):
@@ -76,6 +76,14 @@ func stage(intent: BoardIntent, _ctx: AskContext) -> BoardAsk:
 
 func clear(ctx: AskContext) -> void:
 	ctx.hide_choice_panel()
+
+
+## The options as shown: each one's card named in the UI's language.
+func _shown_options() -> Array[String]:
+	var shown: Array[String] = []
+	for i in range(options.size()):
+		shown.append(CardNames.in_label(options[i], _card_ids[i] if i < _card_ids.size() else ""))
+	return shown
 
 
 func _answer(option: int, source: StringName) -> BoardIntent:

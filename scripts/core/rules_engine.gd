@@ -46,23 +46,33 @@ static func battle_rank_fits_without_own_reduction(q: EffectQueries, player: Pla
 
 
 ## The rank cost of playing battle card `card` from `player`'s hand into
-## `zone_index` (8.2.1; at All Together against the most advanced opponent's
+## `zone_index` (_battle_rank_zones, one zone).
+static func _battle_rank_fits(q: EffectQueries, player: PlayerState, card: Dictionary,
+		zone_index: int, with_own: bool) -> bool:
+	return not _battle_rank_zones(q, player, card, [zone_index], with_own).is_empty()
+
+
+## Those of `zones` whose rank cost battle card `card` meets from `player`'s
+## hand (8.2.1; at All Together against the most advanced opponent's
 ## zone, AT-5.3.2.1): its rank with the play-rank modifiers and its zone
 ## modifier is at most battle_rank_limit. A zone whose battle card hosts the
 ## card on top ignores its rank (EBP05-031), as does a card whose own text
 ## lets it (EffectQueries.ignores_play_rank, EBP05-060). `with_own` false
 ## leaves out the card's own self-modifier (battle_rank_fits_without_own_reduction).
-static func _battle_rank_fits(q: EffectQueries, player: PlayerState, card: Dictionary,
-		zone_index: int, with_own: bool) -> bool:
-	if q.is_play_on_top_hosted(player.player_id, card, zone_index) \
-			or q.ignores_play_rank(player.player_id, card):
-		return true
-	var rank: int = int(card.get("rank", 99))
-	rank += q.get_play_rank_modifier(player.player_id, card)
-	rank += q.get_zone_play_rank_modifier(player.player_id, card, zone_index)
+static func _battle_rank_zones(q: EffectQueries, player: PlayerState, card: Dictionary,
+		zones: Array[int], with_own: bool) -> Array[int]:
+	if zones.is_empty() or q.ignores_play_rank(player.player_id, card):
+		return zones
+	var rank: int = int(card.get("rank", 99)) + q.get_play_rank_modifier(player.player_id, card)
 	if not with_own:
 		rank -= q.get_own_play_rank_modifier(player.player_id, card)
-	return rank <= battle_rank_limit(q.game_state, player.player_id)
+	var limit := battle_rank_limit(q.game_state, player.player_id)
+	var fits: Array[int] = []
+	for zi in zones:
+		if rank + q.get_zone_play_rank_modifier(player.player_id, card, zi) <= limit \
+				or q.is_play_on_top_hosted(player.player_id, card, zi):
+			fits.append(zi)
+	return fits
 
 
 ## The hand size the end-phase draw refills to (7.5.4): 5; at All Together,
@@ -139,35 +149,20 @@ func validate_action(state: GameState, action: CardEnums.ActionType, params: Dic
 
 
 func get_playable_battle_cards(player: PlayerState, opponent: PlayerState) -> Array[int]:
-	## Returns hand indices of battle cards that can be played
+	## Hand indices of the battle cards the Play action offers: free of a play
+	## restriction (e.g. EBP01-073's discard pile requirement) and with at
+	## least one zone they may be played into (get_valid_zones_for_card).
+	## Playing one indicates "1 of your zones that your invading monster does
+	## not occupy" (10.5.2.1.2), so a card none of whose zones is legal cannot
+	## be played: EBP04-067 (zone 8 only) while the player's monster holds
+	## zone 8, or an opponent blocks it (EBP02-055)
+	## (hunterdurbin/godzilla-sim-issue-tracker#381).
 	var indices: Array[int] = []
-	var valid_zones := get_valid_zones_for_battle_card(player, opponent)
-	if valid_zones.is_empty():
-		return indices
-	var rank_limit := battle_rank_limit(queries.game_state, player.player_id)
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
-		if card.get("card_type") == CardEnums.CardType.BATTLE:
-			# Check play restrictions (e.g. EBP01-073 discard pile requirement)
-			if not queries.can_card_be_played(player.player_id, card):
-				continue
-			var base_rank: int = card.get("rank", 99)
-			base_rank += queries.get_play_rank_modifier(player.player_id, card)
-			if base_rank <= rank_limit or queries.ignores_play_rank(player.player_id, card):
-				indices.append(i)
-			else:
-				# Check if any zone provides enough rank reduction, or lets the
-				# card be played on top of its battle card ignoring rank
-				# (EBP05-031).
-				for zi in valid_zones:
-					var zone_mod: int = queries.get_zone_play_rank_modifier(player.player_id, card, zi)
-					if zone_mod != 0 and base_rank + zone_mod <= rank_limit:
-						indices.append(i)
-						break
-					if queries.is_play_on_top_hosted(player.player_id, card, zi) \
-							and EnterZone.is_rule_legal(queries, player, card, zi, false):
-						indices.append(i)
-						break
+		if CardUtils.is_battle(card) and queries.can_card_be_played(player.player_id, card) \
+				and not get_valid_zones_for_card(card, player, opponent).is_empty():
+			indices.append(i)
 	return indices
 
 
@@ -182,19 +177,20 @@ func get_valid_zones_for_battle_card(player: PlayerState, _opponent: PlayerState
 	return EnterZone.rule_legal_zones(queries, player, {}, false)
 
 
-func get_valid_zones_for_card(card: Dictionary, player: PlayerState, opponent: PlayerState) -> Array[int]:
-	## Returns zone indices where a specific battle card can be played (rank-aware).
-	var valid: Array[int] = []
-	for zi in get_valid_zones_for_battle_card(player, opponent):
-		if can_play_battle_card_at_zone(card, zi, player, opponent):
-			valid.append(zi)
-	return valid
+func get_valid_zones_for_card(card: Dictionary, player: PlayerState, _opponent: PlayerState) -> Array[int]:
+	## The zone indices battle card `card` may be played into: every zone
+	## can_play_battle_card_at_zone accepts (rule legality, the card's own zone
+	## limit included, and the rank cost).
+	if not CardUtils.is_battle(card):
+		return []
+	return _battle_rank_zones(queries, player, card,
+			EnterZone.rule_legal_zones(queries, player, card, false), true)
 
 
 func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: PlayerState, _opponent: PlayerState) -> bool:
 	## Cost legality (rank vs the opponent's monster zone, 8.2.1 — at All
 	## Together the most advanced opponent's, AT-5.3.2.1 — with modifiers:
-	## _battle_rank_fits) is checked here; rule legality is asked of EnterZone.
+	## _battle_rank_zones) is checked here; rule legality is asked of EnterZone.
 	if card.get("card_type") != CardEnums.CardType.BATTLE:
 		return false
 	if not _battle_rank_fits(queries, player, card, zone_index, true):
@@ -225,8 +221,6 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 	## free of a play restriction, with a rule-legal zone, and their rank
 	## without the raise fits the opponent's monster zone.
 	var kept_out: Array[int] = []
-	if get_valid_zones_for_battle_card(player, opponent).is_empty():
-		return kept_out  # nothing is playable for a reason other than rank
 	var playable := get_playable_battle_cards(player, opponent)
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
@@ -238,6 +232,8 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 			raise += maxi(0, int(entry.get("amount", 0)))
 		if raise == 0:
 			continue
+		if EnterZone.rule_legal_zones(queries, player, card, false).is_empty():
+			continue  # no zone may take it, whatever its rank
 		var rank: int = int(card.get("rank", 99)) + queries.get_play_rank_modifier(player.player_id, card) - raise
 		if rank <= battle_rank_limit(queries.game_state, player.player_id):
 			kept_out.append(i)

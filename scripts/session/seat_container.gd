@@ -59,19 +59,25 @@ signal role_changed(new_player_id: int)
 @export var hud_bar: Node
 @export_group("")
 
-## PlayerBoard scene to instantiate at runtime when this seat has no
-## manually-dropped PlayerBoard child. Set per-seat (LocalSeat vs
+## Path of the PlayerBoard scene to instantiate at runtime when this seat
+## has no manually-dropped PlayerBoard child. Set per-seat (LocalSeat vs
 ## OpponentSeat) to use a different variant per side.
 ##
 ## Default points at the standard PlayerBoard.tscn so out-of-the-box
-## seats just work. Set to null if you want this seat to remain empty
-## until something else populates it.
+## seats just work. Clear it if you want this seat to remain empty until
+## something else populates it.
 ##
 ## A manually-dropped PlayerBoard child takes priority — designer who
 ## wants WYSIWYG editing can keep an inspector-visible child and ignore
 ## this slot.
+##
+## A path, not a PackedScene: PlayerBoard's script reaches this one through
+## BoardModule, so a `preload` default closes a load cycle that can cache
+## PlayerBoard.tscn without its script
+## (hunterdurbin/godzilla-sim-issue-tracker#380), and a `load()` default is
+## recorded as null, so a cleared slot would not be saved with the scene.
 @export_group("Auto-instantiation")
-@export var player_board_scene: PackedScene = preload("res://scenes/board/PlayerBoard.tscn")
+@export_file("*.tscn") var player_board_scene: String = "res://scenes/board/PlayerBoard.tscn"
 @export_group("")
 
 ## The PlayerBoard this seat instantiated (`_auto_instantiate_player_board`),
@@ -89,7 +95,7 @@ func _ready() -> void:
 ## session without further wiring. Designer-dropped PlayerBoard children
 ## skip this entirely — the explicit child wins.
 func _auto_instantiate_player_board() -> void:
-	if player_board_scene == null:
+	if player_board_scene.is_empty():
 		return
 	# Existing PlayerBoard child wins (WYSIWYG path).
 	var existing := find_children("*", "PlayerBoard", true, false)
@@ -97,7 +103,7 @@ func _auto_instantiate_player_board() -> void:
 		if player_board == null:
 			player_board = existing[0]
 		return
-	var pb: Node = player_board_scene.instantiate()
+	var pb: Node = (load(player_board_scene) as PackedScene).instantiate()
 	# Set fields BEFORE add_child so the child's _ready (which runs the
 	# moment it enters the tree) sees the seat-derived values.
 	if "auto_bind" in pb:

@@ -10,6 +10,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
+const States := preload("res://tests/fixtures/states.gd")
 const Boards := preload("res://tests/fixtures/bot_rage_boards.gd")
 
 const SCALE_ATTACK_061 := "EBP01-061" # strategy: opponent at 5+ Rage → -3
@@ -19,6 +20,7 @@ const SUPER_X3_035 := "EBP05-035" # own counter start: under-cards away → -3
 const GODZILLA_ESD03_006 := "ESD03-006" # <Enter> opponent's rank I monster: -1
 const LAND_MOGUERA_046 := "EBP03-046" # <Awakening4> <Enter> Star Falcon: destroy a strategy or -1
 const SUPER_X_ESD02_009 := "ESD02-009" # <Awakening4> <Enter> in zone 8: -1
+const BATTRA_050 := "EBP04-050" # own invasion, zone 8: draw 1 / discard 1, or discard 1: -1
 const PROMPT_035 := "STR_EFF_EBP05_035_CONFIRM"
 const YES_NO: Array[String] = ["Yes", "No"]
 
@@ -237,6 +239,85 @@ func test_046_hint_needs_star_falcon() -> void:
 	var bot := _awakened_bot(LAND_MOGUERA_046, _open_opp())
 	_me(bot).clear_zone(0)
 	assert_bool(_enter_hint(bot)).is_false()
+
+
+# --- Choose-one answers: the option that does something ----------------------
+
+
+## A Rage that outscores destroying a strategy card in the bot's generic
+## keyword scorer, so an answer of "destroy" is the card's own.
+const TEMPTING_RAGE := 20
+
+
+## The bot's answer to `card_id`'s choose-one prompt while the ability
+## resolves for it.
+func _answer_choice(bot: BotPlayer, card_id: String, options: Array[String], prompt: String) -> int:
+	var out := {"pick": -1}
+	await bot.effect_handler.check_timing.run_effect(1, Real.instance(card_id),
+		func() -> void: out["pick"] = bot._score_choice_options(options, prompt))
+	return out["pick"]
+
+
+func _answer_046(opponent_opts: Dictionary, with_strategy: bool = true) -> int:
+	var bot := _awakened_bot(LAND_MOGUERA_046, opponent_opts)
+	var options: Array[String] = [tr("STR_EFF_EBP03_046_CHOICE_B")]
+	if with_strategy:
+		_opp(bot).place_strategy(0, Cards.strategy(1, "OPP-STR"), 1)
+		options.push_front(tr("STR_EFF_EBP03_046_CHOICE_A"))
+	return await _answer_choice(bot, LAND_MOGUERA_046, options, tr("STR_EFF_CHOOSE_EFFECT"))
+
+
+func test_046_destroys_the_strategy_card_while_the_rage_cannot_drop() -> void:
+	assert_int(await _answer_046(Boards.guard_opp(TEMPTING_RAGE))).is_equal(0)
+	assert_int(await _answer_046(Boards.floor_opp(3))).is_equal(0)
+
+
+func test_046_leaves_the_choice_to_the_scorer_while_the_rage_can_drop() -> void:
+	assert_int(await _answer_046(_open_opp(TEMPTING_RAGE))).is_equal(1)
+	assert_int(await _answer_046(Boards.floor_opp(TEMPTING_RAGE))).is_equal(1)
+	assert_int(await _answer_046(_open_opp(1))).is_equal(0)
+
+
+func test_046_answers_a_prompt_with_the_rage_option_alone() -> void:
+	assert_int(await _answer_046(Boards.guard_opp(), false)).is_equal(0)
+
+
+func test_046_still_offers_both_options_while_the_rage_cannot_drop() -> void:
+	# The hint is the bot's only: what the card offers does not change.
+	var card := Real.instance(LAND_MOGUERA_046)
+	var star_falcon := Cards.battle(3, 3000, "STAR-FALCON")
+	star_falcon["name"] = "Star Falcon"
+	var bot := Boards.make_bot({"monster_zone": 4, "zone_cards": {0: star_falcon, 5: card}}, Boards.guard_opp())
+	_opp(bot).place_strategy(0, Cards.strategy(1, "OPP-STR"), 1)
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [1]}
+	var handler: EffectHandler = States.make_session(bot.game_state, input)["effect_handler"]
+	handler.dispatcher.trigger_enter(1, card)
+	await handler.check_timing.resolve()
+	var prompts := input.calls.filter(func(entry: Dictionary) -> bool: return entry["kind"] == "choose_option")
+	assert_int(prompts.size()).is_equal(1)
+	assert_array(prompts[0]["options"] if prompts.size() == 1 else []).is_equal(
+			[tr("STR_EFF_EBP03_046_CHOICE_A"), tr("STR_EFF_EBP03_046_CHOICE_B")])
+
+
+func _answer_050(opponent_opts: Dictionary) -> int:
+	var bot := Boards.make_bot({"monster_zone": 2, "zone_cards": {7: Real.instance(BATTRA_050)},
+		"hand": [Cards.battle(1, 1000, "HAND-BTL")]}, opponent_opts)
+	var options: Array[String] = [tr("STR_EFF_EBP04_050_CHOICE_A"), tr("STR_EFF_EBP04_050_CHOICE_B")]
+	return await _answer_choice(bot, BATTRA_050, options, tr("STR_EFF_CHOOSE_ONE"))
+
+
+func test_050_draws_instead_of_discarding_for_a_reduction_that_takes_nothing() -> void:
+	# "choose one: Draw 1 card, then discard 1 card. / Discard 1 card from your
+	# hand. If you do, reduce your opponent's <Rage> by 1."
+	assert_int(await _answer_050(Boards.floor_opp(3))).is_equal(0)
+	assert_int(await _answer_050(Boards.guard_opp())).is_equal(0)
+	assert_int(await _answer_050(_open_opp(0))).is_equal(0)
+
+
+func test_050_leaves_the_choice_to_the_scorer_while_the_rage_can_drop() -> void:
+	assert_int(await _answer_050(_open_opp())).is_equal(1)
+	assert_int(await _answer_050(Boards.floor_opp(4))).is_equal(1)
 
 
 # --- EBP05-035 Super X3: counter-phase -3 ------------------------------------
