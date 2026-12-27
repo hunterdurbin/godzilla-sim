@@ -29,7 +29,8 @@ func test_a_card_is_named_in_the_locale_by_number_or_instance_id() -> void:
 	assert_str(CardNames.of(LARVA + "_0_3")).is_equal("Mothra(larva)(1992)")
 
 
-func test_a_card_with_no_japanese_name_keeps_its_english_one() -> void:
+func test_a_locale_without_card_names_shows_the_english_one() -> void:
+	TranslationServer.set_locale("fr")
 	assert_str(CardNames.of("ESD01-016")).is_equal("Heat Ray")
 
 

@@ -19,10 +19,10 @@ They come only from the official Japanese card list
 (<https://godzilla-cardgame.com/cardlist/>), matched by card number and checked
 against the card's kind, color, rank and text; never our own translation, nor a
 shop's or fan site's. Each `ja_sources/` file names its page; the ones added
-since 2026-12 also the day it was read. A card the list lacks stays English:
-ESD01-016 (only its replacement PR-004 is listed). RAGE-MARKER is the game's
-own marker, not a listed card: `system_card_effects_ja.txt` says where its
-wording is from.
+since 2026-12 also the day it was read. ESD01-016 is not on the list
+and has the name and text of its replacement there, PR-004. RAGE-MARKER is the
+game's own marker, not a listed card: `system_card_effects_ja.txt` says where
+its wording is from.
 
 ## Workflow
 

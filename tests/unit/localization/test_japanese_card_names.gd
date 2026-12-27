@@ -14,8 +14,6 @@ const FROZEN := "EBP02-012"
 const MFS_UNIT := "EBP04-077"
 const FREEZING_MASER := "EBP05-057"
 
-## Not on the Japanese card list under its number (translations/README.md § Japanese card names).
-const NO_JAPANESE_NAME: Array[String] = ["ESD01-016"]
 ## Their official Japanese names hold no Japanese letter.
 const LATIN_NAMES: Array[String] = ["EBP02-067", "EBP03-052", "EBP04-053", # M.O.G.E.R.A.
 		"EBP05-041", "EBP05-042", "EBP05-048", "EPR-002"]
@@ -50,14 +48,18 @@ func test_every_card_has_its_japanese_name() -> void:
 	for id: String in CardData.CARD_TEMPLATES:
 		if japanese.search(CardNames.of(id)) == null:
 			without.append(id)
-	assert_array(without).contains_exactly_in_any_order(LATIN_NAMES + NO_JAPANESE_NAME)
+	assert_array(without).contains_exactly_in_any_order(LATIN_NAMES)
 
 
 func test_the_newest_sets_names(card_id: String, japanese: String, test_parameters := [
 		["EBP05-022", "中央区銀座 立入禁止指定区域"], ["EBP05-048", "？"], ["EBP05-067", "八幡作戦"],
 		["EPR-016", "ゼロ式機獣 Gブレイカー"], ["ESD03-008", "人類の罪と罰。"],
-		["ESD04-006", "ゴジラVSデストロイア"], ["ESD05-005", "仕組まれた未来"], ["RAGE-MARKER", "怒り"]]) -> void:
+		["ESD04-006", "ゴジラVSデストロイア"], ["ESD05-005", "仕組まれた未来"], ["ESD01-016", "放射熱線"], ["RAGE-MARKER", "怒り"]]) -> void:
 	assert_str(CardNames.of(card_id)).is_equal(japanese)
+
+
+func test_the_revenge_prompt_uses_the_official_keyword() -> void:
+	assert_str(Loc.t("STR_EFF_EBP05_016_PROMPT")).contains("【%s】" % Loc.t("STR_LOG_ABILITY_REVENGE"))
 
 
 func test_the_place_prompt_of_super_x3_names_the_card_in_japanese() -> void:
