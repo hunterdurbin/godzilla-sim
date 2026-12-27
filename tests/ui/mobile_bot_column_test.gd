@@ -5,11 +5,14 @@ extends Node
 ## the Show / Hide Bot Cards toggle and Save Game overlap neither each other
 ## nor any other button, board or the end screen's rematch deck pick, in
 ## English and Japanese, at the phone and tablet canvas shapes (the mobile
-## export stretches with aspect "expand" from 1280x720). The playmats are
-## held to it at the default board view on every shape and at the enlarged and
-## balanced views from 16:9 up: at 16:10 and 4:3 an enlarged board reaches
-## under the whole top-left corner, the opponent hand buttons included. A
-## controller walks down the column and A works the toggle.
+## export stretches with aspect "expand" from 1280x720), with and without a
+## notch. Below 16:9 the drawn boards keep clear of the whole corner in every
+## board view, the opponent hand buttons and the deck pick included, both
+## boards and both hands stay centred on one line, and the slots of your
+## discard pile and monster deck keep clear of the buttons beside them, so far
+## as that costs next to no board size (hunterdurbin/godzilla-sim-issue-tracker#389).
+## At 16:9 and wider the boards stand where they did before that change
+## (WIDE_BOARDS). A controller walks down the column and A works the toggle.
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> MobileBotColumnTest
@@ -21,6 +24,23 @@ const CANVASES: Array[Vector2i] = [
 	Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1280, 960),
 	Vector2i(1560, 720), Vector2i(1600, 720), Vector2i(1680, 720),
 ]
+## Safe-area insets (left, top, right, bottom) tried on the narrow canvases: a
+## tablet's status and home bars, a notch at both sides and at one.
+const NARROW_INSETS: Array[Vector4] = [Vector4(0, 28, 0, 23), Vector4(50, 0, 50, 23), Vector4(0, 0, 50, 23)]
+## The drawn boards at 16:9 and wider without a notch, by view (the
+## opponent's, yours), x counted from the canvas's middle.
+const WIDE_BOARDS: Array[Array] = [
+	[Rect2(-246.5, 10, 493, 227), Rect2(-402.5, 239, 805, 371)],
+	[Rect2(-401.5, 10, 803, 370), Rect2(-247.5, 382, 495, 228)],
+	[Rect2(-324.5, 10, 649, 299), Rect2(-324.5, 311, 649, 299)],
+]
+## Where both hand button stacks start there once the hands are dealt, from
+## the canvas's middle, and the deck pick's width.
+const WIDE_STACK_LEFT := -575.0
+const WIDE_PICK_W := 240.0
+## Your board at 4:3 enlarged: what it gives up at most (1.7%).
+const ENLARGED_SHARE := 0.62
+const LEAST_ENLARGED_SHARE := 0.61
 
 
 func _tick(frames: int) -> void:
@@ -57,6 +77,8 @@ func _ready() -> void:
 		await _tick(30)
 		assert(board.end_game.rematch_deck_select.is_visible_in_tree(), "no rematch deck pick to check")
 		await _check_canvases(board, language + " end screen")
+		if language == "en":
+			await _check_pick_without_save(board)
 		board.queue_free()
 		await _tick(5)
 	TranslationServer.set_locale(locale)
@@ -91,16 +113,130 @@ func _check_canvases(board: Node, what: String) -> void:
 	for canvas: Vector2i in CANVASES:
 		get_window().content_scale_size = canvas
 		await _tick(8)
-		_check(board, "%s at %s" % [what, canvas])
-		var wide := canvas.x * 9 >= canvas.y * 16
-		# The view toggle cycles through three views, back to the default.
-		for i in range(3):
-			board.mobile.view_toggle_button().pressed.emit()
-			await _tick(8)
-			if wide:
-				_check(board, "%s at %s, view %d" % [what, canvas, (i + 1) % 3])
+		await _check_views(board, "%s at %s" % [what, canvas], canvas.x * 9 >= canvas.y * 16)
+		if canvas.x * 9 < canvas.y * 16:
+			for insets: Vector4 in NARROW_INSETS:
+				await _set_insets(board, insets)
+				await _check_views(board, "%s at %s, insets %s" % [what, canvas, insets], false)
+			await _set_insets(board, Vector4.ZERO)
 	get_window().content_scale_size = CANVASES[0]
 	await _tick(8)
+
+
+## The safe area as a phone reports it late (headless reports no screen, so
+## the insets set here stand until the next resize).
+func _set_insets(board: Node, insets: Vector4) -> void:
+	var area: MobileSafeArea = board.mobile.safe_area
+	area.left = insets.x
+	area.top = insets.y
+	area.right = insets.z
+	area.bottom = insets.w
+	if area.is_unset(): # the retry leaves a screen without insets alone
+		board.mobile.fab.place()
+		board.mobile._place_mobile_menu()
+		board.mobile.place_boards()
+	else:
+		board.mobile._retry_safe_area_insets()
+	await _tick(8)
+
+
+## Each board view in turn: the toggle cycles through three, back to the default.
+func _check_views(board: Node, what: String, wide: bool) -> void:
+	for view in range(3):
+		var here := "%s, view %d" % [what, view]
+		_check(board, here)
+		if wide:
+			_check_unchanged(board, view, here)
+		else:
+			_check_narrow(board, view, here)
+		board.mobile.view_toggle_button().pressed.emit()
+		await _tick(8)
+
+
+## An online match has no Save Game: the deck pick keeps to the column all
+## the same.
+func _check_pick_without_save(board: Node) -> void:
+	var save: Button = board.system_menu.save_game_button
+	var pick: Control = board.end_game.rematch_deck_select
+	board.system_menu.save_game_button = null
+	save.visible = false
+	board.mobile.view_toggle_button().pressed.emit() # the opponent's board enlarged
+	for canvas: Vector2i in [CANVASES[1], CANVASES[2]]:
+		get_window().content_scale_size = canvas
+		pick.position = Vector2(10, 130) # as EndGameController builds it
+		await _tick(8)
+		var rect := pick.get_global_rect()
+		assert(not rect.intersects(_drawn_board(board, 1)) and not rect.intersects(board.hand.bot_cards_button.get_global_rect()),
+				"online end screen at %s: the deck pick is at %s" % [canvas, rect])
+	board.system_menu.save_game_button = save
+	get_window().content_scale_size = CANVASES[0]
+	await _tick(8)
+
+
+## `seat`'s playmat as drawn.
+func _drawn_board(board: Node, seat: int) -> Rect2:
+	var mat: Control = board.board_for(seat).get_node("BoardBg")
+	return mat.get_global_rect()
+
+
+func _check_unchanged(board: Node, view: int, what: String) -> void:
+	var middle: float = board.get_viewport().get_visible_rect().size.x / 2.0
+	for i in range(2):
+		var drawn := _drawn_board(board, 1 - i)
+		var expected: Rect2 = WIDE_BOARDS[view][i]
+		expected.position.x += middle
+		assert((drawn.position - expected.position).abs() < Vector2(1.5, 1.5)
+				and (drawn.end - expected.end).abs() < Vector2(1.5, 1.5),
+				"%s: seat %d's board moved from %s to %s" % [what, 1 - i, expected, drawn])
+	if not board.hand_for(0).managed_cards.is_empty():
+		for stack: String in ["HandButtonStack", "OpponentHandButtonStack"]:
+			var left: float = board.get_node(stack).offset_left - middle
+			assert(absf(left - WIDE_STACK_LEFT) < 1.5, "%s: %s moved to %s from the middle" % [what, stack, left])
+	assert(board.end_game.rematch_deck_select.size.x == WIDE_PICK_W, "%s: the deck pick's width changed" % what)
+
+
+## Below 16:9: the corner clear of the boards, one line through both boards
+## and hands, and the cards of your board clear of the buttons beside it.
+func _check_narrow(board: Node, view: int, what: String) -> void:
+	var opponent := _drawn_board(board, 1)
+	var own := _drawn_board(board, 0)
+	var corner: Dictionary[String, Control] = {
+		"opp hand buttons": board.get_node("OpponentHandButtonStack"),
+		"bot cards toggle": board.hand.bot_cards_button,
+		"Save Game": board.system_menu.save_game_button,
+		"rematch pick": board.end_game.rematch_deck_select,
+		"menu": board.mobile.menu_button(),
+	}
+	for id: String in corner:
+		if not corner[id].is_visible_in_tree():
+			continue
+		var rect := corner[id].get_global_rect()
+		for drawn: Rect2 in [opponent, own]:
+			assert(not rect.intersects(drawn), "%s: a board at %s reaches under %s at %s" % [what, drawn, id, rect])
+	var middle := own.get_center().x
+	assert(absf(middle - opponent.get_center().x) < 1.5, "%s: the boards are centred on %s and %s" % [
+			what, middle, opponent.get_center().x])
+	for seat in range(2):
+		var hand: Node2D = board.hand_for(seat)
+		if hand.managed_cards.is_empty():
+			continue
+		var card: Control = hand.managed_cards[0]
+		assert(absf(hand.global_position.x + card.size.x * card.scale.x / 2.0 - middle) < 1.5,
+				"%s: seat %d's hand is not over the boards' middle %s" % [what, seat, middle])
+	var share := own.size.y / (own.size.y + opponent.size.y)
+	if view == 0:
+		assert(share > LEAST_ENLARGED_SHARE - 0.002 and share < ENLARGED_SHARE + 0.002,
+				"%s: your board enlarged has %s of the height" % [what, share])
+	elif view == 1:
+		assert(opponent.size.x > own.size.x * 1.1, "%s: the opponent's board is hardly enlarged: %s, yours %s" % [
+				what, opponent, own])
+	var screen: Vector2 = board.get_viewport().get_visible_rect().size
+	if board.mobile.safe_area.right > 0.0 and screen.x < screen.y * 1.5:
+		return # at 4:3 a notch each side leaves too little room for your board enlarged
+	for slot: Control in [board.board_for(0).discard_display, board.board_for(0).monster_info_display]:
+		for button: Control in [board.btn_end_main, board.btn_confirm, board.btn_cancel, board.mobile.view_toggle_button()]:
+			assert(not slot.get_global_rect().intersects(button.get_global_rect()), "%s: %s at %s covers your %s at %s" % [
+					what, button.name, button.get_global_rect(), slot.name, slot.get_global_rect()])
 
 
 func _check(board: Node, what: String) -> void:
@@ -132,9 +268,7 @@ func _check(board: Node, what: String) -> void:
 		for other: String in others:
 			if not others[other].is_visible_in_tree():
 				continue
-			# 2 px: at 16:10 Save Game's corner meets the playmat box's.
-			var slack := -2.0 if other.ends_with("board") else 0.0
-			assert(not rect.intersects(others[other].get_global_rect().grow(slack)),
+			assert(not rect.intersects(others[other].get_global_rect()),
 				"%s: %s overlaps %s: %s %s" % [what, id, other, rect, others[other].get_global_rect()])
 
 

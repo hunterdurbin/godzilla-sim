@@ -76,8 +76,9 @@ func position_hands() -> void:
 	# Cap mobile hand width so cards don't cover action buttons
 	const MOBILE_MAX_HAND_WIDTH := 700.0
 
-	# On mobile, center hands on the viewport (scene) center.
-	var viewport_center_x := get_viewport().get_visible_rect().size.x / 2.0
+	# On mobile, center hands on the viewport (scene) center, or with the
+	# boards where a narrow screen shifts them.
+	var viewport_center_x: float = get_viewport().get_visible_rect().size.x / 2.0 + _board.mobile.board_shift
 
 	# Local player hand: visible, centered in hand space
 	if local_space and local_hand:
@@ -99,15 +100,14 @@ func position_hands() -> void:
 		# Position local hand button stack at the bottom, left of the max-width hand edge
 		if on_mobile and not local_hand.managed_cards.is_empty():
 			var hand_stack := _board.get_node("HandButtonStack") as HBoxContainer
-			var stack_w := 150.0
+			var stack_w := MobileLayout.HAND_STACK_W
 			var stack_h := 60.0
 			var cards_left: float = center_x - width / 2.0
 			hand_stack.anchor_left = 0.0
 			hand_stack.anchor_right = 0.0
 			hand_stack.anchor_top = 1.0
 			hand_stack.anchor_bottom = 1.0
-			var min_left := maxf(20.0, _board.mobile.safe_area.left + 4.0)
-			hand_stack.offset_left = maxf(min_left, cards_left - stack_w)
+			hand_stack.offset_left = _mobile_stack_left(cards_left - stack_w)
 			hand_stack.offset_right = hand_stack.offset_left + stack_w
 			var bot_pad := maxf(20.0, _board.mobile.safe_area.bottom + 4.0)
 			hand_stack.offset_top = - (stack_h + bot_pad - 4.0)
@@ -135,38 +135,56 @@ func position_hands() -> void:
 		_place_mobile_top_left(opponent_hand)
 
 
+## Where a mobile hand button stack starts: at `beside_hand` (its hand's left
+## edge), or in the safe area's corner on a narrow screen, which leaves the
+## boards the most room (hunterdurbin/godzilla-sim-issue-tracker#389).
+func _mobile_stack_left(beside_hand: float) -> float:
+	var min_left: float = _board.mobile.left_edge()
+	return min_left if _board.mobile.is_narrow() else maxf(min_left, beside_hand)
+
+
 ## The mobile layout's top-left corner: the opponent hand button stack at the
 ## top, left of the max-width hand edge (once that hand has cards), and under
 ## it the bot-cards toggle (at a bot table) and Save Game (where it is built),
 ## with the end screen's rematch deck pick under Save Game. The column is
 ## placed below the stack's row whether or not the stack has been
-## (hunterdurbin/godzilla-sim-issue-tracker#316).
+## (hunterdurbin/godzilla-sim-issue-tracker#316). On a narrow screen the deck
+## pick is no wider than the column, which the boards keep clear of.
 func _place_mobile_top_left(opponent_hand: Node2D) -> void:
-	const STACK_W := 150.0
+	const STACK_W := MobileLayout.HAND_STACK_W
 	const STACK_H := 60.0
 	const BUTTON_H := 36.0
 	const GAP := 4.0
+	const PICK_W := 240.0
 	var opp_stack := _board.get_node("OpponentHandButtonStack") as HBoxContainer
-	var min_left := maxf(20.0, _board.mobile.safe_area.left + 4.0)
+	var narrow: bool = _board.mobile.is_narrow()
 	# Use generous minimum top padding to avoid iOS screen-edge gesture zone
 	# and to sit below the phase label
 	var top_pad := maxf(40.0, _board.mobile.safe_area.top + 24.0)
-	if opponent_hand and not opponent_hand.managed_cards.is_empty():
-		var cards_left: float = opponent_hand.global_position.x - opponent_hand.max_width / 2.0
+	var dealt: bool = opponent_hand != null and not opponent_hand.managed_cards.is_empty()
+	if dealt or narrow:
+		var cards_left: float = opponent_hand.global_position.x - opponent_hand.max_width / 2.0 if dealt else 0.0
 		opp_stack.anchor_left = 0.0
 		opp_stack.anchor_right = 0.0
 		opp_stack.anchor_top = 0.0
 		opp_stack.anchor_bottom = 0.0
-		opp_stack.offset_left = maxf(min_left, cards_left - STACK_W)
+		opp_stack.offset_left = _mobile_stack_left(cards_left - STACK_W)
 		opp_stack.offset_right = opp_stack.offset_left + STACK_W
 		opp_stack.offset_top = top_pad
 		opp_stack.offset_bottom = top_pad + STACK_H
 
-	var left := maxf(min_left, opp_stack.offset_left)
+	var left := _mobile_stack_left(opp_stack.offset_left)
 	var top := top_pad + STACK_H + GAP
 	# HandController.bot_cards_button
 	var bot_btn: Button = _board.hand.bot_cards_button
 	if bot_btn:
+		# Save Game's size: the Japanese text is wider than the column at the
+		# default one.
+		if narrow:
+			if not bot_btn.has_theme_font_size_override("font_size"):
+				bot_btn.add_theme_font_size_override("font_size", 14)
+		else:
+			bot_btn.remove_theme_font_size_override("font_size")
 		bot_btn.anchor_left = 0.0
 		bot_btn.anchor_right = 0.0
 		bot_btn.anchor_top = 0.0
@@ -177,12 +195,16 @@ func _place_mobile_top_left(opponent_hand: Node2D) -> void:
 		bot_btn.offset_bottom = top + BUTTON_H
 		top += BUTTON_H + GAP
 	var save: Button = _board.system_menu.save_game_button
-	if save == null:
+	if save:
+		save.position = Vector2(left, top)
+		top += save.size.y + GAP
+	elif not narrow:
 		return
-	save.position = Vector2(left, top)
 	var pick: Control = _board.end_game.rematch_deck_select
 	if pick:
-		pick.position = Vector2(left, top + save.size.y + GAP)
+		pick.custom_minimum_size.x = STACK_W if narrow else PICK_W
+		pick.size.x = 0.0 # down to its minimum
+		pick.position = Vector2(left, top)
 
 
 ## Shrinks `btn`'s font until its text fits (mobile only; a no-op on desktop).
