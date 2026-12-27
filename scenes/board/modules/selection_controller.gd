@@ -317,16 +317,25 @@ func disable_action_buttons() -> void:
 	action_buttons_changed.emit()
 
 
+## Whether this screen can take a main-phase action now: a seat played here
+## has the turn, the action buttons are offered (`update_action_buttons`, no
+## lock since) and nothing is in the way (a sent action, a phase step's
+## confirmation, an open ask). While it is false no hand card can be clicked
+## to play it, so the hand hints show none and no drag plays one (PlayDrag;
+## hunterdurbin/godzilla-sim-issue-tracker#367).
+func awaits_action() -> bool:
+	return _buttons_offered and not _board.action_pending \
+			and not _board.awaiting_confirmation and not _board.asks.is_open() \
+			and NetworkManager.is_local_player_turn(_match.current_seat())
+
+
 ## Actions the hovered hand card can take right now — drives the gamepad
-## hand-hint cluster (HandHintBar). Empty unless the local side is awaiting
-## a main-phase action with nothing pending (mirrors the guards of the
-## _on_*_pressed handlers; the button-enabled map encodes valid_actions).
+## hand-hint cluster (HandHintBar). Empty unless the board awaits one
+## (`awaits_action`); the enabled buttons encode the valid actions.
 func hand_card_hint_actions(card: Control) -> Array[int]:
 	if card == null or not "card_data" in card:
 		return []
-	if _board.action_pending or _board.awaiting_confirmation or _board.asks.is_open():
-		return []
-	if not NetworkManager.is_local_player_turn(_match.current_seat()):
+	if not awaits_action():
 		return []
 	var card_id := str(card.card_data.get("id", ""))
 	# Offer narrowing: only the plays the policy lets this card be picked

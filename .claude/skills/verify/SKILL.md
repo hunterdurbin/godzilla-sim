@@ -115,6 +115,9 @@ covered stops drawing on macOS.
 drop, one the rules do not allow, one outside every target, and a drag while
 an ask is open (PlayDrag, hunterdurbin/godzilla-sim-issue-tracker#367); run it
 with `HEADFUL_FOCUS=1` and read its `RESULT` line.
+`scenarios/play_drag_confirmation.gd` (`SCENARIO_BOT=1`, `HEADFUL_FOCUS=1`)
+drags a card at the player's own Draw step: it must play nothing and leave
+the Draw button usable; read its `RESULT` line.
 `scenarios/board_layout.gd` shoots the board on every seat's turn
 (`turn_<seat>`, flights off, solid turn outline): run it before and after a
 board layout change at a fixed seed and diff the PNGs.

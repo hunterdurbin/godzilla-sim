@@ -34,16 +34,13 @@ class FakeRouter extends RefCounted:
 		return allows(intent)
 
 
-class FakeAsks extends RefCounted:
-	var open := false
-
-	func is_open() -> bool:
-		return open
-
-
 class FakeSelection extends RefCounted:
+	var awaiting := true
 	var collapsed: Array[int] = []
 	var restored := 0
+
+	func awaits_action() -> bool:
+		return awaiting
 
 	func collapse_hand_for_placement(seat: int) -> void:
 		collapsed.append(seat)
@@ -109,8 +106,6 @@ class FakePlayerBoard extends Control:
 
 
 class FakeBoard extends Node:
-	var action_pending := false
-	var asks := FakeAsks.new()
 	var selection := FakeSelection.new()
 	var input_router := FakeRouter.new()
 	var pboard := FakePlayerBoard.new()
@@ -182,14 +177,11 @@ func _played() -> BoardIntent:
 
 # --- Pickup ---
 
-func test_no_pickup_while_an_ask_is_open_or_an_action_is_pending() -> void:
+func test_no_pickup_unless_the_board_awaits_an_action() -> void:
 	var card := _hold(BATTLE, ["battle_cards"], [1])
 	var hand := _board.pboard.hand_manager
 	assert_bool(_drag.pickup_intent(hand, card).is_drag_pickup()).is_true()
-	_board.asks.open = true
-	assert_object(_drag.pickup_intent(hand, card)).is_null()
-	_board.asks.open = false
-	_board.action_pending = true
+	_board.selection.awaiting = false
 	assert_object(_drag.pickup_intent(hand, card)).is_null()
 
 
@@ -300,6 +292,16 @@ func test_a_card_that_left_the_hand_plays_nothing() -> void:
 	_view.player(0).hand.clear()
 	_drag.drop(card, _zone(1))
 	assert_array(_board.input_router.submitted).is_empty()
+
+
+func test_a_drop_once_the_board_awaits_no_action_plays_nothing() -> void:
+	var card := _hold(BATTLE, ["battle_cards"], [1])
+	_pick_up(card)
+	_board.selection.awaiting = false
+	_drag.drop(card, _zone(1))
+	assert_array(_board.input_router.submitted).is_empty()
+	assert_bool(card.is_locked_in_zone).is_false()
+	assert_bool(_board.pboard.hand_manager.drop_handled).is_false()
 
 
 # --- Snap preview and reset ---

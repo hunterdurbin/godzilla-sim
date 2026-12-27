@@ -7,8 +7,9 @@ extends Node
 ## `GameBoard.play_drag`: which places the card may be dropped on, their
 ## light, the snap preview over them, and the PLAY a drop makes. That PLAY is
 ## the one a click makes (ADR 0009), submitted through BoardInputRouter, and
-## a drag starts only while no ask is open. The hand fan's reorder, which
-## goes on under every drag, is CardManager's.
+## a drag starts, and plays, only while a click could play the card
+## (`SelectionController.awaits_action`). The hand fan's reorder, which goes
+## on under every drag, is CardManager's.
 ##
 ## What the card can do comes from HandPlays, as the hand hints' does. The
 ## policy narrows what is lit and snapped to; a drop tests the rules'
@@ -74,11 +75,9 @@ func _on_match_reset() -> void:
 ## with no action and no prompt, source `drag`), or null when the board
 ## offers no drag play now — the card then only reorders the fan.
 func pickup_intent(hand: CardManager, card: Control) -> BoardIntent:
-	if _board.action_pending or _board.asks.is_open():
+	if not _board.selection.awaits_action():
 		return null
 	var seat := _match.current_seat()
-	if not NetworkManager.is_local_player_turn(seat):
-		return null
 	var card_data: Dictionary = card.card_data if "card_data" in card else {}
 	if card_data.is_empty():
 		return null
@@ -155,9 +154,11 @@ func drop(card: Control, drop_position: Vector2) -> void:
 ## The PLAY a drop of the current drag at `point` makes: the first of its
 ## rules targets (lit or not — the policy judges the PLAY) under the point,
 ## in the order rage display, discard display, free visible strategy slot /
-## zone; null for none, or once the card has left the turn seat's hand.
+## zone; null for none, once the card has left the turn seat's hand, or
+## once the board awaits no action (locked since the pickup).
 func _play_at(point: Vector2) -> BoardIntent:
-	if current == null or HandPlays.hand_index(_match, current.card_id()) < 0:
+	if current == null or not _board.selection.awaits_action() \
+			or HandPlays.hand_index(_match, current.card_id()) < 0:
 		return null
 	var pboard := _turn_board()
 	var seat := _match.current_seat()
