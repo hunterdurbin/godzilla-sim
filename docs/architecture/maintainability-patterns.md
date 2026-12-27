@@ -535,7 +535,7 @@ class FlightPose: xf, size, follow (live Control), card_data, face_down, alpha, 
 |---|---|
 | Literal ECS (§ 1) | Rejected: no seam it introduces has a second adapter, and its costs hit every CLAUDE.md invariant |
 | Table-driven Options (§ 6) | Dropped: `options.gd` has low churn, so deepening it buys no locality anyone would use |
-| Mobile layout in the Table view (T3) | None of the 51 `_is_mobile_layout` reads asks a seat question. It's a screen fact that stays with MobileLayout |
+| Mobile layout in the Table view (T3) | None of the 51 `_is_mobile_layout` reads asks a seat question. It's a screen fact that stays with MobileLayout, the composer that hunterdurbin/godzilla-sim-issue-tracker#310 left after splitting off `GameBoard.mobile.fab` / `.trays` / `.chat_bar` / `.safe_area` |
 | A Stage seam for card flights (T4) | One adapter until the VR layer plays flights; add it then |
 | Typed card accessor module (§ 3) | Fails the deletion test (pass-through); only its check survives (T5) |
 | Deepening EffectHandler | 75 of its 101 functions are pass-throughs, which is shallow, but it passes the deletion test: removing it spreads module knowledge across ~370 card scripts, and it is the card-script seam CLAUDE.md fixes. Its co-change with CardMover (19 PRs) mostly goes away with T2 |

@@ -230,7 +230,7 @@ func _apply_button_policy_allows() -> void:
 		_action_button(action).disabled = action not in _rules_valid_actions \
 				or not _policy_allows(BoardIntent.begin_action(seat, action, BoardIntent.PROBE))
 	btn_end_main.disabled = not _policy_allows(_end_main_probe())
-	_board.mobile.redraw_fab_icons()
+	_board.mobile.fab.redraw_icons()
 	action_buttons_changed.emit()
 
 
@@ -256,7 +256,7 @@ func disable_action_buttons() -> void:
 	btn_end_main.disabled = true
 	btn_confirm.disabled = true
 	btn_cancel.disabled = true
-	_board.mobile.redraw_fab_icons()
+	_board.mobile.fab.redraw_icons()
 	action_buttons_changed.emit()
 
 

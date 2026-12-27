@@ -219,7 +219,7 @@ func _query_sweep(handler: EffectHandler, state: GameState, card: Dictionary) ->
 		handler.queries.get_opponent_field_rank_modifier(pid)
 		handler.queries.prevents_self_start_phase_discard(pid, card)
 		handler.can_card_be_played(pid, card)
-		handler.get_card_required_play_zones(pid, card)
+		handler.queries.get_card_required_play_zones(pid, card)
 		handler.queries.get_effective_field_rank(card, pid)
 		handler.get_zones_in_rank_range(pid, 1, 8)
 		handler.queries.get_effective_zone_cp(pid, 2)

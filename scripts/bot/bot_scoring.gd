@@ -11,6 +11,7 @@ const _HANDLER_FULFILL_METHODS: Array[StringName] = [
 	&"bot_can_fulfill_on_enter",
 	&"bot_can_fulfill_on_when_invading",
 	&"bot_can_fulfill_on_phase_start",
+	&"bot_can_fulfill_on_invasion_observed",
 ]
 
 ## Cards whose ability the bot plays ahead of its other waiting ones, in this
@@ -229,7 +230,7 @@ func _hand_unlock_count(card: Dictionary, player: PlayerState, opponent: PlayerS
 			continue
 		var rank: int = int(other.get("rank", 99)) + q.get_play_rank_modifier(pid, other)
 		if rank + delta <= opponent.monster_zone and q.can_card_be_played(pid, other) \
-				and not EnterZone.rule_legal_zones(q, player, other, false).is_empty():
+				and not EnterZone.rule_legal_zones(q, player, other).is_empty():
 			count += 1
 	return count
 

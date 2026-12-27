@@ -9,6 +9,23 @@ extends CardEffect
 ## Edge cases: Token zone blocked by the owner's monster → this card is
 ##   destroyed (the second clause). Both cards leaving in the same batch →
 ##   each link trigger finds nothing left and ceases to exist (10.6.3).
+##   Judge questions (comprehensive_rules/edge-cases.md):
+##   - EC-1: an effect plays this card while zone 8 is not available (your
+##     monster is there, or EBP02-055 blocks it). Assumed: an effect can play
+##     it only in zone 8, and not at all while zone 8 is not available. The
+##     Japanese text, 「これはエリア８にしか出現できない。」, uses 出現, the
+##     verb of plays by effects. Q215 (EBP01-073): "Q: Even when played by
+##     another effect or swapped with a card in hand, must this card still
+##     meet its appearance conditions? A: Yes, it does." (another card, whose
+##     condition is not a zone). Q269 (EBP02-055): "Q: If there is a mandatory
+##     effect to “play” a card and another effect that says it “cannot be
+##     played,” what happens? A: It cannot be played. In general, “cannot”
+##     takes priority." Rule 1.3.3: a restriction takes precedence over an
+##     instruction.
+##   - EC-2: it is the only highest-rank card for Engineered Future
+##     (esd05_005.gd) and can't be played. Assumed: nothing is played.
+##   - EC-3: Crystal Prison (ebp05_058.gd) releases it while zone 8 is not
+##     available. Assumed: its stack goes to the discard pile.
 ## Rules: The link is an area-changing trigger (10.6.4): it enters standby
 ##   (10.6.2) and resolves at the check timing AFTER the effect that moved or
 ##   removed the card (10.4.3) — e.g. Engineered Future finishes its

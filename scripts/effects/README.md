@@ -403,11 +403,24 @@ shuffle, Q124) beside its skip (searched, found nothing: shuffle, Q798;
 but that search still opens, with nothing to pick (JA 12.6.2
 "探した場合、山札をシャッフルする";
 hunterdurbin/godzilla-sim-issue-tracker#328, hunterdurbin/godzilla-sim-issue-tracker#341).
-Only the Play action also
-applies the card's required zones (EBP04-067, zone 8 only): a battle card left
-with no legal zone is not listed as playable
+Every play also keeps to the card's required zones (`get_required_play_zones`:
+EBP04-067, "This card can only be played in zone 8."), an effect's like the
+Play action (hunterdurbin/godzilla-sim-issue-tracker#387). No ruling covers
+that card (EC-1 to EC-3, `comprehensive_rules/edge-cases.md`); the closest is
+Q215 (EBP01-073): "Q: Even when played by another effect or swapped with a card
+in hand, must this card still meet its appearance conditions? A: Yes, it does."
+/ 「他のカードの効果による出現や「手札とエリアのカードを入れ替える」といった
+効果の場合でも、このカードの条件を満たしていないと出現できないのですか？」
+「はい、そうです。」, with Q269 (EBP02-055): "Q: If there is a mandatory effect
+to “play” a card and another effect that says it “cannot be played,” what
+happens? A: It cannot be played. In general, “cannot” takes priority." /
+「「出現させる」という強制効果と、「出現できない」という効果がある場合、結果として
+はどうなりますか？」「出現できません。 基本的には「できない」が優先されます。」
+A battle card left with no legal zone is not listed as playable
 (`RulesEngine.get_playable_battle_cards`;
-hunterdurbin/godzilla-sim-issue-tracker#381).
+hunterdurbin/godzilla-sim-issue-tracker#381), and an effect that picks the card
+to play asks `can_card_be_played(player_id, card)` (its own play condition and
+a legal zone, EBP03-080) or `legal_play_zones` before it offers the card.
 
 *Rules note — "Don't evolve" on an effect's evolve.* An effect that evolves
 one named target (The Legend of Infant Island ESD02-014, Yakusugi EBP03-075,
@@ -420,15 +433,20 @@ multiple." / 「【進化】そのものが任意なので、例えば２枚の�
 so every one offers it.
 `play_battle_card_from_hand` / `_from_deck`, `play_from_discard` and
 `create_token_in_zone` refuse an illegal zone and report "not
-played" (`false` / `-1`) and the card stays in its area — hand, discard,
-or (for a deck card the caller already took out) back on the deck bottom. Card scripts
+played" (`false` / `-1`) and the card stays in its area — hand, discard
+(back on the pile when `search_discard` had taken it out,
+`EnterZone.return_unplayed`), or (for a deck card the caller already took out)
+back on the deck bottom. Card scripts
 ask `legal_play_zones(player_id, card, near_zone := -1)` which zones to offer
 (`near_zone` keeps only the zones adjacent to it; a fixed-zone offer checks
 `zone_idx in legal_play_zones(...)`, EBP04-077) and never compare against
 `monster_zone` themselves. The engine's own zone-picking plays (tokens,
 `play_battle_cards_in_zones`, `play_from_discard` / `_or_skip`) share one
 `CardMover._prompt_zone_and_enter`: legal zones minus the zones this effect
-already used (5.11.1.3), prompt, enter.
+already used (5.11.1.3), prompt, enter. An effect that plays several given
+cards (`play_battle_cards_in_zones`, `play_stacks_under_strategy`) also keeps
+the only zone a waiting card has left for that card, while the card being
+played has another (`_zones_to_avoid`).
 
 **Standby is one pool** (`CheckTiming.submit` queues; `CheckTiming.resolve`
 runs the pass). Before every ability: rule actions, then merge everything

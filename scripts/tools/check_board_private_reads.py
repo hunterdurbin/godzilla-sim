@@ -2,7 +2,7 @@
 r"""Nothing outside GameBoard reads a private GameBoard member through the board.
 
 A module reaches another module through GameBoard's public module fields
-(`asks`, `look`, `selection`, ...), the board's own public members
+(`asks`, `look`, `action_offers`, ...), the board's own public members
 (`action_pending`, `translated_text`, ...), the session
 (`BoardModule.find_session`) or the board's MultiplayerSync
 (`BoardModule.find_multiplayer_sync`), never through a private GameBoard
