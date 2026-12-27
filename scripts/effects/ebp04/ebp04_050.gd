@@ -25,6 +25,13 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "draws_cards"]
 
 
+func get_bot_choice(owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, effect_handler: EffectHandler = null) -> int:
+	# Draw, over discarding for a Rage reduction that would take nothing.
+	if prompt != tr("STR_EFF_CHOOSE_ONE") or opponent_rage_reducible_now(owner, opponent, effect_handler):
+		return -1
+	return options.find(tr("STR_EFF_EBP04_050_CHOICE_A"))
+
+
 # The owner check lives in "invaded_by_opponent": false.
 const ON_INVASION_OBSERVED_ABILITIES := [{"invaded_by_opponent": false}]
 func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zone: int, _to_zone: int) -> void:
