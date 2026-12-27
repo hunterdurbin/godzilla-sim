@@ -228,7 +228,7 @@ func translate(text: String) -> String:
 
 ## Locks every action button while the ask is open.
 func disable_actions() -> void:
-	_board.selection.disable_action_buttons()
+	_board.action_offers.disable_action_buttons()
 
 
 ## Shows Cancel, pressable when `enabled` (a play stage's back-out).
@@ -241,20 +241,20 @@ func show_cancel_button(enabled: bool) -> void:
 ## The action buttons come back as the rules offer them (a play stage
 ## backed out of).
 func restore_actions() -> void:
-	_board.selection.restore_action_buttons()
+	_board.action_offers.restore_action_buttons()
 
 
 ## The hand indices of `seat`'s cards the rules let `action`
 ## (CardEnums.ActionType) take now; [] when it is not `seat`'s turn on this
 ## screen.
 func playable_hand(seat: int, action: int) -> Array[int]:
-	return _board.selection.playable_cards(seat, action)
+	return _board.action_offers.playable_cards(seat, action)
 
 
 ## The zones (0-based) of `seat`'s board the rules let the battle card
 ## `card_id` be played into ("" for none: the battle-card zones).
 func battle_zones(seat: int, card_id: String) -> Array[int]:
-	return _board.selection.battle_zones(seat, card_id)
+	return _board.action_offers.battle_zones(seat, card_id)
 
 
 ## `seat`'s free strategy zones.
@@ -281,22 +281,22 @@ static func find_card(cards: Array, card_id: String) -> Dictionary:
 ## Highlights the card `card_id` of `seat`'s hand as the one picked (one at
 ## a time).
 func highlight_hand_card(seat: int, card_id: String) -> void:
-	_board.selection.highlight_hand_card(seat, card_id)
+	_board.action_offers.highlight_hand_card(seat, card_id)
 
 
 ## Takes the picked card's highlight off.
 func clear_card_highlight() -> void:
-	_board.selection.clear_card_highlight()
+	_board.action_offers.clear_card_highlight()
 
 
 ## The placing seat's hand gets out of the board's way (a slot pick).
 func collapse_hand_for_placement(seat: int) -> void:
-	_board.selection.collapse_hand_for_placement(seat)
+	_board.action_offers.collapse_hand_for_placement(seat)
 
 
 ## Every hand a slot pick collapsed expands again.
 func restore_hands() -> void:
-	_board.selection.restore_hands()
+	_board.action_offers.restore_hands()
 
 
 ## Shows or blanks the Cancel / Confirm row.

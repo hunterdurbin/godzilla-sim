@@ -34,7 +34,7 @@ class FakeRouter extends RefCounted:
 		return allows(intent)
 
 
-class FakeSelection extends RefCounted:
+class FakeActionOffers extends RefCounted:
 	var awaiting := true
 	var collapsed: Array[int] = []
 	var restored := 0
@@ -106,7 +106,7 @@ class FakePlayerBoard extends Control:
 
 
 class FakeBoard extends Node:
-	var selection := FakeSelection.new()
+	var action_offers := FakeActionOffers.new()
 	var input_router := FakeRouter.new()
 	var pboard := FakePlayerBoard.new()
 
@@ -181,7 +181,7 @@ func test_no_pickup_unless_the_board_awaits_an_action() -> void:
 	var card := _hold(BATTLE, ["battle_cards"], [1])
 	var hand := _board.pboard.hand_manager
 	assert_bool(_drag.pickup_intent(hand, card).is_drag_pickup()).is_true()
-	_board.selection.awaiting = false
+	_board.action_offers.awaiting = false
 	assert_object(_drag.pickup_intent(hand, card)).is_null()
 
 
@@ -201,7 +201,7 @@ func test_a_pickup_lights_what_the_policy_offers_and_moves_the_hand_away() -> vo
 	assert_array(_board.pboard.lit_zones).contains_exactly([2])
 	assert_bool(_board.pboard.rage_lit).is_false()
 	assert_bool(_board.pboard.discard_lit).is_true()
-	assert_array(_board.selection.collapsed).contains_exactly([0])
+	assert_array(_board.action_offers.collapsed).contains_exactly([0])
 
 
 # --- Drops ---
@@ -216,7 +216,7 @@ func test_a_battle_card_plays_into_the_zone_it_is_dropped_on() -> void:
 	assert_bool(card.is_locked_in_zone).is_true()
 	assert_bool(_board.pboard.hand_manager.drop_handled).is_true()
 	assert_array(_board.pboard.lit_zones).is_empty()
-	assert_int(_board.selection.restored).is_equal(1)
+	assert_int(_board.action_offers.restored).is_equal(1)
 	assert_object(_drag.current).is_null()
 
 
@@ -297,7 +297,7 @@ func test_a_card_that_left_the_hand_plays_nothing() -> void:
 func test_a_drop_once_the_board_awaits_no_action_plays_nothing() -> void:
 	var card := _hold(BATTLE, ["battle_cards"], [1])
 	_pick_up(card)
-	_board.selection.awaiting = false
+	_board.action_offers.awaiting = false
 	_drag.drop(card, _zone(1))
 	assert_array(_board.input_router.submitted).is_empty()
 	assert_bool(card.is_locked_in_zone).is_false()

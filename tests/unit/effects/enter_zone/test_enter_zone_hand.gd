@@ -4,9 +4,8 @@ extends GdUnitTestSuite
 ## and an effect playing a battle card from the hand (by_effect = true).
 ## Rule legality (5.11.1.1 monster zone, EBP02-055 opponent block, the
 ## card's required zones) is asked of the operation; cost legality (rank)
-## stays in RulesEngine. An effect play refuses the monster's zone and the
-## opponent's block like the Play action, and stacks a stack-on-play card;
-## only the Play action applies the card's required zones.
+## stays in RulesEngine. An effect play is refused where the Play action is,
+## and stacks a stack-on-play card.
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
@@ -95,59 +94,59 @@ func _teardown(s: Dictionary) -> void:
 	handler.teardown()
 
 
-func _legal(s: Dictionary, card: Dictionary, zone: int, by_effect: bool) -> bool:
+func _legal(s: Dictionary, card: Dictionary, zone: int) -> bool:
 	var handler: EffectHandler = s["effect_handler"]
 	var state: GameState = s["state"]
-	return EnterZone.is_rule_legal(handler.queries, state.players[0], card, zone, by_effect)
+	return EnterZone.is_rule_legal(handler.queries, state.players[0], card, zone)
 
 
 # --- Rule legality ---
 
-func test_the_play_action_refuses_the_monster_zone() -> void:
+func test_the_monster_zone_is_refused() -> void:
 	var s := _setup()
-	assert_bool(_legal(s, _card("C"), MONSTER_ZONE_IDX, false)).is_false()
-	assert_bool(_legal(s, _card("C"), ZONE, false)).is_true()
+	assert_bool(_legal(s, _card("C"), MONSTER_ZONE_IDX)).is_false()
+	assert_bool(_legal(s, _card("C"), ZONE)).is_true()
 	_teardown(s)
 
 
-func test_the_play_action_refuses_a_zone_the_opponent_blocks() -> void:
+func test_a_zone_the_opponent_blocks_is_refused() -> void:
 	var s := _setup({}, {"zone_cards": {2: _card("BLOCK", BLOCKER)}})
 	s["effect_handler"].registry.register_for_test(BLOCKER, BlockZone.new(), ["get_blocked_opponent_zones"])
-	assert_bool(_legal(s, _card("C"), ZONE, false)).is_false()
-	assert_bool(_legal(s, _card("C"), ZONE + 1, false)).is_true()
+	assert_bool(_legal(s, _card("C"), ZONE)).is_false()
+	assert_bool(_legal(s, _card("C"), ZONE + 1)).is_true()
 	_teardown(s)
 
 
-func test_the_play_action_honours_the_cards_required_zones() -> void:
+func test_a_zone_outside_the_cards_required_zones_is_refused() -> void:
 	var s := _setup()
 	s["effect_handler"].registry.register_for_test(REQUIRES, RequireZoneOne.new(), ["get_required_play_zones"])
 	var card := _card("REQ", REQUIRES)
-	assert_bool(_legal(s, card, 0, false)).is_true()
-	assert_bool(_legal(s, card, ZONE, false)).is_false()
+	assert_bool(_legal(s, card, 0)).is_true()
+	assert_bool(_legal(s, card, ZONE)).is_false()
 	_teardown(s)
 
 
-func test_an_effect_play_refuses_the_monster_zone_and_the_opponents_block() -> void:
-	var s := _setup({}, {"zone_cards": {2: _card("BLOCK", BLOCKER)}})
-	s["effect_handler"].registry.register_for_test(BLOCKER, BlockZone.new(), ["get_blocked_opponent_zones"])
-	assert_bool(_legal(s, _card("C"), MONSTER_ZONE_IDX, true)).is_false()
-	assert_bool(_legal(s, _card("C"), ZONE, true)).is_false()
-	assert_bool(_legal(s, _card("C"), ZONE + 1, true)).is_true()
-	_teardown(s)
+func test_an_effect_play_outside_the_cards_required_zones_is_not_played() -> void:
+	# Q215 (EBP01-073): "Q: Even when played by another effect or swapped with
+	# a card in hand, must this card still meet its appearance conditions? A:
+	# Yes, it does." (hunterdurbin/godzilla-sim-issue-tracker#387)
+	var card := _card("REQ", REQUIRES)
+	var s := _setup({"hand": [card]})
+	var handler: EffectHandler = s["effect_handler"]
+	handler.registry.register_for_test(REQUIRES, RequireZoneOne.new(), ["get_required_play_zones"])
+	var p0: PlayerState = s["state"].players[0]
 
-
-func test_an_effect_play_ignores_the_cards_required_zones() -> void:
-	var s := _setup()
-	s["effect_handler"].registry.register_for_test(REQUIRES, RequireZoneOne.new(), ["get_required_play_zones"])
-	assert_bool(_legal(s, _card("REQ", REQUIRES), ZONE, true)).is_true()
+	assert_bool(handler.enter_zone.enter(0, card, ZONE, Source.HAND)).is_false()
+	assert_array(p0.hand).contains_exactly([card])
+	assert_bool(handler.enter_zone.enter(0, card, 0, Source.HAND)).is_true()
+	assert_dict(p0.get_zone_top_card(0)).is_equal(card)
 	_teardown(s)
 
 
 func test_out_of_range_zones_are_refused() -> void:
 	var s := _setup()
-	for by_effect: bool in [false, true]:
-		assert_bool(_legal(s, _card("C"), -1, by_effect)).is_false()
-		assert_bool(_legal(s, _card("C"), 8, by_effect)).is_false()
+	assert_bool(_legal(s, _card("C"), -1)).is_false()
+	assert_bool(_legal(s, _card("C"), 8)).is_false()
 	_teardown(s)
 
 

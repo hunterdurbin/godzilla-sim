@@ -50,9 +50,10 @@ moved verbatim; `bot_player.gd` keeps one-line delegates, so every call site
 
 Card scripts tell the bot what they want through CardEffect bot virtuals
 (`scripts/effects/card_effect.gd`): `get_bot_tags`, `bot_can_fulfill_*`,
-`get_bot_destroy_max_rank`, … `bot_can_fulfill_on_enter`, `_on_when_invading`
-and `_on_phase_start` also take the bot's EffectHandler (optional, last), so a
-hint can ask the query its effect asks (EBP05-062 Gravity Beam:
+`get_bot_destroy_max_rank`, … `bot_can_fulfill_on_enter`, `_on_when_invading`,
+`_on_phase_start` and `_on_invasion_observed` also take the bot's
+EffectHandler (optional, last), so a hint can ask the query its effect asks
+(EBP05-062 Gravity Beam:
 `get_half_reducible_rage_by_opponent`, the Rage floor and reduction
 prevention, judged as the opponent's effect since no card code runs yet).
 Hints that read Rage for an opponent-Rage reduction resolving on the bot's
@@ -78,7 +79,10 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   its zone schedule, otherwise never invade before the win; with a payoff
   they invade for it (`BotInvasion.has_invasion_payoff`, config
   `invade_for_payoff`, off on EASY), paying with the cost the monster
-  prefers. The default `bot_can_fulfill_*` is `true`, so a <When Invading>
+  prefers. The hint is asked before the cost is picked;
+  `bot_can_fulfill_with_invasion_cost(owner, opponent, cost_card)` then judges the
+  picked one (EBP01-007: does an invasion of that many zones crush an own
+  battle card), and the bot holds when it answers `false`. The default `bot_can_fulfill_*` is `true`, so a <When Invading>
   monster whose hint is not narrowed reads as a payoff on every turn.
   The heuristic (non-KAIJU) invade paths keep the rage guard
   (`_invasion_blocked_by_rage`: no step into zone 7+ with fewer than 2
@@ -114,8 +118,11 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   Destoroyah mode when the best zone pick would destroy at most one card;
   EBP05-035 spends its under-cards only while `opponent_rage_reducible_now`
   (the bot's EffectHandler, passed last, as for the handler hints above);
-  while it is false, EBP03-046 destroys a strategy card and EBP04-050 draws,
-  rather than take their Rage option.
+  while it is false, EBP03-046 destroys a strategy card, EBP04-050 draws
+  and EBP04-064 skips, rather than take their Rage option, and EBP03-029
+  destroys all battle cards when the bot has no more of them than the
+  opponent, else discards to 2 when the bot loses no more cards than the
+  opponent (none at all included), else takes its Rage option.
 - `get_bot_zone_target(owner, opponent, card, target_player_id, valid_zones, prompt)`
   — the same for the card's own `select_zone_target` prompt
   (`BotPlayer.pick_zone_target`, live and in KAIJU rollouts; -1 leaves it

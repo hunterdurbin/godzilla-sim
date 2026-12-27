@@ -1,7 +1,7 @@
-class_name SelectionController
+class_name ActionOffers
 extends Node
 
-## Player action-selection concern for the game board: the action buttons
+## The actions offered to the player on the game board: the action buttons
 ## and the rules' playable lists behind them, the hand hints, the picked
 ## card's highlight and the placement hand collapse, which BoardAsks' asks
 ## draw through AskContext. Dragging a card to play it is PlayDrag's, the
@@ -230,7 +230,7 @@ func _apply_button_policy_allows() -> void:
 		_action_button(action).disabled = action not in _rules_valid_actions \
 				or not _policy_allows(BoardIntent.begin_action(seat, action, BoardIntent.PROBE))
 	btn_end_main.disabled = not _policy_allows(_end_main_probe())
-	_board.mobile.redraw_fab_icons()
+	_board.mobile.fab.redraw_icons()
 	action_buttons_changed.emit()
 
 
@@ -256,7 +256,7 @@ func disable_action_buttons() -> void:
 	btn_end_main.disabled = true
 	btn_confirm.disabled = true
 	btn_cancel.disabled = true
-	_board.mobile.redraw_fab_icons()
+	_board.mobile.fab.redraw_icons()
 	action_buttons_changed.emit()
 
 

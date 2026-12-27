@@ -462,7 +462,7 @@ func test_ebp04_067_requires_zone_8_and_enter_creates_token_in_zone_3() -> void:
 	var s := _session(state)
 	var handler: EffectHandler = s["effect_handler"]
 
-	assert_array(handler.get_card_required_play_zones(0, card)).contains_exactly([7])
+	assert_array(handler.queries.get_card_required_play_zones(0, card)).contains_exactly([7])
 
 	handler.dispatcher.trigger_enter(0, card)
 	await handler.check_timing.resolve()

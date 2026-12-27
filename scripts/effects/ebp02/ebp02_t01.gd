@@ -16,5 +16,9 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent"]
 
 
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	return opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
 func on_enter(ctx: EffectContext) -> void:
 	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1)

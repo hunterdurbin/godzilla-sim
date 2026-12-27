@@ -132,7 +132,7 @@ Related pieces elsewhere:
   buttons + hand stacks (`ap_*`), the corner utility column (`sys_*` — on
   mobile the runtime-built chrome instead: `sys_menu` "..." menu, `sys_cp` /
   `sys_log` / `sys_turns` tray toggles, `sys_view` board-view cycle, resolved
-  to MobileLayout's buttons), the
+  to MobileLayout's and MobileTrays' buttons), the
   log/chat panel (`log_panel`), tracker labels (`trk_<i>`), choice
   buttons (`choice_<i>`), pending-effect stack rows (`stack_<i>`, chained
   into `choice_0` while a choice is open) and the prompt-preview mini cards
@@ -170,7 +170,7 @@ Related pieces elsewhere:
   `play_hand_card` for the hovered play (A / LT / RT on a hand card in free
   browse: `BEGIN_ACTION` with `source=pad`, then the card's pick; a pick the
   IntentPolicy refuses is refused, and a card the action's card pick would
-  not offer (`SelectionController.offers_hand_play`: rules + policy) opens
+  not offer (`ActionOffers.offers_hand_play`: rules + policy) opens
   nothing, both before the action begins,
   hunterdurbin/godzilla-sim-issue-tracker#184). The nav fakes no pointer
   press — `pressed.emit()`, `simulate_click()` or `select_card_at()` in it
@@ -194,7 +194,7 @@ Related pieces elsewhere:
   focus ring around the panel next to the cursor. Provider-backed contexts
   re-grab via the deferred `refocus()`.
   The open ask (BoardAsks: an engine prompt or a play stage; GameBoard
-  announces it as `SelectionController.selection_context_changed`, mode =
+  announces it as `ActionOffers.selection_context_changed`, mode =
   its kind) picks where the cursor lands and which elements confirm acts
   on. Zone and strategy targeting
   (`card_to_zone`/`zone_target`/`zones_target`/`strategy_target`/`play_strategy`)
@@ -272,7 +272,7 @@ Related pieces elsewhere:
 - `scenes/board/modules/hand_hint_bar.gd` — **HandHintBar**: bottom-left
   glyph+label cluster (A Play / LT Rage / RT Invade) while the cursor
   free-browses a hand card on the local player's action; rows filtered per
-  card through `SelectionController.hand_card_hint_actions()` (button-enabled
+  card through `ActionOffers.hand_card_hint_actions()` (button-enabled
   state doubles as the "awaiting main-phase action" gate, so pending
   effects/prompts and the opponent's turn blank it). Hidden on mobile and in
   pointer mode.

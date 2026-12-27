@@ -147,7 +147,7 @@ hunterdurbin/godzilla-sim-issue-tracker#269). Test fixtures:
   `player_input.gd`, `scripted_player_input.gd`, `signal_player_input.gd`
   (signal + emit), `scripts/bot/kaiju/kaiju_rollout_input.gd`, test doubles
   (`grep -rn "func <method>(" tests`), and each `*_requested` handler
-  (`scripts/bot/bot_player.gd`, `scenes/board/modules/selection_controller.gd`,
+  (`scripts/bot/bot_player.gd`, `scenes/board/modules/action_offers.gd`,
   `scripts/session/effect_ui_router.gd`).
   `scripts/tools/check_player_input_contract.py` fails on any one missed.
 - **Seat-matched answers**: every SignalPlayerInput `resolve_*` takes the

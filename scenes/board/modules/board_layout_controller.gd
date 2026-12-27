@@ -106,10 +106,10 @@ func position_hands() -> void:
 			hand_stack.anchor_right = 0.0
 			hand_stack.anchor_top = 1.0
 			hand_stack.anchor_bottom = 1.0
-			var min_left := maxf(20.0, _board.mobile.safe_left + 4.0)
+			var min_left := maxf(20.0, _board.mobile.safe_area.left + 4.0)
 			hand_stack.offset_left = maxf(min_left, cards_left - stack_w)
 			hand_stack.offset_right = hand_stack.offset_left + stack_w
-			var bot_pad := maxf(20.0, _board.mobile.safe_bottom + 4.0)
+			var bot_pad := maxf(20.0, _board.mobile.safe_area.bottom + 4.0)
 			hand_stack.offset_top = - (stack_h + bot_pad - 4.0)
 			hand_stack.offset_bottom = - bot_pad
 
@@ -147,10 +147,10 @@ func _place_mobile_top_left(opponent_hand: Node2D) -> void:
 	const BUTTON_H := 36.0
 	const GAP := 4.0
 	var opp_stack := _board.get_node("OpponentHandButtonStack") as HBoxContainer
-	var min_left := maxf(20.0, _board.mobile.safe_left + 4.0)
+	var min_left := maxf(20.0, _board.mobile.safe_area.left + 4.0)
 	# Use generous minimum top padding to avoid iOS screen-edge gesture zone
 	# and to sit below the phase label
-	var top_pad := maxf(40.0, _board.mobile.safe_top + 24.0)
+	var top_pad := maxf(40.0, _board.mobile.safe_area.top + 24.0)
 	if opponent_hand and not opponent_hand.managed_cards.is_empty():
 		var cards_left: float = opponent_hand.global_position.x - opponent_hand.max_width / 2.0
 		opp_stack.anchor_left = 0.0

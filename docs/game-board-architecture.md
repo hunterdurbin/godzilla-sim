@@ -29,7 +29,7 @@ godot --headless --quit --script scripts/tools/check_designer_contract.gd -- --a
 | Layer | Path | Contents |
 |---|---|---|
 | Session | `scripts/session/` | `GameSession`, `MultiplayerSync`, `StateCodec` (wire format — keep byte-identical), `EffectUIRouter`, `BoardModule` (tree-walk discovery), `SeatContainer`, `BoundLabel` / `SessionBoundLabel` |
-| Modules | `scenes/board/modules/` | `BoardSfx`, `LogChat`, `TurnTrackerModule`, `FirstPlayerUI`, `EndGameController`, `ReconnectController`, `HandController`, `SelectionController`, `PlayDrag`, `CardPreviews`, `ChoicePanel`, `MobileLayout` |
+| Modules | `scenes/board/modules/` | `BoardSfx`, `LogChat`, `TurnTrackerModule`, `FirstPlayerUI`, `EndGameController`, `ReconnectController`, `HandController`, `ActionOffers`, `PlayDrag`, `CardPreviews`, `ChoicePanel`, `MobileLayout` (its parts `MobileFab`, `MobileTrays`, `MobileChatBar`, `MobileSafeArea`) |
 | Overlays | `scenes/board/overlays/` | DeckSearch, DeckArrange, CardSelect, DiscardView / MonsterDeckView / ZoneStackView (shared `card_grid_viewer.gd`), CardZoom, `overlay_grid_util.gd` |
 | HUD components | `scenes/board/hud/` | Drop-in self-binding widgets: RageDisplay, ThreatDisplay, DeckCountLabel, DiscardCountLabel, PhaseLabel, TurnNumberLabel, HandSortButton, HUDBar |
 

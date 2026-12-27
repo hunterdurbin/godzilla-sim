@@ -23,6 +23,29 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent"]
 
 
+func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## Read before the invasion moves our monster, so a floor that depends on
+	## the zones (EBP05-005's <Dominate>) is read on the current ones. A
+	## <Destroy> replacement on the crushed card (Q707) is not read.
+	var has_invade_2: bool = owner.hand.any(
+			func(card: Dictionary) -> bool: return card.get("invasion_icon", 0) >= 2)
+	return _invasion_crushes_own_battle_card(owner, 2 if has_invade_2 else 1) \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
+func bot_can_fulfill_with_invasion_cost(owner: PlayerState, _opponent: PlayerState, cost_card: Dictionary) -> bool:
+	return _invasion_crushes_own_battle_card(owner, cost_card.get("invasion_icon", 0))
+
+
+static func _invasion_crushes_own_battle_card(owner: PlayerState, steps: int) -> bool:
+	## One of our battle cards is in a zone an invasion of `steps` zones
+	## steps into.
+	for zone_idx in range(owner.monster_zone, mini(owner.monster_zone + steps, 8)):
+		if owner.zone_has_battle_card(zone_idx):
+			return true
+	return false
+
+
 func get_burst_rank() -> int:
 	return 3
 

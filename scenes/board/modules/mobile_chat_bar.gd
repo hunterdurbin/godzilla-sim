@@ -1,0 +1,162 @@
+class_name MobileChatBar
+extends Node
+
+## The mobile layout's floating chat bar, public as
+## `GameBoard.mobile.chat_bar` (hunterdurbin/godzilla-sim-issue-tracker#310):
+## a text field that docks above the on-screen keyboard, in place of the log
+## tray's own field, which the keyboard would cover. What is sent goes to
+## LogChat. Built by MobileLayout, under which it sits, and only where the OS
+## has an on-screen keyboard; every call is a no-op without the bar.
+##
+## The board members it may touch are capped
+## (scripts/tools/check_board_member_caps.py).
+
+var _board: Node
+var _layout: MobileLayout
+var _bar: PanelContainer = null
+var _field: LineEdit = null
+var _char_count: Label = null
+var _lift: float = 0.0
+
+
+func _ready() -> void:
+	_layout = get_parent() as MobileLayout
+	_board = get_parent().get_parent()
+	set_process(false) # Only while the bar is open (open)
+
+
+func _process(_delta: float) -> void:
+	_follow_keyboard()
+
+
+## Builds the bar, closed, and makes the log tray's field open it. Once, as
+## the mobile layout applies.
+func build() -> void:
+	# Only worth doing where the OS shows a virtual keyboard that would cover the
+	# in-tray chat field. With a hardware keyboard (or the mobile layout forced on
+	# desktop), leave the tray field editable and skip the floating bar entirely.
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		return
+
+	# An editable chat field at the bottom of the tray would sit behind the OS
+	# keyboard, so on mobile the in-tray field becomes a tap target that opens a
+	# floating input bar which docks just above the keyboard instead.
+	_board.chat_input.editable = false
+	_board.chat_input.gui_input.connect(_on_tray_chat_tapped)
+
+	_bar = PanelContainer.new()
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color(0.08, 0.08, 0.12, 0.98)
+	bar_bg.content_margin_left = 10
+	bar_bg.content_margin_right = 10
+	bar_bg.content_margin_top = 8
+	bar_bg.content_margin_bottom = 8
+	_bar.add_theme_stylebox_override("panel", bar_bg)
+	# Full-width strip pinned to the bottom edge, growing upward.
+	_bar.anchor_left = 0.0
+	_bar.anchor_right = 1.0
+	_bar.anchor_top = 1.0
+	_bar.anchor_bottom = 1.0
+	_bar.offset_left = 0.0
+	_bar.offset_right = 0.0
+	_bar.offset_top = -64.0
+	_bar.offset_bottom = 0.0
+	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_bar.z_index = BoardZ.MOBILE_CHAT
+	_bar.visible = false
+	_layout.add_child(_bar)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_bar.add_child(row)
+
+	_field = LineEdit.new()
+	_field.placeholder_text = tr("STR_GB_CHAT_PLACEHOLDER")
+	_field.max_length = LogChat.CHAT_MAX_LENGTH
+	_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_field.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_field.text_submitted.connect(_on_submitted)
+	_field.text_changed.connect(_on_text_changed)
+	_field.focus_exited.connect(_close)
+	row.add_child(_field)
+
+	_char_count = Label.new()
+	_char_count.text = str(_field.max_length)
+	_char_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_char_count.add_theme_font_size_override("font_size", 13)
+	_char_count.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+	row.add_child(_char_count)
+
+
+func _on_tray_chat_tapped(event: InputEvent) -> void:
+	var tapped := false
+	if event is InputEventScreenTouch and event.pressed:
+		tapped = true
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tapped = true
+	if tapped:
+		open()
+
+
+## Opens the floating chat bar and focuses it (bringing up the OS keyboard)
+## whenever the player asks to chat on mobile. A no-op before the mobile
+## layout builds it.
+func open() -> void:
+	if _bar == null:
+		return
+	set_process(true) # Track the keyboard height while open
+	_field.text = ""
+	_char_count.text = str(_field.max_length)
+	_lift = 0.0
+	_bar.position.y = 0.0
+	_bar.visible = true
+	_field.grab_focus()  # triggers the OS keyboard
+
+
+func _close() -> void:
+	if _bar == null or not _bar.visible:
+		return
+	_bar.visible = false
+	set_process(false)
+	if _field.has_focus():
+		_field.release_focus()
+
+
+## Closes the floating chat bar when `event` is a press outside it; asked
+## of every board input event. The press itself goes on.
+func close_on_outside_press(event: InputEvent) -> void:
+	if _bar == null or not _bar.visible:
+		return
+	if event is InputEventMouseButton and event.pressed \
+			and not _bar.get_global_rect().has_point(event.global_position):
+		_close()
+
+
+func _on_submitted(text: String) -> void:
+	_board.log_chat.dispatch_chat(text)
+	_field.clear()
+	_char_count.text = str(_field.max_length)
+	# Keep focus so the player can send several messages without re-tapping.
+
+
+func _on_text_changed(new_text: String) -> void:
+	_char_count.text = str(_field.max_length - new_text.length())
+
+
+func _follow_keyboard() -> void:
+	if _bar == null or not _bar.visible:
+		return
+	var kb_native := DisplayServer.virtual_keyboard_get_height()
+	var kb_view := 0.0
+	if kb_native > 0:
+		var viewport_size := get_viewport().get_visible_rect().size
+		var screen_size := DisplayServer.screen_get_size()
+		kb_view = float(kb_native)
+		if screen_size.y > 0:
+			kb_view = kb_native * (viewport_size.y / float(screen_size.y))
+	# The bar is anchored to the bottom edge; lift it by the keyboard height.
+	if absf(_lift - kb_view) < 1.0:
+		_lift = kb_view
+	else:
+		_lift = lerpf(_lift, kb_view, 0.3)
+	_bar.position.y = -_lift

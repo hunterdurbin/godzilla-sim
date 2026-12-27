@@ -1,0 +1,25 @@
+# Coverage deck (hunterdurbin/godzilla-sim-issue-tracker#387): EBP04-067
+# Godzilla Earth ("can only be played in zone 8") with two effects that play
+# it: EBP03-080 Odo Island (from the hand) and ESD05-005 Engineered Future
+# (from the discard pile, the highest rank there; Earth, rank 7, is the
+# highest in this deck). Cheap green battle cards give Engineered Future its
+# 3 to destroy. Opponent: any; one that invades slowly leaves Odo Island in
+# play longer.
+[monster deck]
+1 EBP04-021
+1 EBP04-022
+1 EBP04-023
+1 EBP04-024
+
+[main deck]
+3 EBP04-021
+2 EBP04-022
+4 EBP04-055
+13 EBP04-059
+4 EBP04-060
+4 EBP04-061
+4 EBP04-062
+4 EBP02-062
+4 EBP04-067
+4 EBP03-080
+4 ESD05-005

@@ -36,18 +36,13 @@ func on_enter(ctx: EffectContext) -> void:
 		card_name == "Multi-purpose Fighting System-3"
 		or card_name == "Godzilla Against Mechagodzilla"
 	)
-	# Honor the chosen card's own play restrictions: can_be_played (e.g. EBP01-073
-	# needs 8+ monsters in discard), any required-zone restriction, and zone
-	# legality (5.11.1.1: not while the monster is in zone 8). Playing over an
-	# existing battle card in zone 8 is allowed — play_battle_card_from_hand
-	# handles overload by destroying the previous stack.
-	var required_zones: Array[int] = ctx.effect_handler.get_card_required_play_zones(
-		ctx.owner.player_id, chosen_mech)
-	var zone8_allowed: bool = required_zones.is_empty() or 7 in required_zones
+	# Honor the chosen card's own play condition (e.g. EBP01-073 needs 8+
+	# monsters in discard) and zone legality (5.11.1.1: not while the monster is
+	# in zone 8). Playing over an existing battle card in zone 8 is allowed —
+	# play_battle_card_from_hand handles overload by destroying the previous stack.
 	var can_place_in_zone8: bool = (
 		is_eligible_card
 		and ctx.effect_handler.can_card_be_played(ctx.owner.player_id, chosen_mech)
-		and zone8_allowed
 		and 7 in ctx.effect_handler.legal_play_zones(ctx.owner.player_id, chosen_mech)
 	)
 

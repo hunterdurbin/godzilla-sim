@@ -19,7 +19,7 @@ extends Node
 ## focus exists only inside registered modals/menus and, deliberately, the
 ## chat LineEdit while typing (fenced by GamepadInput's text-editing guard).
 ##
-## SelectionController.selection_context_changed picks where the cursor
+## ActionOffers.selection_context_changed picks where the cursor
 ## lands and which elements confirm acts on; hand/choice/confirm prompts
 ## still jail movement to their own elements, but zone/strategy targeting
 ## leaves the WHOLE board walkable so the player can inspect any state
@@ -145,10 +145,10 @@ func _ready() -> void:
 	GamepadHelper.context_stack_changed.connect(_on_context_stack_changed)
 	# THE FOCUS INVARIANT: the board's focus context always answers null.
 	GamepadHelper.push_focus_context(_board, func() -> Control: return null)
-	var selection: SelectionController = _board.get_node_or_null("SelectionController")
-	if selection:
-		selection.selection_context_changed.connect(_on_selection_context_changed)
-		selection.action_buttons_changed.connect(_on_action_buttons_changed)
+	var action_offers: ActionOffers = _board.get_node_or_null("ActionOffers")
+	if action_offers:
+		action_offers.selection_context_changed.connect(_on_selection_context_changed)
+		action_offers.action_buttons_changed.connect(_on_action_buttons_changed)
 	var previews := _board.get_node_or_null("CardPreviews") as CardPreviews
 	if previews:
 		previews.row_changed.connect(_on_preview_row_changed)
@@ -156,7 +156,7 @@ func _ready() -> void:
 	# unset while its children run _ready.
 	var mobile := _board.get_node_or_null("MobileLayout") as MobileLayout
 	if mobile:
-		mobile.fab_toggled.connect(_on_fab_toggled)
+		mobile.fab.toggled.connect(_on_fab_toggled)
 	# The board's @onready refs (its hands, `effect_stack`) resolve after
 	# this module's _ready (children ready first) — connect once the board
 	# has finished.
@@ -756,7 +756,7 @@ func consume_cancel_for_bumper_return() -> bool:
 func _enter_bumper_region(target: String) -> void:
 	if target == "log":
 		if _board.mobile.is_mobile_layout:
-			_board.mobile.set_log_tray_open(true)
+			_board.mobile.trays.set_log_open(true)
 		_board.log_chat.set_cursor_hover(true)
 		_rebuild_map()
 		place_cursor("log_panel")
@@ -764,7 +764,7 @@ func _enter_bumper_region(target: String) -> void:
 	# Turn tracker: temporarily un-collapse a prompt-collapsed tracker so RB
 	# never feels dead; restored on return.
 	if _board.mobile.is_mobile_layout:
-		_board.mobile.set_tracker_tray_open(true)
+		_board.mobile.trays.set_tracker_open(true)
 	elif _board.turn_tracker.is_collapsed():
 		_board.turn_tracker.set_collapsed(false)
 		_tracker_uncollapsed = true
@@ -805,10 +805,10 @@ func _leave_bumper_region(target: String) -> void:
 	if target == "log":
 		_board.log_chat.set_cursor_hover(false)
 		if _board.mobile.is_mobile_layout:
-			_board.mobile.set_log_tray_open(false)
+			_board.mobile.trays.set_log_open(false)
 	elif target == "tracker":
 		if _board.mobile.is_mobile_layout:
-			_board.mobile.set_tracker_tray_open(false)
+			_board.mobile.trays.set_tracker_open(false)
 		elif _tracker_uncollapsed:
 			_tracker_uncollapsed = false
 			_board.update_tracker_collapse()

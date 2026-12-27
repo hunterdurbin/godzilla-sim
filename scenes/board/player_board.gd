@@ -299,6 +299,10 @@ func deck_backs() -> Array[Control]:
 	return _deck_card_backs.duplicate()
 
 
+func _init() -> void:
+	add_to_group(BoardModule.PLAYER_BOARD_GROUP)
+
+
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		# Editor preview: only the layout math — no autoloads, signals, or
