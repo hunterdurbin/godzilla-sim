@@ -163,7 +163,7 @@ Related pieces elsewhere:
   hunterdurbin/godzilla-sim-issue-tracker#182), which makes the intent a
   click there makes: `press_button` (a router-owned button runs its own
   handler, a choice button is the open ChoiceAsk's CHOICE_OPTION gesture
-  (`SelectionController.press_choice_button`), so it answers; chrome — hand sort/toggles, trays,
+  (`ChoicePanel.option_of`), so it answers; chrome — hand sort/toggles, trays,
   menus — is the one press still synthesized, inside the router),
   `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked` /
   `pile_clicked` / `place_zoomed`, and

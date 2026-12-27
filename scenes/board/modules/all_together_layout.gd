@@ -74,7 +74,7 @@ const RESIZE_SEC := 0.35
 
 ## The chrome around the row was placed again (`_arrange_chrome`: a
 ## resize, the rematch pick showing or going, the preview room changing):
-## SelectionController re-pins the prompt previews above the standings.
+## CardPreviews re-pins the prompt previews above the standings.
 signal chrome_arranged
 
 ## True once `build` made the table's boards (an All Together table).
@@ -271,7 +271,7 @@ func current_rects() -> Dictionary[int, Rect2]:
 
 
 ## Whether the left column holds the prompt's mini previews
-## (SelectionController: the effect source, the card being placed, the
+## (CardPreviews: the effect source, the card being placed, the
 ## sticky pending effect). At Head-to-head they sit above the prompt panel;
 ## at an All Together table the standings fill that space
 ## (hunterdurbin/godzilla-sim-issue-tracker#332), so they go just above the
