@@ -30,8 +30,10 @@ func resolve_choice(_seat: int, index: int) -> void:
 	_sync.send_to_host(_sync._rpc_choice_resolved, [index])
 
 
+## The picked card goes by its id alone, like card_select's; a skip and "don't
+## evolve" as they are.
 func resolve_deck_search(_seat: int, selected: Dictionary) -> void:
-	var json := JSON.stringify(selected)
+	var json := JSON.stringify({"id": selected["id"]} if selected.has("id") else selected)
 	_sync.send_to_host(_sync._rpc_deck_search_resolved, [json])
 
 

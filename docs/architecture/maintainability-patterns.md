@@ -558,11 +558,11 @@ A second review, weighted to the last 150 commits (mostly `scenes/board/` and `s
 
 ### RemotePrompts
 
-- **Shallow today.** A prompt kind's argument order is known by its sender, its resend, its RPC and its answer check.
+- **Before.** A prompt kind's argument order was known by its sender, its resend, its RPC and its answer check.
 - **Covers** everything the host waits on a remote seat for (GLOSSARY: Remote prompt): engine choices, the action context and the advance confirmation. Reveals, highlights and the effect stack stay out, since nobody waits for them.
-- **Interface.** Callers open a prompt, pass on an answer, resend or clear. Each kind has one private definition: encode, RPC, decode, legal answer.
+- **Interface.** Callers open a prompt, pass on an answer, resend or clear; a client's RPCs pass on what they receive. Each kind has one private definition: encode, RPC, decode, legal answer.
 - **Owner.** MultiplayerSync, which has the RPCs, the seat map, the resync and the match reset. The RPC functions stay there as thin entries, with the sender guard as their first statement.
-- **Wire unchanged.** A test records the messages from before the change and must still pass after it.
+- **Wire unchanged.** A test records the messages from before the change and must still pass after it. One exception, in an answer: a deck search names its card by id alone (hunterdurbin/godzilla-sim-issue-tracker#364).
 
 ### SelectionController limits
 

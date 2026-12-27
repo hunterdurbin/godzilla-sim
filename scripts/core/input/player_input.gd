@@ -30,7 +30,8 @@ const DECLINED_SEARCH: Dictionary = {"declined": true}
 
 ## True for the DECLINED_SEARCH answer, also after its JSON round trip.
 static func is_declined_search(answer: Dictionary) -> bool:
-	return answer.get("declined", false) == true
+	var declined: Variant = answer.get("declined")
+	return declined is bool and declined
 
 
 ## Drop any pending decision state at match teardown. Base is stateless.

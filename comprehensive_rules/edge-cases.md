@@ -91,3 +91,29 @@ Sources:
   stacked cards? A: No, you may not." It calls the release a play.
 - No ruling says where a stored card goes when it can't be played. The discard
   pile is our assumption.
+
+## EC-4: Multi-purpose Fighting System-3 reveals a red/blue battle card
+
+- **Status:** Open
+- **Cards:** EBP03-011 Multi-purpose Fighting System-3, with a battle card that
+  is both red and blue (none exists yet)
+- **Ask:** The card says "Add up to 1 red battle card and up to 1 blue battle
+  card among them to your hand." If a red/blue battle card is among them, can I
+  add it as the red card and another blue card as well, or as the blue card and
+  another red card as well? Can I add two red/blue cards, one as each?
+- **Assumed:** Yes to all. A red/blue card is added as either the red card or
+  the blue one, whichever I choose, and uses up only that one. The order I pick
+  in does not matter. I never add more than 2 cards, 2 cards that are only red,
+  or 2 that are only blue.
+- **In the simulator:** as assumed (`PickLimits`;
+  hunterdurbin/godzilla-sim-issue-tracker#364).
+
+Sources:
+- Japanese card text: 「その中の赤と青の交戦カードをそれぞれ１枚手札に加え、残りを
+  捨て札にする。」 It asks for one of each (それぞれ), and does not mention a card
+  of both colors.
+- Q395, and Q396 with the same text, which is linked to EBP03-011: "Q: How are
+  cards with multiple colors treated in terms of color? A: It has both colors.
+  For example, a “Red/Blue” card is treated as both Red and Blue." Japanese:
+  「「その両方の色」を持っています。 例えば「赤青」であれば、「赤」としても「青」としても扱われます。」
+  They do not say whether such a card uses up one of the two picks or both.

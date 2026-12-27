@@ -560,11 +560,12 @@ func shuffle_hand_into_deck(player_id: int) -> int:
 	return cards.size()
 
 
-func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1, pool_filter: Callable = Callable()) -> Array[Dictionary]:
+func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1) -> Array[Dictionary]:
 	## Ask a player to select between min_count and max_count cards from the matching pool.
 	## If max_count == -1, it defaults to min_count (exact count required).
-	## pool_filter is an optional Callable(card: Dictionary, selection: Array[Dictionary]) -> bool
-	## that dynamically disables pool cards based on the current selection.
+	## The resolving card's PICK_COLOR_LIMITS const (PickLimits) limits the picks
+	## further ("up to 1 red and up to 1 blue"): the overlay offers by it, and
+	## the host judges a remote player's answer by it.
 	## Player may skip (returns empty array) or must select within the count range to confirm.
 	## Returns the selected cards, or empty array if skipped.
 	## The caller is responsible for removing selected cards from their source.
@@ -573,7 +574,6 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	if matching.size() < min_count:
 		return []
 
-	h._card_select_pool_filter = pool_filter
 	_highlight_active_effect()
 	# Not redundant: SignalPlayerInput's override is a coroutine.
 	@warning_ignore("redundant_await")
@@ -581,7 +581,6 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	_unhighlight_active_effect()
 	if min_count == 0 and result.is_empty() and not matching.is_empty():
 		h.log_scope.note_declined()
-	h._card_select_pool_filter = Callable()
 	return _take_picks(matching.duplicate(), result)
 
 

@@ -215,6 +215,7 @@ func _on_prompt(kind: String, args: Array) -> void:
 	if malicious and kind not in ["first_player_choice", "first_player_waiting", "cards_revealed_shown"]:
 		# No answer to this prompt: refused, the prompt still open for the real one.
 		sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PASS, "")
+		_send_malformed_answers(kind, args)
 	match kind:
 		"first_player_choice":
 			answered_first_player = true
@@ -245,16 +246,12 @@ func _on_prompt(kind: String, args: Array) -> void:
 			if args[4] != PlayerInput.SearchDecline.NONE and rng.randf() < 0.3:
 				sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify(PlayerInput.DECLINED_SEARCH))
 			elif matching.is_empty() or (allow_skip and rng.randf() < 0.2):
-				sync_node._rpc_deck_search_resolved.rpc_id(1, "")
+				sync_node._rpc_deck_search_resolved.rpc_id(1, "{}")
 			else:
-				sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify(matching[rng.randi() % matching.size()]))
+				sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify({"id": matching[rng.randi() % matching.size()]["id"]}))
 		"deck_arrange":
 			# Keep everything in the given order, discard nothing.
 			var ids := StateCodec.cards_to_ids(args[0])
-			if malicious: # each refused, the prompt still open for the real answer
-				sync_node._rpc_deck_arrange_resolved.rpc_id(1, "not json", "[]")
-				sync_node._rpc_deck_arrange_resolved.rpc_id(1, JSON.stringify(args[0]), "[]")
-				sync_node._rpc_deck_arrange_resolved.rpc_id(1, JSON.stringify(ids), JSON.stringify(ids))
 			sync_node._rpc_deck_arrange_resolved.rpc_id(1, JSON.stringify(ids), "[]")
 		"card_select":
 			var matching: Array[Dictionary] = args[0]
@@ -308,6 +305,41 @@ func _on_prompt(kind: String, args: Array) -> void:
 				sync_node._rpc_monster_rankup_resolved.rpc_id(1, valid[rng.randi() % valid.size()])
 		_:
 			push_warning("[TestClient %s] Unhandled prompt '%s' (args=%s)" % [_tag(), kind, args])
+
+
+## Answers to the prompt just shown that name nothing it offers: the server
+## refuses each, and the prompt stays open for the real one.
+func _send_malformed_answers(kind: String, args: Array) -> void:
+	match kind:
+		"hand_discard":
+			for json: String in ["", "not json", "{}", "[[]]", "[0.5]", "[\"0\"]", "[null]", "[1e999]"]:
+				sync_node._rpc_hand_discard_resolved.rpc_id(1, json)
+		"zones_target":
+			for json: String in ["", "not json", "{}", "[[]]", "[0.5]", "[\"0\"]", "[null]", "[1e999]"]:
+				sync_node._rpc_zones_target_resolved.rpc_id(1, json)
+		"deck_search":
+			for json: String in ["", "not json", "[]", "5", "{\"id\":[]}", "{\"declined\":\"true\"}"]:
+				sync_node._rpc_deck_search_resolved.rpc_id(1, json)
+		"card_select":
+			for json: String in ["", "not json", "{}", "[5]", "[{}]", "[\"NOT-OFFERED\"]"]:
+				sync_node._rpc_card_select_resolved.rpc_id(1, json)
+		"deck_arrange":
+			var ids := JSON.stringify(StateCodec.cards_to_ids(args[0]))
+			for json: String in ["not json", "{}", JSON.stringify(args[0])]:
+				sync_node._rpc_deck_arrange_resolved.rpc_id(1, json, "[]")
+			sync_node._rpc_deck_arrange_resolved.rpc_id(1, ids, ids)
+		"hand_card_selection":
+			sync_node._rpc_hand_card_selection_resolved.rpc_id(1, 99)
+		"zone_target":
+			sync_node._rpc_zone_target_resolved.rpc_id(1, 99)
+		"strategy_target":
+			sync_node._rpc_strategy_target_resolved.rpc_id(1, 99)
+			sync_node._rpc_strategy_target_resolved.rpc_id(1, -1)
+		"monster_rankup":
+			sync_node._rpc_monster_rankup_resolved.rpc_id(1, 99)
+			sync_node._rpc_monster_rankup_resolved.rpc_id(1, -1)
+		"choice":
+			sync_node._rpc_choice_resolved.rpc_id(1, 99)
 
 
 # --- Random legal action play ---
@@ -437,7 +469,10 @@ func _send_garbage() -> void:
 	print("[TestClient %s] garbage volley #%d" % [_tag(), _garbage_volleys])
 	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PLAY_BATTLE, JSON.stringify({"hand_index": 99, "zone_index": 42}))
 	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PLAY_STRATEGY, JSON.stringify({"hand_index": 0, "strategy_index": 7}))
-	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.INVADE, "not json at all")
+	for params_json: String in ["not json at all", "[0]", "{\"hand_index\":[]}", "{\"hand_index\":{}}",
+			"{\"hand_index\":0.5}", "{\"hand_index\":\"0\"}", "{\"hand_index\":null}"]:
+		sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.INVADE, params_json)
+	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PASS, "{\"zone_index\":[]}")
 	sync_node._rpc_choice_resolved.rpc_id(1, 7)
 	sync_node._rpc_monster_rankup_resolved.rpc_id(1, 3)
 	sync_node._rpc_hand_discard_resolved.rpc_id(1, "[0,0,99]")
