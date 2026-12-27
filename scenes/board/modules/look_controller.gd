@@ -11,17 +11,11 @@ extends Node
 ## Looking is never refused (ADR 0009): a slot or pile click reaches it as a
 ## read-only `INSPECT` intent from BoardInputRouter (`inspect`), after the F4
 ## editor's intercept and an open ask that takes the slot. What a place shows
-## is one pure query, `place_content`, which the viewers only render.
+## is one pure query, `PlaceContent.of`, which the viewers only render.
 ##
 ## The overlays stay GameBoard.tscn nodes (their full-rect anchors are baked
 ## there and on the instance; the mobile layout restyles them), read through
 ## `_board`.
-
-## The cards a place shows, top first, and the viewer's header.
-class PlaceContent extends RefCounted:
-	var cards: Array[Dictionary] = []
-	var header: String = ""
-
 
 var _board: GameBoard
 ## The board's session (its MatchView: player states, zoom entries).
@@ -31,14 +25,12 @@ var _table: TableView
 
 ## The preview panel's card (built by `build_preview_panel`); tests read it.
 var preview_card: Control:
-	get: return _preview_card
+	get: return _preview.card if _preview else null
 ## Restores the prompt "View Board" (or a lesson) minimized; built by `setup`.
 var minimize_chip: MinimizeChip:
 	get: return _minimize_chip
 
-var _preview_container: Control
-var _preview_bg: Panel
-var _preview_card: Control
+var _preview: HoverPreview = null
 var _minimize_chip: MinimizeChip = null
 ## The prompt the minimize chip holds (hidden while the chip shows).
 var _minimized_overlay: Control = null
@@ -76,33 +68,11 @@ func setup() -> void:
 ## The board's _ready, where the preview panel goes in the tree: the hover
 ## preview on the right of the screen, fed by every board's slot hovers.
 func build_preview_panel() -> void:
-	_preview_container = Control.new()
-	_preview_container.anchor_left = 0.75
-	_preview_container.anchor_right = 0.995
-	_preview_container.anchor_top = 0.05
-	_preview_container.anchor_bottom = 0.75
-	_preview_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview_container.z_index = BoardZ.HOVER_PREVIEW
-	_preview_container.visible = false
-	_board.add_child(_preview_container)
-
-	_preview_bg = Panel.new()
-	_preview_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg_style := StyleBoxFlat.new()
-	bg_style.bg_color = Color(0.0, 0.0, 0.0, 0.4)
-	bg_style.corner_radius_top_left = 8
-	bg_style.corner_radius_top_right = 8
-	bg_style.corner_radius_bottom_left = 8
-	bg_style.corner_radius_bottom_right = 8
-	_preview_bg.add_theme_stylebox_override("panel", bg_style)
-	_preview_container.add_child(_preview_bg)
-
-	_preview_card = _board.card_scene.instantiate()
-	_preview_card.drag_enabled = false
-	_preview_card.hover_scale = 1.0
-	_preview_card.hover_lift = 0.0
-	_preview_container.add_child(_preview_card)
-	_set_mouse_filter_ignore_recursive(_preview_card)
+	_preview = HoverPreview.new(_board.card_scene)
+	_preview.area = _preview_area
+	_preview.sideways_flush_right = true
+	_preview.z_index = BoardZ.HOVER_PREVIEW
+	_board.add_child(_preview)
 
 	for pboard in _board.player_boards:
 		pboard.card_preview_requested.connect(show_card_preview)
@@ -118,74 +88,6 @@ func _on_session_started() -> void:
 ## A rematch (the session's match_reset): no prompt is parked any more.
 func _on_match_reset() -> void:
 	_clear_minimize_chip()
-
-
-# --- What a place shows ---
-
-## What `place` (a BoardIntent.PLACE_*) of `player`'s board shows in its
-## viewer, or null when it shows nothing (an empty zone or strategy slot, an
-## index off the board). Pure on the cards: they come from `player` alone;
-## the header is translated (TranslationServer) and names the seat
-## (GameLog.player_name).
-## - zone `index` (0-based): the monster (and the monsters stacked under
-##   it) when it stands in that zone, then the zone's stack, top first;
-## - strategy `index`: the strategy card, the cards stacked under it, then
-##   each battle-card stack placed under it (EBP05-058), each top first;
-## - discard: the pile, newest first (shown even when empty);
-## - monster deck: the deck in order (shown even when empty).
-static func place_content(player: PlayerState, place: StringName, index: int = -1) -> PlaceContent:
-	if player == null:
-		return null
-	var content := PlaceContent.new()
-	match place:
-		BoardIntent.PLACE_ZONE:
-			if index < 0 or index >= player.zones.size():
-				return null
-			if not player.current_monster.is_empty() and player.monster_zone - 1 == index:
-				content.cards.append(player.current_monster)
-				content.cards.append_array(player.monster_stack)
-			for card: Dictionary in player.get_zone_stack(index):
-				content.cards.append(card)
-			if content.cards.is_empty():
-				return null
-			content.header = _stack_header("STR_GB_ZONE_HEADER_FMT", "STR_GB_ZONE_HEADER_UNDER_FMT",
-					index + 1, content.cards.size())
-		BoardIntent.PLACE_STRATEGY:
-			if index < 0 or index >= player.strategy_zones.size():
-				return null
-			var card_data: Dictionary = player.strategy_zones[index]
-			if card_data.is_empty():
-				return null
-			content.cards.append(card_data)
-			if index < player.strategy_zone_stacks.size():
-				for c: Dictionary in player.strategy_zone_stacks[index]:
-					content.cards.append(c)
-			for held: Array in player.get_stacks_under_strategy(str(card_data.get("id", ""))):
-				for c: Dictionary in held:
-					content.cards.append(c)
-			content.header = _stack_header("STR_GB_STRATEGY_HEADER_FMT", "STR_GB_STRATEGY_HEADER_UNDER_FMT",
-					index + 1, content.cards.size())
-		BoardIntent.PLACE_DISCARD:
-			content.cards = player.discard_pile.duplicate(true)
-			content.cards.reverse()
-			content.header = TranslationServer.translate("STR_GB_DISCARD_TITLE_FMT") % [
-				GameLog.player_name(player.player_id), content.cards.size()]
-		BoardIntent.PLACE_MONSTER_DECK:
-			content.cards = player.monster_deck.duplicate(true)
-			content.header = TranslationServer.translate("STR_GB_MONSTER_DECK_TITLE_FMT") % content.cards.size()
-		_:
-			return null
-	return content
-
-
-## A stack viewer's title: the "{U} Under" variant when cards lie under the
-## top card, so the top-vs-under split is explicit.
-static func _stack_header(single_key: String, under_key: String, n: int, total: int) -> String:
-	var key := under_key if total > 1 else single_key
-	return TranslationServer.translate(key) \
-		.replace("{N}", str(n)) \
-		.replace("{C}", str(total)) \
-		.replace("{U}", str(total - 1))
 
 
 # --- INSPECT: looking at a place ---
@@ -204,7 +106,7 @@ func inspect(intent: BoardIntent) -> void:
 func _view_place(pid: int, place: StringName, index: int) -> void:
 	if place == BoardIntent.PLACE_MONSTER_DECK and _table.is_remote(pid):
 		return
-	var content := place_content(_player(pid), place, index)
+	var content := PlaceContent.of(_player(pid), place, index)
 	if content == null:
 		return
 	match place:
@@ -216,14 +118,14 @@ func _view_place(pid: int, place: StringName, index: int) -> void:
 			_board.zone_stack_view_overlay.show_cards(content.cards, content.header)
 
 
-## Zoom the card a place shows on top (`place_content`'s first card): a
+## Zoom the card a place shows on top (`PlaceContent.of`'s first card): a
 ## zone's monster, else its top card; a strategy card; the discard pile's
 ## newest card. A monster deck zooms nothing.
 func _zoom_place(pid: int, place: StringName, index: int) -> void:
 	if place == BoardIntent.PLACE_MONSTER_DECK:
 		return
 	var player := _player(pid)
-	var content := place_content(player, place, index)
+	var content := PlaceContent.of(player, place, index)
 	if content == null or content.cards.is_empty():
 		return
 	var top: Dictionary = content.cards[0]
@@ -445,100 +347,29 @@ func _on_card_zoom_hidden() -> void:
 func show_card_preview(data: Dictionary, play_cost_modifier: int = 0, power_preview: int = 0) -> void:
 	if _board.mobile.is_mobile_layout:
 		return
-	if data.is_empty() or _preview_card == null:
+	if data.is_empty() or _preview == null:
 		return
-	_preview_card.set_card_data_dict(data)
-	if _preview_card.has_method("set_play_cost_modifier"):
-		_preview_card.set_play_cost_modifier(play_cost_modifier)
 	# Variable printed bases: slot hovers emit no power value, so locate the
-	# hovered copy and pull the resolved X from its breakdown entries. -1
-	# threat clears the persistent preview card's badge between hovers.
+	# hovered copy and pull the resolved X from its breakdown entries.
 	var entries := _zoom_entries_for(_infer_zoom_ctx(data))
 	var cp_base: int = ModifierBreakdown.variable_base(entries, "cp_var_base")
 	if power_preview == 0 and cp_base > 0:
 		power_preview = cp_base
-	if _preview_card.has_method("set_power_preview"):
-		_preview_card.set_power_preview(power_preview)
-	if _preview_card.has_method("set_threat_preview"):
-		_preview_card.set_threat_preview(ModifierBreakdown.variable_base(entries, "threat_var_base"))
-	if data.get("card_type", -1) == CardEnums.CardType.STRATEGY:
-		_show_strategy_preview()
-	else:
-		_show_normal_preview()
-	# Re-orient the badge after preview rotation/size was applied above.
-	if _preview_card.has_method("update_play_cost_badge_layout"):
-		_preview_card.update_play_cost_badge_layout()
-
-
-func _show_normal_preview() -> void:
-	# Position container at top-right for normal cards
-	_preview_container.anchor_left = 0.75
-	_preview_container.anchor_right = 0.995
-	_preview_container.anchor_top = 0.05
-	_preview_container.anchor_bottom = 0.75
-	# Fit card (5:7 aspect) inside container while preserving ratio
-	var container_size := _preview_container.size
-	var card_ratio := 5.0 / 7.0
-	var card_w := container_size.x
-	var card_h := card_w / card_ratio
-	if card_h > container_size.y:
-		card_h = container_size.y
-		card_w = card_h * card_ratio
-	var card_pos := Vector2((container_size.x - card_w) / 2.0, (container_size.y - card_h) / 2.0)
-	var padding := 6.0
-	_preview_bg.position = card_pos - Vector2(padding, padding)
-	_preview_bg.size = Vector2(card_w, card_h) + Vector2(padding * 2, padding * 2)
-	_preview_card.size = Vector2(card_w, card_h)
-	_preview_card.position = card_pos
-	_preview_card.pivot_offset = Vector2(card_w, card_h) / 2.0
-	_preview_card.scale = Vector2.ONE
-	_preview_card.rotation = 0.0
-	_preview_container.visible = true
-
-
-func _show_strategy_preview() -> void:
-	# Position container at right edge, between opponent board and player hand
-	_preview_container.anchor_left = 0.6
-	_preview_container.anchor_right = 1.0
-	_preview_container.anchor_top = 0.47
-	_preview_container.anchor_bottom = 0.88
-	var container_size := _preview_container.size
-	var card_ratio := 5.0 / 7.0
-	# When rotated 90 CCW, visual width = card_h and visual height = card_w
-	# Fit so the rotated card fills the container
-	var visual_h := container_size.y
-	var card_w := visual_h # un-rotated height becomes visual height
-	var card_h := card_w / card_ratio # un-rotated width becomes visual width
-	if card_h > container_size.x:
-		card_h = container_size.x
-		card_w = card_h * card_ratio
-		visual_h = card_w
-	var visual_w := card_h
-	var card_pos := Vector2(
-		container_size.x - visual_w,
-		(container_size.y - visual_h) / 2.0
-	)
-	_preview_card.size = Vector2(card_w, card_h)
-	_preview_card.pivot_offset = Vector2(card_w, card_h) / 2.0
-	_preview_card.rotation = - PI / 2.0
-	_preview_card.scale = Vector2.ONE
-	_preview_card.position = card_pos + Vector2((visual_w - card_w) / 2.0, (visual_h - card_h) / 2.0)
-	var padding := 6.0
-	_preview_bg.position = card_pos - Vector2(padding, padding)
-	_preview_bg.size = Vector2(visual_w, visual_h) + Vector2(padding * 2, padding * 2)
-	_preview_container.visible = true
+	_preview.show_card(data, play_cost_modifier, power_preview,
+			ModifierBreakdown.variable_base(entries, "threat_var_base"))
 
 
 func hide_card_preview() -> void:
-	if _preview_container:
-		_preview_container.visible = false
+	if _preview:
+		_preview.hide()
 
 
-func _set_mouse_filter_ignore_recursive(node: Control) -> void:
-	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in node.get_children():
-		if child is Control:
-			_set_mouse_filter_ignore_recursive(child)
+## Where the preview goes on the board (HoverPreview.area): the top right
+## for an upright card; for a sideways one the right edge, between the
+## opponent's board and the hand.
+func _preview_area(sideways: bool) -> Rect2:
+	var anchors := Rect2(0.6, 0.47, 0.4, 0.41) if sideways else Rect2(0.75, 0.05, 0.245, 0.7)
+	return Rect2(anchors.position * _board.size, anchors.size * _board.size)
 
 
 # --- The minimize chip ---

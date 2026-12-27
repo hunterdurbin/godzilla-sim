@@ -1,31 +1,15 @@
 extends GdUnitTestSuite
 
 ## ReplayViewerPadHints.compute is pure — assert the hint matrix per context:
-## an open overlay wins over the focus area; every state ends in a B hint.
-
-
-func _actions(hints: Array[Dictionary]) -> Array:
-	return hints.map(func(h: Dictionary): return h["action"])
+## each focus area's own hint first; every state ends in a B hint.
 
 
 func _keys(hints: Array[Dictionary]) -> Array:
 	return hints.map(func(h: Dictionary): return h["text_key"])
 
 
-func test_zoom_overlay_only_offers_close() -> void:
-	var hints := ReplayViewerPadHints.compute({"overlay": "zoom", "area": "card"})
-	assert_array(_actions(hints)).is_equal([&"pad_cancel"])
-	assert_array(_keys(hints)).is_equal(["STR_GB_HINT_CLOSE"])
-
-
-func test_gallery_overlay_offers_inspect_and_close() -> void:
-	var hints := ReplayViewerPadHints.compute({"overlay": "gallery", "area": "chrome"})
-	assert_array(_actions(hints)).is_equal([&"pad_inspect", &"pad_cancel"])
-	assert_array(_keys(hints)).is_equal(["STR_GB_HINT_INSPECT", "STR_GB_HINT_CLOSE"])
-
-
 func test_hand_card_offers_inspect_transport_and_exit() -> void:
-	var hints := ReplayViewerPadHints.compute({"overlay": "", "area": "card"})
+	var hints := ReplayViewerPadHints.compute({"area": "card"})
 	assert_array(_keys(hints)).is_equal([
 		"STR_GB_HINT_INSPECT", "STR_RV_HINT_STEP", "STR_RV_HINT_TURN", "STR_RV_EXIT"])
 	assert_that(hints[0]["action"]).is_equal(&"pad_inspect")
