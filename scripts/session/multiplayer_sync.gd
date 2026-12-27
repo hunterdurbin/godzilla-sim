@@ -389,6 +389,15 @@ static func _json_cards(json: String) -> Array[Dictionary]:
 	return StateCodec.ids_to_cards(parsed if parsed is Array else [])
 
 
+## Host: the cards a client's answer names by id, as picks: the engine maps
+## each back to its own card (CardMover).
+static func _id_picks(ids: Array) -> Array[Dictionary]:
+	var picks: Array[Dictionary] = []
+	for id: Variant in ids:
+		picks.append({"id": str(id)})
+	return picks
+
+
 ## A {player_id, index, ...} card location with its JSON floats restored.
 static func _int_location(loc: Dictionary) -> Dictionary:
 	if not loc.is_empty():
@@ -981,7 +990,8 @@ func _rpc_deck_arrange_requested(cards_json: String, prompt: String) -> void:
 	client_board.show_deck_arrange(_json_cards(cards_json), prompt)
 
 
-## Client -> Host: deck arrange resolved (player arranged cards)
+## Client -> Host: deck arrange resolved: the kept cards' ids (top first) and
+## the discarded ones'.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_deck_arrange_resolved(keep_json: String, discard_json: String) -> void:
 	RpcLogger.log_receive("deck_arrange_resolved", keep_json.length() + discard_json.length())
@@ -989,32 +999,24 @@ func _rpc_deck_arrange_resolved(keep_json: String, discard_json: String) -> void
 		return
 	if not _pending_matches("deck_arrange"):
 		return
-	var keep: Array[Dictionary] = []
-	var discard: Array[Dictionary] = []
-	var parsed_keep: Array = JSON.parse_string(keep_json)
-	if parsed_keep:
-		for c in parsed_keep:
-			keep.append(c)
-	var parsed_discard: Array = JSON.parse_string(discard_json)
-	if parsed_discard:
-		for c in parsed_discard:
-			discard.append(c)
-	# Returned cards must be exactly the offered cards, just rearranged.
-	var offered: Array = []
-	for v in JSON.parse_string(prompts.sent(&"cards")):
-		offered.append(str(v))
-	var returned: Array = []
-	for c in keep:
-		returned.append(str(c.get("id", "")))
-	for c in discard:
-		returned.append(str(c.get("id", "")))
+	# Exactly the offered cards' ids, just rearranged (multiset).
+	var keep: Variant = JSON.parse_string(keep_json)
+	var discard: Variant = JSON.parse_string(discard_json)
+	if not keep is Array or not discard is Array:
+		push_warning("[Sync] Rejected deck_arrange: not two lists of ids")
+		return
+	var returned: Array = keep + discard
+	if not returned.all(func(id: Variant) -> bool: return id is String):
+		push_warning("[Sync] Rejected deck_arrange: a card isn't named by its id")
+		return
+	var offered: Array = JSON.parse_string(prompts.sent(&"cards"))
 	offered.sort()
 	returned.sort()
 	if returned != offered:
 		push_warning("[Sync] Rejected deck_arrange: returned cards don't match offered set")
 		return
 	prompts.clear()
-	_session.player_input.resolve_deck_arrange(_sender_seat(), keep, discard)
+	_session.player_input.resolve_deck_arrange(_sender_seat(), _id_picks(keep), _id_picks(discard))
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1037,8 +1039,7 @@ func _rpc_card_select_resolved(selected_json: String) -> void:
 	if not selected_json.is_empty():
 		var parsed: Variant = JSON.parse_string(selected_json)
 		if parsed is Array:
-			for id in parsed:
-				selected.append({"id": str(id)})
+			selected = _id_picks(parsed)
 	# Picks must come from the offered set (multiset — duplicates consume)
 	# and respect the requested count ([] = skip stays allowed).
 	if not selected.is_empty():

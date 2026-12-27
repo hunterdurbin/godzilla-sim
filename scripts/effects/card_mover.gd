@@ -401,7 +401,8 @@ func _settle_shuffle(player_id: int) -> void:
 func arrange_deck_cards(player_id: int, cards: Array[Dictionary], prompt: String) -> Dictionary:
 	## Present cards to the player for reordering and optional discarding.
 	## Returns {"keep": Array[Dictionary], "discard": Array[Dictionary]}.
-	## "keep" is ordered: first element = top of deck.
+	## "keep" is ordered: first element = top of deck. Both hold the dicts of
+	## `cards` themselves (_take_picks): the answer only names them.
 	if cards.is_empty():
 		return {"keep": [], "discard": []}
 
@@ -410,7 +411,8 @@ func arrange_deck_cards(player_id: int, cards: Array[Dictionary], prompt: String
 	@warning_ignore("redundant_await")
 	var result: Dictionary = await input.arrange_deck(player_id, cards, prompt)
 	_unhighlight_active_effect()
-	return result
+	var pool: Array[Dictionary] = cards.duplicate()
+	return {"keep": _take_picks(pool, result.get("keep", [])), "discard": _take_picks(pool, result.get("discard", []))}
 
 
 func arrange_deck_top(player_id: int, count: int, prompt: String) -> Dictionary:
@@ -580,14 +582,18 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	if min_count == 0 and result.is_empty() and not matching.is_empty():
 		h.log_scope.note_declined()
 	h._card_select_pool_filter = Callable()
-	# Map picks back to the canonical offered dicts by per-copy id: remote
-	# players answer with minimal {"id": ...} dicts (JSON over RPC), and
-	# callers move the returned dicts between zones — a non-canonical dict
-	# would leave the original card in place and insert a stub copy.
-	# Multiset semantics: duplicate ids consume distinct pool entries.
+	return _take_picks(matching.duplicate(), result)
+
+
+func _take_picks(pool: Array[Dictionary], picks: Array) -> Array[Dictionary]:
+	## The canonical dicts of `pool` that an answer's `picks` name by per-copy
+	## id, in the picks' order, removed from `pool`: remote players answer with
+	## minimal {"id": ...} dicts (JSON over RPC), and callers move the returned
+	## dicts between zones — a non-canonical dict would leave the original card
+	## in place and insert a stub copy. Multiset semantics: duplicate ids
+	## consume distinct pool entries; a pick with none left is dropped.
 	var canonical: Array[Dictionary] = []
-	var pool: Array[Dictionary] = matching.duplicate()
-	for pick in result:
+	for pick: Dictionary in picks:
 		var pick_id: String = str(pick.get("id", ""))
 		for i in range(pool.size()):
 			if str(pool[i].get("id", "")) == pick_id:

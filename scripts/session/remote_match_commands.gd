@@ -35,9 +35,10 @@ func resolve_deck_search(_seat: int, selected: Dictionary) -> void:
 	_sync.send_to_host(_sync._rpc_deck_search_resolved, [json])
 
 
+## Sent as instance ids, like card_select: the host arranges its own cards.
 func resolve_deck_arrange(_seat: int, keep: Array[Dictionary], discard: Array[Dictionary]) -> void:
-	var keep_json := JSON.stringify(keep)
-	var discard_json := JSON.stringify(discard)
+	var keep_json := JSON.stringify(StateCodec.cards_to_ids(keep))
+	var discard_json := JSON.stringify(StateCodec.cards_to_ids(discard))
 	_sync.send_to_host(_sync._rpc_deck_arrange_resolved, [keep_json, discard_json])
 
 

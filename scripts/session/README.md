@@ -547,6 +547,10 @@ choice are not remote prompts.
 - `sent(fact)` is a fact as the client received it, by name: what the
   `_rpc_*_resolved` handlers in MultiplayerSync check an answer against, so
   no handler knows the argument order.
+- An answer names cards by instance id; the handler passes only the ids on
+  (`_id_picks`) and the engine maps them to its own cards
+  (`CardMover._take_picks`). `deck_search` still sends its whole card, of
+  which the engine reads the id.
 
 A new kind: its RPC, a `_define` line, and a row in
 `tests/unit/session/test_remote_prompt_messages.gd`, which pins every kind's
