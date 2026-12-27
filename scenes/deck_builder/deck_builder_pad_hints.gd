@@ -2,8 +2,8 @@ class_name DeckBuilderPadHints
 extends RefCounted
 
 ## Pure controller-hint and section-cycle logic for the deck builder, kept
-## static so gdUnit covers it headlessly (same pattern as HandHintBar's
-## compute_hint_actions core).
+## static so gdUnit covers it headlessly (same pattern as
+## HandPlays).
 
 ## LB/RB cycle order over the major screen areas.
 const SECTIONS: Array[String] = ["left", "deck", "pool"]

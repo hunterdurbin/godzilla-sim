@@ -440,9 +440,9 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
   adapters.
 - **Readers.** GameBoard's `_sync_boards` and the client monster
   gradients; LookController, LogOutline, MobileLayout's CP tray,
-  SelectionController (its playable lists, drag targets, battle zones,
-  restored buttons), TurnTrackerModule, EndGameController's client
-  stats, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,
+  SelectionController (battle zones, restored buttons), HandPlays (what a
+  hand card can do), PlayDrag (its targets), TurnTrackerModule,
+  EndGameController's client stats, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,
   MatchHost and EffectUIRouter (the turn seat), AllTogetherLayout, and the
   harness (headless test client, online pilot).
 - **Tests.** `tests/unit/session/test_match_view.gd` is the adapter contract:

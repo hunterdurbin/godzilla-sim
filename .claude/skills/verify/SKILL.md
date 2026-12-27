@@ -111,6 +111,10 @@ an in-place update and the mirrored board's on-screen bottom-right corner
 wrapper's `SCENARIO PASS` does not look at it). Run it with
 `HEADFUL_FOCUS=1` when the shots all come out the same: a window that is
 covered stops drawing on macOS.
+`scenarios/play_drag.gd` drags a hand card with real mouse events: a legal
+drop, one the rules do not allow, one outside every target, and a drag while
+an ask is open (PlayDrag, hunterdurbin/godzilla-sim-issue-tracker#367); run it
+with `HEADFUL_FOCUS=1` and read its `RESULT` line.
 `scenarios/board_layout.gd` shoots the board on every seat's turn
 (`turn_<seat>`, flights off, solid turn outline): run it before and after a
 board layout change at a fixed seed and diff the PNGs.

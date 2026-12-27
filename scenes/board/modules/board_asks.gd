@@ -270,7 +270,7 @@ func cancel_key() -> bool:
 
 
 ## Whether the router stages `intent` here (every staging intent but a drag
-## pickup, which is SelectionController's): with no ask open, the openers
+## pickup, which is PlayDrag's): with no ask open, the openers
 ## of a play stage (BEGIN_ACTION, BEGIN_END_MAIN); an open engine prompt's
 ## picks (their prompt is its kind); an open play stage's intents (named by
 ## no prompt — CANCEL, the card pick's PICK_HAND_CARD — or by its kind).

@@ -2,11 +2,11 @@ class_name SelectionController
 extends Node
 
 ## Player action-selection concern for the game board: the action buttons
-## and the rules' playable lists behind them, drag-to-zone with snap
-## preview, the picked card's highlight, and some of the asks' drawing: the
-## choice panel (ChoicePanel), the prompt previews and the placement hand
-## collapse, which BoardAsks' asks draw through AskContext. The asks
-## themselves — the engine prompts
+## and the rules' playable lists behind them, the hand hints, the picked
+## card's highlight, and some of the asks' drawing: the choice panel
+## (ChoicePanel), the prompt previews and the placement hand collapse, which
+## BoardAsks' asks draw through AskContext. Dragging a card to play it is
+## PlayDrag's. The asks themselves — the engine prompts
 ## (hunterdurbin/godzilla-sim-issue-tracker#259) and the play stages, the
 ## card pick, slot picks and End Main confirmation
 ## (hunterdurbin/godzilla-sim-issue-tracker#260) — are BoardAsks'.
@@ -16,9 +16,7 @@ extends Node
 ## out as later steps move the remaining owners (confirmation).
 ##
 ## It binds no engine prompt signal: EffectUIRouter hands each prompt to
-## the handler GameBoard registers, which opens its ask. The board's
-## _input/_process keep their exact event ordering and delegate into this
-## controller.
+## the handler GameBoard registers, which opens its ask.
 
 ## Controller navigation (GamepadBoardNav) listens to this to point its
 ## cursor at whatever the open ask selects from. mode: "none" or the open
@@ -44,36 +42,12 @@ var _board: Node
 var _session: GameSession
 var _table: TableView
 
-## Each main-phase action's playable list (`_hint_playable_lists` key).
-const HAND_LISTS := {
-	CardEnums.ActionType.PLAY_BATTLE: "battle",
-	CardEnums.ActionType.PLAY_STRATEGY: "strategy",
-	CardEnums.ActionType.GAIN_RAGE: "rage",
-	CardEnums.ActionType.PLAY_MONSTER: "monster",
-	CardEnums.ActionType.INVADE: "invade",
-}
-
 # --- Action-button state ---
 ## Whether the action buttons show the last `update_action_buttons` set (no
 ## ask has locked them since): `refresh_offers` re-applies it.
 var _buttons_offered: bool = false
 var _rules_valid_actions: Array = []
-var _snap_preview_slot = null # Slot or Control currently being snap-previewed
 var _highlighted_card: Control = null # Card with selection highlight border (the picked card)
-
-# Drag-to-zone state
-var _drag_card: Control = null
-var _drag_valid_zones: Array[int] = []
-var _drag_action: CardEnums.ActionType = CardEnums.ActionType.PASS
-var _drag_can_rage: bool = false
-var _drag_can_invade: bool = false
-# What the drag offers (lit, snap-previewed): the targets above whose PLAY
-# the router's policy allows. A drop hit-tests the rules targets, so a drop
-# on an unlit one is a refused (signalled) PLAY.
-var _drag_offered_zones: Array[int] = []
-var _drag_offered_strategy: Array[int] = []
-var _drag_offers_rage: bool = false
-var _drag_offers_invade: bool = false
 
 var _prompt_preview_root: Control = null # Mini previews above the helper text (effect source / card being placed)
 var _prompt_preview_card: Control = null # The placed-card preview node (choice hover retargets it)
@@ -127,8 +101,7 @@ func _connect_nav() -> void:
 
 ## Resolve widget refs. Called from the board's _ready; the action buttons,
 ## Confirm, Cancel and the hands' card_selected and drag signals are
-## BoardInputRouter's (ADR 0009) — a drag reaches this controller as its
-## intents (`stage`, `drop_dragged_card`), the rest BoardAsks.
+## BoardInputRouter's (ADR 0009), which hands them to BoardAsks and PlayDrag.
 func setup() -> void:
 	action_panel = _board.action_panel
 	action_prompt_panel = _board.action_prompt_panel
@@ -164,29 +137,13 @@ func _emit_ctx(mode: String, valid: Array[int] = [], board_pid: int = -1, hand_p
 
 
 ## A rematch (the session's match_reset): the prompt previews go and the
-## drag and the action buttons' offer are forgotten. The open ask — a play
+## action buttons' offer is forgotten. The open ask — a play
 ## stage too — is BoardAsks' to close (in the same breath).
 func _on_match_reset() -> void:
 	_cleanup_prompt_previews()
 	clear_stack_hover_preview()
-	_drag_card = null
-	_drag_valid_zones.clear()
-	_drag_action = CardEnums.ActionType.PASS
-	_drag_can_rage = false
-	_drag_can_invade = false
-	_clear_drag_policy_allows()
 	_buttons_offered = false
 	_rules_valid_actions = []
-
-
-## Per-frame drag snap preview (called from the board's _process so the
-## reconnect-overlay early-return ordering is preserved).
-func process_drag() -> void:
-	if not _drag_card or not _drag_card.is_dragging:
-		if _snap_preview_slot:
-			_end_snap_preview()
-		return
-	_update_snap_preview()
 
 
 # --- Board bridge: state owned elsewhere ---
@@ -196,15 +153,6 @@ var _match: MatchView:
 	get: return _session.match
 
 # --- Board bridge: helpers still owned by the board ---
-## Every game action and board-prompt answer goes through the board's
-## BoardInputRouter (ADR 0009). `close_step` is the step cleanup the intent
-## ends (BoardInputRouter.submit's `before_run`): it runs only when the
-## policy accepts, so a refused intent leaves the prompt or step open.
-## False when the router refused it.
-func _submit_intent(intent: BoardIntent, close_step: Callable = Callable()) -> bool:
-	return _board.input_router.submit(intent, close_step)
-
-
 ## Offer narrowing (hunterdurbin/godzilla-sim-issue-tracker#184): whether
 ## the router's policy lets `probe` (source BoardIntent.PROBE) through.
 func _policy_allows(probe: BoardIntent) -> bool:
@@ -228,10 +176,7 @@ func playable_cards(seat: int, action: int) -> Array[int]:
 	var playable: Array[int] = []
 	if seat != _match.current_seat() or not NetworkManager.is_local_player_turn(seat):
 		return playable
-	var key: String = HAND_LISTS.get(action, "")
-	if not key.is_empty():
-		playable.assign(_hint_playable_lists()[key])
-	return playable
+	return HandPlays.cards_for(_match, action)
 
 
 ## The zones (0-based) of `seat`'s board the rules let battle card `card_id`
@@ -295,19 +240,6 @@ func refresh_offers() -> void:
 		_apply_button_policy_allows()
 
 
-# --- Staging intents (BoardInputRouter, ADR 0009) ---
-
-## Run a staging intent the router let through and BoardAsks does not take
-## (`BoardAsks.owns`): a drag pickup starts the drag; anything else (a stale
-## pick with no ask open) does nothing.
-func stage(intent: BoardIntent) -> void:
-	if not intent.is_drag_pickup():
-		return
-	var card := _hand_card_control(intent.seat, intent.card_id)
-	if card:
-		_begin_drag(card)
-
-
 ## The Card control for `card_id` in `seat`'s hand fan, null if absent.
 func _hand_card_control(seat: int, card_id: String) -> Control:
 	if card_id.is_empty():
@@ -328,95 +260,8 @@ func offers_hand_play(card: Control, action: CardEnums.ActionType) -> bool:
 	if not "card_data" in card:
 		return false
 	var card_id := str(card.card_data.get("id", ""))
-	var by_rules := HandHintBar.compute_hint_actions(int(card.card_data.get("card_type", -1)),
-			_find_hand_index_by_id(card_id), _hint_playable_lists(), {action: true})
-	return action in by_rules and CardPickStage.offers_pick(_board.asks.ctx, _match.current_seat(), card_id, action)
-
-
-func _update_snap_preview() -> void:
-	var board := _get_active_player_board()
-	if not board:
-		return
-
-	var mouse_pos: Vector2 = _drag_card.pointer_position
-	var hovered_slot = null # Slot or Control
-
-	# Check zone slots (only the offered targets snap)
-	for i in _drag_offered_zones:
-		if i < 0 or i >= board.zone_slots.size():
-			continue
-		var slot: Slot = board.zone_slots[i]
-		if slot and Rect2(slot.global_position, slot.size).has_point(mouse_pos):
-			hovered_slot = slot
-			break
-
-	# Check strategy slots
-	if not hovered_slot and _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
-		var strategy_idx := _free_strategy_slot_at(board, mouse_pos)
-		if strategy_idx in _drag_offered_strategy:
-			hovered_slot = board.strategy_slots[strategy_idx]
-
-	# Check rage zone
-	if not hovered_slot and _drag_offers_rage and board.rage_display:
-		if Rect2(board.rage_display.global_position, board.rage_display.size).has_point(mouse_pos):
-			hovered_slot = board.rage_display
-
-	# Check discard zone
-	if not hovered_slot and _drag_offers_invade and board.discard_display:
-		if Rect2(board.discard_display.global_position, board.discard_display.size).has_point(mouse_pos):
-			hovered_slot = board.discard_display
-
-	if hovered_slot == _snap_preview_slot:
-		return # No change
-
-	if _snap_preview_slot and hovered_slot != _snap_preview_slot:
-		_end_snap_preview()
-
-	if hovered_slot:
-		_start_snap_preview(hovered_slot)
-
-
-## The empty strategy zone whose (shown) slot on `board` is under `pos`,
-## else -1: where a dragged strategy card would go.
-func _free_strategy_slot_at(board: Control, pos: Vector2) -> int:
-	for strategy_idx in _match.player(_match.current_seat()).get_empty_strategy_zone_indices():
-		var slot: Slot = board.strategy_slots[strategy_idx]
-		if slot and slot.visible and Rect2(slot.global_position, slot.size).has_point(pos):
-			return strategy_idx
-	return -1
-
-
-func _start_snap_preview(target) -> void:
-	_snap_preview_slot = target
-
-	# Compute snap position and scale based on target type
-	var target_rect: Rect2
-	if target is Slot:
-		# Use the slot's content rect (card aspect ratio area) for precise positioning
-		var content_rect: Rect2 = target._content_rect
-		target_rect = Rect2(target.global_position + content_rect.position, content_rect.size)
-	else:
-		# For non-slot targets (rage/discard display), use the full control rect
-		target_rect = Rect2(target.global_position, target.size)
-
-	# Calculate scale to fit card in the target area (maintain aspect ratio)
-	var card_size: Vector2 = _drag_card.size # Base card size (150x210)
-	var scale_x := target_rect.size.x / card_size.x
-	var scale_y := target_rect.size.y / card_size.y
-	var fit_scale := minf(scale_x, scale_y)
-	var target_scale := Vector2(fit_scale, fit_scale)
-
-	# Position: center the scaled card within the target rect
-	var scaled_size := card_size * fit_scale
-	var target_pos := target_rect.position + (target_rect.size - scaled_size) / 2.0
-
-	_drag_card.start_snap_preview(target_pos, target_scale)
-
-
-func _end_snap_preview() -> void:
-	_snap_preview_slot = null
-	if _drag_card and _drag_card.is_snap_previewing:
-		_drag_card.end_snap_preview()
+	return action in HandPlays.by_rules(_match, card.card_data) \
+			and CardPickStage.offers_pick(_board.asks.ctx, _match.current_seat(), card_id, action)
 
 
 ## The action buttons offer `valid_actions` (the rules'), narrowed by the
@@ -438,20 +283,22 @@ func update_action_buttons(valid_actions: Array) -> void:
 ## it makes). Re-applied by `refresh_offers`.
 func _apply_button_policy_allows() -> void:
 	var seat := _match.current_seat()
-	var buttons := {
-		CardEnums.ActionType.PLAY_BATTLE: btn_play_battle,
-		CardEnums.ActionType.PLAY_STRATEGY: btn_play_strategy,
-		CardEnums.ActionType.GAIN_RAGE: btn_gain_rage,
-		CardEnums.ActionType.PLAY_MONSTER: btn_play_monster,
-		CardEnums.ActionType.INVADE: btn_invade,
-	}
-	for action: CardEnums.ActionType in buttons:
-		var btn: Button = buttons[action]
-		btn.disabled = action not in _rules_valid_actions \
+	for action: CardEnums.ActionType in HandPlays.LISTS:
+		_action_button(action).disabled = action not in _rules_valid_actions \
 				or not _policy_allows(BoardIntent.begin_action(seat, action, BoardIntent.PROBE))
 	btn_end_main.disabled = not _policy_allows(_end_main_probe())
 	_board.mobile.redraw_fab_icons()
 	action_buttons_changed.emit()
+
+
+## The button that takes `action` (one of HandPlays.LISTS).
+func _action_button(action: int) -> Button:
+	match action:
+		CardEnums.ActionType.PLAY_BATTLE: return btn_play_battle
+		CardEnums.ActionType.PLAY_STRATEGY: return btn_play_strategy
+		CardEnums.ActionType.GAIN_RAGE: return btn_gain_rage
+		CardEnums.ActionType.PLAY_MONSTER: return btn_play_monster
+	return btn_invade
 
 
 ## Locks every action button (a sent action, a prompt or overlay that holds
@@ -470,18 +317,6 @@ func disable_action_buttons() -> void:
 	action_buttons_changed.emit()
 
 
-func _get_active_player_board() -> Control:
-	return _board.board_for(_match.current_seat())
-
-
-func _find_hand_index_by_id(card_id: String) -> int:
-	var player := _match.player(_match.current_seat())
-	for i in range(player.hand.size()):
-		if player.hand[i].get("id") == card_id:
-			return i
-	return -1
-
-
 ## Actions the hovered hand card can take right now — drives the gamepad
 ## hand-hint cluster (HandHintBar). Empty unless the local side is awaiting
 ## a main-phase action with nothing pending (mirrors the guards of the
@@ -493,223 +328,15 @@ func hand_card_hint_actions(card: Control) -> Array[int]:
 		return []
 	if not NetworkManager.is_local_player_turn(_match.current_seat()):
 		return []
-	var card_data: Dictionary = card.card_data
-	var card_id := str(card_data.get("id", ""))
-	var logical := _find_hand_index_by_id(card_id)
-	var actions := HandHintBar.compute_hint_actions(
-		int(card_data.get("card_type", -1)), logical, _hint_playable_lists(), {
-			CardEnums.ActionType.PLAY_BATTLE: not btn_play_battle.disabled,
-			CardEnums.ActionType.PLAY_STRATEGY: not btn_play_strategy.disabled,
-			CardEnums.ActionType.PLAY_MONSTER: not btn_play_monster.disabled,
-			CardEnums.ActionType.GAIN_RAGE: not btn_gain_rage.disabled,
-			CardEnums.ActionType.INVADE: not btn_invade.disabled,
-		})
+	var card_id := str(card.card_data.get("id", ""))
 	# Offer narrowing: only the plays the policy lets this card be picked
 	# (and, where the pick commits, played) for — what the card pick offers.
 	var offered: Array[int] = []
-	for action: int in actions:
-		if CardPickStage.offers_pick(_board.asks.ctx, _match.current_seat(), card_id, action):
+	for action: int in HandPlays.by_rules(_match, card.card_data):
+		if not _action_button(action).disabled \
+				and CardPickStage.offers_pick(_board.asks.ctx, _match.current_seat(), card_id, action):
 			offered.append(action)
 	return offered
-
-
-## The five playable-index lists (logical hand indices) of the turn seat
-## (MatchView.playable).
-func _hint_playable_lists() -> Dictionary:
-	var playable := _match.playable()
-	return {
-		"battle": playable.get("battle_cards", []),
-		"strategy": playable.get("strategy_cards", []),
-		"monster": playable.get("monster_cards", []),
-		"rage": playable.get("rage_cards", []),
-		"invade": playable.get("invade_cards", []),
-	}
-
-
-## The staging intent a drag pickup of `card` from `hand` makes (a
-## PICK_HAND_CARD with no action and no prompt, source `drag`), or null when
-## the board offers no drag play now — the card then only reorders the fan.
-func drag_pick_intent(hand: CardManager, card: Control) -> BoardIntent:
-	if _board.action_pending:
-		return null
-	if _board.asks.is_open():
-		return null # A drag starts while no ask is open
-	if not NetworkManager.is_local_player_turn(_match.current_seat()):
-		return null
-	var card_data: Dictionary = card.card_data if "card_data" in card else {}
-	if card_data.is_empty():
-		return null
-	var board := _get_active_player_board()
-	if not board or board.hand_manager != hand:
-		return null
-	return BoardIntent.pick_hand_card(_match.current_seat(), card_data.get("id", ""), -1, &"", &"drag")
-
-
-## A drag pickup the router let through: find where the card may be dropped
-## (zones, strategy slots, the rage and discard displays) and light them.
-func _begin_drag(card: Control) -> void:
-	var card_data: Dictionary = card.card_data
-	var player := _match.player(_match.current_seat())
-	var board := _get_active_player_board()
-	var card_type = card_data.get("card_type", -1)
-	_drag_card = card
-	_drag_valid_zones = []
-	_drag_action = CardEnums.ActionType.PASS
-	_drag_can_rage = false
-	_drag_can_invade = false
-	_snap_preview_slot = null
-	var playable := _match.playable()
-
-	if card_type == CardEnums.CardType.BATTLE:
-		var card_id: String = card_data.get("id", "")
-		var hand_idx := _find_hand_index_by_id(card_id)
-		if hand_idx >= 0:
-			var playable_battle: Array[int] = []
-			playable_battle.assign(playable.get("battle_cards", []))
-			if hand_idx in playable_battle:
-				_drag_valid_zones = _match.battle_zones(player.player_id, card_id)
-				_drag_action = CardEnums.ActionType.PLAY_BATTLE
-
-	elif card_type == CardEnums.CardType.MONSTER:
-		var card_id: String = card_data.get("id", "")
-		var hand_idx := _find_hand_index_by_id(card_id)
-		if hand_idx >= 0:
-			# Check if this monster can be played onto the current monster
-			var playable_monsters: Array[int] = []
-			playable_monsters.assign(playable.get("monster_cards", []))
-			if hand_idx in playable_monsters:
-				var monster_zone_idx: int = player.monster_zone - 1
-				if monster_zone_idx >= 0 and monster_zone_idx < 8:
-					_drag_valid_zones = [monster_zone_idx]
-					_drag_action = CardEnums.ActionType.PLAY_MONSTER
-			# Any monster card can also be discarded for rage
-			var rage_cards: Array[int] = []
-			rage_cards.assign(playable.get("rage_cards", []))
-			if hand_idx in rage_cards:
-				_drag_can_rage = true
-
-	elif card_type == CardEnums.CardType.STRATEGY:
-		var card_id: String = card_data.get("id", "")
-		var hand_idx := _find_hand_index_by_id(card_id)
-		if hand_idx >= 0:
-			var playable_strategy: Array[int] = []
-			playable_strategy.assign(playable.get("strategy_cards", []))
-			if hand_idx in playable_strategy:
-				_drag_action = CardEnums.ActionType.PLAY_STRATEGY
-
-	# Any card with invasion_icon > 0 can be discarded for invasion
-	if card_data.get("invasion_icon", 0) > 0:
-		var card_id: String = card_data.get("id", "")
-		var hand_idx := _find_hand_index_by_id(card_id)
-		if hand_idx >= 0:
-			var invade_cards: Array[int] = []
-			invade_cards.assign(playable.get("invade_cards", []))
-			if hand_idx in invade_cards:
-				_drag_can_invade = true
-
-	_offer_drag_targets(board, str(card_data.get("id", "")))
-	if not _drag_offered_zones.is_empty():
-		board.highlight_valid_zones(_drag_offered_zones)
-	for strategy_idx: int in _drag_offered_strategy:
-		board.strategy_slots[strategy_idx].set_highlighted(true)
-	if _drag_offers_rage:
-		board.highlight_rage_zone(true)
-	if _drag_offers_invade:
-		board.highlight_discard_zone(true)
-
-	collapse_hand_for_placement(_match.current_seat())
-
-
-## The drop targets of the drag of `card_id` the policy lets it be played
-## on: its PLAY there is allowed.
-func _offer_drag_targets(board: Control, card_id: String) -> void:
-	_clear_drag_policy_allows()
-	var seat := _match.current_seat()
-	for zone: int in _drag_valid_zones:
-		var play_zone := -1 if _drag_action == CardEnums.ActionType.PLAY_MONSTER else zone
-		if _policy_allows(BoardIntent.play(seat, _drag_action, card_id, play_zone, BoardIntent.PROBE)):
-			_drag_offered_zones.append(zone)
-	if _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
-		# The slots PlayerBoard.highlight_strategy_zones lights: empty ones.
-		for strategy_idx: int in range(board.strategy_slots.size()):
-			var slot: Slot = board.strategy_slots[strategy_idx]
-			if slot and not slot.has_card() \
-					and _policy_allows(BoardIntent.play_strategy(seat, card_id, strategy_idx, BoardIntent.PROBE)):
-				_drag_offered_strategy.append(strategy_idx)
-	_drag_offers_rage = _drag_can_rage and _policy_allows(
-			BoardIntent.play(seat, CardEnums.ActionType.GAIN_RAGE, card_id, -1, BoardIntent.PROBE))
-	_drag_offers_invade = _drag_can_invade and _policy_allows(
-			BoardIntent.play(seat, CardEnums.ActionType.INVADE, card_id, -1, BoardIntent.PROBE))
-
-
-func _clear_drag_policy_allows() -> void:
-	_drag_offered_zones = []
-	_drag_offered_strategy = []
-	_drag_offers_rage = false
-	_drag_offers_invade = false
-
-
-## The drag of `card` ended at `drop_position` (BoardInputRouter): a drop
-## on a target the drag may play it on by the rules submits that PLAY
-## through the router; anywhere else, or when the policy refuses the PLAY
-## (an unlit target), the hand fan takes it back (a reorder).
-func drop_dragged_card(card: Control, drop_position: Vector2) -> void:
-	_end_snap_preview()
-	var board := _get_active_player_board()
-	if board:
-		board.clear_highlights()
-	var intent: BoardIntent = null
-	if board and _drag_card == card:
-		intent = _drop_intent(board, card, drop_position)
-	# A battle or monster card dropped on a zone stays there while it plays.
-	var into_zone: bool = intent != null and (intent.zone >= 0
-			or intent.action == CardEnums.ActionType.PLAY_MONSTER)
-	if intent:
-		board.hand_manager.drop_handled = true
-		if into_zone:
-			card.is_locked_in_zone = true
-	_drag_card = null
-	_drag_valid_zones = []
-	_drag_can_rage = false
-	_drag_can_invade = false
-	_clear_drag_policy_allows()
-	restore_hands()
-	if intent == null:
-		return
-	if not _submit_intent(intent):
-		# Refused: the hand fan takes the card back.
-		board.hand_manager.drop_handled = false
-		card.is_locked_in_zone = false
-
-
-## The PLAY dropping `card` at `drop_position` makes: the first rules target
-## of the drag (lit or not — the policy judges the PLAY) that contains the
-## point, in the order rage display, discard display, free visible strategy
-## slot / zone; null for none.
-func _drop_intent(board: Control, card: Control, drop_position: Vector2) -> BoardIntent:
-	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
-	if _find_hand_index_by_id(card_id) < 0:
-		return null
-	var seat := _match.current_seat()
-	if _drag_can_rage and board.rage_display \
-			and Rect2(board.rage_display.global_position, board.rage_display.size).has_point(drop_position):
-		return BoardIntent.play(seat, CardEnums.ActionType.GAIN_RAGE, card_id, -1, &"drag")
-	if _drag_can_invade and board.discard_display \
-			and Rect2(board.discard_display.global_position, board.discard_display.size).has_point(drop_position):
-		return BoardIntent.play(seat, CardEnums.ActionType.INVADE, card_id, -1, &"drag")
-	# Strategy cards go into the free strategy slot they are dropped on
-	# (10.5.2.1.3).
-	if _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
-		var strategy_idx := _free_strategy_slot_at(board, drop_position)
-		if strategy_idx < 0:
-			return null
-		return BoardIntent.play_strategy(seat, card_id, strategy_idx, &"drag")
-	for i in _drag_valid_zones:
-		var slot: Slot = board.zone_slots[i]
-		if Rect2(slot.global_position, slot.size).has_point(drop_position):
-			var zone := -1 if _drag_action == CardEnums.ActionType.PLAY_MONSTER else i
-			return BoardIntent.play(seat, _drag_action, card_id, zone, &"drag")
-	return null
 
 
 func _set_card_highlight(card: Control) -> void:

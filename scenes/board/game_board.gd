@@ -58,6 +58,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var hand: HandController = $HandController
 ## scenes/board/modules/README.md, `selection_controller.gd` row.
 @onready var selection: SelectionController = $SelectionController
+## scenes/board/modules/README.md, `play_drag.gd` row.
+@onready var play_drag: PlayDrag = $PlayDrag
 ## Public (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#184): the one
 ## place board input becomes a game action. A lesson installs its
 ## IntentPolicy here (`input_router.policy`) and listens to
@@ -782,7 +784,7 @@ func _process(_delta: float) -> void:
 	if reconnect.is_overlay_active():
 		return # Skip normal drag processing while overlay is showing
 
-	selection.process_drag()
+	play_drag.process_drag()
 
 
 func _input(event: InputEvent) -> void:
