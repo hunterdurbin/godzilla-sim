@@ -106,8 +106,6 @@ class BoardTitle:
 
 ## The titles with a short form or none (`_add_title`).
 var _titles: Array[BoardTitle] = []
-## The slot labels ("Z1", "MONSTER"): an ellipsis under the reference height.
-var _slot_labels: Array[Label] = []
 ## The LayoutContainer's width the titles were fitted to (`_update_layout`).
 var _lc_width: float = 0.0
 ## Whether the empty-discard placeholder fits its box (hidden when not).
@@ -577,13 +575,6 @@ func _apply_text_scale(drawn_height: float) -> void:
 			_apply_label_size(node as Label)
 	for i in _titles.size():
 		_apply_title(_titles[i], choices[i])
-	# Under the reference a slot label at the floor can be wider than its
-	# zone ("MONSTER"): trim it with an ellipsis (none at or above it, so
-	# Head-to-head draws as tuned).
-	var trim := BoardTextScale.ratio(drawn_height) < BoardTextScale.AT_REFERENCE
-	for label: Label in _slot_labels:
-		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if trim \
-				else TextServer.OVERRUN_NO_TRIMMING
 	_target_value_font_size = BoardTextScale.px(_value_font_base, drawn_height)
 	for label: Label in [cp_label, threat_label]:
 		if label:
@@ -727,8 +718,7 @@ func is_isolated() -> bool:
 
 ## Marks the scene's labels that scale with the board (`_scale_label`),
 ## their base sizes the scene's: the titles (with their short forms,
-## `_add_title`), the rage row and every slot's label (`_slot_labels`:
-## "MONSTER" at the floor is wider than a mini board's zone); the values' base for
+## `_add_title`), the rage row and every slot's label; the values' base for
 ## their autofit ceiling, refitted whenever their row resizes.
 func _capture_text_bases() -> void:
 	var lc := $LayoutContainer
@@ -754,7 +744,6 @@ func _capture_text_bases() -> void:
 	for slot: Slot in slots:
 		var label := slot.get_node_or_null("Label") as Label if slot else null
 		if label:
-			_slot_labels.append(label)
 			_scale_label(label, label.get_theme_font_size("font_size"))
 	if cp_label:
 		_value_font_base = cp_label.get_theme_font_size("font_size")

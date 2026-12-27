@@ -1,8 +1,8 @@
 extends Node
 
-## Sound effect manager. Loads WAV files from assets/sfx/ and plays them
+## Sound effect manager. Loads WAV files from assets/audio/sfx/ and plays them
 ## through a small pool of AudioStreamPlayer nodes.
-## To replace a sound, swap the corresponding .wav file in assets/sfx/.
+## To replace a sound, swap the corresponding .wav file in assets/audio/sfx/.
 
 const SFX_DIR := "res://assets/audio/sfx/"
 const POOL_SIZE := 4
@@ -17,6 +17,7 @@ const SOUND_NAMES := [
 	"turn_start",
 	"counter_success",
 	"counter_fail",
+	"game_setup",
 	"game_start",
 	"game_win",
 	"game_lose",
