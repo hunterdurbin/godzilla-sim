@@ -24,6 +24,11 @@ func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_
 			and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
+func bot_wants_hand_card(owner: PlayerState, opponent: PlayerState, _card: Dictionary, prompt: String, effect_handler: EffectHandler = null) -> bool:
+	# Keep the card while the Rage reduction it pays for would take nothing.
+	return prompt != tr("STR_EFF_EBP02_042_PROMPT") or opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
 static func _is_discard_cost(card: Dictionary) -> bool:
 	return CardUtils.has_any_trait(card, [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MEGALON])
 

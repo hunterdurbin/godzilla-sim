@@ -129,6 +129,13 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   to the opponent-zone pick / zone priority): EBP05-056 picks the Rodan
   whose column holds the most opponent cards; EBP05-057's zone mode
   centres where it destroys most (the count its mode choice uses).
+- `bot_wants_hand_card(owner, opponent, card, prompt, effect_handler)` — `false`
+  skips the card's own optional hand-card prompt (`select_hand_card`,
+  `take_hand_card`, `choose_hand_card` with allow_skip;
+  `BotPlayer.declines_hand_card`, live and in KAIJU rollouts). The default,
+  `true`, picks a card whenever one is valid. EBP01-042, EBP02-042,
+  EBP03-034 and ESD04-004 keep it while their Rage reduction would take
+  nothing (`opponent_rage_reducible_now`).
 
 Card-play and rank-up scoring share one activation check
 (`BotScoring._unfulfilled_trigger_penalty`, config `use_activation_check`):

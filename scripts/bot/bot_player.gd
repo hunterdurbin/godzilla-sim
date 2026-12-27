@@ -1436,7 +1436,7 @@ func _on_card_select_requested(player_id: int, matching_cards: Array[Dictionary]
 
 # --- Hand card selection ---
 
-func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int], _prompt: String, allow_skip: bool) -> void:
+func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int], prompt: String, allow_skip: bool) -> void:
 	if player_id != bot_player_id:
 		return
 	await _delay()
@@ -1446,6 +1446,9 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int]
 	var scripted: Variant = _pop_scripted("hand_card")
 	if scripted is int and (scripted in valid_indices or (scripted == -1 and allow_skip)):
 		player_input.resolve_hand_card_selection(bot_player_id, scripted)
+		return
+	if declines_hand_card(prompt, allow_skip):
+		player_input.resolve_hand_card_selection(bot_player_id, -1)
 		return
 	var player := game_state.players[bot_player_id]
 	# Protect combo pieces: recompute reserved indices fresh (hand may have changed
@@ -1471,6 +1474,18 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int]
 			best_val = val
 			best_idx = idx
 	player_input.resolve_hand_card_selection(bot_player_id, best_idx)
+
+
+func declines_hand_card(prompt: String, allow_skip: bool) -> bool:
+	## Whether the bot skips a hand-card prompt: an optional one its own
+	## resolving ability does not want paid now
+	## (CardEffect.bot_wants_hand_card).
+	if not allow_skip:
+		return false
+	var card: Dictionary = _own_resolving_card()
+	var effect := effect_handler.get_effect(card) if not card.is_empty() else null
+	return effect != null and not effect.bot_wants_hand_card(
+			game_state.players[bot_player_id], primary_opponent(), card, prompt, effect_handler)
 
 
 func _is_last_two_step_card(player: PlayerState, hand_idx: int) -> bool:
