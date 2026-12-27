@@ -509,7 +509,7 @@ func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
 	callv(&"rpc", [method] + args)
 
 
-## Host -> the one peer `peer_id`: send one of this node's RPCs with `args`,
+## This peer -> the one peer `peer_id`: send one of this node's RPCs with `args`,
 ## as `rpc_method.rpc_id(peer_id, ...)` would. Overridable like send_to_seat.
 func send_to_peer(peer_id: int, rpc_method: Callable, args: Array = []) -> void:
 	var method := rpc_method.get_method()
@@ -535,11 +535,24 @@ func send_replay(compressed: PackedByteArray) -> void:
 
 
 ## This screen's player asks for a rematch with a changed deck, `deck`
-## ({deck_name, monster, main}). The host builds the next match, so a client
-## sends it the deck; the host sends an empty object, which says only that
-## its deck changed.
+## ({deck_name, monster, main}). The host builds the next match, so the deck
+## goes to it alone; any other peer (a host's client, the opponent of a
+## dedicated server's client) gets an empty object, which says only that the
+## deck changed. The host last: its restart, once every player asked, would
+## overtake the others' message.
 func send_rematch_with_deck(deck: Dictionary) -> void:
-	send_to_peers(_rpc_rematch_with_deck, ["{}" if net.is_host() else JSON.stringify(deck)])
+	if net.is_host():
+		send_to_peers(_rpc_rematch_with_deck, ["{}"])
+		return
+	for peer_id: int in _connected_peers():
+		if peer_id != net.host_peer_id:
+			send_to_peer(peer_id, _rpc_rematch_with_deck, ["{}"])
+	send_to_host(_rpc_rematch_with_deck, [JSON.stringify(deck)])
+
+
+## The peers this one reaches (overridable: unit tests have no connection).
+func _connected_peers() -> PackedInt32Array:
+	return multiplayer.get_peers()
 
 
 ## The RpcLogger size of an RPC's arguments: string lengths, byte-array

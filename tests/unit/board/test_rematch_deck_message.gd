@@ -21,6 +21,10 @@ class StubBoard extends Node:
 ## target "peers", "host" or a peer id.
 class RecordingSync extends MultiplayerSync:
 	var sent: Array = []
+	var peers: PackedInt32Array = [1]
+
+	func _connected_peers() -> PackedInt32Array:
+		return peers
 
 	func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
 		sent.append(["peers", String(rpc_method.get_method())] + args)
@@ -85,8 +89,22 @@ func test_a_clients_message_carries_its_deck() -> void:
 	_press_rematch_with_a_changed_deck(NetworkManager.Mode.CLIENT)
 
 	assert_array(_sync.sent).has_size(1)
-	assert_str(_sync.sent[0][1]).is_equal(METHOD)
+	assert_array(_sync.sent[0].slice(0, 2)).contains_exactly(["host", METHOD])
 	_assert_the_deck(_sync.sent[0][2])
+
+
+## A client of the dedicated server has its opponent as a peer too: it hears
+## only that the deck changed, and before the host does, whose restart (once
+## both asked) would otherwise overtake it.
+func test_a_clients_deck_goes_to_the_host_alone() -> void:
+	_sync.peers = [1, 7]
+
+	_press_rematch_with_a_changed_deck(NetworkManager.Mode.ONLINE)
+
+	assert_array(_sync.sent).has_size(2)
+	assert_array(_sync.sent[0]).contains_exactly([7, METHOD, "{}"])
+	assert_array(_sync.sent[1].slice(0, 2)).contains_exactly(["host", METHOD])
+	_assert_the_deck(_sync.sent[1][2])
 
 
 func _assert_the_deck(payload_json: String) -> void:

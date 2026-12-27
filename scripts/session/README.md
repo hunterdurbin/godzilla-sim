@@ -47,9 +47,9 @@ dropped) and calls a port with typed arguments:
   sender's **seat**, resolved from `net.peer_player_map` (a seatless sender
   is dropped). Dropped on a client. Peer→peer RPCs (chat, rematch requested
   / with deck / declined) go to whichever port matches the receiving side.
-  A host's rematch with a changed deck carries no deck
-  (`send_rematch_with_deck`): a client's port only hears that it changed, as
-  the host builds the next match (hunterdurbin/godzilla-sim-issue-tracker#376).
+  A rematch deck goes only to the host, which builds the next match
+  (`send_rematch_with_deck`): a client's port hears that the opponent's deck
+  changed, with no payload (hunterdurbin/godzilla-sim-issue-tracker#376).
   Chat never trusts the seat in its RPC argument: the host uses the seat
   map, a client attributes it to its opponent.
 
