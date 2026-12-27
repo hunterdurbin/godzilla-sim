@@ -355,9 +355,8 @@ func _ready() -> void:
 		# If this is a reconnect (is_in_game was set before scene load), the host
 		# already sent state before this scene existed — request a fresh broadcast.
 		if NetworkManager.is_in_game:
-			_sync._rpc_request_resync.rpc_id(NetworkManager.host_peer_id)
-			RpcLogger.log_send("send_player_name", GameSettings.player_name.length())
-			_sync._rpc_send_player_name.rpc_id(NetworkManager.host_peer_id, GameSettings.player_name)
+			_sync.send_to_host(_sync._rpc_request_resync)
+			_sync.send_to_host(_sync._rpc_send_player_name, [GameSettings.player_name])
 
 	# Connect buttons
 	action_offers.setup()
