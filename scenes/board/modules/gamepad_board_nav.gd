@@ -357,10 +357,10 @@ func _resume_cursor() -> void:
 		var prefix := "opp_hand" if on_opp else "hand"
 		var idx := hand.managed_cards.find(saved_card) if hand else -1
 		if idx >= 0 and _element_valid("%s_%d" % [prefix, idx]):
-			_enter_element("%s_%d" % [prefix, idx])
+			place_cursor("%s_%d" % [prefix, idx])
 			return
 	if saved_element != "" and _element_valid(saved_element):
-		_enter_element(saved_element)
+		place_cursor(saved_element)
 		return
 	_relocate_cursor([BROWSE_DEFAULT, DEFAULT_ELEMENT])
 
@@ -399,9 +399,9 @@ func _on_fab_toggled(expanded: bool) -> void:
 	if expanded:
 		for id in ["ap_play_battle", "ap_play_monster", "ap_play_strategy", "ap_gain_rage", "ap_invade"]:
 			if _element_valid(id):
-				_enter_element(id)
+				place_cursor(id)
 				return
-		_enter_element("ap_fab_main")
+		place_cursor("ap_fab_main")
 	elif not _element_valid(_element):
 		_relocate_cursor([BROWSE_DEFAULT, DEFAULT_ELEMENT])
 
@@ -443,18 +443,18 @@ func _apply_context() -> void:
 			elif _element.begins_with("hand_") and _hand_index() in valid:
 				_update_cursor() # already on a selectable card (a re-announce): stay
 			else:
-				_enter_element("hand_%d" % valid[0])
+				place_cursor("hand_%d" % valid[0])
 		"card_to_zone", "zone_target", "zones_target", "strategy_target", "play_strategy":
 			var first := _first_ctx_element()
 			if first != "":
-				_enter_element(first)
+				place_cursor(first)
 		"opponent_choice":
 			_enter_opponent_choice()
 		"choice":
 			if not _choice_buttons().is_empty():
-				_enter_element("choice_0")
+				place_cursor("choice_0")
 		"confirm":
-			_enter_element("ap_confirm")
+			place_cursor("ap_confirm")
 		_:
 			if _pending_hand_return:
 				_pending_hand_return = false
@@ -481,7 +481,7 @@ func _enter_opponent_choice() -> void:
 	if here_pid in seats:
 		var here_lit: Array = lit.get(here_pid, [])
 		if here_lit.is_empty() or (here.get("kind", "") == "zone" and int(here["idx"]) in here_lit):
-			_enter_element(_element)
+			place_cursor(_element)
 			return
 		seats.erase(here_pid)
 		seats.push_front(here_pid)
@@ -490,7 +490,7 @@ func _enter_opponent_choice() -> void:
 		return
 	var id := BoardTargets.element_id(_side_for_pid(land.x), "z%d" % (land.y + 1))
 	if _element_valid(id):
-		_enter_element(id)
+		place_cursor(id)
 
 
 ## The board's open ask (BoardAsks); null on a board without one.
@@ -564,17 +564,17 @@ func _relocate_cursor(fallbacks: Array) -> void:
 	var hist := _map.visited()
 	for i in range(hist.size() - 1, -1, -1):
 		if hist[i] != _element and _element_valid(hist[i]):
-			_enter_element(hist[i])
+			place_cursor(hist[i])
 			return
 	if _element != "":
 		for dir in ["right", "left", "up", "down"]:
 			var target := _map.next(_element, dir, _element_valid)
 			if target != "":
-				_enter_element(target)
+				place_cursor(target)
 				return
 	for id: String in fallbacks:
 		if _element_valid(id):
-			_enter_element(id)
+			place_cursor(id)
 			return
 	_hide_cursor()
 
@@ -607,10 +607,14 @@ func _move(dir: String) -> void:
 	# _jail_allows.)
 	if not _bumper_return.is_empty() and not _in_bumper_region(target):
 		_bumper_exit_cleanup()
-	_enter_element(target)
+	place_cursor(target)
 
 
-func _enter_element(id: String) -> void:
+## Puts the cursor on element `id`. The one way it moves to another element
+## (dpad, prompts, returns), and how the UI tests place it. It checks no
+## validity or jail itself, and it presses nothing: only pad_confirm names
+## the element to BoardInputRouter (ADR 0009).
+func place_cursor(id: String) -> void:
 	_clear_preview()
 	_element = id
 	var view := _log_view()
@@ -788,7 +792,7 @@ func _enter_bumper_region(target: String) -> void:
 			_board.mobile.set_log_tray_open(true)
 		_board.log_chat.set_cursor_hover(true)
 		_rebuild_map()
-		_enter_element("log_panel")
+		place_cursor("log_panel")
 		return
 	# Turn tracker: temporarily un-collapse a prompt-collapsed tracker so RB
 	# never feels dead; restored on return.
@@ -805,9 +809,9 @@ func _enter_bumper_region(target: String) -> void:
 	var hist := _map.visited()
 	for i in range(hist.size() - 1, -1, -1):
 		if hist[i].begins_with("trk_") and _element_valid(hist[i]):
-			_enter_element(hist[i])
+			place_cursor(hist[i])
 			return
-	_enter_element("trk_0")
+	place_cursor("trk_0")
 
 
 func _bumper_exit(move_back: bool) -> void:
@@ -817,7 +821,7 @@ func _bumper_exit(move_back: bool) -> void:
 		return
 	_rebuild_map()
 	if back != "" and _element_valid(back):
-		_enter_element(back)
+		place_cursor(back)
 	else:
 		_relocate_cursor([BROWSE_DEFAULT, DEFAULT_ELEMENT])
 	nav_state_changed.emit()
@@ -885,24 +889,24 @@ func _handle_select_toggle() -> bool:
 		# roam; set the flag BEFORE validity checks so the jail opens up.
 		_choice_roaming = _mode == "choice"
 		if back != "" and not _in_effects_region(back) and _element_valid(back):
-			_enter_element(back)
+			place_cursor(back)
 			return true
 		var hist := _map.visited()
 		for i in range(hist.size() - 1, -1, -1):
 			if hist[i] != _element and not _in_effects_region(hist[i]) and _element_valid(hist[i]):
-				_enter_element(hist[i])
+				place_cursor(hist[i])
 				return true
 		_relocate_cursor([BROWSE_DEFAULT, DEFAULT_ELEMENT])
 		return true
 	# Board -> effects.
 	_choice_roaming = false
 	if back != "" and _in_effects_region(back) and _element_valid(back):
-		_enter_element(back)
+		place_cursor(back)
 		return true
 	if _mode == "choice" and _element_valid("choice_0"):
-		_enter_element("choice_0")
+		place_cursor("choice_0")
 	elif _element_valid("stack_0"):
-		_enter_element("stack_0")
+		place_cursor("stack_0")
 	return true
 
 
@@ -940,9 +944,9 @@ func _on_stack_rows_changed() -> void:
 		return
 	var count := _stack_row_count()
 	if count > 0:
-		_enter_element("stack_%d" % (count - 1))
+		place_cursor("stack_%d" % (count - 1))
 	elif _mode == "choice" and _element_valid("choice_0"):
-		_enter_element("choice_0")
+		place_cursor("choice_0")
 	else:
 		_relocate_cursor([BROWSE_DEFAULT, DEFAULT_ELEMENT])
 
@@ -960,7 +964,7 @@ func _on_prompt_previews_changed() -> void:
 		return
 	var count := _hint_count()
 	if count > 0:
-		_enter_element("hint_%d" % (count - 1))
+		place_cursor("hint_%d" % (count - 1))
 	else:
 		_relocate_cursor([BROWSE_DEFAULT, DEFAULT_ELEMENT])
 
@@ -1248,19 +1252,19 @@ func _on_hand_reordered(hand: CardManager) -> void:
 		if on_opp != _hand_at_top(): # the emptied row's fan sits at the top
 			_relocate_cursor(["ap_opp_sort_hand", "top_z3", DEFAULT_ELEMENT])
 		else:
-			_enter_element("ap_sort_hand")
+			place_cursor("ap_sort_hand")
 		return
 	var origin := _id_index(_element)
 	var left := origin - 1
 	while left >= 0 and left not in valid:
 		left -= 1
 	if left >= 0:
-		_enter_element("%s_%d" % [prefix, left])
+		place_cursor("%s_%d" % [prefix, left])
 		return
 	var right := origin
 	while right < hand.managed_cards.size() and right not in valid:
 		right += 1
-	_enter_element("%s_%d" % [prefix, right if right in valid else valid[0]])
+	place_cursor("%s_%d" % [prefix, right if right in valid else valid[0]])
 
 
 ## After a hand-initiated play resolves: back into the hand on the played
@@ -1280,13 +1284,13 @@ func _return_cursor_to_hand_after_play() -> void:
 			if _hand_at_top(): # hotseat P2 turn: the hand fan is the top one
 				_relocate_cursor(["ap_opp_sort_hand", "top_z3", DEFAULT_ELEMENT])
 			else:
-				_enter_element("ap_sort_hand")
+				place_cursor("ap_sort_hand")
 			return
 		if _play_origin_index > 0:
 			idx = mini(_play_origin_index - 1, hand.managed_cards.size() - 1)
 		else:
 			idx = mini(_play_origin_index, hand.managed_cards.size() - 1)
-	_enter_element("hand_%d" % idx)
+	place_cursor("hand_%d" % idx)
 
 
 func _update_cursor() -> void:
@@ -1584,10 +1588,6 @@ func browse_hovered_hand_card() -> Control:
 	return _hand_card(_hand_index())
 
 
-## The control under the cursor while the module is in control, else null
-## (pointer mode, another focus context on top, an overlay open). The lesson
-## layer compares it with the step's targets on pad A
-## (hunterdurbin/godzilla-sim-issue-tracker#190).
 ## Puts the visible ring round `rect` (global) for the current element, as
 ## TotalBreakdownBadges does while its pill covers the focused total label.
 ## The next _update_cursor sizes it from the element again.
@@ -1598,24 +1598,53 @@ func fit_cursor(rect: Rect2) -> void:
 	_cursor.size = rect.size + Vector2(CURSOR_PAD, CURSOR_PAD) * 2.0
 
 
+## The control under the cursor while the module is in control, else null
+## (pointer mode, another focus context on top, an overlay open). The lesson
+## layer compares it with the step's targets on pad A
+## (hunterdurbin/godzilla-sim-issue-tracker#190).
 func cursor_control() -> Control:
 	if _element.is_empty() or not _is_active():
 		return null
 	return _resolve_control(_element)
 
 
-# --- Debug accessors (read-only; consumed by NavDebugOverlay) ---
+## The cursor at one moment (snapshot()): a copy, so it neither follows the
+## cursor nor changes it.
+class Snapshot extends RefCounted:
+	## Graph id under the cursor; "" while parked (pointer mode, a modal up).
+	var element: String = ""
+	## The prompt the cursor serves (selection_context_changed's "mode");
+	## "none" in free browse.
+	var mode: String = "none"
+	## Whether pad input drives the board now.
+	var active: bool = false
+	## The hand card (either fan) the cursor raises; null off the hands.
+	var hovered_card: Control = null
 
+
+func snapshot() -> Snapshot:
+	var now := Snapshot.new()
+	now.element = _element
+	now.mode = _mode
+	now.active = _is_active()
+	now.hovered_card = _hovered_card if is_instance_valid(_hovered_card) else null
+	return now
+
+
+# --- Debug accessors (read-only; consumed by NavDebugOverlay and the UI tests) ---
+
+## snapshot() plus the navigation internals the overlay prints.
 func debug_state() -> Dictionary:
+	var now := snapshot()
 	return {
-		"element": _element,
-		"mode": _mode,
+		"element": now.element,
+		"mode": now.mode,
 		"ctx": _ctx_elements.keys(),
 		"pending_hand_return": _pending_hand_return,
 		"bumper_return": _bumper_return.duplicate(),
 		"select_return": _select_return,
 		"choice_roaming": _choice_roaming,
-		"active": _is_active(),
+		"active": now.active,
 	}
 
 

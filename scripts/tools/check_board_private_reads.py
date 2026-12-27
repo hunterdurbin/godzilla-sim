@@ -38,10 +38,9 @@ Built-in pattern self-test.
 Usage: python3 scripts/tools/check_board_private_reads.py [--update]
 """
 import os
-import re
 import sys
 
-from gd_ratchet import ROOT, Hits, blank_strings_and_comments, run, strip_comment
+from gd_ratchet import ROOT, Hits, private_reads, run
 
 SCAN_DIRS = ("scenes", "scripts")
 FRIENDS = {
@@ -51,10 +50,7 @@ FRIENDS = {
     "scenes/board/game_board_local_seats.gd",
 }
 ALLOWLIST = os.path.join(ROOT, "scripts", "tools", "board_private_reads_allowlist.txt")
-RECV = r"(?<![\w.])(?:\(\s*(_?board)\s+as\s+[A-Za-z_]\w*\s*\)|(_?board))"
-READ_RE = re.compile(RECV + r"\s*(?:\\\s*\n\s*)?\.\s*(_[A-Za-z]\w*)")
-NAMED_RE = re.compile(r"(?<![\w.])(_?board)\s*(?:\.\s*(?:get|set|call|callv|has_method|get_indexed)\s*\(|\[)"
-                      r"\s*&?[\"'](_[A-Za-z]\w*)[\"':]")
+RECEIVER = "_?board"
 
 
 def gd_files():
@@ -70,14 +66,7 @@ def gd_files():
 def reads(text):
     """(line number, receiver, member name) per private read through the
     board in a GDScript source, in source order."""
-    out = []
-    clean = blank_strings_and_comments(text)
-    for m in READ_RE.finditer(clean):
-        out.append((clean.count("\n", 0, m.start()) + 1, m.group(1) or m.group(2), m.group(3)))
-    for i, line in enumerate(text.split("\n"), 1):
-        for m in NAMED_RE.finditer(strip_comment(line)):
-            out.append((i, m.group(1), m.group(2)))
-    return sorted(out)
+    return private_reads(text, RECEIVER)
 
 
 def find_reads():
