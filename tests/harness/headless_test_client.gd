@@ -77,6 +77,12 @@ var _my_token := ""
 var _rematch_asked := false
 
 
+## The saved decks a room without a format takes (GameRoom.set_deck).
+static func legal_decklists() -> Array:
+	return DecklistManager.get_all_decklists().filter(func(deck_name: String) -> bool:
+		return DeckCheck.check("", DecklistManager.load_decklist(deck_name)).is_legal())
+
+
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	is_creator = "--create" in args
@@ -177,9 +183,9 @@ func _on_control(msg: Dictionary) -> void:
 				sync_node.reset_client_stream()
 				sync_node._rpc_request_resync.rpc_id.call_deferred(1)
 				return
-			var decks := DecklistManager.get_all_decklists()
+			var decks := legal_decklists()
 			if decks.is_empty():
-				_fail("no decklists available")
+				_fail("no legal decklists available")
 				return
 			var deck_name: String = decks[rng.randi() % decks.size()] if play_mode else decks[0]
 			var data := DecklistManager.load_decklist(deck_name)
