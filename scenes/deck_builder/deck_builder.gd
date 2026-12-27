@@ -2015,14 +2015,7 @@ func _format_card_list(card_ids: Array) -> String:
 
 
 func _format_card_line(card_id: String) -> String:
-	var key := "CARD_%s_NAME" % card_id
-	var translated := TranslationServer.translate(key)
-	var card_name: String
-	if translated != key:
-		card_name = translated
-	else:
-		card_name = CardData.CARD_TEMPLATES.get(card_id, {}).get("name", card_id)
-	return "%s · %s" % [card_id, card_name]
+	return "%s · %s" % [card_id, CardNames.of(card_id)]
 
 
 # ============================================================

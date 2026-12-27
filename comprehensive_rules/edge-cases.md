@@ -1,0 +1,92 @@
+# Edge cases to ask a judge about
+
+Weird interactions that no official ruling settles. Each entry gives the
+question to ask, what the simulator does until a judge answers, and the
+rulings and rules that behaviour rests on, quoted beside it. The effect script
+of each card involved carries the same case in its header.
+
+**Adding an entry:** take the next `EC` number, and add the case to the effect
+scripts too. Quote every source with its Q or rule number, and say what it does
+not cover.
+**When a judge or a new ruling answers:** write the answer, its source and the
+date under the entry, change Status to `Answered`, and fix the simulator if it
+differs.
+
+Status is one of `Open` (assumed, not asked yet), `Asked` or `Answered`.
+
+---
+
+## EC-1: An effect plays Godzilla Earth while Zone 8 is not available
+
+- **Status:** Open
+- **Cards:** EBP04-067 Godzilla Earth, with any effect that plays it, such as
+  EBP03-080 Odo Island
+- **Ask:** Godzilla Earth says "This card can only be played in zone 8." Does
+  that also apply when another card's effect plays it? If my monster is in
+  zone 8, or my opponent's SpaceGodzilla (EBP02-055) blocks it, can the effect
+  not play it at all?
+- **Assumed:** Yes to both. An effect can play it only in zone 8. When zone 8
+  is not available, the effect can't play it.
+- **In the simulator:** not yet. Today only the Play action applies the limit
+  (hunterdurbin/godzilla-sim-issue-tracker#387).
+
+Sources:
+- Japanese card text: 「これはエリア８にしか出現できない。」 It uses 出現, the
+  same verb as plays by effects.
+- Q215 (EBP01-073): "Q: Even when played by another effect or swapped with a
+  card in hand, must this card still meet its appearance conditions? A: Yes, it
+  does." It is about another card, whose condition is not a zone.
+- Q269 (EBP02-055): "Q: If there is a mandatory effect to “play” a card and
+  another effect that says it “cannot be played,” what happens? A: It cannot be
+  played. In general, “cannot” takes priority."
+- Rule 1.3.3: when an effect tells a player to do something and another effect
+  restricts it, the restriction takes precedence.
+
+## EC-2: Engineered Future when the highest-rank card can't be played
+
+- **Status:** Open
+- **Cards:** ESD05-005 Engineered Future, EBP04-067 Godzilla Earth (rank 7)
+- **Ask:** Engineered Future says "play 1 battle card with the highest rank from
+  your discard pile." Godzilla Earth is the only card with the highest rank
+  there, and zone 8 is not available. Do I play nothing, or the card with the
+  next highest rank?
+- **Assumed:** Nothing is played, and Godzilla Earth stays in the discard pile.
+  It is still the highest rank there, so a lower card does not qualify. If
+  another card shares that rank, that one is played.
+- **In the simulator:** not yet
+  (hunterdurbin/godzilla-sim-issue-tracker#387).
+- **Depends on:** EC-1.
+
+Sources:
+- Q269, quoted in EC-1: a mandatory "play" loses to "cannot be played". It does
+  not say whether another card is chosen instead.
+- Rule 1.3.2: "If anything attempts to make a player do something they cannot
+  perform, nothing happens."
+- Q668–Q672, Q706 and Q707 are about Engineered Future. None covers a
+  highest-rank card that can't be played.
+
+## EC-3: Crystal Prison releases Godzilla Earth while Zone 8 is not available
+
+- **Status:** Open
+- **Cards:** EBP05-058 Crystal Prison, EBP04-067 Godzilla Earth, stored after
+  its rank was reduced to 4 or lower
+- **Ask:** Crystal Prison leaves play and says to "play each battle card
+  underneath it, keeping them stacked", in zones I choose. Must Godzilla Earth
+  go to zone 8? If zone 8 is not available, what happens to it and the cards
+  stacked with it?
+- **Assumed:** It can only go to zone 8. When zone 8 is not available, it goes
+  to the discard pile with its stack.
+- **In the simulator:** not yet. Today the release has no zone limit
+  (hunterdurbin/godzilla-sim-issue-tracker#387).
+- **Depends on:** EC-1.
+
+Sources:
+- Q215 and Q269, quoted in EC-1.
+- Q270 (EBP02-055): "Q: Does this effect also prevent cards from being played
+  via effects such as 【Evolution】? A: Yes, it does." So a "cannot be played"
+  effect stops plays by effects.
+- Q728 (EBP05-058): "Q: When this card leaves the strategy zone and the battle
+  cards are played again, can you switch the top and bottom order of the
+  stacked cards? A: No, you may not." It calls the release a play.
+- No ruling says where a stored card goes when it can't be played. The discard
+  pile is our assumption.

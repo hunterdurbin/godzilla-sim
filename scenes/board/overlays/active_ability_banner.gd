@@ -72,7 +72,8 @@ func _ready() -> void:
 
 ## Show the resolving ability: `card_id` is a base id ("EBP04-089"),
 ## `label` is the same summary used on resolution-order choice buttons
-## (e.g. "Inherited Life (Strategy 1)"). Empty card_id hides the banner.
+## (e.g. "Inherited Life (Strategy 1)"), shown in the UI's language. Empty
+## card_id and label hide the banner.
 func show_ability(card_id: String, label: String) -> void:
 	if card_id.is_empty() and label.is_empty():
 		hide_banner()
@@ -80,7 +81,7 @@ func show_ability(card_id: String, label: String) -> void:
 	_card_id = card_id
 	_thumb.texture = OverlayGridUtil.get_choice_thumb(card_id)
 	_thumb.visible = _thumb.texture != null
-	_label.text = label
+	_label.text = CardNames.in_label(label, card_id)
 	visible = true
 
 

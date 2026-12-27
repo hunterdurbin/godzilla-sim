@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/ui/turn_tracker_quit_test.gd" id="1"]
+
+[node name="TurnTrackerQuitTest" type="Node"]
+script = ExtResource("1")

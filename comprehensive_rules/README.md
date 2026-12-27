@@ -25,6 +25,12 @@ Start → Main → Counter → End. Threat = base + rage × 5000. Deck rules liv
 `scripts/cards/deck_validator.gd` (50-card main deck, 4 monsters rank 1–4,
 ≤10 invade-2 cards, …).
 
+## Edge cases — `edge-cases.md`
+
+Weird interactions no ruling settles, kept as questions for a judge, with the
+behaviour the simulator assumes and its sources. When a design has to assume an
+answer, add it there as well as in the effect script.
+
 ## All Together — `all_together/`
 
 The rules for 3+ players at an All Together table are a separate β sheet,
