@@ -15,7 +15,8 @@ GameBoard hosts a listen-server match (`run_listen.sh`).
 # through its relay, forged host -> client RPCs (MultiplayerSync's and
 # NetworkManager's) to the creator, which must refuse them (each creator's
 # refusal lines are printed; a missing one fails). It also sends malformed
-# deck_arrange answers before the real one:
+# deck_arrange answers before the real one, and an action ahead of its answer
+# to every other prompt, which must stay open for that answer:
 MALICIOUS=1 ./tests/harness/run_harness.sh 1 <godot>
 
 # N concurrent games against one server (room-code isolation):

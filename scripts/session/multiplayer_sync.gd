@@ -409,16 +409,17 @@ static func _int_location(loc: Dictionary) -> Dictionary:
 	return loc
 
 
-## Host-side gate for *_resolved RPCs: there must be a pending prompt of this
+## Host-side gate for the RPCs that answer a remote prompt (*_resolved, and
+## submit_action for the action prompt): there must be a pending prompt of this
 ## kind and the sender must be the player it was sent to. On rejection the
 ## pending prompt is left intact (the engine keeps waiting for a valid
 ## answer); honest clients never hit this.
 func _pending_matches(method: String) -> bool:
 	if prompts.kind() != method:
-		push_warning("[Sync] Rejected %s_resolved: no matching pending prompt" % method)
+		push_warning("[Sync] Rejected %s answer: no matching pending prompt" % method)
 		return false
 	if _sender_seat() != prompts.seat():
-		push_warning("[Sync] Rejected %s_resolved: sender %d doesn't own the prompt" % [method, _remote_sender_id()])
+		push_warning("[Sync] Rejected %s answer: sender %d doesn't own the prompt" % [method, _remote_sender_id()])
 		return false
 	return true
 
@@ -723,16 +724,22 @@ func _rpc_rematch_declined() -> void:
 
 # --- Action submission and state sync (real bodies live here) ---
 
-## Client -> Host: submit an action
+## Client -> Host: submit an action, the answer to the action prompt open for
+## the sender's seat. It is taken only while the engine awaits it; refused, the
+## open prompt stays.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_submit_action(action_type: int, params_json: String) -> void:
 	RpcLogger.log_receive("submit_action", 4 + params_json.length())
 	if not net.is_host() or not _session.turn_manager:
 		return
 
-	var sender_player_id := _sender_seat()
-	if sender_player_id != _session.turn_manager.game_state.current_player_id:
-		return # Not their turn
+	if not _pending_matches("action_context"):
+		return
+	# A resync can offer the actions while the engine still resolves the last
+	# one (resync_client).
+	if _session.turn_manager.flow_state != TurnManager.FlowState.AWAITING_ACTION:
+		push_warning("[Sync] Rejected action %d: the engine awaits none" % action_type)
+		return
 
 	var action: CardEnums.ActionType = action_type as CardEnums.ActionType
 	var params: Dictionary = {}
@@ -752,10 +759,11 @@ func _rpc_submit_action(action_type: int, params_json: String) -> void:
 	if not _session.turn_manager.rules_engine.validate_action(_session.turn_manager.game_state, action, params):
 		# Invalid for the current state — ignore; the action context stays
 		# pending so an honest-but-stale client can still answer correctly.
-		push_warning("[Sync] Rejected invalid action %d from player %d (params=%s)" % [action_type, sender_player_id, params_json])
+		push_warning("[Sync] Rejected invalid action %d from player %d (params=%s)" % [action_type, _sender_seat(), params_json])
 		return
+	# Before the engine takes it: submit_action can open the next prompt before
+	# it returns.
 	prompts.clear()
-
 	_session.turn_manager.submit_action(action, params)
 
 
