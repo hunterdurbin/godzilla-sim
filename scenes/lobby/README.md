@@ -41,6 +41,12 @@ and PublicLobby) is the lobbies' one deck exchange
   pick for that).
 - **Who sees what:** the owner reads the exact reason (`problem_text()`);
   the other machine is sent only a `DeckCheck.State`, never the reason.
+- **Play vs Bot** (PublicLobby) is for waiting for an opponent: a relay
+  host's button is disabled while one is connected, because their deck
+  arrives at this lobby's `LobbyDecks`. An opponent who joins during a bot
+  game is asked for their deck when the host is back. A dedicated server's
+  room keeps the decks itself and holds START meanwhile (BUSY / READY). Both:
+  disabled while the player's own deck is refused.
 - Hosting a saved match (Extras) exchanges no decks: that host has no
   `LobbyDecks`, never answers, and refuses nothing.
 

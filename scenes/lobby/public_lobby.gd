@@ -297,6 +297,7 @@ func _on_player_disconnected(_peer_id: int) -> void:
 	_is_hosting = false
 	_is_joining = false
 	play_bot_button.visible = false
+	_update_play_bot_button()
 	_lock_lobby_controls(false)
 
 
@@ -320,9 +321,17 @@ func _refresh_room() -> void:
 	if not _in_room():
 		return
 	deck_select.set_disabled(not decks.own_refused())
-	play_bot_button.disabled = decks.own_refused()
+	_update_play_bot_button()
 	decks.show_status(status_label, _room_status())
 	_try_auto_start()
+
+
+## Play vs Bot is for waiting for an opponent. A relay host with one connected
+## stays in the lobby: its LobbyDecks receives their deck. A dedicated
+## server's room keeps the decks and holds START meanwhile (BUSY / READY).
+func _update_play_bot_button() -> void:
+	play_bot_button.disabled = decks.own_refused() \
+			or (NetworkManager.is_host() and NetworkManager.opponent_connected)
 
 
 ## Creating, joining or in a room. A relay host's room outlives its joiner

@@ -131,6 +131,63 @@ func test_a_refused_host_picks_another_deck_in_the_same_room() -> void:
 	assert_bool(_picker_locked()).is_true()
 
 
+## Play vs Bot is for waiting for an opponent: a relay host with one connected
+## stays in the lobby, where the opponent's next deck arrives.
+func test_a_relay_host_with_an_opponent_connected_cannot_start_a_bot_game() -> void:
+	_host_waiting()
+	assert_bool(_bot_button().visible).is_true()
+	assert_bool(_bot_button().disabled).is_false()
+
+	_opponent_joins()
+	assert_bool(_bot_button().disabled).is_true()
+
+	_receive(Decks.too_small())
+	assert_bool(_bot_button().disabled).is_true()
+
+
+func test_the_bot_game_is_offered_again_once_the_opponent_left() -> void:
+	_host_waiting()
+	_opponent_joins()
+	_receive(Decks.too_small())
+
+	NetworkManager.opponent_connected = false
+	_lobby.scene._on_player_disconnected(2)
+
+	assert_bool(_bot_button().disabled).is_false()
+
+
+## Back from a bot game: the lobby is built anew over the live room.
+func test_a_host_back_from_a_bot_game_has_the_button_right(opponent_connected: bool,
+		_test_parameters := [[true], [false]]) -> void:
+	_lobby.connect_as(NetworkManager.Mode.ONLINE_HOST, "unrestricted")
+	NetworkManager.opponent_connected = opponent_connected
+	NetworkManager.is_public_room = true
+	DecklistManager.select_deck_for_player(0, LEGAL)
+
+	var back := LobbySetup.new(self, PATH, StillLobby)
+	var button: Button = back.scene.play_bot_button
+	var shown := button.visible
+	var disabled := button.disabled
+	back.restore()
+
+	assert_bool(shown).is_true()
+	assert_bool(disabled).is_equal(opponent_connected)
+
+
+## The server's room keeps the decks and holds START while the host is in a
+## bot game (BUSY / READY), so nothing is missed there.
+func test_a_server_rooms_host_may_play_a_bot_with_an_opponent_connected() -> void:
+	_lobby.pick(LEGAL)
+	_lobby.connect_as(NetworkManager.Mode.ONLINE, "unrestricted")
+	_lobby.scene._is_hosting = true
+	_lobby.scene._on_seated("ROOM", 0)
+
+	_lobby.scene._on_lobby_update({"opponent_connected": true, "you_deck": 1.0, "opponent_deck": 2.0})
+
+	assert_bool(_bot_button().visible).is_true()
+	assert_bool(_bot_button().disabled).is_false()
+
+
 ## A dedicated server's room: the LOBBY message carries both states.
 func test_a_server_room_refusal_reads_the_same() -> void:
 	_lobby.pick(LEGAL)
@@ -160,6 +217,22 @@ func _host(format: String = "unrestricted", deck_name: String = LEGAL) -> void:
 	_lobby.decks.opponent_joined()
 
 
+## Hosting a relay room nobody has joined, as after Create Lobby.
+func _host_waiting() -> void:
+	_lobby.pick(LEGAL)
+	_lobby.connect_as(NetworkManager.Mode.ONLINE_HOST, "unrestricted")
+	NetworkManager.opponent_connected = false
+	_lobby.scene._is_hosting = true
+	_bot_button().visible = true
+	_lobby.decks.pick(LEGAL)
+
+
+func _opponent_joins() -> void:
+	NetworkManager.opponent_connected = true
+	_lobby.decks.opponent_joined()
+	_lobby.scene._refresh_room()
+
+
 ## Joined a room, its host asking for our deck.
 func _join(deck_name: String) -> void:
 	_lobby.pick(deck_name)
@@ -179,3 +252,7 @@ func _starts() -> int:
 
 func _picker_locked() -> bool:
 	return _lobby.scene.deck_select._picker_button.disabled
+
+
+func _bot_button() -> Button:
+	return _lobby.scene.play_bot_button
