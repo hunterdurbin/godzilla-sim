@@ -254,6 +254,14 @@ _Avoid_: Rage counter, rage token
 The match as one screen shows it: each seat's player and the numbers drawn on its board (counter power, threat level, the cost and power modifiers, the badges), whose turn it is, the turn number and phase, and what the turn player can play now. The host's screen reads it from the game it runs; another player's screen from the last state the host sent it. Either way the board asks the same questions.
 _Avoid_: Client cache, snapshot (for the whole view), board state
 
+**Total breakdown**:
+One seat's counter power or threat total shown as its shares on the board, in board order, each with the total so far, ending at the total itself. It shows how the total adds up; why one card's number is what it is belongs to that card's own modifiers.
+_Avoid_: Tooltip, accumulator, total popup
+
+**Share**:
+One board location's part of a seat's total in a Total breakdown: a battle card's counter power if it engages (0 if it does not), an "add to your total" bonus, the monster's threat level, the rage. A seat's total is the sum of its shares.
+_Avoid_: Contribution (engaging is what adds counter power to the total), term, addend
+
 ## Learning
 
 **Tutorial**:
@@ -353,6 +361,13 @@ player, to the host's own board for a seat played there, and to nobody for a
 bot or a lesson's scripted seat. The host's board only shows what it hands
 to the seats played there (ADR 0014).
 _Avoid_: Host board (for the flow), game driver, match runner
+
+**Remote prompt**:
+What the host is waiting for a remote seat to answer: an engine choice, that
+seat's game action, or an advance confirmation. At most one is open at a time.
+It stays open until the seat gives a legal answer, and is sent again when that
+player reconnects.
+_Avoid_: Pending interaction, remote request
 
 **Declining a rematch**:
 Leaving the room once the match is over. There is no other way to refuse: a

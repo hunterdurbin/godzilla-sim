@@ -90,6 +90,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var lobby_bot: LobbyBotController = $LobbyBotController
 ## scenes/board/modules/README.md, `gamepad_board_nav.gd` row.
 @onready var nav: GamepadBoardNav = $GamepadBoardNav
+## scenes/board/modules/README.md, `total_breakdown_badges.gd` row.
+@onready var total_breakdown_badges: TotalBreakdownBadges = $TotalBreakdownBadges
 ## Spotlight / controller-nav name table (public: the lesson runner reads it).
 @onready var board_targets: BoardTargets = $BoardTargets
 @onready var board_editor_overlay: BoardEditorOverlayUI = $BoardEditorOverlay
@@ -873,9 +875,8 @@ func _sync_boards() -> void:
 		if seat == held:
 			continue
 		var d := displays[seat]
-		player_boards[seat].sync_to_state(d.player, d.cp_mod, d.threat_mod, d.zone_cp_mods,
-				d.strategy_cp_mods, d.zone_rank_mods, d.monster_cp_mod, d.hand_rank_mods,
-				d.hand_power_mods, d.badge_marks)
+		player_boards[seat].sync_to_state(d.player, d.cp_shares, d.threat_shares, d.zone_rank_mods,
+				d.hand_rank_mods, d.hand_power_mods)
 	if mobile.is_mobile_layout:
 		mobile.sync_cp_tray(displays)
 	layout.position_hands.call_deferred()

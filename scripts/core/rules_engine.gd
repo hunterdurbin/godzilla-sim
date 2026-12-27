@@ -448,9 +448,13 @@ func compute_counter_numbers(state: GameState) -> Dictionary:
 ## `counterer`'s counter numbers against `defender`'s monster:
 ## {total_cp, threat, rage_threat, effect_threat, immunity_threshold,
 ## prevented, gap, lands}. The one place the counter terms are summed: the
-## bots and the board's CP/threat numbers read it too. The effects are
-## evaluated as of `counterer`'s counter phase (EffectQueries.in_counter_view)
-## from any phase or turn, so turn-gated effects and the counter-phase-only
+## bots and the board's CP/threat numbers read it too. The totals are the
+## Total breakdown's (TotalBreakdown, reached through the injected queries:
+## `q.totals`): total_cp is the sum of the counterer's counter power Shares
+## (a battle card that cannot engage, 5.16.1, adds 0), threat the sum of the
+## defender's threat level Shares. The effects are evaluated as of
+## `counterer`'s counter phase (EffectQueries.in_counter_view) from any
+## phase or turn, so turn-gated effects and the counter-phase-only
 ## engagement restriction apply as they will in that counter. The game state
 ## is not changed. A null `q` gives the printed numbers. `projected_cp` is CP
 ## a caller expects the counterer to add before that counter (the KAIJU
@@ -468,10 +472,10 @@ static func counter_numbers(q: EffectQueries, counterer: PlayerState, defender: 
 	var prevented := false
 	if q:
 		var terms: Dictionary = q.in_counter_view(counterer.player_id,
-				func() -> Dictionary: return _effect_terms(q, counterer.player_id, defender.player_id, total_cp))
+				func() -> Dictionary: return _effect_terms(q, counterer.player_id, defender.player_id, projected_cp))
 		total_cp = terms["total_cp"]
-		effect_threat = terms["effect_threat"]
-		threat += effect_threat
+		effect_threat = int(terms["threat"]) - threat
+		threat = terms["threat"]
 		immunity_threshold = terms["immunity_threshold"]
 		prevented = terms["prevented"]
 	return {
@@ -491,14 +495,11 @@ static func counter_numbers(q: EffectQueries, counterer: PlayerState, defender: 
 
 ## The effect terms of counter_numbers, read inside the counterer's view.
 static func _effect_terms(q: EffectQueries, counterer_id: int, defender_id: int,
-		printed_cp: int) -> Dictionary:
-	# Battle cards that cannot engage (5.16.1) add nothing: their whole
-	# counter power comes back out.
-	var total_cp: int = printed_cp + q.get_counter_power_modifier(counterer_id) \
-			- q.get_non_engaging_cp(counterer_id)
+		projected_cp: int) -> Dictionary:
+	var total_cp: int = TotalBreakdown.sum(q.totals.cp(counterer_id)) + projected_cp
 	return {
 		"total_cp": total_cp,
-		"effect_threat": q.get_threat_level_modifier(defender_id),
+		"threat": TotalBreakdown.sum(q.totals.threat(defender_id)),
 		"immunity_threshold": q.get_counter_immunity_threshold(defender_id),
 		# Full counter prevention (e.g. EBP04-014/031/032): no retreat, no rank
 		# up — counter simply doesn't happen. Distinct from counter immunity

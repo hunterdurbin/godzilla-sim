@@ -31,7 +31,7 @@ func _colored(card: Dictionary, color: int) -> Dictionary:
 
 
 func _threat(handler: EffectHandler, pid: int = 0) -> int:
-	return handler.queries.get_effective_threat_level(pid)
+	return handler.get_effective_threat_level(pid)
 
 
 func _phase_start(state: GameState, handler: EffectHandler, phase: CardEnums.GamePhase) -> void:
@@ -304,10 +304,10 @@ func test_ebp05_009_odd_zone_threat_even_zone_counter_power() -> void:
 	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-009"), "monster_zone": 3}})
 	var handler := _handler(state)
 	assert_int(_threat(handler)).is_equal(25000)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 	state.players[0].monster_zone = 4
 	assert_int(_threat(handler)).is_equal(20000)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(5000)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(5000)
 
 
 func test_ebp05_009_enter_in_zones_1_to_5_lowers_opponent_rage() -> void:

@@ -381,7 +381,7 @@ func _grouped_section_entries(entries: Array, stats: Array) -> Array:
 			"source": str(e.get("source", "")),
 			"source_name": str(e.get("source_name", "")),
 			"opp": bool(e.get("opp", false)),
-			"src_loc": str(e.get("src_loc", "")),
+			"src_loc": BoardLocation.read(e.get("src_loc")),
 			"zones": [],
 		}
 		if zone >= 0:
@@ -538,20 +538,20 @@ func _row_detail_text(group: Dictionary) -> String:
 			for z in zones:
 				nums.append(str(int(z) + 1))
 			parts.append(tr("STR_ZOOM_MOD_ZONES_FMT").format({"LIST": ", ".join(nums)}))
-	var loc := _source_location_text(str(group["src_loc"]))
+	var loc := _source_location_text(group["src_loc"])
 	if not loc.is_empty():
 		parts.append(loc)
 	return " · ".join(parts)
 
 
-## "z<idx>" / "monster" / "strategy" -> localized board-location text.
-func _source_location_text(src_loc: String) -> String:
-	if src_loc.begins_with("z") and src_loc.length() > 1 and src_loc.substr(1).is_valid_int():
-		return tr("STR_ZOOM_MOD_ZONE_FMT").format({"N": src_loc.substr(1).to_int() + 1})
-	match src_loc:
-		"monster":
+## A source's BoardLocation -> localized board-location text ("" off the board).
+func _source_location_text(src_loc: Dictionary) -> String:
+	match BoardLocation.area_of(src_loc):
+		BoardLocation.AREA_ZONE:
+			return tr("STR_ZOOM_MOD_ZONE_FMT").format({"N": BoardLocation.index_of(src_loc) + 1})
+		BoardLocation.AREA_MONSTER:
 			return tr("STR_ZOOM_MOD_SRC_MONSTER")
-		"strategy":
+		BoardLocation.AREA_STRATEGY:
 			return tr("STR_ZOOM_MOD_SRC_STRATEGY")
 	return ""
 

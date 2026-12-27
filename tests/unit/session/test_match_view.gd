@@ -51,6 +51,13 @@ func _state() -> GameState:
 	})
 
 
+static func _places(shares: Array) -> Array:
+	var out: Array = []
+	for share: Dictionary in shares:
+		out.append(share["loc"])
+	return out
+
+
 ## The host: a session running `state`'s match.
 func _host_session(state: GameState) -> GameSession:
 	_host = SessionTree.new(self)
@@ -117,12 +124,15 @@ func _assert_same_seats(viewer: int, older_host: bool = false) -> void:
 		assert_dict(_plain(client_displays[seat].values()) as Dictionary) \
 				.is_equal(_plain(host_displays[seat].values()) as Dictionary)
 		_assert_same_player(client_displays[seat].player, host_displays[seat].player, seat == viewer)
-		assert_int(client_view.threat_mod(seat)).is_equal(host_view.threat_mod(seat))
+		assert_int(client_view.threat_total(seat)).is_equal(host_view.threat_total(seat))
+		assert_int(client_displays[seat].cp_total()).is_equal(host_displays[seat].cp_total())
+		assert_int(client_displays[seat].threat_total()).is_equal(host_displays[seat].threat_total())
 	# Something to compare: the numbers moved.
-	assert_int(host_displays[0].threat_mod).is_equal(5000)
+	var seat0 := host_displays[0]
+	assert_int(seat0.threat_total()).is_equal(seat0.player.get_threat_level() + 5000)
 	assert_int(int(host_displays[0].hand_rank_mods[0])).is_equal(-3)
 	assert_int(int(host_displays[0].hand_power_mods[1])).is_equal(6000)
-	assert_int(int(host_displays[0].zone_cp_mods[7])).is_equal(3000)
+	assert_int(TotalBreakdown.zone_cp_mods(seat0.cp_shares)[7]).is_equal(3000)
 
 
 func test_both_adapters_offer_the_turn_seat_what_the_rules_allow() -> void:
@@ -155,11 +165,10 @@ func test_both_adapters_offer_the_turn_seat_what_the_rules_allow() -> void:
 		assert_array(_plain(client.match.battle_zones(0, card_id)) as Array).is_equal(_plain(zones[card_id]) as Array)
 
 
-## At an All Together table the wire still carries two seats (online All
-## Together, hunterdurbin/godzilla-sim-issue-tracker#236), so the client
-## takes a snapshot widened to every seat as such a wire would carry it,
-## from the host's own per-seat queries; both adapters then answer the same
-## for every seat, seat 2's counter labels the host's silent no-label values.
+## At an All Together table the wire carries every seat (the Total
+## breakdowns and per-seat lists; online All Together,
+## hunterdurbin/godzilla-sim-issue-tracker#236, is still to come): both
+## adapters answer the same for every seat.
 func test_both_adapters_show_every_seat_of_an_all_together_table_the_same() -> void:
 	var state := States.make_table(3, {
 		"p0": {"current_monster": Real.instance("EBP01-014", 1), "rage": 1,
@@ -173,30 +182,6 @@ func test_both_adapters_show_every_seat_of_an_all_together_table_the_same() -> v
 	var viewer := 0
 	var host_sync: MultiplayerSync = host.get_node("MultiplayerSync")
 	var data: Dictionary = host_sync._serialize_game_state(viewer)
-	var q := _tm.effect_handler.queries
-	var players: Array = []
-	var zone_rank: Array = []
-	var hand_rank: Array = []
-	var hand_power: Array = []
-	var breakdowns: Dictionary = data["modifier_breakdowns"]
-	for seat in range(state.players.size()):
-		var pd := StateCodec.serialize_player_state(state.players[seat])
-		if seat != viewer:
-			pd.erase("hand")
-		players.append(pd)
-		zone_rank.append(q.get_zone_rank_modifiers(seat))
-		hand_rank.append(host.compute_hand_rank_mods(state.players[seat]))
-		hand_power.append(host.compute_hand_power_mods(state.players[seat]))
-		if seat >= 2:
-			(breakdowns["zone_cp"] as Array).append(ModifierBreakdown.in_cp_view(q, seat,
-					func() -> Array: return q.get_zone_cp_breakdown(seat)))
-			(breakdowns["threat"] as Array).append(ModifierBreakdown.in_threat_view(q, seat,
-					func() -> Array: return q.get_threat_level_breakdown(seat)))
-			(breakdowns["zone_total_cp"] as Array).append(ModifierBreakdown.zone_total_cp(q, seat))
-	data["players"] = players
-	data["zone_rank_modifiers"] = zone_rank
-	data["hand_rank_modifiers"] = hand_rank
-	data["hand_power_modifiers"] = hand_power
 	var client := ClientMatchView.new()
 	client.apply_snapshot(bytes_to_var(var_to_bytes(data)), viewer)
 
@@ -210,8 +195,9 @@ func test_both_adapters_show_every_seat_of_an_all_together_table_the_same() -> v
 		_assert_same_player(client_displays[seat].player, host_displays[seat].player, seat == viewer)
 	# Seat 2's labels are the engine's too (hunterdurbin/godzilla-sim-issue-tracker#233):
 	# its EBP01-017 in zone 8 counts.
-	assert_int(host_displays[2].cp_mod).is_equal(3000)
-	assert_int(host_displays[2].zone_cp_mods[7]).is_equal(3000)
+	var seat2 := host_displays[2]
+	assert_int(seat2.cp_total() - seat2.player.get_total_counter_power()).is_equal(3000)
+	assert_int(TotalBreakdown.zone_cp_mods(seat2.cp_shares)[7]).is_equal(3000)
 
 
 func test_both_adapters_zoom_a_zone_card_the_same() -> void:
@@ -231,9 +217,9 @@ func test_the_host_shows_counter_labels_for_every_seat() -> void:
 	var displays := host.match.seat_displays()
 
 	assert_int(displays.size()).is_equal(3)
-	assert_int(displays[2].cp_mod).is_equal(0)
-	assert_int(displays[2].threat_mod).is_equal(0)
-	assert_int(displays[2].zone_cp_mods.size()).is_equal(8)
+	assert_int(displays[2].cp_total()).is_equal(0)
+	assert_int(displays[2].threat_total()).is_equal(state.players[2].get_threat_level())
+	assert_array(_places(displays[2].threat_shares)).is_equal([BoardLocation.monster(2), BoardLocation.rage(2)])
 	assert_object(displays[2].player).is_same(state.players[2])
 
 
@@ -266,15 +252,18 @@ func test_the_client_sizes_itself_from_the_snapshot() -> void:
 	for p in state.players:
 		players.append(StateCodec.serialize_player_state(p))
 
-	view.apply_snapshot({"current_player_id": 2, "players": players, "cp_modifiers": [1000, 0]}, 0)
+	var bonus := [TotalBreakdown.make(BoardLocation.monster(0), TotalBreakdown.KIND_CP_TOTAL,
+			state.players[0].current_monster, 1000, [])]
+	view.apply_snapshot({"current_player_id": 2, "players": players,
+		"total_breakdowns": {"cp": [bonus, []], "threat": []}}, 0)
 
 	assert_int(view.seat_count()).is_equal(3)
 	assert_int(view.current_seat()).is_equal(2)
 	var displays := view.seat_displays()
 	assert_int(displays.size()).is_equal(3)
-	assert_int(displays[0].cp_mod).is_equal(1000)
-	assert_int(displays[2].cp_mod).is_equal(0) # past the list: the host's no-label value
-	assert_array(displays[2].zone_cp_mods).is_empty()
+	assert_int(displays[0].cp_total()).is_equal(1000)
+	assert_array(displays[2].cp_shares).is_empty() # past the list: no engine numbers
+	assert_int(displays[2].cp_total()).is_equal(0)
 
 
 func test_the_client_view_resets_itself_on_match_reset() -> void:
@@ -289,7 +278,7 @@ func test_the_client_view_resets_itself_on_match_reset() -> void:
 	assert_array(view.player(0).hand).is_empty()
 	assert_int(view.turn_number()).is_equal(1) # the last match's, until the next broadcast
 	assert_dict(view.playable()).is_empty()
-	assert_int(view.seat_displays()[0].threat_mod).is_equal(0)
+	assert_array(view.seat_displays()[0].threat_shares).is_empty()
 	assert_bool(view.gradients_applied).is_false()
 
 

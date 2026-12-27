@@ -226,14 +226,14 @@ func clear_broadcast_buffers() -> void:
 	pending_flights.clear()
 
 
-## The viewer-independent parts of the state message — the board's counter
-## labels/badges and modifier breakdowns — so a broadcast computes them once
-## for every peer.
+## The viewer-independent parts of the state message — every seat's Total
+## breakdowns (the counter labels, CP / threat badges and chips) and the
+## modifier breakdowns — so a broadcast computes them once for every peer.
 func _shared_state_numbers() -> Dictionary:
 	var tm: TurnManager = _session.turn_manager
 	var eh := tm.effect_handler
 	return {
-		"labels": _session.compute_counter_label_mods(),
+		"totals": _session.compute_total_breakdowns(),
 		"breakdowns": ModifierBreakdown.build_board(eh, tm.game_state) if eh else {},
 	}
 
@@ -244,7 +244,14 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 	var eh := tm.effect_handler
 	if shared.is_empty():
 		shared = _shared_state_numbers()
-	var label_mods: Dictionary = shared["labels"]
+	var seats := gs.players.size()
+	var zone_rank: Array = []
+	var hand_rank: Array = []
+	var hand_power: Array = []
+	for i in range(seats):
+		zone_rank.append(eh.queries.get_zone_rank_modifiers(i) if eh else [])
+		hand_rank.append(_session.compute_hand_rank_mods(gs.players[i]) if eh else [])
+		hand_power.append(_session.compute_hand_power_mods(gs.players[i]) if eh else [])
 	var data := {
 		"state_version": _state_version,
 		"current_player_id": gs.current_player_id,
@@ -253,19 +260,15 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 		"turn_number": gs.turn_number,
 		"is_game_over": tm.is_game_over,
 		"players": [],
-		"cp_modifiers": label_mods["cp"],
-		"threat_modifiers": label_mods["threat"],
-		"zone_cp_modifiers": label_mods["zone_cp"],
-		"strategy_cp_modifiers": label_mods["strategy_cp"],
-		"zone_rank_modifiers": [eh.queries.get_zone_rank_modifiers(0) if eh else [], eh.queries.get_zone_rank_modifiers(1) if eh else []],
-		"hand_rank_modifiers": [_session.compute_hand_rank_mods(gs.players[0]) if eh else [], _session.compute_hand_rank_mods(gs.players[1]) if eh else []],
-		"hand_power_modifiers": [_session.compute_hand_power_mods(gs.players[0]) if eh else [], _session.compute_hand_power_mods(gs.players[1]) if eh else []],
-		"monster_cp_modifiers": label_mods["monster_cp"],
+		"total_breakdowns": shared["totals"],
+		"zone_rank_modifiers": zone_rank,
+		"hand_rank_modifiers": hand_rank,
+		"hand_power_modifiers": hand_power,
 		"modifier_breakdowns": ModifierBreakdown.build_all(eh, gs, viewer_id, shared["breakdowns"]) if eh else {},
 		"player_names": Array(gs.player_names),
 		"first_player_id": _session.first_player_id,
 	}
-	for i in range(2):
+	for i in range(seats):
 		var pd := StateCodec.serialize_player_state(gs.players[i])
 		if i != viewer_id:
 			# Strip hand and monster deck data for opponent — hand_count /

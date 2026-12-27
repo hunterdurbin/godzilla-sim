@@ -1131,23 +1131,16 @@ func sync_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
 		return
 	if displays.is_empty():
 		displays = _session.match.seat_displays()
-	var states: Array[PlayerState] = [null, null]
-	var cp_mods: Array[int] = [0, 0]
-	var threat_mods: Array[int] = [0, 0]
-	for pid in range(mini(2, displays.size())):
-		states[pid] = displays[pid].player
-		cp_mods[pid] = displays[pid].cp_mod
-		threat_mods[pid] = displays[pid].threat_mod
 	var lid: int = _table.viewer()
 	# Head-to-head only (an All Together table has no mobile layout); -1
-	# before the view is bound, which must not wrap to the last state.
+	# before the view is bound, which must not wrap to the last seat.
 	var oid: int = _table.head_to_head_opponent_seat(lid)
-	if states[lid]:
-		_mobile_cp_local_cp_label.text = NumberFormat.thousands(states[lid].get_total_counter_power() + cp_mods[lid])
-		_mobile_cp_local_threat_label.text = NumberFormat.thousands(states[lid].get_threat_level() + threat_mods[lid])
-	if oid >= 0 and states[oid]:
-		_mobile_cp_opp_cp_label.text = NumberFormat.thousands(states[oid].get_total_counter_power() + cp_mods[oid])
-		_mobile_cp_opp_threat_label.text = NumberFormat.thousands(states[oid].get_threat_level() + threat_mods[oid])
+	if lid >= 0 and lid < displays.size() and displays[lid].player:
+		_mobile_cp_local_cp_label.text = NumberFormat.thousands(displays[lid].cp_total())
+		_mobile_cp_local_threat_label.text = NumberFormat.thousands(displays[lid].threat_total())
+	if oid >= 0 and oid < displays.size() and displays[oid].player:
+		_mobile_cp_opp_cp_label.text = NumberFormat.thousands(displays[oid].cp_total())
+		_mobile_cp_opp_threat_label.text = NumberFormat.thousands(displays[oid].threat_total())
 
 
 func _apply_mobile_hand_button_stacks() -> void:

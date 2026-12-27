@@ -1,15 +1,14 @@
 class_name CardSearch
 extends RefCounted
 
-## The deck builder's card-search grammar as a reusable static utility
-## (used by the F4 board editor pool; the deck builder keeps its own copy
-## because its fuzzy trait matching is printing/game-mode aware).
+## The card search: the deck builder's pool filter and the F4 board editor's
+## pool both parse and match through here.
 ##
 ## Grammar: comma-separated criteria, ANDed. Each criterion is either a
 ## numeric compare `[field][op][int]` (op ∈ >=, <=, !=, ==, =, >, <; field
 ## aliases below; no field = any numeric field) or a fuzzy substring match
-## over name / id / description / traits / common_names. A leading `!`
-## negates the criterion.
+## over name / id / description / traits (with their search aliases) /
+## common_names. A leading `!` negates the criterion.
 
 const _FIELD_ALIASES := {
 	"c": "cp", "cp": "cp", "counter": "cp", "power": "cp", "counterpower": "cp",
@@ -42,9 +41,11 @@ static func parse(raw: String) -> Array:
 	return criteria
 
 
-static func matches(card: Dictionary, criteria: Array) -> bool:
+## True when `card` meets every parsed criterion. `printing` picks which
+## printing's traits are searched (CardData.printing_for_format).
+static func matches(card: Dictionary, criteria: Array, printing := "en") -> bool:
 	for criterion in criteria:
-		var matched: bool = _evaluate(card, criterion)
+		var matched: bool = _evaluate(card, criterion, printing)
 		if criterion.get("negate", false):
 			matched = not matched
 		if not matched:
@@ -78,7 +79,7 @@ static func _try_parse_compare(token: String) -> Dictionary:
 	return {"type": "compare", "field": field, "op": op_str, "value": rhs.to_int()}
 
 
-static func _evaluate(card: Dictionary, criterion: Dictionary) -> bool:
+static func _evaluate(card: Dictionary, criterion: Dictionary, printing: String) -> bool:
 	match str(criterion.get("type", "")):
 		"compare":
 			var field: String = criterion.get("field", "any")
@@ -93,7 +94,7 @@ static func _evaluate(card: Dictionary, criterion: Dictionary) -> bool:
 				return false
 			return _compare_int(_card_field(card, field), op, value)
 		"fuzzy":
-			return _matches_fuzzy(card, criterion.get("needle", ""))
+			return _matches_fuzzy(card, criterion.get("needle", ""), printing)
 	return false
 
 
@@ -124,16 +125,19 @@ static func _compare_int(lhs: int, op: String, rhs: int) -> bool:
 	return false
 
 
-static func _matches_fuzzy(card: Dictionary, needle: String) -> bool:
+static func _matches_fuzzy(card: Dictionary, needle: String, printing: String) -> bool:
 	if str(card.get("name", "")).to_lower().contains(needle):
 		return true
 	if str(card.get("id", "")).to_lower().contains(needle):
 		return true
 	if str(card.get("description", "")).to_lower().contains(needle):
 		return true
-	for t in card.get("traits", []):
+	for t in CardData.get_printed_field(card, "traits", printing, []):
 		if CardEnums.trait_to_string(t).to_lower().contains(needle):
 			return true
+		for alias in CardEnums.trait_search_aliases(t):
+			if String(alias).contains(needle):
+				return true
 	for cn in card.get("common_names", []):
 		if String(cn).to_lower().contains(needle):
 			return true
