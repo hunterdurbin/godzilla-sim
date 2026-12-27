@@ -250,7 +250,8 @@ func _on_join_finished(joining: String, err: Error) -> void:
 	var newer := status_label.text != joining
 	if err != OK:
 		_open_lobby(status_label.text if newer else tr("STR_PUBLIC_JOIN_FAILED_FMT") % err)
-		_fetch_rooms()
+		if not newer:
+			_fetch_rooms() # its own message would replace a newer one
 	elif not newer:
 		status_label.text = tr("STR_ONLINE_CONNECTING_HOST")
 

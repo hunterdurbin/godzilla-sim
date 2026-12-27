@@ -11,15 +11,16 @@ const SMALL := LobbySetup.SMALL
 const PATH := "res://scenes/lobby/PublicLobby.tscn"
 
 
-## Counts the match starts and lists no rooms.
+## Counts the match starts and the room list requests, and lists no rooms.
 class StillLobby extends "res://scenes/lobby/public_lobby.gd":
 	var starts: int = 0
+	var room_fetches: int = 0
 
 	func _start_match() -> void:
 		starts += 1
 
 	func _fetch_rooms() -> void:
-		pass
+		room_fetches += 1
 
 
 var _lobby: LobbySetup
@@ -196,8 +197,11 @@ func test_a_finished_join_keeps_a_newer_message() -> void:
 	assert_str(_lobby.status()).is_equal(tr("STR_ONLINE_CONNECTING_HOST"))
 
 	var message := _leave_by("mismatch")
+	var fetches: int = _lobby.scene.room_fetches
 	_lobby.scene._on_join_finished(tr("STR_PUBLIC_JOINING_FMT") % "ROOM", ERR_CANT_CONNECT)
 	_assert_lobby_open(message)
+	# A new room list would replace the message with its own.
+	assert_int(_lobby.scene.room_fetches).is_equal(fetches)
 
 
 ## The room list may arrive once the player is in a room.
