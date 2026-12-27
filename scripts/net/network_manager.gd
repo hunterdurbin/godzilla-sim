@@ -38,8 +38,9 @@ var GAME_VERSION: String = ProjectSettings.get_setting("application/config/versi
 ## on this; LAN is unaffected either way.
 const USE_DEDICATED_SERVER: bool = false
 
-const RELAY_HOST: String = "godzillatcg.com"
-const RELAY_PORT: int = 12090
+## The WebSocket relay. Variables so tests can retarget localhost.
+var relay_host: String = "godzillatcg.com"
+var relay_port: int = 12090
 ## Dedicated game server (replaces the relay for online play). One server
 ## runs per release channel — the HELLO handshake version-gates clients, so
 ## each build targets its own channel's port. Variables so tests/dev can
@@ -63,6 +64,8 @@ var _room_code: String = ""
 ## (private/LAN). On the wire to the relay and the dedicated server (room
 ## query `mode=`, CREATE/START/rooms-list `"mode"`) it keeps the name `mode`:
 ## the relay runs outside this repo and reads that key.
+## Every way into a room sets it with is_public_room (_set_room_format), so
+## none starts with an earlier room's.
 var format: String = ""
 var is_public_room: bool = false
 var bot_config: BotConfig = BotConfig.normal()
@@ -179,6 +182,13 @@ func change_scene(path: String) -> void:
 	tree.call_deferred("change_scene_to_file", path)
 
 
+## The room being entered has this format and listing; "" and false for LAN
+## and private rooms, and when a room could not be entered.
+func _set_room_format(p_format: String = "", p_is_public: bool = false) -> void:
+	format = p_format
+	is_public_room = p_is_public
+
+
 # --- LAN ---
 
 func host_game(port: int = DEFAULT_PORT) -> Error:
@@ -191,6 +201,7 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 
+	_set_room_format()
 	mode = Mode.HOST
 	host_peer_id = 1
 	local_player_id = 0
@@ -209,6 +220,7 @@ func join_game(ip: String, port: int = DEFAULT_PORT) -> Error:
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
+	_set_room_format()
 	mode = Mode.CLIENT
 	host_peer_id = 1
 	return OK
@@ -220,8 +232,9 @@ func join_game(ip: String, port: int = DEFAULT_PORT) -> Error:
 ## returns the room code to share with the opponent.
 func host_online() -> Error:
 	_room_code = _generate_room_code()
+	_set_room_format()
 	var relay_peer := RelayMultiplayerPeer.new()
-	var url := "ws://%s:%d/%s" % [RELAY_HOST, RELAY_PORT, _room_code]
+	var url := "ws://%s:%d/%s" % [relay_host, relay_port, _room_code]
 	var err := relay_peer.connect_as_host(url)
 	if err != OK:
 		return err
@@ -254,11 +267,10 @@ func host_online() -> Error:
 ## p_format: a FormatValidator.FORMATS id (e.g. "rumble_west", "unrestricted")
 func host_public(p_format: String = "rumble_west") -> Error:
 	_room_code = _generate_room_code()
-	format = p_format
-	is_public_room = true
+	_set_room_format(p_format, true)
 	var relay_peer := RelayMultiplayerPeer.new()
 	var host_name := ChatFilter.filter(GameSettings.player_name).uri_encode()
-	var url := "ws://%s:%d/%s?public=true&version=%s&name=%s&mode=%s" % [RELAY_HOST, RELAY_PORT, _room_code, GAME_VERSION, host_name, format.uri_encode()]
+	var url := "ws://%s:%d/%s?public=true&version=%s&name=%s&mode=%s" % [relay_host, relay_port, _room_code, GAME_VERSION, host_name, format.uri_encode()]
 	var err := relay_peer.connect_as_host(url)
 	if err != OK:
 		return err
@@ -297,7 +309,7 @@ func fetch_public_rooms(p_format: String = "") -> Array:
 	if USE_DEDICATED_SERVER:
 		url = "http://%s:%d/rooms?version=%s" % [server_host, server_port + 1, GAME_VERSION]
 	else:
-		url = "http://%s:%d/rooms?version=%s" % [RELAY_HOST, RELAY_PORT, GAME_VERSION]
+		url = "http://%s:%d/rooms?version=%s" % [relay_host, relay_port, GAME_VERSION]
 	if not p_format.is_empty():
 		url += "&mode=%s" % p_format.uri_encode()
 	var err := http.request(url)
@@ -318,14 +330,18 @@ func fetch_public_rooms(p_format: String = "") -> Array:
 
 
 ## Connect to a host's room via the relay server using their room code.
-func join_online(game_code: String) -> Error:
+## p_format and p_is_public: the room's, where they are known already (a
+## reconnect); the host sends them once connected (_rpc_assign_format).
+func join_online(game_code: String, p_format: String = "", p_is_public: bool = false) -> Error:
 	print("[NetworkManager] join_online('%s') start" % game_code)
 	_room_code = game_code
+	_set_room_format(p_format, p_is_public)
 	var relay_peer := RelayMultiplayerPeer.new()
-	var url := "ws://%s:%d/%s" % [RELAY_HOST, RELAY_PORT, game_code]
+	var url := "ws://%s:%d/%s" % [relay_host, relay_port, game_code]
 	var err := relay_peer.connect_as_client(url)
 	if err != OK:
 		print("[NetworkManager] join_online: connect_as_client failed: %d" % err)
+		_set_room_format()
 		return err
 
 	multiplayer.multiplayer_peer = relay_peer
@@ -354,6 +370,7 @@ func join_online(game_code: String) -> Error:
 			multiplayer.server_disconnected.disconnect(_on_server_disconnected)
 		mode = Mode.SOLO
 		host_peer_id = 1
+		_set_room_format()
 		return err
 	print("[NetworkManager] join_online: connected OK, version_verified=%s" % version_verified)
 	return OK
@@ -514,10 +531,10 @@ func reconnect_to_server() -> Error:
 func resume_online_session(room_code: String, token: String, p_format: String, p_is_public: bool) -> Error:
 	_room_code = room_code
 	room_token = token
-	format = p_format
-	is_public_room = p_is_public
+	_set_room_format(p_format, p_is_public)
 	var err := await reconnect_to_server()
 	if err != OK:
+		_set_room_format()
 		return err
 	opponent_connected = true
 	is_in_game = true
@@ -549,13 +566,14 @@ func send_deck_to_server(deck_name: String) -> bool:
 	var data := DecklistManager.load_decklist(deck_name)
 	if data.is_empty():
 		return false
-	server_peer.send_control({
-		"type": "DECK",
-		"deck_name": deck_name,
-		"monster": data["monster"],
-		"main": data["main"],
-	})
+	submit_deck({"deck_name": deck_name, "monster": data["monster"], "main": data["main"]})
 	return true
+
+
+## Submit a deck {deck_name, monster, main} to the server for this match; {}
+## leaves our seat with none.
+func submit_deck(payload: Dictionary) -> void:
+	server_peer.send_control(payload.merged({"type": "DECK"}, true))
 
 
 func _on_server_control(msg: Dictionary) -> void:
@@ -564,6 +582,7 @@ func _on_server_control(msg: Dictionary) -> void:
 			local_player_id = int(msg.get("player_id", -1))
 			_room_code = str(msg.get("room", ""))
 			room_token = str(msg.get("token", ""))
+			format = str(msg.get("mode", format))
 			peer_player_map[multiplayer.get_unique_id()] = local_player_id
 			server_seated.emit(_room_code, local_player_id)
 		"ROOM_CREATED":
@@ -636,7 +655,7 @@ func attempt_reconnect(game_code: String) -> Error:
 	# Create fresh relay peer
 	_room_code = game_code
 	var relay_peer := RelayMultiplayerPeer.new()
-	var url := "ws://%s:%d/%s" % [RELAY_HOST, RELAY_PORT, game_code]
+	var url := "ws://%s:%d/%s" % [relay_host, relay_port, game_code]
 	var err := relay_peer.connect_as_client(url)
 	if err != OK:
 		return err

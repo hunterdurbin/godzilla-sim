@@ -1053,10 +1053,8 @@ func _show_reconnect_dialog() -> void:
 			return
 
 		print("[Reconnect] Attempting join_online('%s')" % saved_code)
-		# Restore format/public state before joining
-		NetworkManager.format = GameSettings.reconnect_format
-		NetworkManager.is_public_room = GameSettings.reconnect_is_public
-		var err: Error = await NetworkManager.join_online(saved_code)
+		var err: Error = await NetworkManager.join_online(
+			saved_code, GameSettings.reconnect_format, GameSettings.reconnect_is_public)
 		print("[Reconnect] join_online returned: %d, version_verified=%s" % [err, NetworkManager.version_verified])
 		if err == OK:
 			NetworkManager.is_in_game = true

@@ -102,6 +102,11 @@ func set_player_deck_from_entries(player_id: int, deck_name: String, monster_ent
 	}
 
 
+## Leave a seat with no deck selected.
+func clear_player_deck(player_id: int) -> void:
+	_player_decks[player_id] = null
+
+
 func has_player_deck(player_id: int) -> bool:
 	return _player_decks[player_id] != null
 

@@ -46,5 +46,9 @@ side-by-side): see [deploy/server/README.md](../../deploy/server/README.md).
   builds the next config). A port change must
   hit GameBoard, the harness stub and this board (see
   `scripts/session/README.md`).
+- Both decks are checked before the match starts: `GameRoom.set_deck` takes
+  a seat's deck only when `DeckCheck` passes it in the room's format, and
+  START waits for two. The LOBBY message carries each deck's state, the other
+  player's without the reason (`scenes/lobby/README.md`).
 - The server validates actions via the pure `RulesEngine` before applying —
   never trust client-sent actions.

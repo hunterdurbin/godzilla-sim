@@ -10,6 +10,8 @@ extends Control
 ##   godot --headless --path . tests/harness/RealClientSmoke.tscn -- --create
 ##   godot --headless --path . tests/harness/RealClientSmoke.tscn -- --join
 
+const HeadlessTestClient := preload("res://tests/harness/headless_test_client.gd")
+
 const CODE_FILE := "/tmp/godzilla_test_room_code.txt"
 
 
@@ -27,7 +29,7 @@ func _ready() -> void:
 		f.close())
 	NetworkManager.server_seated.connect(func(_room: String, pid: int) -> void:
 		print("[RealSmoke] seated as player %d" % pid)
-		var decks := DecklistManager.get_all_decklists()
+		var decks := HeadlessTestClient.legal_decklists()
 		DecklistManager.select_deck_for_player(pid, decks[0])
 		NetworkManager.send_deck_to_server(decks[0]))
 	NetworkManager.server_error.connect(func(code: String) -> void:

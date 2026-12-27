@@ -23,9 +23,46 @@ All connection state lives in the `NetworkManager` autoload
 `connection_failed`, `version_mismatch`, …). The match itself starts when
 NetworkManager loads `scenes/board/GameBoard.tscn`.
 
+## Both decks are checked before a match starts
+
+`lobby_decks.gd` (`LobbyDecks`, a node of that name in LanLobby, OnlineLobby
+and PublicLobby) is the lobbies' one deck exchange
+(hunterdurbin/godzilla-sim-issue-tracker#383). The match can start only while
+`both_legal()`: a Start button (LAN, private relay host), an auto-start
+(public relay host) or the server's START.
+
+- **The check** is `DeckCheck` (`scripts/cards/deck_check.gd`) against the
+  room's format; LAN and private rooms have none, so only the deck-building
+  rules apply (every way into a room sets `NetworkManager.format`, so an
+  earlier room's is never used). The host's own deck follows the same rule.
+- **A pick is checked on its owner's machine first**; only a legal deck is
+  sent. The host, or the server's room, checks what it receives again.
+- **A refused deck replaces the accepted one**: its seat has no deck until
+  its owner picks another, in the same room (PublicLobby opens its locked
+  pick for that).
+- **The next joiner:** a joiner leaving unlocks the host's lobby, but the
+  room stays open. When another player joins, the lobby is locked again as
+  for the first; PublicLobby also goes back to the room's format and checks
+  the deck its picker shows. Locking closes an open deck list or format list,
+  so what the lobby shows is what is in use.
+- **Leaving a room** (the other player left, a version mismatch, declined, a
+  failed connection) goes through each lobby's `_open_lobby(message)`, so
+  every way out ends with the same open controls; PublicLobby judges the deck
+  shown then. A mismatch message stays until the player hosts or joins again.
+- **Who sees what:** the owner reads the exact reason (`problem_text()`);
+  the other machine is sent only a `DeckCheck.State`, never the reason.
+- **Play vs Bot** (PublicLobby) is for waiting for an opponent: a relay
+  host's button is disabled while one is connected, because their deck
+  arrives at this lobby's `LobbyDecks`. An opponent who joins during a bot
+  game is asked for their deck when the host is back. A dedicated server's
+  room keeps the decks itself and holds START meanwhile (BUSY / READY). Both:
+  disabled while the player's own deck is refused.
+- Hosting a saved match (Extras) exchanges no decks: that host has no
+  `LobbyDecks`, never answers, and refuses nothing.
+
 ## Deck picks
 
-Every lobby records this screen's own pick in `DecklistManager` under its
+Every lobby records this screen's own legal pick in `DecklistManager` under its
 own seat, not only the host's: the host as seat 0; a LAN or relay client as
 seat 1 (`CLIENT_SEAT`, the seat `NetworkManager._on_peer_connected` gives
 the joiner), besides sending it to the host, which records it there too;

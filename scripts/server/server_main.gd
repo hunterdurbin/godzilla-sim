@@ -6,13 +6,14 @@ extends Node
 ##
 ##   C->S HELLO {version, name}        -> S->C WELCOME {peer_id} | ERROR
 ##   C->S CREATE {public, mode}        -> S->C ROOM_CREATED {room} + SEATED
-##   C->S JOIN {room}                  -> S->C SEATED {room, player_id, token}
-##   C->S DECK {deck_name, monster, main}
-##   (both decks in)                   -> S->C START {player_id, mode, opponent_name}
+##   C->S JOIN {room}                  -> S->C SEATED {room, player_id, token, mode}
+##   C->S DECK {deck_name, monster, main} (none of them: the sender has no legal deck)
+##   (both decks legal)                -> S->C START {player_id, mode, opponent_name}
 ##   C->S BOARD_READY {}               -> (both ready) match begins
 ##   C->S BUSY {} / READY {}           -> lobby-bot away/back (gates match start)
 ##   S->C PEER_PRESENT {player_id, connected}
-##   S->C LOBBY {opponent_*, you_deck_ready}
+##   S->C LOBBY {opponent_connected, opponent_name, you_deck, opponent_deck}
+##                                        (decks: DeckCheck.State, GameRoom)
 ##
 ## A plain HTTP listener on port+1 serves "/" (status text, polled by the
 ## Discord bot) and "/rooms?mode=X" (public room list JSON) — same contract
@@ -119,6 +120,7 @@ func _on_control(conn_id: int, msg: Dictionary) -> void:
 				"room": room.code,
 				"player_id": seat["player_id"],
 				"token": seat["token"],
+				"mode": room.format,
 			})
 		"DECK":
 			var room := _room_for(conn_id)
@@ -151,6 +153,7 @@ func _seat(conn_id: int, room: GameRoom) -> void:
 		"room": room.code,
 		"player_id": seat["player_id"],
 		"token": seat["token"],
+		"mode": room.format,
 	})
 
 

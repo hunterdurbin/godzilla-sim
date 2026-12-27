@@ -3,6 +3,7 @@ class_name DeckValidator
 
 # --- Error message translation keys ---
 const ERR_UNKNOWN_CARD := "STR_VALIDATE_UNKNOWN_CARD_FMT"
+const ERR_BAD_QUANTITY := "STR_VALIDATE_BAD_QUANTITY_FMT"
 const ERR_NOT_MONSTER := "STR_VALIDATE_NOT_MONSTER_FMT"
 const ERR_TOKEN_IN_DECK := "STR_VALIDATE_TOKEN_IN_DECK_FMT"
 const ERR_RAGE_IN_DECK := "STR_VALIDATE_RAGE_IN_DECK_FMT"
@@ -45,6 +46,9 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 		var cn: String = entry["card_number"]
 		var base_cn: String = cn.trim_suffix("+")
 		var qty: int = entry["quantity"]
+		if qty < 1:
+			errors.append(Loc.t(ERR_BAD_QUANTITY) % [cn, qty])
+			continue
 		monster_total += qty
 		card_number_counts[base_cn] = card_number_counts.get(base_cn, 0) + qty
 
@@ -98,6 +102,9 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 		var cn: String = entry["card_number"]
 		var base_cn: String = cn.trim_suffix("+")
 		var qty: int = entry["quantity"]
+		if qty < 1:
+			errors.append(Loc.t(ERR_BAD_QUANTITY) % [cn, qty])
+			continue
 		main_total += qty
 		card_number_counts[base_cn] = card_number_counts.get(base_cn, 0) + qty
 
@@ -168,6 +175,10 @@ static func get_invalid_cards(monster_entries: Array, main_entries: Array, print
 	for entry in main_entries:
 		var base: String = entry["card_number"].trim_suffix("+")
 		card_number_counts[base] = card_number_counts.get(base, 0) + entry["quantity"]
+
+	for entry in monster_entries + main_entries:
+		if entry["quantity"] < 1:
+			invalid[entry["card_number"]] = true
 
 	# Monster deck checks
 	for entry in monster_entries:

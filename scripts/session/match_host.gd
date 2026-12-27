@@ -415,20 +415,18 @@ func _ask(seat: int, deck_changed: bool) -> void:
 
 
 ## A rematch request with a changed deck ({deck_name, monster, main}): checked
-## against the match's format, handed to the board, then counted as a request.
-## Mid-match a deck change would stick for the next rematch even if the
-## player never asked for one: it is ignored.
+## against the match's format (DeckCheck, as before a first match), handed to
+## the board, then counted as a request. Mid-match a deck change would stick
+## for the next rematch even if the player never asked for one: it is ignored.
 func rematch_with_deck(seat: int, payload: Dictionary) -> void:
 	if not _rematch_open(seat):
 		push_warning("[MatchHost] Ignored rematch deck from seat %d: the match is not over" % seat)
 		return
-	var monster_entries: Array = payload.get("monster", [])
-	var main_entries: Array = payload.get("main", [])
-	var errors := FormatValidator.validate(_config.format if _config else "", monster_entries, main_entries)
-	if not errors.is_empty():
-		push_warning("[MatchHost] Rejected rematch deck from seat %d: %s" % [seat, str(errors)])
+	var deck := DeckCheck.check(_config.format if _config else "", payload)
+	if not deck.is_legal():
+		push_warning("[MatchHost] Refused the rematch deck of seat %d" % seat)
 		return
-	rematch_deck_changed.emit(seat, str(payload.get("deck_name", "")), monster_entries, main_entries)
+	rematch_deck_changed.emit(seat, deck.deck_name, deck.monster, deck.main)
 	_ask(seat, true)
 
 
