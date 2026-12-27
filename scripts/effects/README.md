@@ -443,7 +443,10 @@ ask `legal_play_zones(player_id, card, near_zone := -1)` which zones to offer
 `monster_zone` themselves. The engine's own zone-picking plays (tokens,
 `play_battle_cards_in_zones`, `play_from_discard` / `_or_skip`) share one
 `CardMover._prompt_zone_and_enter`: legal zones minus the zones this effect
-already used (5.11.1.3), prompt, enter.
+already used (5.11.1.3), prompt, enter. An effect that plays several given
+cards (`play_battle_cards_in_zones`, `play_stacks_under_strategy`) also keeps
+the only zone a waiting card has left for that card, while the card being
+played has another (`_zones_to_avoid`).
 
 **Standby is one pool** (`CheckTiming.submit` queues; `CheckTiming.resolve`
 runs the pass). Before every ability: rule actions, then merge everything

@@ -18,6 +18,15 @@ const Real := preload("res://tests/fixtures/real_cards.gd")
 const EARTH := "EBP04-067"
 const TOKEN := "EBP04-T01"
 const ZONE_8 := 7  # index
+const ONLY_ZONE_8 := "test://only_zone_8_open"
+
+
+## Opponent card: p0 can play battle cards in zone 8 alone.
+class OnlyZone8Open:
+	extends CardEffect
+
+	func get_blocked_opponent_zones(_ctx: EffectContext) -> Array[int]:
+		return [0, 1, 2, 3, 4, 5, 6]
 
 
 func _session(state: GameState, answers: Dictionary = {}) -> Dictionary:
@@ -171,6 +180,57 @@ func test_engineered_future_offers_only_the_playable_card_of_the_highest_rank() 
 	_teardown(s)
 
 
+## What the bot's hint says about casting it with p0's battle cards
+## `zone_cards` and `discard`, its monster in `monster_zone`.
+func _bot_casts(zone_cards: Dictionary, discard: Array, monster_zone: int) -> bool:
+	var state := States.make_state({"p0": {"monster_zone": monster_zone}})
+	var p0: PlayerState = state.players[0]
+	for zone: int in zone_cards:
+		var stack: Array = zone_cards[zone]
+		for i in range(stack.size() - 1, -1, -1):
+			p0.push_zone_card(zone, stack[i])
+	p0.add_cards_to_discard(discard)
+	var s := _session(state)
+	var handler: EffectHandler = s["effect_handler"]
+	var hint := handler.registry.get_effect(Real.instance("ESD05-005"))
+	var casts: bool = hint.bot_can_fulfill_on_enter(p0, state.players[1], handler)
+	_teardown(s)
+	return casts
+
+
+func _low(id: String, rank: int = 1) -> Dictionary:
+	return Cards.battle(rank, 1000, id)
+
+
+func test_the_bot_casts_engineered_future_only_for_a_card_it_could_play() -> void:
+	var three := {0: [_low("A")], 1: [_low("B")], 2: [_low("C")]}
+	var earth := Real.instance(EARTH)
+	assert_bool(_bot_casts(three, [earth], 5)).is_true()
+	assert_bool(_bot_casts(three, [earth], 8)).is_false()
+	# A lower card does not qualify; one sharing the highest rank does.
+	assert_bool(_bot_casts(three, [earth, _low("SIX", 6)], 8)).is_false()
+	assert_bool(_bot_casts(three, [earth, _low("SEVEN", 7)], 8)).is_true()
+
+
+func test_the_bot_counts_the_cards_the_three_stacks_send_to_the_discard_pile() -> void:
+	# Cards under a destroyed card go to the discard pile with it.
+	var earth := Real.instance(EARTH)
+	var six := _low("SIX", 6)
+	var three := {0: [_low("A"), earth], 1: [_low("B")], 2: [_low("C")]}
+	assert_bool(_bot_casts(three, [], 5)).is_true()
+	assert_bool(_bot_casts(three, [six], 8)).is_false()
+	# The rank-4 stack is not among the three lowest, so its Earth stays put.
+	var four := {0: [_low("D", 4), earth], 1: [_low("A")], 2: [_low("B")], 3: [_low("C")]}
+	assert_bool(_bot_casts(four, [six], 8)).is_true()
+	assert_bool(_bot_casts(four, [], 5)).is_false()
+	# Four share the lowest rank: which three go is not known yet, so it must
+	# pay off with Earth's stack among them and without.
+	var tied := {0: [_low("A"), earth], 1: [_low("B")], 2: [_low("C")], 3: [_low("D")]}
+	assert_bool(_bot_casts(tied, [six], 8)).is_false()
+	assert_bool(_bot_casts(tied, [], 5)).is_false()
+	assert_bool(_bot_casts(tied, [six], 5)).is_true()
+
+
 # --- EBP05-051 Find the Anomaly!: the milled card, mandatory ---
 
 func _anomaly(monster_zone: int) -> Dictionary:
@@ -250,13 +310,48 @@ func test_a_discarded_release_does_not_reopen_the_zones_already_used() -> void:
 	_teardown(s)
 
 
-func test_a_release_into_a_used_zone_8_does_not_reopen_the_others() -> void:
-	# Zone 8 is the only zone it may enter, so a different one is not possible
-	# (5.11.1.3 "if possible"); the last stack still gets a zone of its own.
+func test_a_release_leaves_zone_8_to_the_stack_that_can_only_go_there() -> void:
+	# 5.11.1.3 "they must be played to different zones if possible." / 「可能な
+	# 限りそれらは互いに異なるエリアに出る必要があります。」: while Earth waits,
+	# the first stack is not offered its only zone.
 	var s := await _release(1, {1: Cards.battle(1, 1000, "A"), 2: Cards.battle(1, 1000, "B")},
-			{"search_cards": [{"id": "A"}, {"id": Real.instance(EARTH)["id"]}], "select_zone": [ZONE_8, ZONE_8, 5]})
+			{"search_cards": [{"id": "A"}, {"id": Real.instance(EARTH)["id"]}], "select_zone": [4, ZONE_8, 5]})
+	var p0: PlayerState = s["state"].players[0]
 
-	_assert_zone_prompts(s, [[1, 2, 3, 4, 5, 6, 7], [ZONE_8], [1, 2, 3, 4, 5, 6]])
+	_assert_zone_prompts(s, [[1, 2, 3, 4, 5, 6], [ZONE_8], [1, 2, 3, 5, 6]])
+	assert_array(p0.get_battle_card_zone_indices()).contains_exactly_in_any_order([4, 5, ZONE_8])
+	assert_array(p0.discard_pile).is_empty()
+	_teardown(s)
+
+
+func test_two_released_stacks_that_only_fit_zone_8_overload_there() -> void:
+	# Different zones are not possible for these two; B still gets its own.
+	var second := Real.instance(EARTH, 1)
+	var s := await _release(1, {1: second, 2: Cards.battle(1, 1000, "B")},
+			{"search_cards": [{"id": Real.instance(EARTH)["id"]}, {"id": second["id"]}],
+			"select_zone": [ZONE_8, ZONE_8, 5]})
+	var p0: PlayerState = s["state"].players[0]
+
+	_assert_zone_prompts(s, [[ZONE_8], [ZONE_8], [1, 2, 3, 4, 5, 6]])
+	assert_str(str(p0.get_zone_top_card(ZONE_8).get("id"))).is_equal(second["id"])
+	_teardown(s)
+
+
+func test_a_release_with_no_other_zone_may_take_the_waiting_stacks_zone() -> void:
+	# Only zone 8 is open to anyone, so the first stack is offered it.
+	var state := States.make_state({"p0": {"strategy_zones": [Real.instance("EBP05-058")],
+		"monster_zone": 1, "zone_cards": {1: Cards.battle(1, 1000, "A"), ZONE_8: Real.instance(EARTH)}}})
+	var s := _session(state, {"search_cards": [{"id": "A"}]})
+	var handler: EffectHandler = s["effect_handler"]
+	var p0: PlayerState = state.players[0]
+	handler.place_battle_cards_under_strategy(0, [1, ZONE_8] as Array[int], p0.strategy_zones[0])
+	state.players[1].current_monster["effect_script"] = ONLY_ZONE_8
+	handler.registry.register_for_test(ONLY_ZONE_8, OnlyZone8Open.new(), ["get_blocked_opponent_zones"])
+
+	await handler.play_stacks_under_strategy(0, p0.strategy_zones[0])
+
+	_assert_zone_prompts(s, [[ZONE_8], [ZONE_8]])
+	assert_str(_top_base(p0, ZONE_8)).is_equal(EARTH)
 	_teardown(s)
 
 
@@ -292,6 +387,22 @@ func test_playing_several_cards_offers_only_those_with_an_open_zone() -> void:
 	assert_array(picks.map(func(c: Dictionary) -> Array: return _ids(c["matching"]))).is_equal([["A"]])
 	assert_array(unplayed).contains_exactly([earth])
 	_teardown(s)
+
+
+func test_playing_several_cards_leaves_zone_8_to_the_one_that_needs_it() -> void:
+	# 5.11.1.3, as the release above. With a cap (max_count) the player may
+	# leave Earth out, so nothing is held for it.
+	for case: Array in [[-1, [[1, 2, 3, 4, 5, 6], [ZONE_8]], 0], [1, [[1, 2, 3, 4, 5, 6, 7]], 1]]:
+		var state := States.make_state({"p0": {"monster_zone": 1}})
+		var s := _session(state, {"search_cards": [{"id": "A"}]})
+		var handler: EffectHandler = s["effect_handler"]
+
+		var unplayed: Array[Dictionary] = await handler.play_battle_cards_in_zones(state.players[0],
+				[Cards.battle(1, 1000, "A"), Real.instance(EARTH)] as Array[Dictionary], "pick", [], false, case[0])
+
+		_assert_zone_prompts(s, case[1])
+		assert_array(unplayed).has_size(case[2])
+		_teardown(s)
 
 
 func test_it_overloads_zone_8_when_an_effect_plays_it_there() -> void:

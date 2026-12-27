@@ -30,8 +30,10 @@ extends CardEffect
 ##   release plays each stack still stacked, with no rank restriction, in
 ##   zones its top card may enter (its own zone limit included,
 ##   hunterdurbin/godzilla-sim-issue-tracker#387); <Enter> fires; the owner
-##   chooses the zones. A stack that cannot be played goes to the discard
-##   pile — an opponent's lock stops effect plays too, Q270 (EBP02-055): "Q: Does this effect also prevent
+##   chooses the zones, different ones if possible (5.11.1.3: a zone that is
+##   the only one a waiting stack can enter is kept for it). A stack that
+##   cannot be played goes to the discard pile — an opponent's lock stops
+##   effect plays too, Q270 (EBP02-055): "Q: Does this effect also prevent
 ##   cards from being played via effects such as 【Evolution】? A: Yes, it
 ##   does."
 ##   Official Q&A: Q728 "Q: When this card leaves the strategy zone and the
