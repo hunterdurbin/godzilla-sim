@@ -30,12 +30,14 @@ func get_bot_destroy_max_rank(owner: PlayerState, _opponent: PlayerState) -> int
 func on_enter(ctx: EffectContext) -> void:
 	var options: Array[String] = []
 	var option_ids: Array[int] = []
+	var facts: Array[Dictionary] = []
 
 	# Option 0: Destroy 3 rank 4 or lower (if targets exist)
 	var has_r4_targets: bool = _any_in_rank_range(ctx, 4)
 	if has_r4_targets:
 		options.append(tr("STR_EFF_EBP02_071_CHOICE_A"))
 		option_ids.append(0)
+		facts.append({"destroys": 3, "max_rank": 4})
 
 	# Option 1: Awakening6 — Destroy 2 rank 6 or lower
 	if ctx.is_awakening(6):
@@ -43,6 +45,7 @@ func on_enter(ctx: EffectContext) -> void:
 		if has_r6_targets:
 			options.append(tr("STR_EFF_EBP02_071_CHOICE_B"))
 			option_ids.append(1)
+			facts.append({"destroys": 2, "max_rank": 6})
 
 	# Option 2: Awakening8 — Destroy 1 any battle card
 	if ctx.is_awakening(8):
@@ -51,6 +54,7 @@ func on_enter(ctx: EffectContext) -> void:
 		if has_any_target:
 			options.append(tr("STR_EFF_EBP02_071_CHOICE_C"))
 			option_ids.append(2)
+			facts.append({"destroys": 1})
 
 	if options.is_empty():
 		return
@@ -60,7 +64,7 @@ func on_enter(ctx: EffectContext) -> void:
 		chosen_id = option_ids[0]
 	else:
 		var chosen_idx: int = await ctx.effect_handler.select_choice(
-			ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_ONE"))
+			ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_ONE"), [], -1, facts)
 		if chosen_idx < 0 or chosen_idx >= option_ids.size():
 			chosen_id = option_ids[0]
 		else:

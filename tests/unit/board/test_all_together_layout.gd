@@ -81,9 +81,12 @@ var end_game := FakeEndGame.new()
 class FakeEndGame:
 	var rematch_deck_select: Control = null
 var all_together_layout: Node = null
+var action_prompt_panel: Control = null
 var look := FakeLook.new()
 class FakeLook:
 	func hide_card_preview() -> void:
+		pass
+	func show_card_zoom(_card: Dictionary, _mod: int = 0) -> void:
 		pass
 var hand := FakeHand.new()
 class FakeHand:
@@ -428,42 +431,30 @@ func test_no_preview_room_at_head_to_head() -> void:
 	assert_float(log_panel.offset_bottom).is_equal(offset)
 
 
-# --- SelectionController's prompt previews at a table ----------------------
+# --- CardPreviews at a table -----------------------------------------------
 
-## A SelectionController on the fake board, its prompt panel bottom-left as
-## GameBoard.tscn's ActionPrompt, and a preview row 72×101 up (as
-## `_show_prompt_previews` makes one), positioned.
-func _selection_with_preview() -> SelectionController:
-	var sel := SelectionController.new()
-	sel.name = "SelectionController"
-	_fake.add_child(sel)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(10, 660)
-	panel.size = Vector2(310, 50)
-	_fake.add_child(panel)
-	sel.action_prompt_panel = panel
-	var row := HBoxContainer.new()
-	row.custom_minimum_size = Vector2(72, 101)
-	row.visible = false
-	sel.add_child(row)
-	sel._prompt_preview_root = row
-	return sel
-
-
-## At a table the preview sits above the standings, clear of the log; it
+## At a table the prompt row sits above the standings, clear of the log; it
 ## follows the chrome when it re-arranges; once it goes, the log takes its
 ## room back (hunterdurbin/godzilla-sim-issue-tracker#332).
-func test_selection_places_the_preview_above_the_standings() -> void:
+func test_the_previews_sit_above_the_standings() -> void:
 	_build_fake(4, 0)
 	var pick: Control = _add_save_and_pick()[1]
 	var nodes := _add_log_and_standings()
 	var log_panel: Control = nodes[0]
 	var standings: Control = nodes[1]
-	var sel := _selection_with_preview()
+	var panel := PanelContainer.new() # bottom-left, as GameBoard.tscn's ActionPrompt
+	panel.position = Vector2(10, 660)
+	panel.size = Vector2(310, 50)
+	_fake.add_child(panel)
+	_fake.action_prompt_panel = panel
+	var previews := CardPreviews.new()
+	_fake.add_child(previews)
 	await get_tree().process_frame # the deferred chrome and signal hookup
 	var log_bottom := log_panel.get_global_rect().end.y
-	await sel._position_prompt_previews()
-	var row: Control = sel._prompt_preview_root
+	previews.show_row("EBP01-016", "")
+	for _i in range(3): # the deferred positioner
+		await get_tree().process_frame
+	var row := previews.stop(0).get_parent() as Control
 	assert_bool(row.visible).is_true()
 	var rect := row.get_global_rect()
 	assert_float(rect.end.y).is_equal_approx(standings.global_position.y - AllTogetherLayout.GAP, 0.01)
@@ -481,7 +472,7 @@ func test_selection_places_the_preview_above_the_standings() -> void:
 	pick.visible = true
 	pick.visible = false
 	# The preview goes: a frame later the log reaches the standings again.
-	sel._cleanup_prompt_previews()
+	previews.clear_row()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_float(log_panel.get_global_rect().end.y).is_equal_approx(log_bottom, 0.01)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-r"""The board modules split out of SelectionController touch few GameBoard members.
+r"""SelectionController and the board modules split out of it touch few GameBoard members.
 
 Moving code out of a module without cutting its dependence on the board only
-adds shallow modules, so each split module has a cap on the distinct
+adds shallow modules, so each of them has a cap on the distinct
 GameBoard members it touches (hunterdurbin/godzilla-sim-issue-tracker#360
 row 28; docs/architecture/maintainability-patterns.md § SelectionController
 limits). CAPS is the list: a new split module is one line there. Lower a cap
@@ -39,6 +39,8 @@ from gd_ratchet import ROOT, blank_strings_and_comments, indexed_statements
 # Module -> the most distinct GameBoard members it may touch.
 CAPS = {
     "scenes/board/modules/play_drag.gd": 5,
+    "scenes/board/modules/card_previews.gd": 5,
+    "scenes/board/modules/selection_controller.gd": 25,
 }
 
 RECV = r"(?<![\w.])(?:\(\s*_board\s+as\s+\w+\s*\)|_board\b)"

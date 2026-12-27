@@ -56,15 +56,18 @@ func on_enter(ctx: EffectContext) -> void:
 	# Build choice options
 	var options: Array[String] = []
 	var option_ids: Array[String] = []
+	var facts: Array[Dictionary] = []
 	if can_destroy_strategy:
 		options.append(tr("STR_EFF_EBP03_046_CHOICE_A"))
 		option_ids.append("destroy")
+		facts.append({"destroys_strategies": 1})
 	if can_reduce_rage:
 		options.append(tr("STR_EFF_EBP03_046_CHOICE_B"))
 		option_ids.append("rage")
+		facts.append({"reduces_opponent_rage": 1})
 
 	var chosen_idx := await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_EFFECT"))
+		ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_EFFECT"), [], -1, facts)
 	var chosen_id: String = option_ids[chosen_idx] if chosen_idx >= 0 and chosen_idx < option_ids.size() else ""
 
 	if chosen_id == "destroy":

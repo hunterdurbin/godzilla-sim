@@ -936,12 +936,14 @@ func evolve_zones_in_order(player_id: int, eligible_zones: Array[int]) -> void:
 		else:
 			var options: Array[String] = []
 			var option_card_ids: Array[String] = []
+			var facts: Array[Dictionary] = []
 			for ez in remaining:
 				var card := player.get_zone_top_card(ez)
 				options.append(tr("STR_EFF_ZONE_OPTION_FMT") % [ez + 1, card.get("name", "?")])
 				option_card_ids.append(CardUtils.base_id(card))
+				facts.append({"evolves_zone": ez})
 			var chosen: int = await h.select_choice(
-				player_id, options, tr("STR_EFF_CHOOSE_EVOLVE_ZONE"), option_card_ids)
+				player_id, options, tr("STR_EFF_CHOOSE_EVOLVE_ZONE"), option_card_ids, -1, facts)
 			zi = remaining.pop_at(chosen)
 		await perform_evolution(player_id, zi)
 

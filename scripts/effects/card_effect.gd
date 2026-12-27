@@ -864,8 +864,8 @@ func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictiona
 	## asks its owner `select_choice` (`_card` is the instance resolving, as
 	## CheckTiming.active_card), e.g. the yes/no of an optional cost. Answer
 	## only the card's own prompt (match `_prompt`): any prompt the bot sees
-	## while the ability resolves is asked. -1 = no opinion: the bot's
-	## generic keyword scorer answers. `_effect_handler` is the bot's, for a
+	## while the ability resolves is asked. -1 = no opinion: the bot
+	## scores what the options do (select_choice's `facts`). `_effect_handler` is the bot's, for a
 	## choice that asks the query its effect asks (EBP05-035:
 	## opponent_rage_reducible_now); null outside the bot.
 	return -1

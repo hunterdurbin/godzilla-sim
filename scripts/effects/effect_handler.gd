@@ -75,6 +75,31 @@ var choice_card_ids: Array[String] = []
 ## Empty for generic effect choices; cleared when the choice resolves.
 var choice_source_refs: Array[Dictionary] = []
 
+## What each of the most recent select_choice options does, parallel to
+## them, for the bot (BotScoring reads this, never the option texts, which
+## are translated). Empty when the caller declares nothing; cleared when the
+## choice resolves. Keys: CHOICE_FACT_KEYS.
+var choice_option_facts: Array[Dictionary] = []
+
+## The keys an option's facts may hold. Each is something the bot values; an
+## option with none of them is {}.
+const CHOICE_FACT_KEYS: Array[StringName] = [
+	&"destroys", # int: how many of the opponent's battle cards
+	&"destroys_all", # true: every battle card in reach
+	&"max_rank", # int: only battle cards of this rank or lower
+	&"in_zone", # int: the battle card in this zone (0-based)
+	&"destroys_strategies", # int: how many of the opponent's strategy cards
+	&"destroys_self", # true: this card
+	&"opponent_discards_to", # int: the hand size the opponent is left with
+	&"mills_own_deck", # int: how many cards
+	&"gains_rage", # int
+	&"reduces_opponent_rage", # int
+	&"returns_monster", # true: a monster card from the discard pile
+	&"any_rank", # true: that monster card may have any rank
+	&"evolves_zone", # int: the own zone (0-based) that evolves next
+	&"count", # int: "up to X", how many
+]
+
 ## The PICK_ANY target pick asking for its board now (TargetBoardPick;
 ## DestructionEngine._pick_zone_refs), null otherwise. Presentation only: the
 ## board prompt reads it (hunterdurbin/godzilla-sim-issue-tracker#232).
@@ -284,7 +309,7 @@ func select_strategy_target(player_id: int, target_player_id: int, valid_indices
 
 
 func select_choice(player_id: int, options: Array[String], prompt: String, card_ids: Array[String] = [],
-		decline_index: int = -1) -> int:
+		decline_index: int = -1, facts: Array[Dictionary] = []) -> int:
 	## Present multiple text options to the player and let them choose one.
 	## Returns the chosen index (0-based), or 0 as fallback if no UI connected.
 	## `card_ids` (optional) gives the base card id behind each option so the
@@ -293,10 +318,16 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 	## entry reads "declined") when the player picks the No / Skip button, or
 	## `decline_index` — the option a caller with its own labels marks as the
 	## refusal ("Skip (this card will be Destroyed)", EBP04-055).
+	## `facts` (optional) says what each option does (CHOICE_FACT_KEYS,
+	## choice_option_facts): the bot chooses by it, and values an option
+	## without facts at 0. Pass one entry per option, {} for one that does
+	## nothing the keys name.
 	if options.is_empty():
 		return -1
 
+	_check_choice_facts(options, facts)
 	choice_card_ids = card_ids
+	choice_option_facts = facts
 	_highlight_active_effect()
 	# Not redundant: SignalPlayerInput's override is a coroutine.
 	@warning_ignore("redundant_await")
@@ -304,11 +335,24 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 	_unhighlight_active_effect()
 	choice_card_ids = []
 	choice_source_refs = []
+	choice_option_facts = []
 	# A "may" asked as Yes / No (or Skip) and refused.
 	if index >= 0 and index < options.size() and (index == decline_index
 			or options[index] in [tr("STR_EFF_BTN_NO"), tr("STR_EFF_BTN_SKIP")]):
 		log_scope.note_declined()
 	return index
+
+
+
+func _check_choice_facts(options: Array[String], facts: Array[Dictionary]) -> void:
+	if facts.is_empty():
+		return
+	if facts.size() != options.size():
+		push_error("select_choice: %d facts for %d options" % [facts.size(), options.size()])
+	for option_facts in facts:
+		for key: Variant in option_facts:
+			if StringName(str(key)) not in CHOICE_FACT_KEYS:
+				push_error("select_choice: unknown fact '%s'" % key)
 
 
 
@@ -318,7 +362,8 @@ func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prom
 	## unless a number is specified for the lower limit, you can choose 0."
 	## One select_choice prompt (UI / RPC / bot / scripted alike); its options
 	## are `option_fmt % n`, listed highest first ("N" … "0") so a first-pick
-	## answer (the PlayerInput default) takes the maximum. Prompts only when
+	## answer (the PlayerInput default) takes the maximum, as the bot does
+	## (each option's fact is its count). Prompts only when
 	## max_count >= 1; like select_choice it emits effect_card_highlighted /
 	## effect_card_unhighlighted around the prompt. Mutates nothing, fires no
 	## trigger. Returns the chosen count: 0 when max_count <= 0, max_count
@@ -326,9 +371,11 @@ func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prom
 	if max_count <= 0:
 		return 0
 	var options: Array[String] = []
+	var facts: Array[Dictionary] = []
 	for n in range(max_count, -1, -1):
 		options.append(option_fmt % n)
-	var index: int = await select_choice(player_id, options, prompt)
+		facts.append({"count": n})
+	var index: int = await select_choice(player_id, options, prompt, [], -1, facts)
 	if index < 0 or index >= options.size():
 		return max_count
 	if index == max_count:
