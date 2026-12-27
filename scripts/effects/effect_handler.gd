@@ -61,8 +61,6 @@ var log_scope := CauseScope.new()
 ## The game log's card places (LogPlaces, hunterdurbin/godzilla-sim-issue-tracker#131): the cause
 ## scope has it stamp each new token.
 var log_places := LogPlaces.new()
-@warning_ignore("unused_private_class_variable") # written by effects, read by the card-select UI
-var _card_select_pool_filter: Callable = Callable()  # Optional: func(card, selection) -> bool
 
 ## Base card ids parallel to the most recent select_choice options ("" for
 ## options without a card). The choice UI reads this to show an artwork
@@ -549,8 +547,8 @@ func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 	mover.shuffle_cards_into_deck(player_id, cards)
 
 
-func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1, pool_filter: Callable = Callable()) -> Array[Dictionary]:
-	return await mover.select_cards_from_pool(player_id, matching, all_cards, prompt, min_count, max_count, pool_filter)
+func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1) -> Array[Dictionary]:
+	return await mover.select_cards_from_pool(player_id, matching, all_cards, prompt, min_count, max_count)
 
 
 func search_discard(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:

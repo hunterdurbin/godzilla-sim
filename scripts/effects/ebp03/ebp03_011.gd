@@ -13,6 +13,9 @@ extends CardEffect
 # Interactions: None
 # Implementation notes: None
 
+## Up to 1 red and up to 1 blue (PickLimits); a red/blue card counts as both.
+const PICK_COLOR_LIMITS := {CardEnums.CardColor.RED: 1, CardEnums.CardColor.BLUE: 1}
+
 
 func get_bot_tags() -> Array[String]:
 	return ["draws_cards", "mill_self"]
@@ -39,30 +42,9 @@ func on_enter(ctx: EffectContext) -> void:
 			if CardUtils.has_color(card, CardEnums.CardColor.RED) or CardUtils.has_color(card, CardEnums.CardColor.BLUE):
 				valid.append(card)
 
-	# Pool filter: at most 1 red, at most 1 blue (dual-color cards count as both)
-	var filter := func(card: Dictionary, selection: Array[Dictionary]) -> bool:
-		var has_red: bool = CardUtils.has_color(card, CardEnums.CardColor.RED)
-		var has_blue: bool = CardUtils.has_color(card, CardEnums.CardColor.BLUE)
-		# Count how many red/blue already selected
-		var red_count: int = 0
-		var blue_count: int = 0
-		for sel in selection:
-			if CardUtils.has_color(sel, CardEnums.CardColor.RED):
-				red_count += 1
-			if CardUtils.has_color(sel, CardEnums.CardColor.BLUE):
-				blue_count += 1
-		# Card is selectable if it can contribute a color not yet at limit
-		if has_red and red_count >= 1 and has_blue and blue_count >= 1:
-			return false
-		if has_red and not has_blue and red_count >= 1:
-			return false
-		if has_blue and not has_red and blue_count >= 1:
-			return false
-		return true
-
 	var chosen: Array[Dictionary] = await ctx.effect_handler.select_cards_from_pool(
 		ctx.owner.player_id, valid, revealed,
-		tr("STR_EFF_EBP03_011_SELECT"), 0, 2, filter)
+		tr("STR_EFF_EBP03_011_SELECT"), 0, 2)
 
 	var chosen_ids: Array[String] = []
 	for card in chosen:
