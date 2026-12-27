@@ -384,9 +384,9 @@ func _ask(seat: int, deck_changed: bool) -> void:
 
 
 ## A rematch request with a changed deck ({deck_name, monster, main}): checked
-## against the match's format (DeckCheck, as before a first match), handed to the board, then counted as a request.
-## Mid-match a deck change would stick for the next rematch even if the
-## player never asked for one: it is ignored.
+## against the match's format (DeckCheck, as before a first match), handed to
+## the board, then counted as a request. Mid-match a deck change would stick
+## for the next rematch even if the player never asked for one: it is ignored.
 func rematch_with_deck(seat: int, payload: Dictionary) -> void:
 	if not _rematch_open(seat):
 		push_warning("[MatchHost] Ignored rematch deck from seat %d: the match is not over" % seat)
