@@ -21,12 +21,13 @@ const GODZILLA_ESD03_006 := "ESD03-006" # <Enter> opponent's rank I monster: -1
 const LAND_MOGUERA_046 := "EBP03-046" # <Awakening4> <Enter> Star Falcon: destroy a strategy or -1
 const SUPER_X_ESD02_009 := "ESD02-009" # <Awakening4> <Enter> in zone 8: -1
 const BATTRA_050 := "EBP04-050" # own invasion, zone 8: draw 1 / discard 1, or discard 1: -1
-const MEGANULA_045 := "EBP01-045" # <Enter> its column, 2+ battle cards: -1
+const MEGANULA_045 := "EBP01-045" # <Enter> its column, 2+ other battle cards: -1
 const KAIZER_033 := "EBP04-033" # <Enter> 3+ colors among discard battle cards: -1
 const GIGAN_042 := "EBP02-042" # <Enter> discard a King Ghidorah / Megalon card: -2
 const GODZILLA_041 := "EBP03-041" # <Enter> its column, own Rage 2+: -2
 const GODZILLA_007 := "EBP01-007" # own invasion crushes its own battle card: -2
 const GIGAN_044 := "EBP02-044" # own invasion, opponent in zones 6–8: -2
+const DRAGON_KING_029 := "EBP03-029" # own invasion, 7+ under it: destroy all, both discard to 2, or both Rage -2
 const KIRYU_073 := "EBP01-073" # own invasion, a discard monster under it: set to 0
 const EBIRAH_049 := "EBP04-049" # own counter start, rank 8+ battle card, top card not blue: -2
 const JET_JAGUAR_064 := "EBP04-064" # own counter start, 10+ green in discard: destroy itself → -3
@@ -39,7 +40,7 @@ const ENTER_REDUCERS: Array[String] = [
 	"EBP01-024", # Minilla(2004): -1
 	"EBP01-013", # Fest Godzilla: 4+ battle cards → -1
 	"EBP01-042", # Godzilla(2000): 5+ monsters in discard → discard 1: -1
-	"EBP01-045", # Meganula: 2+ battle cards → -1
+	"EBP01-045", # Meganula: 2+ other battle cards → -1
 	"EBP02-075", # Chibi Mothra: Chibi Mechagodzilla in zones → -1
 	"EBP03-026", # Mothra(imago)(2001): 2 discard monsters under it → -1
 	"EBP03-048", # Mechagodzilla(1993): 2+ other battle cards → -1
@@ -238,13 +239,14 @@ func test_041_hint_needs_two_own_rage() -> void:
 	assert_bool(_enter_hint(Boards.make_bot(opts, _open_opp()))).is_true()
 
 
-func test_045_hint_counts_the_meganula_itself() -> void:
-	# "and you have 2 or more battle cards in your zones": the card is in a
-	# zone when its <Enter> resolves, so one other battle card is enough.
+func test_045_hint_needs_two_other_battle_cards() -> void:
+	# The Japanese text counts other cards: "あなたのエリアに他の交戦カードが
+	# ２枚以上いるなら". Q173: "It refers to “other battle cards” excluding
+	# this card."
 	var opts := _bot_opts(MEGANULA_045)
-	opts["zone_cards"] = {}
-	assert_bool(_enter_hint(Boards.make_bot(opts, _open_opp()))).is_false()
 	opts["zone_cards"] = {3: _blue_battle("B1")}
+	assert_bool(_enter_hint(Boards.make_bot(opts, _open_opp()))).is_false()
+	opts["zone_cards"] = {3: _blue_battle("B1"), 4: _blue_battle("B2")}
 	assert_bool(_enter_hint(Boards.make_bot(opts, _open_opp()))).is_true()
 
 
@@ -393,6 +395,50 @@ func test_050_draws_instead_of_discarding_for_a_reduction_that_takes_nothing() -
 func test_050_leaves_the_choice_to_the_scorer_while_the_rage_can_drop() -> void:
 	assert_int(await _answer_050(_open_opp())).is_equal(1)
 	assert_int(await _answer_050(Boards.floor_opp(4))).is_equal(1)
+
+
+## The bot's answer to EBP03-029's choose-one with `own` and `theirs` battle
+## cards in the zones and `opponent_hand` cards in the opponent's hand.
+func _answer_029(opponent_opts: Dictionary, own: int, theirs: int, opponent_hand: int) -> int:
+	var opts := opponent_opts.duplicate()
+	opts["zone_cards"] = _battle_zones(theirs, "THEIRS")
+	var hand: Array[Dictionary] = []
+	for i in range(opponent_hand):
+		hand.append(Cards.battle(1, 1000, "OPP-HAND-%d" % i))
+	opts["hand"] = hand
+	var bot := Boards.make_bot({"current_monster": Real.instance(DRAGON_KING_029), "monster_zone": 2,
+		"zone_cards": _battle_zones(own, "OWN")}, opts)
+	var options: Array[String] = [tr("STR_EFF_EBP03_029_CHOICE_A"), tr("STR_EFF_EBP03_029_CHOICE_B"),
+		tr("STR_EFF_EBP03_029_CHOICE_C")]
+	return await _answer_choice(bot, DRAGON_KING_029, options, tr("STR_EFF_CHOOSE_ONE"))
+
+
+## `count` battle cards from zone 8 down, clear of the monsters in zones 2–4.
+func _battle_zones(count: int, id: String) -> Dictionary:
+	var zones := {}
+	for i in range(count):
+		zones[7 - i] = Cards.battle(2, 2000, "%s-%d" % [id, i])
+	return zones
+
+
+func test_029_destroys_all_while_the_opponents_rage_cannot_drop() -> void:
+	# "choose one: <Destroy> all battle cards of both players. / Each player
+	# discards cards until they have 2 cards remaining in their hand. / Reduce
+	# each player's monster card's <Rage> by 2."
+	for held: Dictionary in [Boards.guard_opp(TEMPTING_RAGE), Boards.floor_opp(3), _open_opp(0)]:
+		assert_int(await _answer_029(held, 1, 2, 5)).is_equal(0)
+		assert_int(await _answer_029(held, 2, 2, 5)).is_equal(0)
+		assert_int(await _answer_029(held, 2, 1, 2)).is_equal(0)
+
+
+func test_029_discards_to_two_when_ahead_on_battle_cards_against_a_hand_of_three() -> void:
+	for held: Dictionary in [Boards.guard_opp(TEMPTING_RAGE), Boards.floor_opp(3), _open_opp(0)]:
+		assert_int(await _answer_029(held, 2, 1, 3)).is_equal(1)
+
+
+func test_029_leaves_the_choice_to_the_scorer_while_the_rage_can_drop() -> void:
+	assert_int(await _answer_029(_open_opp(TEMPTING_RAGE), 2, 1, 3)).is_equal(2)
+	assert_int(await _answer_029(_open_opp(1), 2, 1, 3)).is_equal(0)
 
 
 # --- EBP05-035 Super X3: counter-phase -3 ------------------------------------

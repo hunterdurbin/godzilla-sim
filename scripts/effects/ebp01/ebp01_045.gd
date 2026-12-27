@@ -20,8 +20,9 @@ func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_
 	## The column is not checked: the hint is asked before a zone is picked.
 	## Every zone the opponent's monster can stand in faces one of ours, and
 	## "column_dependent_monster" steers the zone pick there.
-	## This card is one of the "2 or more battle cards" once it is in a zone.
-	return not owner.get_battle_card_zone_indices().is_empty() \
+	## 2 or more other battle cards: the Japanese text counts "他の交戦カード"
+	## (Q173), and this card is still in the hand here.
+	return owner.get_battle_card_zone_indices().size() >= 2 \
 			and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
