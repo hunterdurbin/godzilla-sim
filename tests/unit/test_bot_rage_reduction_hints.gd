@@ -443,7 +443,8 @@ func _answer_029(opponent_opts: Dictionary, own: int, theirs: int, own_hand: int
 	var options: Array[String] = [tr("STR_EFF_EBP03_029_CHOICE_A"), tr("STR_EFF_EBP03_029_CHOICE_B"),
 		tr("STR_EFF_EBP03_029_CHOICE_C")]
 	return await _answer_choice(_bot_029(opponent_opts, own, theirs, own_hand, opponent_hand),
-		DRAGON_KING_029, options, tr("STR_EFF_CHOOSE_ONE"))
+		DRAGON_KING_029, options, tr("STR_EFF_CHOOSE_ONE"),
+		[{"destroys_all": true}, {}, {"reduces_opponent_rage": 2}])
 
 
 func _battle_hand(count: int, id: String) -> Array[Dictionary]:
@@ -510,9 +511,9 @@ class BotChoiceInput extends ScriptedPlayerInput:
 		return picks[-1]
 
 
-func test_029_counts_the_hands_after_the_invasion_cost_is_paid() -> void:
-	# 4 cards to the opponent's 3; paying the cost leaves 3 to 3.
-	var bot := _bot_029(_open_opp(0), 2, 1, 4, 3)
+## The bot invades with its EBP03-029 (7 cards under it), paying with a hand
+## card, and answers the choice the effect asks: the options it picked.
+func _invade_029(bot: BotPlayer) -> Array[int]:
 	for i in range(7):
 		_me(bot).monster_stack.append(Cards.monster(1, 4000, [], "UNDER-%d" % i))
 	var input := BotChoiceInput.new()
@@ -521,10 +522,25 @@ func test_029_counts_the_hands_after_the_invasion_cost_is_paid() -> void:
 	input.bot = bot
 	await session["action_handler"].execute(CardEnums.ActionType.INVADE, {"hand_index": 0}, bot.game_state)
 	await bot.effect_handler.check_timing.resolve()
-	assert_array(input.picks).is_equal([1])
+	input.bot = null
+	return input.picks
+
+
+func test_029_counts_the_hands_after_the_invasion_cost_is_paid() -> void:
+	# 4 cards to the opponent's 3; paying the cost leaves 3 to 3.
+	var bot := _bot_029(_open_opp(0), 2, 1, 4, 3)
+	assert_array(await _invade_029(bot)).is_equal([1])
 	assert_int(_me(bot).hand.size()).is_equal(2)
 	assert_int(_opp(bot).hand.size()).is_equal(2)
-	input.bot = null
+
+
+func test_029_scores_the_effects_own_options_only_while_the_rage_can_drop() -> void:
+	# Ahead 2 to 1 against a hand of 2: held Rage takes the Rage option, which
+	# the scorer would value below destroying all; Rage that can drop is the
+	# scorer's (1 Rage: destroy all; much Rage: the Rage option).
+	assert_array(await _invade_029(_bot_029(_open_opp(0), 2, 1, 1, 2))).is_equal([2])
+	assert_array(await _invade_029(_bot_029(_open_opp(1), 2, 1, 1, 2))).is_equal([0])
+	assert_array(await _invade_029(_bot_029(_open_opp(TEMPTING_RAGE), 2, 1, 1, 2))).is_equal([2])
 
 
 # --- EBP05-035 Super X3: counter-phase -3 ------------------------------------
@@ -719,7 +735,8 @@ func test_064_hint_needs_ten_green_battle_cards_and_rage_to_take() -> void:
 
 func _answer_064(opponent_opts: Dictionary) -> int:
 	var options: Array[String] = [tr("STR_EFF_EBP04_064_CHOICE"), tr("STR_EFF_BTN_SKIP")]
-	return await _answer_choice(_jet_jaguar_bot(opponent_opts), JET_JAGUAR_064, options, tr("STR_EFF_EBP04_064_PROMPT"))
+	return await _answer_choice(_jet_jaguar_bot(opponent_opts), JET_JAGUAR_064, options, tr("STR_EFF_EBP04_064_PROMPT"),
+		[{"destroys_self": true, "reduces_opponent_rage": 3}, {}])
 
 
 func test_064_keeps_the_card_while_the_rage_cannot_drop() -> void:
