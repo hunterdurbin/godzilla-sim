@@ -6,12 +6,19 @@ extends ActionResolver
 
 
 func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> void:
-	## The Play action. Signals: GameEvents.play_cancelled when the optional
-	## cost is declined and the card's rank needs its reduction, else
-	## passive_applied per rank modifier the play used
+	## The Play action. Signals: GameEvents.play_cancelled when `zone_index`
+	## is not a zone the card may enter (the card stays in the hand), or when
+	## the optional cost is declined and the card's rank needs its reduction;
+	## else passive_applied per rank modifier the play used
 	## (read while the card is still in the hand, as RulesEngine offered it).
 	var player := state.get_current_player()
 	var hand_card: Dictionary = player.hand[hand_index]
+	if not EnterZone.is_rule_legal(queries, player, hand_card, zone_index, false):
+		# The host refuses this in validate_action; a local submit is not
+		# validated (10.5.2.1.2, hunterdurbin/godzilla-sim-issue-tracker#381).
+		push_warning("[PlayActions] %s may not be played into zone index %d" % [hand_card.get("id", "?"), zone_index])
+		_cancel(player.player_id)
+		return
 
 	# An optional play cost (ESC01-001: discard a <Godzilla> card for -4)
 	# reports only paid / declined; a declined one still plays the card when
@@ -42,10 +49,9 @@ func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> voi
 		return
 
 	check_timing.note_passive_terms(rank_terms if paid else unpaid_terms)
-	# Rule legality was decided when RulesEngine offered the action; the
-	# enter-zone operation does the rest: stack-on-play or Overload (11.5),
-	# placement, the log line, and the leave-play / <Enter> / "when played"
-	# entries.
+	# Rule legality was checked above; the enter-zone operation does the rest:
+	# stack-on-play or Overload (11.5), placement, the log line, and the
+	# leave-play / <Enter> / "when played" entries.
 	enter_zone.enter(player.player_id, card, zone_index, EnterZone.Source.HAND, false)
 
 
