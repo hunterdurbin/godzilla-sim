@@ -2,9 +2,10 @@ class_name CardZoomOverlayUI
 extends ColorRect
 
 ## Full-screen card zoom overlay with touch pinch-to-zoom / drag-to-pan,
-## trackpad magnify, and click/tap dismiss. The board's _input delegates
-## events here via handle_input() so the dismissal/blocking semantics keep
-## their exact priority over the rest of the board's input handling.
+## trackpad magnify, and click/tap dismiss. Its screen (the board through
+## LookController, the replay viewer) delegates _input events here via
+## handle_input() so the dismissal/blocking semantics keep their exact
+## priority over the rest of that screen's input handling.
 
 const CARD_SCENE: PackedScene = preload("res://scenes/cards/Card.tscn")
 const PINCH_MAX_SCALE: float = 3.0
@@ -275,6 +276,11 @@ func show_card(card_data: Dictionary, play_cost_modifier: int = 0, modifier_entr
 	_refresh_hints()
 	visible = true
 	_shown_frame = Engine.get_process_frames()
+
+
+## The zoomed card's data; empty while no zoom shows.
+func zoomed_card_data() -> Dictionary:
+	return _zoomed_card.card_data if visible and is_instance_valid(_zoomed_card) else {}
 
 
 ## Contextual pad hints, pinned bottom-center over the dim layer.

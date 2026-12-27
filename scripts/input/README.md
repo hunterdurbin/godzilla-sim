@@ -104,12 +104,13 @@ Related pieces elsewhere:
   (LB back / RB forward) and triggers jump a whole turn (LT / RT) from
   anywhere on the screen, gated on being the top context. Hand cards are
   `make_pad_focusable`d — focus mirrors hover (preview + scroll-into-view),
-  Y zooms via the card's focused `pad_inspect` path. The zoom overlay is a
-  null-provider modal whose `_input` branch swallows the pad twins (focus
-  stays on the card behind the dim); the gallery mirrors
-  `card_grid_viewer.gd` (`wire_overlay_focus`, stacked-toggle rebuild keeps
-  the grid index, B restores the opener). `ReplayViewerPadHints` feeds a
-  ctx-driven hint row floating above both overlays. At an All Together
+  Y zooms via the card's focused `pad_inspect` path. The board's
+  `CardZoomOverlay` is registered here as a null-provider modal and its
+  `handle_input` swallows the pad twins (focus stays on the card behind the
+  dim); the card list is the board's `card_grid_viewer.gd`, with its own
+  mesh and focus context. `_input` closes the zoom, then the list, on B /
+  Esc. Each overlay shows its own hint row; `ReplayViewerPadHints` feeds
+  the bare screen's, hidden while one is open. At an All Together
   table the seat picker's buttons join the top row beside Exit (A picks a
   seat and the cursor stays on its button) and the one hand panel is the
   watched seat's (hunterdurbin/godzilla-sim-issue-tracker#346). Regression

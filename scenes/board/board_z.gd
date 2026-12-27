@@ -46,9 +46,9 @@ extends RefCounted
 ## Adornments are relative to their card or slot (z_as_relative): SLOT_HIGHLIGHT
 ## over a held card (0), CARD_ATTENTION over the card's art.
 ##
-## Replay viewer (its own overlays over the same flights): REPLAY_LOG_OUTLINE
-## under a hover, REPLAY_PREVIEW just under its gallery (PROMPT_OVERLAY),
-## its zoom at CARD_ZOOM.
+## Replay viewer (the board's card list and zoom over the same flights):
+## REPLAY_LOG_OUTLINE under a hover, REPLAY_PREVIEW just under the card list
+## (PROMPT_OVERLAY).
 ##
 ## The higher-z-is-not-input-priority gotcha still holds: GUI picking is
 ## tree order (scenes/README.md § Presentation gotchas).
