@@ -10,8 +10,10 @@ extends Node
 ## via StateCodec), client-side receive/apply, resync (the open remote prompt
 ## again, `prompts`; after game over the match's result), action
 ## submission (sent by RemoteMatchCommands via send_to_host),
-## the host-side *_resolved bodies (thin parse -> player_input.resolve_*
-## calls), and the host's log / sound broadcast buffers. Every other RPC is
+## and the host's log / sound broadcast buffers. A prompt's two RPCs (the
+## request a client receives, the answer the host does) are gated here and
+## handed to `prompts`, which decodes the one and judges the other
+## (hunterdurbin/godzilla-sim-issue-tracker#364). Every other RPC is
 ## gated by direction, decoded here and handed to a port with typed
 ## arguments: what a client receives (prompts, effect highlights and stack,
 ## action context, applied state, log, chat, first-player choice, rematch,
@@ -19,7 +21,7 @@ extends Node
 ## to HostBoard (hunterdurbin/godzilla-sim-issue-tracker#44). A client takes
 ## a host -> client RPC only from the host or server (`_from_authority`,
 ## hunterdurbin/godzilla-sim-issue-tracker#204); the host takes a client's
-## only with the sender's seat (`_sender_seat`, `_pending_matches`); the
+## only with the sender's seat (`_sender_seat`); the
 ## peer-to-peer ones (chat, rematch requested / with deck / declined) are
 ## open on a client. check_rpc_sender_guard.py holds every handler to one of
 ## the three. It reads no board field: whose side this screen shows is the
@@ -365,40 +367,10 @@ func _resend_game_end(peer_id: int) -> void:
 		send_to_peer(peer_id, _rpc_rematch_declined)
 
 
-## Parse a JSON int-array prompt argument back to real ints. JSON numbers
-## parse as floats and Array.has() compares types strictly, so validating a
-## client's int answer against the raw parse would always reject.
-static func _json_int_array(json: String) -> Array[int]:
-	var out: Array[int] = []
-	var parsed: Variant = JSON.parse_string(json)
-	if parsed is Array:
-		for v in parsed:
-			out.append(int(v))
-	return out
-
-
-static func _json_string_array(json: String) -> Array[String]:
-	var out: Array[String] = []
-	var parsed: Variant = JSON.parse_string(json)
-	if parsed is Array:
-		for v in parsed:
-			out.append(str(v))
-	return out
-
-
 ## A JSON array of card ids -> display copies.
 static func _json_cards(json: String) -> Array[Dictionary]:
 	var parsed: Variant = JSON.parse_string(json)
 	return StateCodec.ids_to_cards(parsed if parsed is Array else [])
-
-
-## Host: the cards a client's answer names by id, as picks: the engine maps
-## each back to its own card (CardMover).
-static func _id_picks(ids: Array) -> Array[Dictionary]:
-	var picks: Array[Dictionary] = []
-	for id: Variant in ids:
-		picks.append({"id": str(id)})
-	return picks
 
 
 ## A {player_id, index, ...} card location with its JSON floats restored.
@@ -407,21 +379,6 @@ static func _int_location(loc: Dictionary) -> Dictionary:
 		loc["player_id"] = int(loc.get("player_id", -1))
 		loc["index"] = int(loc.get("index", -1))
 	return loc
-
-
-## Host-side gate for the RPCs that answer a remote prompt (*_resolved, and
-## submit_action for the action prompt): there must be a pending prompt of this
-## kind and the sender must be the player it was sent to. On rejection the
-## pending prompt is left intact (the engine keeps waiting for a valid
-## answer); honest clients never hit this.
-func _pending_matches(method: String) -> bool:
-	if prompts.kind() != method:
-		push_warning("[Sync] Rejected %s answer: no matching pending prompt" % method)
-		return false
-	if _sender_seat() != prompts.seat():
-		push_warning("[Sync] Rejected %s answer: sender %d doesn't own the prompt" % [method, _remote_sender_id()])
-		return false
-	return true
 
 
 ## Rate-limited resync request (client only). Prevents flooding the host with
@@ -732,40 +689,7 @@ func _rpc_submit_action(action_type: int, params_json: String) -> void:
 	RpcLogger.log_receive("submit_action", 4 + params_json.length())
 	if not net.is_host() or not _session.turn_manager:
 		return
-
-	if not _pending_matches("action_context"):
-		return
-	# A resync can offer the actions while the engine still resolves the last
-	# one (resync_client).
-	if _session.turn_manager.flow_state != TurnManager.FlowState.AWAITING_ACTION:
-		push_warning("[Sync] Rejected action %d: the engine awaits none" % action_type)
-		return
-
-	var action: CardEnums.ActionType = action_type as CardEnums.ActionType
-	var params: Dictionary = {}
-	if not params_json.is_empty():
-		var parsed: Variant = JSON.parse_string(params_json)
-		if not parsed is Dictionary:
-			push_warning("[Sync] Rejected action %d: its params aren't a JSON object" % action_type)
-			return
-		params = parsed
-		# JSON parses ints as floats — convert known fields
-		if params.has("hand_index"):
-			params["hand_index"] = int(params["hand_index"])
-		if params.has("zone_index"):
-			params["zone_index"] = int(params["zone_index"])
-		if params.has("strategy_index"):
-			params["strategy_index"] = int(params["strategy_index"])
-
-	if not _session.turn_manager.rules_engine.validate_action(_session.turn_manager.game_state, action, params):
-		# Invalid for the current state — ignore; the action context stays
-		# pending so an honest-but-stale client can still answer correctly.
-		push_warning("[Sync] Rejected invalid action %d from player %d (params=%s)" % [action_type, _sender_seat(), params_json])
-		return
-	# Before the engine takes it: submit_action can open the next prompt before
-	# it returns.
-	prompts.clear()
-	_session.turn_manager.submit_action(action, params)
+	prompts.answer(&"action_context", _sender_seat(), [action_type, params_json])
 
 
 ## Host -> Client: full or delta game state update
@@ -907,7 +831,7 @@ func _play_envelope_flights(envelope: Dictionary) -> void:
 
 
 ## Client -> Host: request full state resend (delta base version mismatch or
-## hash mismatch). Replays the in-flight prompt if one is pending.
+## hash mismatch) and of the open prompt, if it is this client's.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_resync() -> void:
 	if not net.is_host():
@@ -926,25 +850,7 @@ func _rpc_receive_action_context(actions_json: String, playable_json: String) ->
 	RpcLogger.log_receive("receive_action_context", actions_json.length() + playable_json.length())
 	if not _from_authority(&"_rpc_receive_action_context"):
 		return
-	var parsed_actions: Variant = JSON.parse_string(actions_json)
-	var parsed_playable: Variant = _json_dict(playable_json)
-	if not parsed_actions is Array or parsed_playable == null:
-		push_warning("[Sync] Dropped a malformed action context")
-		return
-	var playable: Dictionary = parsed_playable
-	var actions: Array[int] = []
-	for v in parsed_actions:
-		actions.append(int(v))
-	for key in playable:
-		if playable[key] is Array:
-			var arr: Array = playable[key]
-			for j in range(arr.size()):
-				if arr[j] is float:
-					arr[j] = int(arr[j])
-	playable["valid_actions"] = actions.duplicate()
-	if _session != null:
-		_session.client_match.receive_playable(playable)
-	client_board.receive_action_context(actions, playable)
+	prompts.receive(&"action_context", [actions_json, playable_json])
 
 
 ## Host -> Client: legacy raw-string log line.
@@ -988,7 +894,7 @@ func _rpc_deck_search_requested(matching_json: String, all_json: String, prompt:
 	RpcLogger.log_receive("deck_search_requested", matching_json.length() + all_json.length() + prompt.length())
 	if not _from_authority(&"_rpc_deck_search_requested"):
 		return
-	client_board.show_deck_search(_json_cards(matching_json), _json_cards(all_json), prompt, allow_skip, decline)
+	prompts.receive(&"deck_search", [matching_json, all_json, prompt, allow_skip, decline])
 
 
 ## Client -> Host: deck search resolved (player chose a card, skipped, or
@@ -998,29 +904,7 @@ func _rpc_deck_search_resolved(selected_json: String) -> void:
 	RpcLogger.log_receive("deck_search_resolved", selected_json.length())
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("deck_search"):
-		return
-	var selected: Dictionary = {}
-	if not selected_json.is_empty():
-		var parsed: Variant = JSON.parse_string(selected_json)
-		if parsed is Dictionary:
-			selected = parsed
-	# Must be a skip or a decline (when offered), or one of the offered cards.
-	var matching: Array = JSON.parse_string(prompts.sent(&"matching"))
-	if PlayerInput.is_declined_search(selected):
-		if int(prompts.sent(&"decline")) == PlayerInput.SearchDecline.NONE:
-			push_warning("[Sync] Rejected deck_search decline: not offered")
-			return
-		selected = PlayerInput.DECLINED_SEARCH
-	elif selected.is_empty():
-		if not bool(prompts.sent(&"allow_skip")):
-			push_warning("[Sync] Rejected deck_search skip: skipping not allowed")
-			return
-	elif not matching.has(str(selected.get("id", ""))):
-		push_warning("[Sync] Rejected deck_search: card not offered")
-		return
-	prompts.clear()
-	_session.player_input.resolve_deck_search(_sender_seat(), selected)
+	prompts.answer(&"deck_search", _sender_seat(), [selected_json])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1028,7 +912,7 @@ func _rpc_deck_arrange_requested(cards_json: String, prompt: String) -> void:
 	RpcLogger.log_receive("deck_arrange_requested", cards_json.length() + prompt.length())
 	if not _from_authority(&"_rpc_deck_arrange_requested"):
 		return
-	client_board.show_deck_arrange(_json_cards(cards_json), prompt)
+	prompts.receive(&"deck_arrange", [cards_json, prompt])
 
 
 ## Client -> Host: deck arrange resolved: the kept cards' ids (top first) and
@@ -1038,26 +922,7 @@ func _rpc_deck_arrange_resolved(keep_json: String, discard_json: String) -> void
 	RpcLogger.log_receive("deck_arrange_resolved", keep_json.length() + discard_json.length())
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("deck_arrange"):
-		return
-	# Exactly the offered cards' ids, just rearranged (multiset).
-	var keep: Variant = JSON.parse_string(keep_json)
-	var discard: Variant = JSON.parse_string(discard_json)
-	if not keep is Array or not discard is Array:
-		push_warning("[Sync] Rejected deck_arrange: not two lists of ids")
-		return
-	var returned: Array = keep + discard
-	if not returned.all(func(id: Variant) -> bool: return id is String):
-		push_warning("[Sync] Rejected deck_arrange: a card isn't named by its id")
-		return
-	var offered: Array = JSON.parse_string(prompts.sent(&"cards"))
-	offered.sort()
-	returned.sort()
-	if returned != offered:
-		push_warning("[Sync] Rejected deck_arrange: returned cards don't match offered set")
-		return
-	prompts.clear()
-	_session.player_input.resolve_deck_arrange(_sender_seat(), _id_picks(keep), _id_picks(discard))
+	prompts.answer(&"deck_arrange", _sender_seat(), [keep_json, discard_json])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1065,7 +930,7 @@ func _rpc_card_select_requested(matching_json: String, all_json: String, prompt:
 	RpcLogger.log_receive("card_select_requested", matching_json.length() + all_json.length() + prompt.length())
 	if not _from_authority(&"_rpc_card_select_requested"):
 		return
-	client_board.show_card_select(_json_cards(matching_json), _json_cards(all_json), prompt, min_count, max_count)
+	prompts.receive(&"card_select", [matching_json, all_json, prompt, min_count, max_count])
 
 
 ## Client -> Host: card select resolved (player selected cards or skipped)
@@ -1074,28 +939,7 @@ func _rpc_card_select_resolved(selected_json: String) -> void:
 	RpcLogger.log_receive("card_select_resolved", selected_json.length())
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("card_select"):
-		return
-	var selected: Array[Dictionary] = []
-	if not selected_json.is_empty():
-		var parsed: Variant = JSON.parse_string(selected_json)
-		if parsed is Array:
-			selected = _id_picks(parsed)
-	# Picks must come from the offered set (multiset — duplicates consume)
-	# and respect the requested count ([] = skip stays allowed).
-	if not selected.is_empty():
-		if selected.size() < int(prompts.sent(&"min_count")) or selected.size() > int(prompts.sent(&"max_count")):
-			push_warning("[Sync] Rejected card_select: count out of range")
-			return
-		var pool: Array = JSON.parse_string(prompts.sent(&"matching")).duplicate()
-		for c in selected:
-			var idx := pool.find(str(c["id"]))
-			if idx < 0:
-				push_warning("[Sync] Rejected card_select: card not offered")
-				return
-			pool.remove_at(idx)
-	prompts.clear()
-	_session.player_input.resolve_card_select(_sender_seat(), selected)
+	prompts.answer(&"card_select", _sender_seat(), [selected_json])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1103,7 +947,7 @@ func _rpc_hand_card_selection_requested(indices_json: String, prompt: String, al
 	RpcLogger.log_receive("hand_card_selection_requested", indices_json.length() + prompt.length() + 1)
 	if not _from_authority(&"_rpc_hand_card_selection_requested"):
 		return
-	client_board.show_hand_card_selection(_json_int_array(indices_json), prompt, allow_skip, source_id)
+	prompts.receive(&"hand_card_selection", [indices_json, prompt, allow_skip, source_id])
 
 
 ## Client -> Host: hand card selection resolved
@@ -1112,17 +956,7 @@ func _rpc_hand_card_selection_resolved(hand_index: int) -> void:
 	RpcLogger.log_receive("hand_card_selection_resolved", 4)
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("hand_card_selection"):
-		return
-	if hand_index == -1:
-		if not bool(prompts.sent(&"allow_skip")):
-			push_warning("[Sync] Rejected hand_card_selection skip: skipping not allowed")
-			return
-	elif not _json_int_array(prompts.sent(&"valid_indices")).has(hand_index):
-		push_warning("[Sync] Rejected hand_card_selection: index not offered")
-		return
-	prompts.clear()
-	_session.player_input.resolve_hand_card_selection(_sender_seat(), hand_index)
+	prompts.answer(&"hand_card_selection", _sender_seat(), [hand_index])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1130,7 +964,7 @@ func _rpc_confirmation_requested(prompt: String, setting: String) -> void:
 	RpcLogger.log_receive("confirmation_requested", prompt.length() + setting.length())
 	if not _from_authority(&"_rpc_confirmation_requested"):
 		return
-	client_board.show_confirmation(prompt, setting)
+	prompts.receive(&"confirmation", [prompt, setting])
 
 
 ## Client -> Host: confirmation resolved
@@ -1139,10 +973,7 @@ func _rpc_confirmation_resolved() -> void:
 	RpcLogger.log_receive("confirmation_resolved", 0)
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("confirmation"):
-		return
-	prompts.clear()
-	_session.player_input.resolve_confirmation(_sender_seat())
+	prompts.answer(&"confirmation", _sender_seat(), [])
 
 
 ## Client -> Host: send player name
@@ -1165,7 +996,7 @@ func _rpc_hand_discard_requested(discard_count: int, source_id: String = "") -> 
 	RpcLogger.log_receive("hand_discard_requested", 4)
 	if not _from_authority(&"_rpc_hand_discard_requested"):
 		return
-	client_board.show_hand_discard(discard_count, source_id)
+	prompts.receive(&"hand_discard", [discard_count, source_id])
 
 
 ## Client -> Host: hand discard resolved (player chose cards)
@@ -1174,29 +1005,7 @@ func _rpc_hand_discard_resolved(indices_json: String) -> void:
 	RpcLogger.log_receive("hand_discard_resolved", indices_json.length())
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("hand_discard"):
-		return
-	var parsed: Variant = JSON.parse_string(indices_json)
-	if not parsed is Array:
-		return
-	var hand_indices: Array[int] = []
-	for v in parsed:
-		hand_indices.append(int(v))
-	# Distinct in-range indices, exactly the requested count (capped by hand).
-	var sender_player_id := _sender_seat()
-	var hand_size: int = _session.turn_manager.game_state.players[sender_player_id].hand.size()
-	var requested: int = int(prompts.sent(&"count"))
-	var seen := {}
-	for v in hand_indices:
-		if v < 0 or v >= hand_size or seen.has(v):
-			push_warning("[Sync] Rejected hand_discard: bad index %d" % v)
-			return
-		seen[v] = true
-	if hand_indices.size() != mini(requested, hand_size):
-		push_warning("[Sync] Rejected hand_discard: wrong count %d (requested %d, hand %d)" % [hand_indices.size(), requested, hand_size])
-		return
-	prompts.clear()
-	_session.player_input.resolve_hand_discard(sender_player_id, hand_indices)
+	prompts.answer(&"hand_discard", _sender_seat(), [indices_json])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1204,7 +1013,7 @@ func _rpc_zone_target_requested(target_player_id: int, zones_json: String, promp
 	RpcLogger.log_receive("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
 	if not _from_authority(&"_rpc_zone_target_requested"):
 		return
-	client_board.show_zone_target(target_player_id, _json_int_array(zones_json), prompt, allow_skip, card_id, source_id)
+	prompts.receive(&"zone_target", [target_player_id, zones_json, prompt, allow_skip, card_id, source_id])
 
 
 ## Client -> Host: zone target resolved (player chose a zone)
@@ -1213,17 +1022,7 @@ func _rpc_zone_target_resolved(zone_index: int) -> void:
 	RpcLogger.log_receive("zone_target_resolved", 4)
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("zone_target"):
-		return
-	if zone_index == -1:
-		if not bool(prompts.sent(&"allow_skip")):
-			push_warning("[Sync] Rejected zone_target skip: skipping not allowed")
-			return
-	elif not _json_int_array(prompts.sent(&"valid_zones")).has(zone_index):
-		push_warning("[Sync] Rejected zone_target: zone not offered")
-		return
-	prompts.clear()
-	_session.player_input.resolve_zone_target(_sender_seat(), zone_index)
+	prompts.answer(&"zone_target", _sender_seat(), [zone_index])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1231,8 +1030,7 @@ func _rpc_zones_target_requested(target_player_id: int, zones_json: String, coun
 	RpcLogger.log_receive("zones_target_requested", 4 + zones_json.length() + prompt.length() + 2)
 	if not _from_authority(&"_rpc_zones_target_requested"):
 		return
-	client_board.show_zones_target(target_player_id, _json_int_array(zones_json), count, up_to, prompt, source_id,
-		ZoneSelectConstraints.from_json(constraints_json))
+	prompts.receive(&"zones_target", [target_player_id, zones_json, count, up_to, prompt, source_id, constraints_json])
 
 
 ## Client -> Host: multi-zone target resolved (player chose zones + confirmed)
@@ -1241,37 +1039,7 @@ func _rpc_zones_target_resolved(zones_json: String) -> void:
 	RpcLogger.log_receive("zones_target_resolved", zones_json.length())
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("zones_target"):
-		return
-	var parsed: Variant = JSON.parse_string(zones_json)
-	if not parsed is Array:
-		return
-	var offered: Array = _json_int_array(prompts.sent(&"valid_zones"))
-	var count: int = int(prompts.sent(&"count"))
-	var up_to: bool = bool(prompts.sent(&"up_to"))
-	# Distinct offered zones, count per mode: up-to allows 0..count, exact
-	# requires count (already clamped to offered.size() by the engine).
-	var zone_indices: Array[int] = []
-	var seen := {}
-	for v in parsed:
-		var zi := int(v)
-		if not offered.has(zi) or seen.has(zi):
-			push_warning("[Sync] Rejected zones_target: bad zone %d" % zi)
-			return
-		seen[zi] = true
-		zone_indices.append(zi)
-	var valid_size: bool = zone_indices.size() <= count if up_to \
-		else zone_indices.size() == mini(count, offered.size())
-	if not valid_size:
-		push_warning("[Sync] Rejected zones_target: wrong count %d (requested %d, offered %d)" % [zone_indices.size(), count, offered.size()])
-		return
-	var constraints := ZoneSelectConstraints.from_json(prompts.sent(&"constraints"))
-	if not ZoneSelectConstraints.is_valid(constraints, zone_indices):
-		push_warning("[Sync] Rejected zones_target: breaks selection rules %s (picked %s)" % [
-			ZoneSelectConstraints.to_json(constraints), str(zone_indices)])
-		return
-	prompts.clear()
-	_session.player_input.resolve_zones_target(_sender_seat(), zone_indices)
+	prompts.answer(&"zones_target", _sender_seat(), [zones_json])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1279,7 +1047,7 @@ func _rpc_strategy_target_requested(target_player_id: int, indices_json: String,
 	RpcLogger.log_receive("strategy_target_requested", 4 + indices_json.length() + prompt.length())
 	if not _from_authority(&"_rpc_strategy_target_requested"):
 		return
-	client_board.show_strategy_target(target_player_id, _json_int_array(indices_json), prompt, source_id)
+	prompts.receive(&"strategy_target", [target_player_id, indices_json, prompt, source_id])
 
 
 ## Client -> Host: strategy target resolved (player chose a strategy zone)
@@ -1288,13 +1056,7 @@ func _rpc_strategy_target_resolved(strategy_index: int) -> void:
 	RpcLogger.log_receive("strategy_target_resolved", 4)
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("strategy_target"):
-		return
-	if strategy_index != -1 and not _json_int_array(prompts.sent(&"valid_indices")).has(strategy_index):
-		push_warning("[Sync] Rejected strategy_target: index not offered")
-		return
-	prompts.clear()
-	_session.player_input.resolve_strategy_target(_sender_seat(), strategy_index)
+	prompts.answer(&"strategy_target", _sender_seat(), [strategy_index])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1302,13 +1064,7 @@ func _rpc_choice_requested(options_json: String, prompt: String, card_ids_json: 
 	RpcLogger.log_receive("choice_requested", options_json.length() + prompt.length())
 	if not _from_authority(&"_rpc_choice_requested"):
 		return
-	# One ref per option (an empty ref keeps the list parallel to options).
-	var source_refs: Array[Dictionary] = []
-	var parsed_refs: Variant = JSON.parse_string(source_refs_json)
-	if parsed_refs is Array:
-		for v in parsed_refs:
-			source_refs.append(_int_location(v if v is Dictionary else {}))
-	client_board.show_choice(_json_string_array(options_json), prompt, _json_string_array(card_ids_json), source_refs)
+	prompts.receive(&"choice", [options_json, prompt, card_ids_json, source_refs_json])
 
 
 ## Client -> Host: choice resolved (player chose an option)
@@ -1317,14 +1073,7 @@ func _rpc_choice_resolved(index: int) -> void:
 	RpcLogger.log_receive("choice_resolved", 4)
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("choice"):
-		return
-	var options: Array = JSON.parse_string(prompts.sent(&"options"))
-	if index < 0 or index >= options.size():
-		push_warning("[Sync] Rejected choice: index %d out of range" % index)
-		return
-	prompts.clear()
-	_session.player_input.resolve_choice(_sender_seat(), index)
+	prompts.answer(&"choice", _sender_seat(), [index])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1332,7 +1081,7 @@ func _rpc_monster_rankup_requested(monsters_json: String, indices_json: String, 
 	RpcLogger.log_receive("monster_rankup_requested", monsters_json.length() + indices_json.length() + prompt.length())
 	if not _from_authority(&"_rpc_monster_rankup_requested"):
 		return
-	client_board.show_monster_rankup(_json_cards(monsters_json), _json_int_array(indices_json), prompt)
+	prompts.receive(&"monster_rankup", [monsters_json, indices_json, prompt])
 
 
 ## Client -> Host: resolve monster rank-up selection
@@ -1341,13 +1090,7 @@ func _rpc_monster_rankup_resolved(index: int) -> void:
 	RpcLogger.log_receive("monster_rankup_resolved", 4)
 	if not net.is_host() or not _session.turn_manager:
 		return
-	if not _pending_matches("monster_rankup"):
-		return
-	if index != -1 and not _json_int_array(prompts.sent(&"valid_indices")).has(index):
-		push_warning("[Sync] Rejected monster_rankup: index not offered")
-		return
-	prompts.clear()
-	_session.player_input.resolve_monster_rankup(_sender_seat(), index)
+	prompts.answer(&"monster_rankup", _sender_seat(), [index])
 
 
 ## Client -> Server (dedicated only): claim the win after the opponent's
