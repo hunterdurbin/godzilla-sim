@@ -110,6 +110,42 @@ func test_arrange_deck_top_short_and_empty_deck() -> void:
 	assert_int(input.calls_of("arrange_deck").size()).is_equal(1)  # no prompt on an empty deck
 
 
+## An answer names cards by id: the deck and the discard pile get the cards
+## that were on the deck, whatever else the answer's copies say.
+func test_arrange_deck_top_keeps_the_decks_own_cards() -> void:
+	var state := States.make_state({"p0": {"main_deck": _deck(["A", "B", "C"])}})
+	var p0 := state.players[0]
+	var own := p0.main_deck.duplicate(true)
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"arrange_deck": [{
+		"keep": [{"id": "C", "rank": 9.0}, {"id": "A"}], "discard": [{"id": "B", "counter_power": 1}]}]}
+	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
+
+	await handler.arrange_deck_top(0, 3, "arrange")
+
+	assert_array(p0.main_deck).is_equal([own[2], own[0]])
+	assert_array(p0.discard_pile).is_equal([own[1]])
+
+
+## Two copies under one id are two cards, and an id that was not offered
+## (or is named once too often) adds none.
+func test_arrange_deck_top_takes_each_offered_card_once() -> void:
+	var state := States.make_state({"p0": {"main_deck": _deck(["A", "A", "B"])}})
+	var p0 := state.players[0]
+	p0.main_deck[1]["rank"] = 4
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"arrange_deck": [{
+		"keep": [{"id": "A"}, {"id": "X"}, {"id": "B"}], "discard": [{"id": "A"}, {"id": "A"}]}]}
+	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
+
+	await handler.arrange_deck_top(0, 3, "arrange")
+
+	assert_array(_ids(p0.main_deck)).is_equal(["A", "B"])
+	assert_array(_ids(p0.discard_pile)).is_equal(["A"])
+	var ranks: Array = (p0.main_deck + p0.discard_pile).map(func(c: Dictionary) -> int: return c.get("rank", 0))
+	assert_array(ranks).contains_exactly([1, 1, 4])
+
+
 func test_take_deck_top_takes_from_top_without_prompting() -> void:
 	var state := States.make_state({"p0": {"main_deck": _deck(["A", "B", "C"])}})
 	var p0 := state.players[0]
