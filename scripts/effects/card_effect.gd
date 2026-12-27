@@ -934,6 +934,12 @@ func bot_can_fulfill_on_monster_played(_owner: PlayerState, _opponent: PlayerSta
 	return true
 
 
+func bot_can_fulfill_on_invasion_observed(_owner: PlayerState, _opponent: PlayerState, _effect_handler: EffectHandler = null) -> bool:
+	## `_effect_handler` as in bot_prefers_invasion_cost; null when the
+	## caller has none.
+	return true
+
+
 func bot_can_fulfill_counter_power(_owner: PlayerState, _opponent: PlayerState) -> bool:
 	return true
 

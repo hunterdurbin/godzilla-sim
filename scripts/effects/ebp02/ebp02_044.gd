@@ -18,6 +18,11 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_threat", "weakens_opponent"]
 
 
+func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	return opponent.monster_zone >= 6 \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
 func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
 	if ctx.opponent.monster_zone >= 6:
 		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 2)

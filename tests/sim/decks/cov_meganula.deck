@@ -1,0 +1,28 @@
+# Coverage deck: EBP01-045 Meganula (<Enter>, in the opponent's monster's
+# column with 2+ battle cards in your zones: their Rage -1;
+# hunterdurbin/godzilla-sim-issue-tracker#309). The blue line of
+# cov_ebp04_050.deck with low-rank battle cards, so another one is usually in
+# play when it enters.
+# Opponent: any that gains Rage, e.g. ESD02 Starter; cov_ebp05_red.deck adds
+# EBP05-005's Rage floor.
+[monster deck]
+1 EBP04-016
+1 EBP04-017
+1 EBP04-018
+1 EBP04-019
+
+[main deck]
+3 EBP04-016
+3 EBP04-017
+3 EBP04-018
+3 EBP04-019
+4 EBP01-045
+4 EBP04-051
+4 EBP04-052
+4 EBP04-053
+4 EBP04-069
+4 EBP04-070
+4 EBP04-071
+4 EBP04-074
+4 EBP04-089
+2 EBP04-080

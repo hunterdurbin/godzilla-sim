@@ -21,6 +21,7 @@ const _TRIGGER_FULFILL_MAP: Dictionary = {
 	"on_monster_advance": &"bot_can_fulfill_on_monster_advance",
 	"on_phase_start": &"bot_can_fulfill_on_phase_start",
 	"on_monster_played": &"bot_can_fulfill_on_monster_played",
+	"on_invasion_observed": &"bot_can_fulfill_on_invasion_observed",
 	"get_counter_power_modifier": &"bot_can_fulfill_counter_power",
 	"get_field_cp_modifiers": &"bot_can_fulfill_field_cp",
 	"get_total_cp_modifier": &"bot_can_fulfill_total_cp",

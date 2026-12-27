@@ -16,6 +16,8 @@ const GODZILLA_001 := "EBP05-001" # rank 1: invaded this turn → Rage -1, advan
 const GODZILLA_002 := "EBP05-002" # rank 2: <When Invading> into zone 6 → search MINUS ZERO
 const KG_015 := "EBP05-015" # rank 2: MINUS ZERO cost → destroy 1 (rank <= 6)
 const KG_017 := "EBP05-017" # rank 3: MINUS ZERO cost → opponent Rage -1
+const GODZILLA_007 := "EBP01-007" # rank 4: crushes your battle card → opponent Rage -2
+const GIGAN_044 := "EBP02-044" # rank 4: opponent in zones 6–8 → their Rage -2
 const MZ_INVADE_1 := "EBP05-014" # MINUS ZERO monster, invasion icon 1
 const MZ_INVADE_2 := "EBP05-017" # MINUS ZERO monster, invasion icon 2
 const OTHER_MONSTER := "ESD02-001" # monster with no MINUS ZERO
@@ -79,6 +81,31 @@ func test_counter_deck_without_an_invasion_ability_still_holds() -> void:
 		{"monster_zone": 2, "hand": [Cards.battle(1, 5000, "PLAIN")]},
 		{"monster_zone": 2})
 	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+func test_007_payoff_needs_an_own_battle_card_to_crush() -> void:
+	for entry: Array in [[2, true], [7, false]]:
+		var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+			{"current_monster": Real.instance(GODZILLA_007), "monster_zone": 2,
+				"zone_cards": {entry[0]: Cards.battle(1, 30000, "WALL")},
+				"hand": [Cards.battle(1, 5000, "PLAIN")]},
+			{"monster_zone": 2, "rage": 2})
+		if entry[1]:
+			_assert_invades_with(bot._decide_main_action(ACTIONS), 0)
+		else:
+			_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+func test_044_payoff_needs_the_opponent_in_zone_6_or_beyond() -> void:
+	for entry: Array in [[6, true], [5, false]]:
+		var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+			{"current_monster": Real.instance(GIGAN_044), "monster_zone": 2,
+				"hand": [Cards.battle(1, 5000, "PLAIN")]},
+			{"monster_zone": entry[0], "rage": 2})
+		if entry[1]:
+			_assert_invades_with(bot._decide_main_action(ACTIONS), 0)
+		else:
+			_assert_passes(bot._decide_main_action(ACTIONS))
 
 
 func test_002_payoff_needs_a_step_into_zone_6() -> void:

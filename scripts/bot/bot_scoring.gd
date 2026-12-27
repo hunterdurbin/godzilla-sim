@@ -11,6 +11,7 @@ const _HANDLER_FULFILL_METHODS: Array[StringName] = [
 	&"bot_can_fulfill_on_enter",
 	&"bot_can_fulfill_on_when_invading",
 	&"bot_can_fulfill_on_phase_start",
+	&"bot_can_fulfill_on_invasion_observed",
 ]
 
 var _bot_ref: WeakRef

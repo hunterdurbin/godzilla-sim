@@ -17,9 +17,12 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
-	if not opponent_rage_reducible_now(owner, opponent, effect_handler):
-		return false
-	return owner.count_battle_cards_matching(CardUtils.is_battle) >= 2
+	## The column is not checked: the hint is asked before a zone is picked.
+	## Every zone the opponent's monster can stand in faces one of ours, and
+	## "column_dependent_monster" steers the zone pick there.
+	## This card is one of the "2 or more battle cards" once it is in a zone.
+	return not owner.get_battle_card_zone_indices().is_empty() \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 func on_enter(ctx: EffectContext) -> void:

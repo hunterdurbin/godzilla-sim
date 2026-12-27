@@ -21,6 +21,15 @@ const GODZILLA_ESD03_006 := "ESD03-006" # <Enter> opponent's rank I monster: -1
 const LAND_MOGUERA_046 := "EBP03-046" # <Awakening4> <Enter> Star Falcon: destroy a strategy or -1
 const SUPER_X_ESD02_009 := "ESD02-009" # <Awakening4> <Enter> in zone 8: -1
 const BATTRA_050 := "EBP04-050" # own invasion, zone 8: draw 1 / discard 1, or discard 1: -1
+const MEGANULA_045 := "EBP01-045" # <Enter> its column, 2+ battle cards: -1
+const KAIZER_033 := "EBP04-033" # <Enter> 3+ colors among discard battle cards: -1
+const GIGAN_042 := "EBP02-042" # <Enter> discard a King Ghidorah / Megalon card: -2
+const GODZILLA_041 := "EBP03-041" # <Enter> its column, own Rage 2+: -2
+const GODZILLA_007 := "EBP01-007" # own invasion crushes its own battle card: -2
+const GIGAN_044 := "EBP02-044" # own invasion, opponent in zones 6–8: -2
+const KIRYU_073 := "EBP01-073" # own invasion, a discard monster under it: set to 0
+const EBIRAH_049 := "EBP04-049" # own counter start, rank 8+ battle card, top card not blue: -2
+const JET_JAGUAR_064 := "EBP04-064" # own counter start, 10+ green in discard: destroy itself → -3
 const PROMPT_035 := "STR_EFF_EBP05_035_CONFIRM"
 const YES_NO: Array[String] = ["Yes", "No"]
 
@@ -41,8 +50,11 @@ const ENTER_REDUCERS: Array[String] = [
 	"EBP05-032", # Rodan(1993): offspring battle card → -1
 	"ESD01-011", # Godzilla(2023) B5: own Rage 2+ → -1
 	"ESD04-004", # Destoroyah Perfect Form: discard a strategy → -1
+	"EBP02-T01", # Conductorless Train Bombers: -1
 	JET_JAGUAR_034,
 	MOTHRA_042,
+	GIGAN_042,
+	GODZILLA_041,
 ]
 
 
@@ -57,15 +69,16 @@ func _opp(bot: BotPlayer) -> PlayerState:
 ## A bot board that meets every listed card's own condition: monster in zone
 ## 2 (even, zones 1–5, dominated by the floor's zone 3), Rage 2, four blue
 ## battle cards (one an offspring, one named "Chibi Mechagodzilla"), a
-## strategy card in hand, and in the discard pile 5 monsters plus the rank 1
-## strategies _with_discard adds.
+## strategy card and a Megalon card in hand, and in the discard pile what
+## _with_discard adds.
 func _bot_opts(card_id: String) -> Dictionary:
 	var offspring := _blue_battle("OFFSPRING")
 	offspring["traits"] = [CardUtils.GODZILLA_OFFSPRING_TRAITS[0]]
 	var chibi := _blue_battle("CHIBI")
 	chibi["name"] = "Chibi Mechagodzilla"
 	return {"monster_zone": 2, "rage": 2,
-		"hand": [Real.instance(card_id), Cards.strategy(2, "HAND-STR")],
+		"hand": [Real.instance(card_id), Cards.strategy(2, "HAND-STR"),
+			Cards.battle(3, 3000, "HAND-MEGALON", [CardEnums.CardTrait.MEGALON])],
 		"zone_cards": {2: _blue_battle("B1"), 3: _blue_battle("B2"), 4: offspring, 5: chibi}}
 
 
@@ -75,7 +88,21 @@ func _blue_battle(id: String) -> Dictionary:
 	return card
 
 
+## Battle cards of `count` different colors for a discard pile.
+func _color_battles(count: int) -> Array[Dictionary]:
+	var colors: Array[CardEnums.CardColor] = [CardEnums.CardColor.RED, CardEnums.CardColor.BLUE, CardEnums.CardColor.GREEN]
+	var cards: Array[Dictionary] = []
+	for i in range(count):
+		var card := Cards.battle(2, 2000, "DISCARD-BTL-%d" % i)
+		card["colors"] = [colors[i]]
+		cards.append(card)
+	return cards
+
+
+## 5 monsters, battle cards of 3 colors and `rank_one_strategies` rank 1
+## strategies in the bot's discard pile.
 func _with_discard(bot: BotPlayer, rank_one_strategies: int) -> BotPlayer:
+	_me(bot).discard_pile.append_array(_color_battles(3))
 	for i in range(5):
 		_me(bot).discard_pile.append(Cards.monster(1, 5000, [], "DISCARD-MON-%d" % i))
 	for i in range(rank_one_strategies):
@@ -171,6 +198,54 @@ func test_061_hint_keeps_its_five_rage_condition() -> void:
 	assert_bool(_enter_hint(_bot_for(SCALE_ATTACK_061, _open_opp(5)))).is_true()
 	assert_bool(_enter_hint(_bot_for(SCALE_ATTACK_061, Boards.floor_opp(5)))).is_true()
 	assert_bool(_enter_hint(_bot_for(SCALE_ATTACK_061, Boards.guard_opp(5)))).is_false()
+
+
+func test_033_hint_needs_three_colors_among_discarded_battle_cards() -> void:
+	# "If there are 3 or more different colors among battle cards in your
+	# discard pile".
+	var bot := Boards.make_bot(_bot_opts(KAIZER_033), _open_opp())
+	_me(bot).discard_pile.append_array(_color_battles(2))
+	# A strategy or monster card's color does not count.
+	var green := Cards.strategy(1, "GREEN-STR")
+	green["colors"] = [CardEnums.CardColor.GREEN]
+	_me(bot).discard_pile.append(green)
+	assert_bool(_enter_hint(bot)).is_false()
+	_me(bot).discard_pile.append(_color_battles(3)[2])
+	assert_bool(_enter_hint(bot)).is_true()
+
+
+func test_042_gigan_hint_needs_a_card_it_can_discard() -> void:
+	# "You may discard a card with <《King Ghidorah》> or <《Megalon》> from
+	# your hand to reduce your opponent's <Rage> by 2."
+	var opts := _bot_opts(GIGAN_042)
+	opts["hand"] = [Real.instance(GIGAN_042), Cards.battle(1, 1000, "HAND-BTL")]
+	_assert_042_hint_with_cost(opts, [], false)
+	_assert_042_hint_with_cost(opts, [CardEnums.CardTrait.KING_GHIDORAH], true)
+	_assert_042_hint_with_cost(opts, [CardEnums.CardTrait.MEGALON], true)
+
+
+func _assert_042_hint_with_cost(opts: Dictionary, traits: Array, expected: bool) -> void:
+	opts["hand"][1] = Cards.battle(1, 1000, "HAND-BTL", traits)
+	assert_bool(_enter_hint(Boards.make_bot(opts, _open_opp()))).is_equal(expected)
+
+
+func test_041_hint_needs_two_own_rage() -> void:
+	# "and your monster card has 2 or more <Rage>".
+	var opts := _bot_opts(GODZILLA_041)
+	opts["rage"] = 1
+	assert_bool(_enter_hint(Boards.make_bot(opts, _open_opp()))).is_false()
+	opts["rage"] = 2
+	assert_bool(_enter_hint(Boards.make_bot(opts, _open_opp()))).is_true()
+
+
+func test_045_hint_counts_the_meganula_itself() -> void:
+	# "and you have 2 or more battle cards in your zones": the card is in a
+	# zone when its <Enter> resolves, so one other battle card is enough.
+	var opts := _bot_opts(MEGANULA_045)
+	opts["zone_cards"] = {}
+	assert_bool(_enter_hint(Boards.make_bot(opts, _open_opp()))).is_false()
+	opts["zone_cards"] = {3: _blue_battle("B1")}
+	assert_bool(_enter_hint(Boards.make_bot(opts, _open_opp()))).is_true()
 
 
 # --- ESD03-006: the opponent's rank I monster --------------------------------
@@ -357,3 +432,165 @@ func test_035_spends_its_under_cards_only_where_the_decrease_takes_rage() -> voi
 	assert_int(await _answer_035(_super_x3_bot(Boards.floor_opp(3)))).is_equal(1)
 	assert_int(await _answer_035(_super_x3_bot(Boards.guard_opp()))).is_equal(1)
 	assert_int(await _answer_035(_super_x3_bot(_open_opp(0)))).is_equal(1)
+
+
+# --- <When Invading> reducers ------------------------------------------------
+
+
+func _invading_hint(bot: BotPlayer) -> bool:
+	var effect := bot.effect_handler.get_effect(_me(bot).current_monster)
+	return effect.bot_can_fulfill_on_when_invading(_me(bot), _opp(bot), bot.effect_handler)
+
+
+## The bot's Godzilla(1975) in zone 2 with a battle card in 0-indexed
+## `crush_zone` and an Invade `icon` card in hand.
+func _godzilla_1975_bot(opponent_opts: Dictionary, crush_zone: int = 2, icon: int = 1) -> BotPlayer:
+	return Boards.make_bot({"current_monster": Real.instance(GODZILLA_007), "monster_zone": 2,
+		"zone_cards": {crush_zone: Cards.battle(1, 1000, "CRUSHED")},
+		"hand": [Cards.battle(1, 1000, "COST", [], icon)]}, opponent_opts)
+
+
+func test_007_hint_reads_what_the_reduction_can_take() -> void:
+	assert_bool(_invading_hint(_godzilla_1975_bot(_open_opp()))).is_true()
+	assert_bool(_invading_hint(_godzilla_1975_bot(Boards.floor_opp(4)))).is_true()
+	assert_bool(_invading_hint(_godzilla_1975_bot(Boards.floor_opp(3)))).is_false()
+	assert_bool(_invading_hint(_godzilla_1975_bot(Boards.guard_opp()))).is_false()
+	assert_bool(_invading_hint(_godzilla_1975_bot(_open_opp(0)))).is_false()
+
+
+func test_007_hint_needs_an_own_battle_card_the_invasion_crushes() -> void:
+	# "When this card <Destroy> your battle cards": one in a zone it steps into.
+	assert_bool(_invading_hint(_godzilla_1975_bot(_open_opp(), 0))).is_false()
+	assert_bool(_invading_hint(_godzilla_1975_bot(_open_opp(), 4, 2))).is_false()
+	# Two zones ahead: only an Invade 2 cost gets there.
+	assert_bool(_invading_hint(_godzilla_1975_bot(_open_opp(), 3, 1))).is_false()
+	assert_bool(_invading_hint(_godzilla_1975_bot(_open_opp(), 3, 2))).is_true()
+
+
+func test_007_hint_holds_no_crush_past_zone_8() -> void:
+	var bot := _godzilla_1975_bot(_open_opp(), 6, 2)
+	_me(bot).monster_zone = 8
+	assert_bool(_invading_hint(bot)).is_false()
+
+
+func _modified_gigan_bot(opponent_opts: Dictionary, opponent_zone: int) -> BotPlayer:
+	var opts := opponent_opts.duplicate()
+	opts["monster_zone"] = opponent_zone
+	return Boards.make_bot({"current_monster": Real.instance(GIGAN_044), "monster_zone": 2}, opts)
+
+
+func test_044_hint_needs_the_opponent_in_zones_6_to_8_and_rage_to_take() -> void:
+	# "If your opponent's monster card is in zones 6–8, reduce their <Rage> by 2."
+	assert_bool(_invading_hint(_modified_gigan_bot(_open_opp(), 5))).is_false()
+	assert_bool(_invading_hint(_modified_gigan_bot(_open_opp(), 6))).is_true()
+	assert_bool(_invading_hint(_modified_gigan_bot(Boards.floor_opp(4), 6))).is_true()
+	assert_bool(_invading_hint(_modified_gigan_bot(Boards.floor_opp(3), 6))).is_false()
+	assert_bool(_invading_hint(_modified_gigan_bot(Boards.guard_opp(), 6))).is_false()
+
+
+# --- "When your monster card invades" watchers --------------------------------
+
+
+func _watcher_bot(card_id: String, opponent_opts: Dictionary) -> BotPlayer:
+	return Boards.make_bot({"monster_zone": 2, "hand": [Real.instance(card_id)]}, opponent_opts)
+
+
+func _invasion_observed_hint(bot: BotPlayer) -> bool:
+	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
+	return effect.bot_can_fulfill_on_invasion_observed(_me(bot), _opp(bot), bot.effect_handler)
+
+
+func test_073_hint_needs_a_discarded_monster_and_rage_to_take() -> void:
+	# "you may place 1 monster card from your discard pile under this card to
+	# set your opponent's <Rage> to 0."
+	assert_bool(_invasion_observed_hint(_watcher_bot(KIRYU_073, _open_opp()))).is_false()
+	for entry: Array in [[_open_opp(), true], [Boards.floor_opp(4), true], [Boards.floor_opp(3), false],
+			[Boards.guard_opp(), false], [_open_opp(0), false]]:
+		var bot := _with_discard(_watcher_bot(KIRYU_073, entry[0]), 0)
+		assert_bool(_invasion_observed_hint(bot)).is_equal(entry[1])
+
+
+func test_050_hint_holds_while_either_option_does_something() -> void:
+	# "Draw 1 card, then discard 1 card." works with the Rage held.
+	var bot := _watcher_bot(BATTRA_050, Boards.guard_opp())
+	assert_bool(_invasion_observed_hint(bot)).is_false()
+	_me(bot).main_deck.append(Cards.battle(1, 1000, "DECK-BTL"))
+	assert_bool(_invasion_observed_hint(bot)).is_true()
+	assert_bool(_invasion_observed_hint(_watcher_bot(BATTRA_050, _open_opp()))).is_true()
+
+
+func test_a_false_invasion_watcher_hint_costs_the_play_the_unfulfilled_penalty() -> void:
+	var open := _with_discard(_watcher_bot(KIRYU_073, _open_opp()), 0)
+	var held := _with_discard(_watcher_bot(KIRYU_073, Boards.guard_opp()), 0)
+	var card: Dictionary = _me(open).hand[0]
+	assert_int(_trigger_penalty(open, card)).is_equal(0)
+	assert_int(_trigger_penalty(held, card)).is_equal(held.config.unfulfilled_trigger_penalty)
+
+
+func _trigger_penalty(bot: BotPlayer, card: Dictionary) -> int:
+	return bot._scoring._unfulfilled_trigger_penalty(card, bot.effect_handler.get_effect(card), _me(bot), _opp(bot))
+
+
+# --- Counter-phase start reducers ---------------------------------------------
+
+
+func _counter_start_hint(bot: BotPlayer, with_handler: bool = true) -> bool:
+	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
+	return effect.bot_can_fulfill_on_phase_start(_me(bot), _opp(bot), bot.effect_handler if with_handler else null)
+
+
+func _ebirah_bot(opponent_opts: Dictionary, own_rank: int = 8) -> BotPlayer:
+	return Boards.make_bot({"monster_zone": 2, "hand": [Real.instance(EBIRAH_049)],
+		"zone_cards": {3: Cards.battle(own_rank, 8000, "BIG")}}, opponent_opts)
+
+
+func test_049_hint_needs_a_rank_8_battle_card_and_rage_to_take() -> void:
+	# "if you have a rank 8 or higher battle card in your zones".
+	assert_bool(_counter_start_hint(_ebirah_bot(_open_opp()))).is_true()
+	assert_bool(_counter_start_hint(_ebirah_bot(_open_opp(), 7))).is_false()
+	assert_bool(_counter_start_hint(_ebirah_bot(Boards.floor_opp(4)))).is_true()
+	assert_bool(_counter_start_hint(_ebirah_bot(Boards.floor_opp(3)))).is_false()
+	assert_bool(_counter_start_hint(_ebirah_bot(Boards.guard_opp()))).is_false()
+
+
+func test_049_hint_without_a_handler_reads_printed_ranks() -> void:
+	assert_bool(_counter_start_hint(_ebirah_bot(_open_opp()), false)).is_true()
+	assert_bool(_counter_start_hint(_ebirah_bot(_open_opp(), 7), false)).is_false()
+
+
+func _jet_jaguar_bot(opponent_opts: Dictionary, green_count: int = 10) -> BotPlayer:
+	var bot := Boards.make_bot({"monster_zone": 2, "hand": [Real.instance(JET_JAGUAR_064)]}, opponent_opts)
+	for i in range(green_count):
+		var green := Cards.battle(1, 1000, "GREEN-%d" % i)
+		green["colors"] = [CardEnums.CardColor.GREEN]
+		_me(bot).discard_pile.append(green)
+	return bot
+
+
+func test_064_hint_needs_ten_green_battle_cards_and_rage_to_take() -> void:
+	# "if you have 10 or more green battle cards in your discard pile".
+	assert_bool(_counter_start_hint(_jet_jaguar_bot(_open_opp()))).is_true()
+	assert_bool(_counter_start_hint(_jet_jaguar_bot(_open_opp(), 9))).is_false()
+	assert_bool(_counter_start_hint(_jet_jaguar_bot(Boards.floor_opp(4)))).is_true()
+	assert_bool(_counter_start_hint(_jet_jaguar_bot(Boards.floor_opp(3)))).is_false()
+	assert_bool(_counter_start_hint(_jet_jaguar_bot(Boards.guard_opp()))).is_false()
+
+
+func _answer_064(opponent_opts: Dictionary) -> int:
+	var options: Array[String] = [tr("STR_EFF_EBP04_064_CHOICE"), tr("STR_EFF_BTN_SKIP")]
+	return await _answer_choice(_jet_jaguar_bot(opponent_opts), JET_JAGUAR_064, options, tr("STR_EFF_EBP04_064_PROMPT"))
+
+
+func test_064_keeps_the_card_while_the_rage_cannot_drop() -> void:
+	# "you may <Destroy> this card. If you do, reduce your opponent's <Rage>
+	# by 3."
+	assert_int(await _answer_064(Boards.floor_opp(3))).is_equal(1)
+	assert_int(await _answer_064(Boards.guard_opp())).is_equal(1)
+	assert_int(await _answer_064(_open_opp(0))).is_equal(1)
+
+
+func test_064_leaves_the_choice_to_the_scorer_while_the_rage_can_drop() -> void:
+	assert_int(await _answer_064(_open_opp())).is_equal(0)
+	assert_int(await _answer_064(Boards.floor_opp(4))).is_equal(0)
+	# One Rage is not worth the card to the scorer.
+	assert_int(await _answer_064(_open_opp(1))).is_equal(1)

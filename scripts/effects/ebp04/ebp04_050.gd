@@ -25,6 +25,14 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "draws_cards"]
 
 
+func bot_can_fulfill_on_invasion_observed(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## Either option will do: a card to draw (an empty deck is reshuffled from
+	## the discard pile) or Rage to take. Zone 8 is not checked: the hint is
+	## asked before a zone is picked.
+	return not owner.main_deck.is_empty() or not owner.discard_pile.is_empty() \
+			or opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
 func get_bot_choice(owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, effect_handler: EffectHandler = null) -> int:
 	# Draw, over discarding for a Rage reduction that would take nothing.
 	if prompt != tr("STR_EFF_CHOOSE_ONE") or opponent_rage_reducible_now(owner, opponent, effect_handler):
