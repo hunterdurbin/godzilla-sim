@@ -97,7 +97,7 @@ var _table: TableView
 ## host adapter while an engine runs, the client one otherwise).
 var _match: MatchView:
 	get: return _session.match
-var _sel: SelectionController
+var _offers: ActionOffers
 var _drag: PlayDrag
 ## Router-owned button -> the handler its `pressed` runs; `press_button`
 ## runs the same handler for the pad.
@@ -118,10 +118,10 @@ func _ready() -> void:
 
 
 ## Connect the board widgets that make intents. Called from the board's
-## _ready right after SelectionController.setup, before the mobile layout
+## _ready right after ActionOffers.setup, before the mobile layout
 ## connects the FAB's collapse-on-press (which must run after the press).
 func setup() -> void:
-	_sel = _board.selection
+	_offers = _board.action_offers
 	_drag = _board.play_drag
 	_button_handlers = {
 		_board.btn_play_battle: _on_action_pressed.bind(CardEnums.ActionType.PLAY_BATTLE),
@@ -508,7 +508,7 @@ func pick_hand_card(hand: CardManager, card: Control) -> void:
 ## card's pick, the intents of pressing the button and clicking the card.
 ## False when nothing was picked: an ask is already open, the policy
 ## refuses the card's pick for `action` (signalled), the card pick would
-## not offer `card` (`SelectionController.offers_hand_play`: the rules, or
+## not offer `card` (`ActionOffers.offers_hand_play`: the rules, or
 ## the policy's PLAY for a pick that commits), or the policy refuses the
 ## BEGIN_ACTION — all decided before any play stage opens. Should the
 ## opened pick still not offer `card`, the pad backs out of the stage it
@@ -525,7 +525,7 @@ func play_hand_card(hand: CardManager, card: Control, action: CardEnums.ActionTy
 		pick.source = &"pad"
 		_refuse(pick)
 		return false
-	if not _sel.offers_hand_play(card, action):
+	if not _offers.offers_hand_play(card, action):
 		return false
 	submit(BoardIntent.begin_action(seat, action, &"pad"))
 	if not asks.is_open(CardPickStage.KIND):

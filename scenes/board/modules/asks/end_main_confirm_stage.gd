@@ -11,7 +11,7 @@ extends PlayStage
 ## and B back out (CANCEL). Each is pressable while the policy allows it.
 ## The controller cursor is jailed on Confirm and Cancel (GamepadBoardNav's
 ## `confirm` mode), so Confirm's glyph advertises A
-## (SelectionController.announce_prompt).
+## (ActionOffers.announce_prompt).
 
 const KIND := &"confirm"
 

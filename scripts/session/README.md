@@ -345,7 +345,7 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
     this screen", the log viewer's); the doc's interface had no query for it.
   - `is_other_seat_here(seat)`: a seat played at this screen that is not the
     viewer's (hotseat's other seat, the bot's or the lesson script's): the
-    hand SelectionController collapses during a placement step. It was
+    hand ActionOffers collapses during a placement step. It was
     `not is_remote(seat) and seat != <the board's viewer copy>` at three
     sites.
   - `is_played_here(seat)`: a person plays the seat at this screen (its
@@ -446,7 +446,7 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
   adapters.
 - **Readers.** GameBoard's `_sync_boards` and the client monster
   gradients; LookController, LogOutline, MobileLayout's CP tray,
-  SelectionController (battle zones, restored buttons), HandPlays (what a
+  ActionOffers (battle zones, restored buttons), HandPlays (what a
   hand card can do), PlayDrag (its targets), TurnTrackerModule,
   EndGameController's client stats, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,
   MatchHost and EffectUIRouter (the turn seat), AllTogetherLayout, and the
@@ -465,7 +465,7 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
 screen plays: the bot's (SOLO_BOT) or a lesson's **scripted seat**
 (`NetworkManager.Mode.LESSON`, `SessionConfig.is_lesson` /
 `scripted_seats`, built by `from_singletons`; the human sits at
-`NetworkManager.LESSON_HUMAN_SEAT`). EffectUIRouter and SelectionController
+`NetworkManager.LESSON_HUMAN_SEAT`). EffectUIRouter and ActionOffers
 never open that seat's prompts (a scripted seat's reveals auto-acknowledge;
 a bot seat's, `is_bot_seat`, are left to the bot, which dismisses them after
 its pause: hunterdurbin/godzilla-sim-issue-tracker#329), and the
@@ -549,7 +549,7 @@ goes through `GameSession.commands: MatchCommands` (ADR 0009,
 hunterdurbin/godzilla-sim-issue-tracker#177): `submit_action(action,
 params)`, `resolve_confirmation(seat)`, `resolve_first_player(chosen)` and one
 `resolve_<kind>(seat, …)` per PlayerInput prompt. Callers (GameBoard,
-SelectionController, FirstPlayerUI, EffectUIRouter) keep their UI
+ActionOffers, FirstPlayerUI, EffectUIRouter) keep their UI
 bookkeeping (`action_pending`, button disabling, "is this prompt mine")
 and never ask who runs the engine.
 
@@ -599,7 +599,7 @@ toggle (`TOGGLE_PICK`),
 run by the board's open ask (BoardAsks: the play stages and engine prompts,
 hunterdurbin/godzilla-sim-issue-tracker#179,
 hunterdurbin/godzilla-sim-issue-tracker#260; a drag pickup by
-SelectionController).
+ActionOffers).
 The gallery overlays (deck search, card select, deck
 arrange, rank-up, reveal) answer the same way
 (hunterdurbin/godzilla-sim-issue-tracker#183): EffectUIRouter hands each

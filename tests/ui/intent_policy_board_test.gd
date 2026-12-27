@@ -52,7 +52,7 @@ class OnlyPlayPolicy extends IntentPolicy:
 
 
 var _board: Node
-var _sel: SelectionController
+var _offers: ActionOffers
 var _nav: GamepadBoardNav
 var _tm: TurnManager
 var _ed: BoardEditor
@@ -73,7 +73,7 @@ func _ready() -> void:
 	get_tree().root.add_child(_board)
 	await _tick(30)
 	_tm = _board.session.turn_manager
-	_sel = _board.get_node("SelectionController")
+	_offers = _board.get_node("ActionOffers")
 	_nav = _board.get_node("GamepadBoardNav")
 	_ed = BoardEditor.new(_tm)
 	if not await _until_awaiting_action():
@@ -132,8 +132,8 @@ func _check_offers(card_id: String, other_id: String) -> bool:
 	if _tm.rules_engine.get_monster_cards_for_rage(_tm.game_state.players[0]).is_empty():
 		_fail("fixture: Gain Rage is not valid by the rules, so its narrowing proves nothing")
 		return false
-	var card_hints := _sel.hand_card_hint_actions(_hand_card(card_id))
-	var other_hints := _sel.hand_card_hint_actions(_hand_card(other_id))
+	var card_hints := _offers.hand_card_hint_actions(_hand_card(card_id))
+	var other_hints := _offers.hand_card_hint_actions(_hand_card(other_id))
 	if card_hints != [CardEnums.ActionType.PLAY_BATTLE] or not other_hints.is_empty():
 		_fail("hand hints not narrowed: card %s, other copy %s" % [card_hints, other_hints])
 		return false
@@ -226,7 +226,7 @@ func _check_zone_step(card_id: String, other_id: String) -> bool:
 		_fail("a refused Esc left the zone step")
 		return false
 
-	var other_zone := _other_valid_zone(_sel.battle_zones(0, card_id))
+	var other_zone := _other_valid_zone(_offers.battle_zones(0, card_id))
 	_nav.place_cursor("bot_z%d" % (other_zone + 1))
 	await _tick(1)
 	await _tap(&"pad_confirm")

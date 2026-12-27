@@ -1,7 +1,7 @@
-class_name SelectionController
+class_name ActionOffers
 extends Node
 
-## Player action-selection concern for the game board: the action buttons
+## The actions offered to the player on the game board: the action buttons
 ## and the rules' playable lists behind them, the hand hints, the picked
 ## card's highlight and the placement hand collapse, which BoardAsks' asks
 ## draw through AskContext. Dragging a card to play it is PlayDrag's, the

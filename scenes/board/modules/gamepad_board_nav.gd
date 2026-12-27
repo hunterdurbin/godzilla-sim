@@ -19,7 +19,7 @@ extends Node
 ## focus exists only inside registered modals/menus and, deliberately, the
 ## chat LineEdit while typing (fenced by GamepadInput's text-editing guard).
 ##
-## SelectionController.selection_context_changed picks where the cursor
+## ActionOffers.selection_context_changed picks where the cursor
 ## lands and which elements confirm acts on; hand/choice/confirm prompts
 ## still jail movement to their own elements, but zone/strategy targeting
 ## leaves the WHOLE board walkable so the player can inspect any state
@@ -145,10 +145,10 @@ func _ready() -> void:
 	GamepadHelper.context_stack_changed.connect(_on_context_stack_changed)
 	# THE FOCUS INVARIANT: the board's focus context always answers null.
 	GamepadHelper.push_focus_context(_board, func() -> Control: return null)
-	var selection: SelectionController = _board.get_node_or_null("SelectionController")
-	if selection:
-		selection.selection_context_changed.connect(_on_selection_context_changed)
-		selection.action_buttons_changed.connect(_on_action_buttons_changed)
+	var action_offers: ActionOffers = _board.get_node_or_null("ActionOffers")
+	if action_offers:
+		action_offers.selection_context_changed.connect(_on_selection_context_changed)
+		action_offers.action_buttons_changed.connect(_on_action_buttons_changed)
 	var previews := _board.get_node_or_null("CardPreviews") as CardPreviews
 	if previews:
 		previews.row_changed.connect(_on_preview_row_changed)
