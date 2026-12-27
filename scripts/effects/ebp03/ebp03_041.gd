@@ -18,10 +18,11 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
-	## The column is not checked: the hint is asked before a zone is picked.
-	## Every zone the opponent's monster can stand in faces one of ours, and
+	## No zone is picked yet: a legal one in the column is enough, and
 	## "column_dependent_monster" steers the zone pick there.
-	return owner.rage >= 2 and opponent_rage_reducible_now(owner, opponent, effect_handler)
+	return owner.rage >= 2 \
+			and has_legal_zone_facing_opponent_monster(owner, opponent, effect_handler) \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 func on_enter(ctx: EffectContext) -> void:

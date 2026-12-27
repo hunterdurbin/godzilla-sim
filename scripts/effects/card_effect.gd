@@ -823,6 +823,15 @@ func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cos
 	return false
 
 
+func bot_invasion_cost_pays_off(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary) -> bool:
+	## On the invading monster's effect: false when an invasion paid with
+	## `_cost_card`, the cost the bot settled on, would not fire the ability
+	## bot_can_fulfill_on_when_invading answered for, e.g. EBP01-007 with an
+	## Invade 1 card and its battle card two zones ahead. A bot invading only
+	## for that payoff then holds (BotInvasion._decide_invade).
+	return true
+
+
 func bot_wants_invasion(_owner: PlayerState, _opponent: PlayerState) -> bool:
 	## On the invading monster's effect: true when invading this turn would
 	## make an ability of it fire that is not a <When Invading> one (those
@@ -1034,6 +1043,20 @@ static func opponent_rage_reducible_now(_owner: PlayerState, opponent: PlayerSta
 	## opponent's (get_reducible_rage_by_opponent), naming the controller
 	## itself, so the answer is the same before and while card code runs.
 	return effect_handler.queries.get_reducible_rage_by_opponent(opponent.player_id) > 0
+
+
+static func has_legal_zone_facing_opponent_monster(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler) -> bool:
+	## For the bot hint of a card whose <Enter> needs "the same column as your
+	## opponent's monster card" (is_in_opponent_monster_column), asked before
+	## a zone is picked: the card may be played into at least one own zone
+	## facing it (4.4.5.4 is symmetric) — not our monster's zone, not a
+	## blocked one (EffectHandler.legal_play_zones). Occupied zones count
+	## (Overload). Without a handler, only that some zone faces it.
+	var facing := get_opponent_column_zones(opponent.monster_zone - 1)
+	if effect_handler == null:
+		return not facing.is_empty()
+	var legal := effect_handler.legal_play_zones(owner.player_id, {})
+	return facing.any(func(zone_idx: int) -> bool: return zone_idx in legal)
 
 
 # --- Monster stack utilities ---

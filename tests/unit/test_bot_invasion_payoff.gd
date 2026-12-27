@@ -96,6 +96,34 @@ func test_007_payoff_needs_an_own_battle_card_to_crush() -> void:
 			_assert_passes(bot._decide_main_action(ACTIONS))
 
 
+## The bot's Godzilla(1975) in zone 5, its only battle card two zones ahead
+## in zone 7: an Invade 2 cost crushes it, an Invade 1 cost does not.
+func _godzilla_1975_two_ahead(monsters_in_hand: int) -> BotPlayer:
+	var hand: Array[Dictionary] = [Cards.battle(1, 5000, "TWO", [], 2), Cards.battle(1, 5000, "ONE")]
+	for i in range(monsters_in_hand):
+		hand.append(Cards.monster(4, 5000, [], "HAND-MON-%d" % i))
+	return _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(GODZILLA_007), "monster_zone": 5,
+			"zone_cards": {6: Cards.battle(1, 30000, "WALL")}, "hand": hand},
+		{"monster_zone": 2, "rage": 2})
+
+
+func test_007_payoff_invades_two_zones_with_the_invade_2_cost() -> void:
+	_assert_invades_with(_godzilla_1975_two_ahead(2)._decide_main_action(ACTIONS), 0)
+
+
+func test_007_payoff_holds_when_the_rage_guard_leaves_an_invade_1_cost() -> void:
+	# Fewer than 2 monster cards in hand: no step into zone 7, and one step
+	# into zone 6 crushes nothing.
+	_assert_passes(_godzilla_1975_two_ahead(0)._decide_main_action(ACTIONS))
+
+
+func test_007_payoff_holds_when_the_invade_2_cost_was_cancelled() -> void:
+	var bot := _godzilla_1975_two_ahead(2)
+	bot._cancelled.add(bot.game_state.turn_number, CardEnums.ActionType.INVADE, bot.game_state.players[1].hand[0]["id"], -1)
+	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
 func test_044_payoff_needs_the_opponent_in_zone_6_or_beyond() -> void:
 	for entry: Array in [[6, true], [5, false]]:
 		var bot := _make_bot(BotPlayer.Playstyle.COUNTER,

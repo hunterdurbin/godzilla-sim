@@ -250,6 +250,34 @@ func test_045_hint_needs_two_other_battle_cards() -> void:
 	assert_bool(_enter_hint(Boards.make_bot(opts, _open_opp()))).is_true()
 
 
+func test_column_reducer_hints_need_a_zone_facing_the_opponents_monster() -> void:
+	# "in the same column as your opponent's monster card": the opponent's
+	# zone 4 faces our zone 2 alone, their zone 2 our zones 4 and 7.
+	for card_id: String in [GODZILLA_041, MEGANULA_045]:
+		for entry: Array in [[2, 4, false], [3, 4, true], [4, 2, true], [7, 2, true]]:
+			var opts := _bot_opts(card_id)
+			opts["monster_zone"] = entry[0]
+			opts["zone_cards"] = {0: _blue_battle("B1"), 4: _blue_battle("B2")}
+			var opponent_opts := _open_opp()
+			opponent_opts["monster_zone"] = entry[1]
+			assert_bool(_enter_hint(Boards.make_bot(opts, opponent_opts))).override_failure_message(
+					_fail(card_id, "own zone %d, opponent zone %d" % [entry[0], entry[1]])).is_equal(entry[2])
+
+
+func test_column_reducer_hints_fail_while_the_facing_zones_are_blocked() -> void:
+	# EBP02-055 with 3 Crystals: "your opponent cannot play battle cards in
+	# zones in the same column as this card."
+	for card_id: String in [GODZILLA_041, MEGANULA_045]:
+		var opts := _bot_opts(card_id)
+		opts["monster_zone"] = 1
+		opts["zone_cards"] = {3: _blue_battle("B1"), 4: _blue_battle("B2")}
+		var bot := Boards.make_bot(opts, {"current_monster": Real.instance("EBP02-055"), "monster_zone": 4,
+			"rage": 4, "zone_cards": {5: Real.instance("EBP02-T03", 0), 6: Real.instance("EBP02-T03", 1),
+				7: Real.instance("EBP02-T03", 2)}})
+		assert_array(bot.effect_handler.legal_play_zones(1, {})).not_contains([1])
+		assert_bool(_enter_hint(bot)).override_failure_message(_fail(card_id, "blocked")).is_false()
+
+
 # --- ESD03-006: the opponent's rank I monster --------------------------------
 
 
@@ -587,6 +615,7 @@ func _counter_start_hint(bot: BotPlayer, with_handler: bool = true) -> bool:
 
 func _ebirah_bot(opponent_opts: Dictionary, own_rank: int = 8) -> BotPlayer:
 	return Boards.make_bot({"monster_zone": 2, "hand": [Real.instance(EBIRAH_049)],
+		"main_deck": [Cards.battle(1, 1000, "DECK-BTL")],
 		"zone_cards": {3: Cards.battle(own_rank, 8000, "BIG")}}, opponent_opts)
 
 
@@ -597,6 +626,14 @@ func test_049_hint_needs_a_rank_8_battle_card_and_rage_to_take() -> void:
 	assert_bool(_counter_start_hint(_ebirah_bot(Boards.floor_opp(4)))).is_true()
 	assert_bool(_counter_start_hint(_ebirah_bot(Boards.floor_opp(3)))).is_false()
 	assert_bool(_counter_start_hint(_ebirah_bot(Boards.guard_opp()))).is_false()
+
+
+func test_049_hint_needs_a_card_in_the_main_deck_to_reveal() -> void:
+	# "reveal the top card of your deck": an empty deck is not reshuffled.
+	var bot := _ebirah_bot(_open_opp())
+	_me(bot).main_deck.clear()
+	_me(bot).discard_pile.append(Cards.battle(1, 1000, "DISCARD-BTL"))
+	assert_bool(_counter_start_hint(bot)).is_false()
 
 
 func test_049_hint_without_a_handler_reads_printed_ranks() -> void:

@@ -79,7 +79,10 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   its zone schedule, otherwise never invade before the win; with a payoff
   they invade for it (`BotInvasion.has_invasion_payoff`, config
   `invade_for_payoff`, off on EASY), paying with the cost the monster
-  prefers. The default `bot_can_fulfill_*` is `true`, so a <When Invading>
+  prefers. The hint is asked before the cost is picked;
+  `bot_invasion_cost_pays_off(owner, opponent, cost_card)` then judges the
+  picked one (EBP01-007: does an invasion of that many zones crush an own
+  battle card), and the bot holds when it answers `false`. The default `bot_can_fulfill_*` is `true`, so a <When Invading>
   monster whose hint is not narrowed reads as a payoff on every turn.
   The heuristic (non-KAIJU) invade paths keep the rage guard
   (`_invasion_blocked_by_rage`: no step into zone 7+ with fewer than 2
