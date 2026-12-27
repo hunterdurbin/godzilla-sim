@@ -260,7 +260,7 @@ func _apply_both(state: GameState) -> void:
 
 
 func _assert_restored(queries: EffectQueries) -> void:
-	assert_int(queries.get_counter_power_modifier(0)).is_equal(3000)
+	assert_int((TotalBreakdown.sum(queries.totals.cp(0)) - queries.game_state.players[0].get_total_counter_power())).is_equal(3000)
 	assert_bool(queries.is_counter_prevented(0, 25000)).is_true()
 	assert_bool(queries.is_counter_prevented(0, 40000)).is_false()
 

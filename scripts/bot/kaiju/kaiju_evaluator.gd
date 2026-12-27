@@ -350,15 +350,15 @@ func _defensive_board_cp(q: EffectQueries, pid: int, discount: float) -> float:
 
 func _board_cp_in_view(q: EffectQueries, pid: int, discount: float) -> float:
 	var total: float = 0.0
-	var breakdown: Array = q.get_zone_cp_breakdown(pid)
-	var counted: Array[int] = q.get_counted_zone_cps(pid)
-	for zone_idx in range(8):
-		var cp: int = counted[zone_idx]
+	for share: Dictionary in q.totals.cp(pid):
+		if share["kind"] != TotalBreakdown.KIND_CP:
+			continue
+		var cp: int = TotalBreakdown.amount(share)
 		if cp == 0:
 			continue
 		var fragile: int = 0
-		for entry in breakdown[zone_idx]:
-			if entry.get("src_loc", "") == "strategy":
+		for entry: Dictionary in share["entries"]:
+			if BoardLocation.area_of(BoardLocation.read(entry.get("src_loc"))) == BoardLocation.AREA_STRATEGY:
 				fragile += entry.get("amount", 0)
 		total += cp - discount * maxf(0.0, fragile)
 	return total

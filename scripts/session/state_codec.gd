@@ -155,14 +155,17 @@ static func compute_player_delta(old_pd: Dictionary, new_pd: Dictionary) -> Dict
 
 static func apply_delta(full_state: Dictionary, delta: Dictionary) -> Dictionary:
 	var result := full_state.duplicate(true)
-	# Apply top-level fields
-	for key in delta:
-		if key == "p0" or key == "p1":
+	# Apply top-level fields; "p<seat>" keys are per-player deltas, one per
+	# seat the state carries (an All Together table carries every seat).
+	var seat_count := 0
+	for key: String in delta:
+		if _player_delta_seat(key) >= 0:
+			seat_count = maxi(seat_count, _player_delta_seat(key) + 1)
 			continue
 		result[key] = delta[key]
 	# Apply per-player deltas
 	var players: Array = result.get("players", [ {}, {}])
-	for i in range(2):
+	for i in range(seat_count):
 		var pkey := "p%d" % i
 		if not delta.has(pkey):
 			continue
@@ -185,6 +188,13 @@ static func apply_delta(full_state: Dictionary, delta: Dictionary) -> Dictionary
 				existing[field] = pd[field]
 	result["players"] = players
 	return result
+
+
+## The seat a "p<seat>" delta key names, or -1 for any other key.
+static func _player_delta_seat(key: String) -> int:
+	if key.length() < 2 or key[0] != "p" or not key.substr(1).is_valid_int():
+		return -1
+	return key.substr(1).to_int()
 
 
 # --- PlayerState serialization ---

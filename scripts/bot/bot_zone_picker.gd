@@ -20,7 +20,7 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 	# (RulesEngine.counter_numbers' view).
 	var q: EffectQueries = _bot.effect_handler.queries
 	var counted: Array[int] = q.in_counter_view(player.player_id,
-			func() -> Array[int]: return q.get_counted_zone_cps(player.player_id))
+			func() -> Array[int]: return TotalBreakdown.zone_cps(q.totals.cp(player.player_id)))
 	var card_cp: int = card.get("counter_power", 0) if not card.is_empty() else 0
 
 	# Never overwrite a zone card with higher effective CP — would reduce net counter power
@@ -483,11 +483,11 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 	# (counter_numbers' view; a card that cannot engage adds 0).
 	var q: EffectQueries = _bot.effect_handler.queries
 	var counted: Array[int] = q.in_counter_view(opponent.player_id,
-			func() -> Array[int]: return q.get_counted_zone_cps(opponent.player_id))
+			func() -> Array[int]: return TotalBreakdown.zone_cps(q.totals.cp(opponent.player_id)))
 	var own_counted: Array[int] = []
 	if whose != CardEnums.Whose.OPPONENTS:
 		own_counted = q.in_counter_view(player.player_id,
-				func() -> Array[int]: return q.get_counted_zone_cps(player.player_id))
+				func() -> Array[int]: return TotalBreakdown.zone_cps(q.totals.cp(player.player_id)))
 	var found := false
 	var best_zone: int = valid_zones[0]
 	var best_cp: int = 0

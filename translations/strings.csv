@@ -164,6 +164,9 @@ STR_OPTIONS_ANIMATION_SPEED,Animation Speed,アニメーション速度
 STR_OPTIONS_ANIMATION_OFF,Off,オフ
 STR_OPTIONS_ANIMATION_FAST,Fast,速い
 STR_OPTIONS_ANIMATION_NORMAL,Normal,普通
+STR_OPTIONS_TOTAL_BREAKDOWN_ORDER,Total Breakdown Order,合計の内訳の順番
+STR_OPTIONS_TOTAL_BREAKDOWN_BATTLE_FIRST,Battle zones → Strategy zones,エリア → 戦略エリア
+STR_OPTIONS_TOTAL_BREAKDOWN_STRATEGY_FIRST,Strategy zones → Battle zones,戦略エリア → エリア
 STR_OPTIONS_OUTLINE_EFFECT,Outline Effect,枠のエフェクト
 STR_OPTIONS_EFFECT_BREATH_SLOW,Breath (Slow),明滅（遅い）
 STR_OPTIONS_EFFECT_BREATH_MEDIUM,Breath (Medium),明滅（普通）
@@ -332,9 +335,12 @@ STR_PB_RAGE_ZONE,Rage Zone,怒り置き場
 STR_PB_RAGE_ZONE_SHORT,Rage,怒り
 STR_PB_CP,CP:,撃退力:
 STR_PB_NO_ENGAGE_TIP,"Does not engage: its counter power ({CP}) is not added to your total in the counter phase.",戦闘できない：この撃退力（{CP}）は撃退フェイズの合計撃退力に加算されません。
-STR_PB_NO_ENGAGE_TOTAL_TIP,"Not added (does not engage): {LIST}",加算されない撃退力（戦闘できない）：{LIST}
 STR_PB_TOTAL_CP_BADGE,Total {N},合計{N}
-STR_PB_TOTAL_CP_TIP,"Added to your total: {LIST}",合計撃退力に加算：{LIST}
+STR_TB_CP_PILL,CP,撃退力
+STR_TB_THREAT_PILL,Threat,脅威度
+STR_TB_CANT_ENGAGE,can't engage,戦闘できない
+STR_TB_TO_TOTAL,to total,合計に
+STR_TB_RAGE_FMT,rage {N},怒り{N}
 STR_ZOOM_MOD_NO_ENGAGE,Does not engage,戦闘できない
 STR_ZOOM_MOD_NO_ENGAGE_DETAIL,"Counter power not added to the total in the counter phase",撃退フェイズの合計撃退力に加算されません
 STR_PB_DISCARD,Discard,捨て札

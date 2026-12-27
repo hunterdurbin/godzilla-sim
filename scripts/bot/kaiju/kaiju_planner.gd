@@ -491,7 +491,7 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 			var queries: EffectQueries = rollout.queries()
 			# As of our coming counter (RulesEngine.counter_numbers' view).
 			var counted: Array[int] = queries.in_counter_view(pid,
-					func() -> Array[int]: return queries.get_counted_zone_cps(pid))
+					func() -> Array[int]: return TotalBreakdown.zone_cps(queries.totals.cp(pid)))
 			var dump_zone: int = -1
 			var dump_zone_cp: int = 0
 			for z in bot.open_zones(dump_card, re.get_valid_zones_for_card(dump_card, player, opponent)):

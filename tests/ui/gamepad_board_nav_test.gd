@@ -348,7 +348,11 @@ func _ready() -> void:
 	await _tick(1)
 	assert(nav._cursor.visible, "rage is not a cursor stop")
 	await _tap(&"pad_nav_up")
-	assert(nav._element == "top_z7", "bot_rage up should be top_z7: %s" % nav._element)
+	assert(nav._element == "bot_threat_total", "bot_rage up should be bot_threat_total: %s" % nav._element)
+	await _tap(&"pad_nav_up")
+	assert(nav._element == "top_cp_total", "bot_threat_total up should be top_cp_total: %s" % nav._element)
+	await _tap(&"pad_nav_up")
+	assert(nav._element == "top_z7", "top_cp_total up should be top_z7: %s" % nav._element)
 
 	# --- Spatial seams: board -> log panel -> board, board -> tracker ---
 	nav._enter_element("bot_strategy_0")

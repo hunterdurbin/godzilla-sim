@@ -223,7 +223,7 @@ func test_player_board_clears_its_cards_and_its_hand() -> void:
 	_board.add_child(hand)
 	pboard.hand_manager = hand
 	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")}, "monster_zone": 1}})
-	pboard.sync_to_state(state.players[0], 0, 0, [], [], [], 0, [], [], {})
+	pboard.sync_to_state(state.players[0])
 	assert_bool(pboard.zone_slots[2].has_card()).is_true()
 	hand.add_card(Control.new(), false)
 
@@ -240,7 +240,7 @@ func test_player_board_drops_its_field_flight_holds_with_no_queue_clear() -> voi
 	var stage := Control.new()
 	_board.add_child(stage)
 	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")}, "monster_zone": 1}})
-	pboard.sync_to_state(state.players[0], 0, 0, [], [], [], 0, [], [], {})
+	pboard.sync_to_state(state.players[0])
 	var card := BoardReads.card_at(pboard, LogPlace.AREA_ZONE, 2)
 	var id := str(card.card_data.get("id", ""))
 	var here := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
@@ -260,6 +260,6 @@ func test_player_board_drops_its_field_flight_holds_with_no_queue_clear() -> voi
 
 	assert_int(BoardReads.stand_ins(stage).size()).override_failure_message("stand-in freed") \
 			.is_equal(0)
-	pboard.sync_to_state(state.players[0], 0, 0, [], [], [], 0, [], [], {})
+	pboard.sync_to_state(state.players[0])
 	assert_bool(PlayerBoardScript.is_in_flight(BoardReads.card_at(pboard, LogPlace.AREA_ZONE, 2))) \
 			.override_failure_message("the hold is dropped: the card shows").is_false()

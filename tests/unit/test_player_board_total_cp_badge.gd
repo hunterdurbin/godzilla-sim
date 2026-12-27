@@ -2,9 +2,9 @@ extends GdUnitTestSuite
 
 ## PlayerBoard's badge for a battle card's "add … counter power to your
 ## total" (EBP05-022 / -060 / -064; EffectQueries.get_zone_total_cp_modifiers):
-## a TotalCPBadge on the card, plus a line naming it on the CP total label's
-## tooltip. The bonus reaches sync_to_state through badge_marks
-## ("zone_total_cp"), on host and client alike.
+## a TotalCPBadge on the card; the CP total label is hoverable (its badges,
+## TotalBreakdownBadges, replace the old tooltip). The bonus reaches sync_to_state as its own Share of the CP
+## Total breakdown (TotalBreakdown.KIND_CP_TOTAL), on host and client alike.
 
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
@@ -23,10 +23,17 @@ func _player() -> PlayerState:
 
 
 func _sync(board: Control, player: PlayerState, total: Array) -> void:
-	board.sync_to_state(player, int(total[2]), 0, [], [], [], 0, [], [], {"zone_total_cp": total})
+	var card := player.get_zone_top_card(2)
+	var shares: Array = [TotalBreakdown.make(BoardLocation.zone(0, 2), TotalBreakdown.KIND_CP, card,
+			int(card.get("counter_power", 0)), [])]
+	if int(total[2]) != 0:
+		var entries: Array = []
+		ModifierBreakdown.append(entries, "cp_total", int(total[2]), card, 2, 0, BoardLocation.zone(0, 2))
+		shares.append(TotalBreakdown.make(BoardLocation.zone(0, 2), TotalBreakdown.KIND_CP_TOTAL, card, 0, entries))
+	board.sync_to_state(player, shares)
 
 
-func test_total_bonus_badges_its_card_and_names_it_on_the_total() -> void:
+func test_total_bonus_badges_its_card() -> void:
 	var board := _board()
 	var player := _player()
 	_sync(board, player, [0, 0, 4000, 0, 0, 0, 0, 0])
@@ -36,7 +43,7 @@ func test_total_bonus_badges_its_card_and_names_it_on_the_total() -> void:
 	assert_object(badge).is_not_null()
 	assert_bool(badge.visible).is_true()
 	assert_str(badge.text).contains("+4000")
-	assert_str(board.cp_label.tooltip_text).contains("+4,000")
+	assert_str(board.cp_label.tooltip_text).is_empty()
 	assert_int(board.cp_label.mouse_filter).is_equal(Control.MOUSE_FILTER_PASS)
 
 
@@ -52,7 +59,6 @@ func test_total_bonus_badge_hides_when_the_bonus_lapses() -> void:
 	# Hidden, never queue_free'd (scenes/README.md: the deferred free races).
 	assert_bool(is_instance_valid(badge) and not badge.is_queued_for_deletion()).is_true()
 	assert_bool(badge.visible).is_false()
-	assert_str(board.cp_label.tooltip_text).is_empty()
 
 
 func test_total_bonus_badge_fits_a_narrow_card() -> void:

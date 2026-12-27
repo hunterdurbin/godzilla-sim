@@ -1056,23 +1056,23 @@ func test_ebp04_026_invading_plays_3_crystals_and_boosts_cp_at_awakening_6() -> 
 	var handler: EffectHandler = s["effect_handler"]
 
 	# No crystals yet: no CP bonus even at Awakening 6.
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 	handler.dispatcher.trigger_when_invading(0, 5, 6)
 	await handler.check_timing.resolve()
 
 	var p0 := state.players[0]
 	assert_int(p0.count_zone_tokens_by_id("EBP02-T03")).is_equal(3)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(10000)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(10000)
 
 	# Below Awakening 6 the bonus turns off.
 	p0.monster_zone = 5
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 	# Back at 6 but only 2 crystals: off again.
 	p0.monster_zone = 6
 	p0.clear_zone(0)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 
 # --- EBP04-027: cannot advance/invade; main start → discard Step 2 to counter it ---

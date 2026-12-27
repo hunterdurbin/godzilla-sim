@@ -389,9 +389,11 @@ hunterdurbin/godzilla-sim-issue-tracker#277): `has_state()`, `seat_count()`,
 `player(seat)` / `players()`, `current_seat()` (whose turn it is; it took over
 GameSession's `current_seat()`), `turn_number()`, `phase()`,
 `seat_displays()` (one `MatchView.SeatDisplay` per seat: the player and what
-`PlayerBoard.sync_to_state` draws — the CP / threat / monster CP labels'
-modifiers, the zone and strategy CP modifiers, the zone rank modifiers, the
-hand's cost modifiers and CP previews, the badge marks), `threat_mod(seat)`,
+`PlayerBoard.sync_to_state` draws — the seat's Total breakdowns
+(`cp_shares` / `threat_shares`, TotalBreakdown Shares in the board's views:
+the labels sum them, the CP / threat badges and the chips read them;
+`cp_total()` / `threat_total()`), the zone rank modifiers, the hand's cost
+modifiers and CP previews), `threat_shares(seat)` / `threat_total(seat)`,
 `zoom_entries(seat, location, index)`, `counter_opponent()` and
 `is_isolated(seat)` (All Together's counter phase: the turn seat's counter
 opponent, -1 without one, and whether a seat sits that counter phase out,
@@ -412,8 +414,9 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
   `_rpc_receive_action_context` the playable data to `receive_playable`,
   before calling the ClientBoard port (whose signatures are unchanged, so
   the stub and headless boards need nothing); MatchHost sends a remote turn
-  seat `match.playable()` as its action context. The wire format
-  (StateCodec) is untouched.
+  seat `match.playable()` as its action context. The state message carries
+  every seat (`players`, `total_breakdowns` {cp, threat: Shares per seat},
+  the per-seat rank / hand lists, `modifier_breakdowns` for the zoom).
 - **Written by the session's reception, not the port.** MultiplayerSync's
   client side writes into `client_match`, so all three boards that take a
   ClientBoard port (GameBoard, the harness stub, the headless board) get it
@@ -422,11 +425,12 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
   `client_stats_deck_names` and `client_stats_decklists` stay on
   GameSession on purpose: they feed the disconnect stats report
   (EndGameController), not the board.
-- **Sizes.** The host shows counter labels for every seat
-  (`ModifierBreakdown.counter_labels`, one entry per seat;
+- **Sizes.** The host shows every seat's Total breakdowns
+  (`ModifierBreakdown.board_totals`, one entry per seat;
   hunterdurbin/godzilla-sim-issue-tracker#233); the client sizes itself from
-  the snapshot (one seat per broadcast player) and answers the no-label
-  values past the end of a list. Before the first broadcast a client board
+  the snapshot (one seat per broadcast player) and answers no engine numbers
+  ([] Shares: the printed totals, `MatchView.shown_shares`) past the end of
+  a list. Before the first broadcast a client board
   stands in a blank seat each (`client_match.seat_blanks`).
 - **Reset.** `client_match` resets itself on `match_reset` (GameSession
   connects it): blank seats, nothing playable, and the next broadcast draws

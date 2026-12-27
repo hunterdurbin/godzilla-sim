@@ -50,6 +50,8 @@ var rage_mover: RageMover
 var value_change: ValueChange
 var lasting_modifier: LastingModifier
 var queries: EffectQueries
+## The Total breakdown (Shares of each seat's CP / threat total).
+var totals: TotalBreakdown
 ## The one finish of every zone-changing operation (ADR 0013).
 var change_finish: ChangeFinish
 ## The game log's cause scope (ADR 0007): stamps every log_message token
@@ -104,6 +106,7 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	value_change = ValueChange.new()
 	lasting_modifier = LastingModifier.new()
 	queries = EffectQueries.new()
+	totals = TotalBreakdown.new()
 	change_finish = ChangeFinish.new()
 	log_places.setup(game_state)
 	log_scope.stamp_places = log_places.stamp
@@ -111,7 +114,7 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	check_timing.destruction = destruction
 	check_timing.leave_zone = leave_zone
 	check_timing.h = self
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, change_finish]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, totals, change_finish]:
 		m.wire(self)
 	mover.watch_players()
 
@@ -120,7 +123,7 @@ func teardown() -> void:
 	## Break the internal RefCounted reference cycles (module <-> module,
 	## module.h -> self, action_handler <-> self) so the match component graph
 	## can be freed once the owner drops its reference. Idempotent.
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, change_finish]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, totals, change_finish]:
 		if m:
 			m.unwire()
 	if check_timing:
@@ -138,6 +141,7 @@ func teardown() -> void:
 	value_change = null
 	lasting_modifier = null
 	queries = null
+	totals = null
 	change_finish = null
 	action_handler = null
 	events = null
@@ -742,7 +746,7 @@ func get_threat_level_modifier(player_id: int) -> int:
 
 
 func get_effective_threat_level(player_id: int) -> int:
-	return queries.get_effective_threat_level(player_id)
+	return TotalBreakdown.sum(totals.threat(player_id))
 
 
 func can_card_be_played(player_id: int, card_data: Dictionary) -> bool:

@@ -132,7 +132,7 @@ func test_its_continuous_effects_do_not_apply_but_its_stats_stay() -> void:
 
 	assert_int(queries.get_threat_level_modifier(0)).is_equal(0)
 	assert_int(queries.get_monster_cp_modifier(0)).is_equal(0)
-	assert_int(queries.get_effective_threat_level(0)).is_equal(7000)
+	assert_int(TotalBreakdown.sum(queries.totals.threat(0))).is_equal(7000)
 
 
 func test_only_the_topmost_monster_card_loses_abilities() -> void:
