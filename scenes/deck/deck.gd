@@ -163,7 +163,7 @@ func _create_card_from_data(card_data: Dictionary) -> Control:
 	if card.has_method("set_card_data_dict") and card_data.has("card_type"):
 		card.set_card_data_dict(card_data)
 	elif card.has_method("set_card_data"):
-		var title = card_data.get("name", "Unknown Card")
+		var title := CardNames.of(str(card_data.get("id", "")), str(card_data.get("name", "Unknown Card")))
 		var description = card_data.get("description", "")
 		card.set_card_data(title, description)
 
