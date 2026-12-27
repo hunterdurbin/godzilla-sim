@@ -23,8 +23,9 @@ class_name BoardModule
 
 ## The group every PlayerBoard joins as it is made (player_board.gd `_init`):
 ## how one is found in a scene (`find_player_boards`). The script has no
-## `class_name` to match on: one would let SeatContainer's chain reach back
-## to PlayerBoard.tscn (hunterdurbin/godzilla-sim-issue-tracker#380).
+## `class_name` to match on, and neither this script nor SeatContainer loads
+## it or PlayerBoard.tscn: that would close a load cycle
+## (hunterdurbin/godzilla-sim-issue-tracker#380).
 const PLAYER_BOARD_GROUP := &"player_board"
 
 
