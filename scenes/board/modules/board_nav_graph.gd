@@ -44,7 +44,8 @@ extends RefCounted
 ## right — only mapped while a prompt shows them).
 ## Button ids: ap_* = action panel + hand stacks + mobile FAB, sys_* = the
 ## corner utility column (desktop) or the runtime-built mobile chrome
-## (sys_menu / sys_cp / sys_log / sys_turns / sys_view), log_panel = the game
+## (sys_menu / sys_cp / sys_log / sys_turns / sys_view, plus the bot-cards
+## toggle sys_bot_cards and Save Game sys_save), log_panel = the game
 ## log/chat panel.
 ##
 ## @tool-safe and scene-free: build() is a pure function of the ctx
@@ -241,11 +242,14 @@ const MOBILE_UI := {
 	"ap_fab_main": {"up": ["ap_end_main", "ap_invade", "ap_gain_rage"], "right": [], "down": [], "left": ["hand"]},
 
 	# LEFT edge column, top to bottom: opponent hand stack (split pill,
-	# hotseat/bot only — hidden -> traversed through), CP tray, Log tray,
-	# board-view toggle, local hand stack (split pill).
-	"ap_opp_hand_toggle": {"up": [], "right": ["ap_opp_sort_hand"], "down": ["sys_cp"], "left": []},
-	"ap_opp_sort_hand": {"up": [], "right": ["opp_hand", "top_discard"], "down": ["sys_cp"], "left": ["ap_opp_hand_toggle"]},
-	"sys_cp": {"up": ["ap_opp_hand_toggle"], "right": ["top_deck", "bot_strategy_0"], "down": ["sys_log"], "left": []},
+	# hotseat/bot only — hidden -> traversed through), bot-cards toggle (bot
+	# tables), Save Game (hotseat/bot; both traversed through where absent),
+	# CP tray, Log tray, board-view toggle, local hand stack (split pill).
+	"ap_opp_hand_toggle": {"up": [], "right": ["ap_opp_sort_hand"], "down": ["sys_bot_cards"], "left": []},
+	"ap_opp_sort_hand": {"up": [], "right": ["opp_hand", "top_discard"], "down": ["sys_bot_cards"], "left": ["ap_opp_hand_toggle"]},
+	"sys_bot_cards": {"up": ["ap_opp_hand_toggle"], "right": ["top_discard"], "down": ["sys_save"], "left": []},
+	"sys_save": {"up": ["sys_bot_cards"], "right": ["top_discard"], "down": ["sys_cp"], "left": []},
+	"sys_cp": {"up": ["sys_save"], "right": ["top_deck", "bot_strategy_0"], "down": ["sys_log"], "left": []},
 	"sys_log": {"up": ["sys_cp"], "right": ["bot_strategy_0", "bot_strategy_1"], "down": ["sys_view"], "left": []},
 	"sys_view": {"up": ["sys_log"], "right": ["bot_monster_deck"], "down": ["ap_hand_toggle", "ap_sort_hand"], "left": []},
 	"ap_hand_toggle": {"up": ["sys_view"], "right": ["ap_sort_hand"], "down": [], "left": []},
@@ -341,7 +345,13 @@ static func build(ctx: Dictionary) -> Dictionary:
 		_add_empty_hand_return(map)
 	if mobile:
 		_strip_target(map, "log_panel")
-		_strip_target(map, "sys_save")
+		# The shared playmat row puts Save Game first off the opp discard pile
+		# (its desktop corner). On mobile it sits in the left column: Up stays
+		# the opp hand, Left the Sort buttons, with Save Game behind them.
+		(map["top_discard"]["up"] as Array).erase("sys_save")
+		var discard_left: Array = map["top_discard"]["left"]
+		discard_left.erase("sys_save")
+		discard_left.append("sys_save")
 		# Desktop-only corner column — the "..." menu replaces it on mobile.
 		_strip_target(map, "sys_bug_report")
 		_strip_target(map, "sys_export_log")

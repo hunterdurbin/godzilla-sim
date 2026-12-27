@@ -147,6 +147,7 @@ func ui_button(id: String) -> Control:
 		"sys_music": return _board.btn_music_toggle
 		"sys_export_log": return _board.btn_export_log
 		"sys_save": return _board.system_menu.save_game_button
+		"sys_bot_cards": return _board.hand.bot_cards_button
 		# Runtime-built mobile chrome (MobileLayout owns the buttons; null on desktop).
 		"sys_menu": return _board.mobile.menu_button()
 		"sys_cp": return _board.mobile.cp_toggle_button()

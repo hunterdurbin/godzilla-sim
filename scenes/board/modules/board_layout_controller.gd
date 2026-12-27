@@ -131,38 +131,58 @@ func position_hands() -> void:
 		opponent_hand.max_width = width
 		opponent_hand.arrange_cards(false)
 
-	# Position opponent hand button stack at top of screen, left of the max-width hand edge
-	if on_mobile and opponent_hand and not opponent_hand.managed_cards.is_empty():
-		var opp_stack := _board.get_node("OpponentHandButtonStack") as HBoxContainer
-		var stack_w := 150.0
-		var stack_h := 60.0
-		var opp_width: float = opponent_hand.max_width
-		var opp_center_x := opponent_hand.global_position.x
-		var cards_left: float = opp_center_x - opp_width / 2.0
+	if on_mobile:
+		_place_mobile_top_left(opponent_hand)
+
+
+## The mobile layout's top-left corner: the opponent hand button stack at the
+## top, left of the max-width hand edge (once that hand has cards), and under
+## it the bot-cards toggle (at a bot table) and Save Game (where it is built),
+## with the end screen's rematch deck pick under Save Game. The column is
+## placed below the stack's row whether or not the stack has been
+## (hunterdurbin/godzilla-sim-issue-tracker#316).
+func _place_mobile_top_left(opponent_hand: Node2D) -> void:
+	const STACK_W := 150.0
+	const STACK_H := 60.0
+	const BUTTON_H := 36.0
+	const GAP := 4.0
+	var opp_stack := _board.get_node("OpponentHandButtonStack") as HBoxContainer
+	var min_left := maxf(20.0, _board.mobile.safe_left + 4.0)
+	# Use generous minimum top padding to avoid iOS screen-edge gesture zone
+	# and to sit below the phase label
+	var top_pad := maxf(40.0, _board.mobile.safe_top + 24.0)
+	if opponent_hand and not opponent_hand.managed_cards.is_empty():
+		var cards_left: float = opponent_hand.global_position.x - opponent_hand.max_width / 2.0
 		opp_stack.anchor_left = 0.0
 		opp_stack.anchor_right = 0.0
 		opp_stack.anchor_top = 0.0
 		opp_stack.anchor_bottom = 0.0
-		var opp_min_left := maxf(20.0, _board.mobile.safe_left + 4.0)
-		opp_stack.offset_left = maxf(opp_min_left, cards_left - stack_w)
-		opp_stack.offset_right = opp_stack.offset_left + stack_w
-		# Use generous minimum top padding to avoid iOS screen-edge gesture zone
-		# and to sit below the phase label
-		var top_pad := maxf(40.0, _board.mobile.safe_top + 24.0)
+		opp_stack.offset_left = maxf(min_left, cards_left - STACK_W)
+		opp_stack.offset_right = opp_stack.offset_left + STACK_W
 		opp_stack.offset_top = top_pad
-		opp_stack.offset_bottom = top_pad + stack_h
+		opp_stack.offset_bottom = top_pad + STACK_H
 
-		# The bot-cards toggle (HandController.bot_cards_button) below the opponent hand stack
-		var bot_btn: Button = _board.hand.bot_cards_button
-		if bot_btn:
-			bot_btn.anchor_left = 0.0
-			bot_btn.anchor_right = 0.0
-			bot_btn.anchor_top = 0.0
-			bot_btn.anchor_bottom = 0.0
-			bot_btn.offset_left = opp_stack.offset_left
-			bot_btn.offset_right = opp_stack.offset_right
-			bot_btn.offset_top = top_pad + stack_h + 4.0
-			bot_btn.offset_bottom = top_pad + stack_h + 4.0 + 36.0
+	var left := maxf(min_left, opp_stack.offset_left)
+	var top := top_pad + STACK_H + GAP
+	# HandController.bot_cards_button
+	var bot_btn: Button = _board.hand.bot_cards_button
+	if bot_btn:
+		bot_btn.anchor_left = 0.0
+		bot_btn.anchor_right = 0.0
+		bot_btn.anchor_top = 0.0
+		bot_btn.anchor_bottom = 0.0
+		bot_btn.offset_left = left
+		bot_btn.offset_right = left + STACK_W
+		bot_btn.offset_top = top
+		bot_btn.offset_bottom = top + BUTTON_H
+		top += BUTTON_H + GAP
+	var save: Button = _board.system_menu.save_game_button
+	if save == null:
+		return
+	save.position = Vector2(left, top)
+	var pick: Control = _board.end_game.rematch_deck_select
+	if pick:
+		pick.position = Vector2(left, top + save.size.y + GAP)
 
 
 ## Shrinks `btn`'s font until its text fits (mobile only; a no-op on desktop).
