@@ -443,9 +443,9 @@ func _asks() -> BoardAsks:
 	return _board.get("asks") if _board else null
 
 
-## A press on option `index` of the choice panel (its button's click, or
-## SelectionController.press_choice_button for the pad's A): the open ask's
-## option, for its chooser (BoardAsks.choose_option).
+## A press on option `index` of the choice panel (its button's click, or the
+## pad's A through `press_button`): the open ask's option, for its chooser
+## (BoardAsks.choose_option).
 func choice_option_pressed(index: int) -> void:
 	var asks := _asks()
 	if asks != null:
@@ -484,10 +484,15 @@ func press_button(btn: BaseButton) -> void:
 		handler.call()
 		if _board.mobile.fab.is_action_button(btn):
 			_board.mobile.fab.collapse_instant()
-	elif not _sel.press_choice_button(btn):
-		if btn.toggle_mode:
-			btn.button_pressed = not btn.button_pressed # emits toggled
-		btn.pressed.emit()
+		return
+	var option: int = _board.choice_panel.option_of(btn)
+	if option >= 0:
+		# Even a disabled one: the policy refuses it, signalled.
+		choice_option_pressed(option)
+		return
+	if btn.toggle_mode:
+		btn.button_pressed = not btn.button_pressed # emits toggled
+	btn.pressed.emit()
 
 
 ## A on a hand card while its hand is in selection mode: the pick a click on

@@ -1226,8 +1226,8 @@ func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 	return _scoring._score_choice_options(options, prompt)
 
 
-func _pick_zone_choice(options: Array[String], opponent: PlayerState) -> int:
-	return _zones._pick_zone_choice(options, opponent)
+func _pick_evolve_choice(facts: Array[Dictionary], opponent: PlayerState) -> int:
+	return _zones._pick_evolve_choice(facts, opponent)
 
 
 func _on_hand_discard_requested(player_id: int, discard_count: int) -> void:

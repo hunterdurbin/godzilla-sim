@@ -35,14 +35,14 @@ func run(v: Node) -> void:
 	await v.wait(0.4)
 
 	# --- a: a prompt with its source card ---
-	var sel: SelectionController = v.board.selection
+	var previews: CardPreviews = v.board.card_previews
 	var log_panel: Control = v.board.get_node("LogPanel")
 	var standings: Control = v.board.turn_tracker.standings
 	_open_prompt(v, 2)
 	await v.wait(0.4)
-	sel.show_prompt_previews(CardUtils.base_id(v.gs.players[0].hand[0]), "")
+	previews.show_row(CardUtils.base_id(v.gs.players[0].hand[0]), "")
 	await v.wait(0.5)
-	var preview := _preview_row(sel)
+	var preview := _preview_row(previews)
 	var a_bad := false
 	if preview == null or not preview.visible:
 		v.note("WARN a: no prompt preview")
@@ -75,10 +75,10 @@ func run(v: Node) -> void:
 	_open_prompt(v, 1)
 	await v.wait(0.4)
 	var hand: Array = v.gs.players[0].hand
-	sel.show_prompt_previews(CardUtils.base_id(hand[0]), "")
-	sel.show_stack_hover_preview(CardUtils.base_id(hand[1]))
+	previews.show_row(CardUtils.base_id(hand[0]), "")
+	previews.show_pending(CardUtils.base_id(hand[1]))
 	await v.wait(0.5)
-	v.note("c before end: previews=%d" % sel.prompt_preview_count())
+	v.note("c before end: previews=%d" % previews.stop_count())
 	v.board.end_game.concede(0)
 	for _i in range(40):
 		if v.board.end_game_panel.visible:
@@ -87,7 +87,7 @@ func run(v: Node) -> void:
 		await v.wait(0.25)
 	await v.wait(0.8)
 	# c: nothing of the prompt stays, and the log keeps a usable height.
-	var left := sel.prompt_preview_count()
+	var left := previews.stop_count()
 	var log_rect := log_panel.get_global_rect()
 	var c_bad := left > 0 or log_rect.size.y < 40.0
 	v.note("c end screen: previews_left=%d log=%s" % [left, log_rect])
@@ -124,10 +124,10 @@ func _open_prompt(v: Node, count: int) -> void:
 
 
 ## The prompt-preview row (the first preview card's parent), or null.
-func _preview_row(sel: SelectionController) -> Control:
-	if sel.prompt_preview_count() == 0:
+func _preview_row(previews: CardPreviews) -> Control:
+	if previews.stop_count() == 0:
 		return null
-	return sel.prompt_preview_control(0).get_parent() as Control
+	return previews.stop(0).get_parent() as Control
 
 
 ## Passes the turns before `seat`'s main phase, a counter tie on the way

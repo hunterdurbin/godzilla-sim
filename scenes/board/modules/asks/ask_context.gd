@@ -214,11 +214,11 @@ func show_prompt_row(text: String) -> void:
 ## The mini previews above the prompt row: the effect's source card and
 ## the card being placed ("" for none).
 func show_previews(source_id: String, placed_id: String) -> void:
-	_board.selection.show_prompt_previews(source_id, placed_id)
+	_board.card_previews.show_row(source_id, placed_id)
 
 
 func clear_previews() -> void:
-	_board.selection.clear_prompt_previews()
+	_board.card_previews.clear_row()
 
 
 ## An engine prompt's text as shown: a `STR_` key translated, else as is.
@@ -319,7 +319,7 @@ func show_confirm_button(enabled: bool) -> void:
 	btn.disabled = not enabled
 
 
-## Shows the choice panel (SelectionController's ChoicePanel): a button per
+## Shows the choice panel (ChoicePanel): a button per
 ## option in `options` (as shown), the prompt header, each option's card
 ## thumb (`card_ids`, "" for none) and the board card it points at on hover
 ## (`source_refs`, {} for none). The action buttons hide while it is up; its
@@ -327,17 +327,17 @@ func show_confirm_button(enabled: bool) -> void:
 ## (BoardAsks.choose_option, for its chooser).
 func show_choice_panel(options: Array[String], prompt: String, card_ids: Array[String],
 		source_refs: Array) -> void:
-	_board.selection.open_choice_panel(options, prompt, card_ids, source_refs)
+	_board.choice_panel.open(options, prompt, card_ids, source_refs)
 
 
 ## Enables the choice panel's options at `offered`, disables the rest.
 func offer_choice_options(offered: Array[int]) -> void:
-	_board.selection.offer_choice_options(offered)
+	_board.choice_panel.offer(offered)
 
 
 ## Takes the choice panel down and brings the action buttons back.
 func hide_choice_panel() -> void:
-	_board.selection.close_choice_panel()
+	_board.choice_panel.close()
 
 
 ## The pointer's position (canvas coordinates).

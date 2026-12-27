@@ -85,8 +85,8 @@ func _expect(card_id: String, text: String, where: String) -> void:
 
 
 func _choose(index: int) -> void:
-	var panel: ChoicePanel = _v.board.find_child("ChoicePanel", true, false)
-	if panel == null:
+	var panel: ChoicePanel = _v.board.choice_panel
+	if panel.control() == null:
 		_missing.append("choice panel")
 		return
 	panel.buttons[index].pressed.emit()

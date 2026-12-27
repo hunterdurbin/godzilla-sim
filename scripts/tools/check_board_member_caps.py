@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-r"""The board modules split out of a larger one touch few GameBoard members.
+r"""SelectionController and the board modules split out of it or of MobileLayout
+touch few GameBoard members.
 
 Moving code out of a module without cutting its dependence on the board only
-adds shallow modules, so each split module has a cap on the distinct
-GameBoard members it touches (hunterdurbin/godzilla-sim-issue-tracker#360
-row 28; docs/architecture/maintainability-patterns.md § SelectionController
-limits); MobileLayout's parts do too
-(hunterdurbin/godzilla-sim-issue-tracker#310). CAPS is the list: a new split
-module is one line there. Lower a cap when a module needs less; raising one
-needs the maintainer.
+adds shallow modules, so each of them has a cap on the distinct GameBoard
+members it touches (hunterdurbin/godzilla-sim-issue-tracker#360 row 28,
+hunterdurbin/godzilla-sim-issue-tracker#310;
+docs/architecture/maintainability-patterns.md § SelectionController limits).
+CAPS is the list: a new split module is one line there. Lower a cap when a
+module needs less; raising one needs the maintainer.
 
 Counted, once each, comments and strings stripped:
   - `_board.<name>`, also across a `\` line continuation or through a cast
@@ -43,6 +43,8 @@ from gd_ratchet import ROOT, blank_strings_and_comments, indexed_statements
 # Module -> the most distinct GameBoard members it may touch.
 CAPS = {
     "scenes/board/modules/play_drag.gd": 5,
+    "scenes/board/modules/card_previews.gd": 5,
+    "scenes/board/modules/selection_controller.gd": 25,
     "scenes/board/modules/mobile_chat_bar.gd": 2,
     "scenes/board/modules/mobile_fab.gd": 9,
     "scenes/board/modules/mobile_safe_area.gd": 1,

@@ -54,6 +54,8 @@
 [ext_resource type="PackedScene" path="res://scenes/board/hud/LogOutlineOverlay.tscn" id="loo_scene"]
 [ext_resource type="Script" path="res://scenes/board/modules/board_input_router.gd" id="m_boardinputrouter"]
 [ext_resource type="Script" path="res://scenes/board/modules/play_drag.gd" id="m_playdrag"]
+[ext_resource type="Script" path="res://scenes/board/modules/card_previews.gd" id="m_cardpreviews"]
+[ext_resource type="Script" path="res://scenes/board/modules/choice_panel.gd" id="m_choicepanel"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_prompt"]
 content_margin_left = 12.0
@@ -113,6 +115,12 @@ script = ExtResource("21_sc")
 
 [node name="PlayDrag" type="Node" parent="." unique_id=1367036701]
 script = ExtResource("m_playdrag")
+
+[node name="CardPreviews" type="Node" parent="." unique_id=1367036702]
+script = ExtResource("m_cardpreviews")
+
+[node name="ChoicePanel" type="Node" parent="." unique_id=1367036703]
+script = ExtResource("m_choicepanel")
 
 [node name="MobileLayout" type="Node" parent="." unique_id=2027279412]
 script = ExtResource("22_ml")

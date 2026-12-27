@@ -313,7 +313,7 @@ func _check_prompts() -> bool:
 		choice_answer[0] = await _tm.player_input.choose_option(0, options, "policy: choose")
 	choice_ask.call()
 	await _tick(3)
-	var choice_buttons: Array[Button] = _sel.choice_panel().buttons if _sel.choice_panel() else []
+	var choice_buttons: Array[Button] = _board.choice_panel.buttons
 	if choice_buttons.size() != 2 or not choice_buttons[1].disabled \
 			or not _board.asks.view.offered.is_empty():
 		_fail("the choice options are offered though the policy refuses their answers")

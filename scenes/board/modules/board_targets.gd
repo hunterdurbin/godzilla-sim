@@ -322,7 +322,7 @@ func _element(target_name: String) -> Control:
 	if target_name == "ActionPrompt":
 		return _board.action_prompt_panel
 	if target_name == "ChoicePanel":
-		return _board.selection.choice_panel()
+		return _board.choice_panel.control()
 	if target_name == "ActionPanel":
 		return _board.mobile.fab.container() if _board.mobile.is_mobile_layout else _board.action_panel
 	var tracker := _tracker_node()
