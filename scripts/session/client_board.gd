@@ -171,9 +171,9 @@ func rematch_requested() -> void:
 	pass
 
 
-## The opponent asks for a rematch with a changed deck:
-## {deck_name, monster, main}.
-func rematch_with_deck(_payload: Dictionary) -> void:
+## The opponent asks for a rematch with a changed deck (which deck, only the
+## host hears: HostBoard.rematch_with_deck).
+func rematch_with_deck() -> void:
 	pass
 
 

@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 ## PlayerBoard's badge for a battle card's "add … counter power to your
 ## total" (EBP05-022 / -060 / -064; EffectQueries.get_zone_total_cp_modifiers):
 ## a TotalCPBadge on the card; the CP total label is hoverable (its badges,
-## TotalBreakdownBadges, replace the old tooltip). The bonus reaches sync_to_state as its own Share of the CP
+## TotalBreakdownBadges, replace the old tooltip). The bonus reaches sync_to_display as its own Share of the CP
 ## Total breakdown (TotalBreakdown.KIND_CP_TOTAL), on host and client alike.
 
 const States := preload("res://tests/fixtures/states.gd")
@@ -30,7 +30,10 @@ func _sync(board: Control, player: PlayerState, total: Array) -> void:
 		var entries: Array = []
 		ModifierBreakdown.append(entries, "cp_total", int(total[2]), card, 2, 0, BoardLocation.zone(0, 2))
 		shares.append(TotalBreakdown.make(BoardLocation.zone(0, 2), TotalBreakdown.KIND_CP_TOTAL, card, 0, entries))
-	board.sync_to_state(player, shares)
+	var display := MatchView.SeatDisplay.new()
+	display.player = player
+	display.cp_shares = shares
+	board.sync_to_display(display)
 
 
 func test_total_bonus_badges_its_card() -> void:
@@ -59,6 +62,26 @@ func test_total_bonus_badge_hides_when_the_bonus_lapses() -> void:
 	# Hidden, never queue_free'd (scenes/README.md: the deferred free races).
 	assert_bool(is_instance_valid(badge) and not badge.is_queued_for_deletion()).is_true()
 	assert_bool(badge.visible).is_false()
+
+
+## The first-player choice of a rematch: the last match's Shares badge nothing.
+func test_a_monster_shown_alone_has_no_badges() -> void:
+	var board := _board()
+	var player := _player()
+	var entries: Array = []
+	ModifierBreakdown.append(entries, "threat", 5000, player.current_monster, -1, 0, BoardLocation.monster(0))
+	var display := MatchView.SeatDisplay.new()
+	display.player = player
+	display.threat_shares = [TotalBreakdown.make(BoardLocation.monster(0), TotalBreakdown.KIND_THREAT,
+			player.current_monster, 1000, entries)]
+	board.sync_to_display(display)
+	assert_bool((board.monster_card.get_node("ThreatModifierBadge") as Label).visible).is_true()
+	board.reset_visuals()
+
+	board.show_monster_alone(player)
+
+	assert_object(board.monster_card).is_not_null()
+	assert_object(board.monster_card.get_node_or_null("ThreatModifierBadge")).is_null()
 
 
 func test_total_bonus_badge_fits_a_narrow_card() -> void:

@@ -206,8 +206,9 @@ func _upload_stats(winner_id: int, reason_key: String) -> void:
 
 # --- Rematch (server-mediated) ---
 # Clients broadcast their rematch request (the opposing client shows it as a
-# peer signal); MatchHost tracks every seat's and announces when all have
-# asked. A changed deck lives on the room's seat, which builds the config.
+# peer signal; a changed deck itself comes here alone); MatchHost tracks
+# every seat's and announces when all have asked. A changed deck lives on the
+# room's seat, which builds the config.
 
 func _on_rematch_deck_changed(seat: int, deck_name: String, monster_entries: Array, main_entries: Array) -> void:
 	room.update_seat_deck(seat, deck_name, monster_entries, main_entries)

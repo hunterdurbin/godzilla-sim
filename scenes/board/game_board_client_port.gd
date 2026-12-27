@@ -156,10 +156,8 @@ func rematch_requested() -> void:
 	_board.end_game.rpc_rematch_requested()
 
 
-## A client's only peer is the host, its one opponent at Head-to-head
-## (as receive_chat).
-func rematch_with_deck(payload: Dictionary) -> void:
-	_board.end_game.rpc_rematch_with_deck(_board.session.table.head_to_head_opponent_seat(), payload)
+func rematch_with_deck() -> void:
+	_board.end_game.rpc_rematch_with_deck()
 
 
 func rematch_declined() -> void:

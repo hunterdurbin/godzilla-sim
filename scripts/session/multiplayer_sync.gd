@@ -453,7 +453,7 @@ func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
 	callv(&"rpc", [method] + args)
 
 
-## Host -> the one peer `peer_id`: send one of this node's RPCs with `args`,
+## This peer -> the one peer `peer_id`: send one of this node's RPCs with `args`,
 ## as `rpc_method.rpc_id(peer_id, ...)` would. Overridable like send_to_seat.
 func send_to_peer(peer_id: int, rpc_method: Callable, args: Array = []) -> void:
 	var method := rpc_method.get_method()
@@ -476,6 +476,27 @@ func send_game_ended(winner_id: int, reason_key: String) -> void:
 func send_replay(compressed: PackedByteArray) -> void:
 	_game_end_replay = compressed
 	send_to_peers(_rpc_receive_replay, [compressed])
+
+
+## This screen's player asks for a rematch with a changed deck, `deck`
+## ({deck_name, monster, main}). The host builds the next match, so the deck
+## goes to it alone; any other peer (a host's client, the opponent of a
+## dedicated server's client) gets an empty object, which says only that the
+## deck changed. The host last: its restart, once every player asked, would
+## overtake the others' message.
+func send_rematch_with_deck(deck: Dictionary) -> void:
+	if net.is_host():
+		send_to_peers(_rpc_rematch_with_deck, ["{}"])
+		return
+	for peer_id: int in _connected_peers():
+		if peer_id != net.host_peer_id:
+			send_to_peer(peer_id, _rpc_rematch_with_deck, ["{}"])
+	send_to_host(_rpc_rematch_with_deck, [JSON.stringify(deck)])
+
+
+## The peers this one reaches (overridable: unit tests have no connection).
+func _connected_peers() -> PackedInt32Array:
+	return multiplayer.get_peers()
 
 
 ## The RpcLogger size of an RPC's arguments: string lengths, byte-array
@@ -601,16 +622,18 @@ func _rpc_rematch_requested() -> void:
 		host_board.rematch_requested(seat)
 
 
-## Peer -> Peer: payload {deck_name, monster, main}; anything else is dropped.
+## Peer -> Peer (send_rematch_with_deck). The host reads the payload
+## {deck_name, monster, main}, anything but a JSON object dropped; to a client
+## the RPC itself says the opponent's deck changed, and it reads no payload.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_rematch_with_deck(payload_json: String) -> void:
 	RpcLogger.log_receive("rematch_with_deck", payload_json.length())
+	if not net.is_host():
+		client_board.rematch_with_deck()
+		return
 	var payload: Variant = _json_dict(payload_json)
 	if payload == null:
 		push_warning("[Rematch] Dropped a rematch deck payload that isn't a JSON object")
-		return
-	if not net.is_host():
-		client_board.rematch_with_deck(payload)
 		return
 	var seat := _sender_seat()
 	if seat >= 0:
