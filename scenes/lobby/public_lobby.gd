@@ -492,6 +492,8 @@ func _lock_lobby_controls(locked: bool) -> void:
 	_set_join_buttons_disabled(locked or not _deck_valid)
 	deck_select.set_disabled(locked)
 	mode_dropdown.disabled = locked
+	if locked:
+		mode_dropdown.get_popup().hide() # disabling leaves an open list open
 
 
 func _set_join_buttons_disabled(disabled: bool) -> void:

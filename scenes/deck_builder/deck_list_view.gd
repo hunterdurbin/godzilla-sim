@@ -126,8 +126,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if GamepadHelper.is_swallowed_cancel(event):
 		return  # a twin of the press that already closed something above
 	GamepadHelper.swallow_cancel_twins()
-	_active_overlay.queue_free()
-	_active_overlay = null
+	_close_expanded_overlay()
+
+
+## The expanded list hangs off the tree root: it goes with this view.
+func _exit_tree() -> void:
+	_close_expanded_overlay()
 
 
 func _build_ui() -> void:
@@ -413,6 +417,10 @@ func pad_focus_targets() -> Array[Control]:
 
 func set_disabled(value: bool) -> void:
 	## Disables interaction (used by lobbies during host/connect transitions).
+	## Disabling closes the expanded list, and with it a row's menu or folder
+	## picker, so nothing can be picked while disabled.
+	if value:
+		_close_expanded_overlay()
 	if _picker_button != null:
 		_picker_button.disabled = value
 	if _search_edit != null:
@@ -705,6 +713,15 @@ func _update_picker_button() -> void:
 		_picker_thumb.texture = null
 		_picker_thumb.visible = false
 		_picker_placeholder.text = deck_name.substr(0, 1).to_upper()
+
+
+## Close the expanded list if it is open. Its focus context goes as it leaves
+## the tree (register_modal).
+func _close_expanded_overlay() -> void:
+	if _active_overlay == null:
+		return
+	_active_overlay.queue_free()
+	_active_overlay = null
 
 
 func _open_expanded_overlay() -> void:

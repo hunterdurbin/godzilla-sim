@@ -43,7 +43,8 @@ and PublicLobby) is the lobbies' one deck exchange
 - **The next joiner:** a joiner leaving unlocks the host's lobby, but the
   room stays open. When another player joins, the lobby is locked again as
   for the first; PublicLobby also goes back to the room's format and checks
-  the deck its picker shows.
+  the deck its picker shows. Locking closes an open deck list or format list,
+  so what the lobby shows is what is in use.
 - **Leaving a room** (the other player left, a version mismatch, declined, a
   failed connection) goes through each lobby's `_open_lobby(message)`, so
   every way out ends with the same open controls; PublicLobby judges the deck

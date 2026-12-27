@@ -92,6 +92,49 @@ func test_the_next_player_to_join_starts_a_match() -> void:
 	assert_int(_starts()).is_equal(1)
 
 
+## The host may be choosing when the next player joins: what was open closes
+## with the lock, so the lobby shows the deck and format in use.
+func test_the_next_player_joining_closes_the_open_deck_list_and_formats() -> void:
+	_host()
+	_opponent_leaves()
+	var picker: DeckListView = _lobby.scene.deck_select
+	picker._on_picker_pressed()
+	var list: Control = picker._active_overlay
+	var formats: PopupMenu = _lobby.scene.mode_dropdown.get_popup()
+	_lobby.scene.mode_dropdown.show_popup()
+	assert_bool(formats.visible).is_true()
+
+	_opponent_joins()
+
+	assert_bool(list.is_queued_for_deletion()).is_true()
+	assert_object(picker._active_overlay).is_null()
+	assert_bool(formats.visible).is_false()
+	assert_str(picker.current_selection).is_equal(LEGAL)
+
+
+## A corrected pick locks the picker again while its list is still closing.
+func test_a_pick_in_the_open_list_that_locks_the_picker_closes_it_once() -> void:
+	_host("unrestricted", SMALL)
+	var picker: DeckListView = _lobby.scene.deck_select
+	_lobby.scene._refresh_room()
+	assert_bool(_picker_locked()).is_false()
+	picker._on_picker_pressed()
+	var overlay: Control = picker._active_overlay
+	var list: DeckListView = overlay.find_children("*", "VBoxContainer", true, false) \
+			.filter(func(n: Node) -> bool: return n is DeckListView)[0]
+
+	_lobby.scene._refresh_room() # still refused: the list stays
+	assert_object(picker._active_overlay).is_same(overlay)
+	list._on_row_selected(LEGAL)
+
+	assert_bool(_picker_locked()).is_true()
+	assert_object(picker._active_overlay).is_null()
+	await await_idle_frame()
+	assert_bool(is_instance_valid(overlay)).is_false()
+	assert_str(picker.current_selection).is_equal(LEGAL)
+	assert_int(_lobby.decks.own_state()).is_equal(DeckCheck.State.LEGAL)
+
+
 func test_when_the_next_player_leaves_the_lobby_opens_again() -> void:
 	_host()
 	_opponent_leaves()
