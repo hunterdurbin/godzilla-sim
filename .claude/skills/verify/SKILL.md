@@ -131,6 +131,11 @@ with `HEADFUL_FOCUS=1` and read its `RESULT` line.
 `scenarios/play_drag_confirmation.gd` (`SCENARIO_BOT=1`, `HEADFUL_FOCUS=1`)
 drags a card at the player's own Draw step: it must play nothing and leave
 the Draw button usable; read its `RESULT` line.
+`scenarios/card_previews.gd` (desktop, `SCENARIO_SEATS=4` and
+`SCENARIO_MOBILE=1`) shoots the prompt's mini previews, the pending effect
+joining and leaving them, and two choices with a card behind each option
+(CardPreviews and ChoicePanel, hunterdurbin/godzilla-sim-issue-tracker#368);
+read its `RESULT` line.
 `scenarios/board_layout.gd` shoots the board on every seat's turn
 (`turn_<seat>`, flights off, solid turn outline): run it before and after a
 board layout change at a fixed seed and diff the PNGs.

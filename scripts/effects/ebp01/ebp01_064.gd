@@ -35,6 +35,7 @@ func get_bot_destroy_whose(prompt: String) -> CardEnums.Whose:
 func on_enter(ctx: EffectContext) -> void:
 	var options: Array[String] = []
 	var option_ids: Array[int] = []
+	var facts: Array[Dictionary] = []
 
 	# Option 0: Destroy 1 rank 4 or lower (always available if targets exist)
 	var has_r4_targets: bool = not ctx.effect_handler.get_zones_in_rank_range(
@@ -42,6 +43,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if has_r4_targets:
 		options.append(tr("STR_EFF_EBP01_064_CHOICE_A"))
 		option_ids.append(0)
+		facts.append({"destroys": 1, "max_rank": 4})
 
 	# Option 1: Destroy zone + adjacent (requires 4+ own battle cards)
 	if ctx.owner.get_battle_card_zone_indices().size() >= 4:
@@ -49,6 +51,7 @@ func on_enter(ctx: EffectContext) -> void:
 		if has_opp_cards:
 			options.append(tr("STR_EFF_EBP01_064_CHOICE_B"))
 			option_ids.append(1)
+			facts.append({"destroys_all": true})
 
 	if options.is_empty():
 		return
@@ -58,7 +61,7 @@ func on_enter(ctx: EffectContext) -> void:
 		chosen_id = option_ids[0]
 	else:
 		var chosen_idx: int = await ctx.effect_handler.select_choice(
-			ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_ONE"))
+			ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_ONE"), [], -1, facts)
 		if chosen_idx < 0 or chosen_idx >= option_ids.size():
 			chosen_id = option_ids[0]
 		else:

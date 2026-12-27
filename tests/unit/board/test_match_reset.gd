@@ -24,7 +24,7 @@ class StubBoard extends Node:
 	var action_prompt_panel := Control.new()
 	var action_buttons_shown := false
 	var tracker_collapse_updates := 0
-	var selection := StubSelection.new()
+	var card_previews := StubPreviews.new()
 
 	func _init() -> void:
 		for node: Node in [end_game_panel, btn_concede, action_panel, action_prompt_panel]:
@@ -37,11 +37,11 @@ class StubBoard extends Node:
 		tracker_collapse_updates += 1
 
 
-class StubSelection extends RefCounted:
-	var stack_hover_cleared := 0
+class StubPreviews extends RefCounted:
+	var pending_cleared := 0
 
-	func clear_stack_hover_preview() -> void:
-		stack_hover_cleared += 1
+	func clear_pending() -> void:
+		pending_cleared += 1
 
 
 ## Stands in for DeckSelect (the rematch deck picker).
@@ -170,7 +170,7 @@ func test_effect_stack_panel_empties_and_lets_the_tracker_expand() -> void:
 
 	assert_bool(stack.has_rows()).is_false()
 	assert_int(_board.tracker_collapse_updates).is_equal(1)
-	assert_int(_board.selection.stack_hover_cleared).is_equal(1)
+	assert_int(_board.card_previews.pending_cleared).is_equal(1)
 
 
 func test_effect_highlight_drops_the_attention_pulse() -> void:

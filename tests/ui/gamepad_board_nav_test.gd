@@ -152,8 +152,8 @@ func _ready() -> void:
 	# (hint_0): landing mirrors it to the big preview; A and Y open the
 	# read-only zoom and never touch the selection ---
 	await _tick(3) # the deferred positioner pins the row one frame late
-	assert(sel.prompt_preview_count() == 1,
-		"prompt did not build the source preview: %d" % sel.prompt_preview_count())
+	assert(board.card_previews.stop_count() == 1,
+		"prompt did not build the source preview: %d" % board.card_previews.stop_count())
 	await _tap(&"pad_nav_left") # bot_z1
 	await _tap(&"pad_nav_left")
 	assert(nav.snapshot().element == "bot_monster_deck", "walk did not reach bot_monster_deck: %s" % nav.snapshot().element)
@@ -890,7 +890,7 @@ func _ready() -> void:
 	assert(nav.snapshot().mode == "choice", "choice ctx did not reach the nav: %s" % nav.snapshot().mode)
 	assert(nav.snapshot().element == "choice_0", "cursor not jailed onto choice_0: %s" % nav.snapshot().element)
 	await _tick(3) # ChoicePanel._fit repositions the panel; the ring must follow
-	var btn0: Button = sel.choice_panel().buttons[0]
+	var btn0: Button = board.choice_panel.buttons[0]
 	var ring := Rect2(nav._cursor.global_position, nav._cursor.size)
 	var want: Rect2 = btn0.get_global_rect().grow(nav.CURSOR_PAD)
 	assert(ring.position.distance_to(want.position) < 1.0
@@ -906,8 +906,8 @@ func _ready() -> void:
 	await _tap(&"pad_nav_down")
 	assert(nav.snapshot().element == "choice_0", "down did not return to the choice: %s" % nav.snapshot().element)
 	assert(nav.select_toggle_target() == "board", "hint should name the board from the effects area")
-	assert(_hint_text(sel.choice_panel().hint_row) == tr("STR_GB_HINT_BOARD"),
-		"choice hint row shows '%s'" % _hint_text(sel.choice_panel().hint_row))
+	assert(_hint_text(board.choice_panel.hint_row) == tr("STR_GB_HINT_BOARD"),
+		"choice hint row shows '%s'" % _hint_text(board.choice_panel.hint_row))
 
 	# Select from the choice = read-only board roam: dpad + Y live, A opens
 	# the pile/stack viewers (mouse parity), plays / X / B-skip dead, and
@@ -917,8 +917,8 @@ func _ready() -> void:
 	assert(not nav._in_effects_region(nav.snapshot().element), "roam left the cursor on the effects area")
 	assert(board.asks.is_open(ChoiceAsk.KIND) and nav.snapshot().mode == "choice", "roam disturbed the pending choice")
 	assert(nav.select_toggle_target() == "effects", "hint should name the effects area while roaming")
-	assert(_hint_text(sel.choice_panel().hint_row) == tr("STR_GB_HINT_EFFECTS"),
-		"choice hint row shows '%s' while roaming" % _hint_text(sel.choice_panel().hint_row))
+	assert(_hint_text(board.choice_panel.hint_row) == tr("STR_GB_HINT_EFFECTS"),
+		"choice hint row shows '%s' while roaming" % _hint_text(board.choice_panel.hint_row))
 	assert(_hint_text(stack._hint_row) == tr("STR_GB_HINT_EFFECTS"),
 		"stack hint row shows '%s' while roaming" % _hint_text(stack._hint_row))
 	await _shot("03_roam")
