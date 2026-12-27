@@ -28,6 +28,8 @@ extends Node
 ## session's `table.viewer()` (hunterdurbin/godzilla-sim-issue-tracker#264).
 
 const RESYNC_COOLDOWN_MS: int = 2000
+## Host: a client's resync requests are answered at most this often.
+const RESYNC_ANSWER_INTERVAL_MS: int = 1000
 
 ## Connection context (host identity + seat map). Defaults to the
 ## NetworkManager-backed singleton view; a dedicated-server room injects its
@@ -83,6 +85,9 @@ var _game_end_reason_key: String = ""
 var _held_replays: Array[PackedByteArray] = []
 # Host: the oldest held replay is out and its receipt has not come back.
 var _handing_over: bool = false
+# Host: peer_id -> when its last resync request was answered (ticks), or will
+# be while one is held (_take_resync_request).
+var _resync_answers_ms: Dictionary[int, int] = {}
 
 # Client receive state
 var _client_state_version: int = 0 # Last received version (client only)
@@ -355,6 +360,26 @@ func resync_client(peer_id: int) -> void:
 		var valid_actions := _session.turn_manager.rules_engine.get_valid_actions(_session.turn_manager.game_state)
 		if not valid_actions.is_empty():
 			host_board.resume_action_prompt(valid_actions)
+
+
+## Host: answer `peer_id`'s resync request: at once, or, when its last one was
+## answered less than RESYNC_ANSWER_INTERVAL_MS ago, as soon as that has
+## passed. Requests that come while one is held share its answer, which sends
+## the state of that moment, so none is lost.
+func _take_resync_request(peer_id: int) -> void:
+	var now := Time.get_ticks_msec()
+	var next: int = _resync_answers_ms.get(peer_id, now - RESYNC_ANSWER_INTERVAL_MS) + RESYNC_ANSWER_INTERVAL_MS
+	if next <= now:
+		_resync_answers_ms[peer_id] = now
+		resync_client(peer_id)
+	elif next <= now + RESYNC_ANSWER_INTERVAL_MS:
+		_resync_answers_ms[peer_id] = next
+		get_tree().create_timer((next - now) / 1000.0, true, false, true).timeout.connect(_answer_held_resync.bind(peer_id))
+
+
+func _answer_held_resync(peer_id: int) -> void:
+	if net.peer_player_map.has(peer_id):
+		resync_client(peer_id)
 
 
 ## Host: the recorded result, to `peer_id` alone, and the decline where no
@@ -839,7 +864,7 @@ func _rpc_request_resync() -> void:
 	RpcLogger.log_receive("request_resync", 0)
 	if _sender_seat() < 0:
 		return # A seatless peer has no match view to resync
-	resync_client(_remote_sender_id())
+	_take_resync_request(_remote_sender_id())
 
 
 ## Host -> Client: the valid actions and playable card data for this

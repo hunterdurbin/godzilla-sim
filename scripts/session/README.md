@@ -589,6 +589,12 @@ messages, and in `test_remote_prompt_answers.gd`, which plays every kind from
 the host to the client and back, legal answers and others; a kind without a
 row fails.
 
+**Resync requests.** The host answers a client's `_rpc_request_resync` at once
+and then at most once per `RESYNC_ANSWER_INTERVAL_MS`: one that comes sooner is
+held until then, never dropped (`_take_resync_request`; a client asks after a
+reconnect, when its board has loaded, and at most every 2 s when a state does
+not apply).
+
 ## The send port (`MatchCommands`)
 
 Every game action (GLOSSARY) and engine-choice answer the board side sends
