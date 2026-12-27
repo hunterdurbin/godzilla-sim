@@ -41,7 +41,7 @@ grep** (they fail only at runtime).
 - Reparenting a card with a hover tween: kill the tween + reset scale first,
   zero anchors, use `global_position` after.
 - Card badges must `hide()`, not `queue_free()` — deferred free races with
-  node reuse.
+  node reuse (`scenes/board/card_badges.gd` does it for the board's).
 - `Card.tscn` reverts to its default 150×210 outside a Container — wrap mini
   previews in an HBox (identify wrappers by meta, not name).
 - AcceptDialog auto-sizes huge with autowrap/fit_content children —

@@ -18,7 +18,7 @@ extends RefCounted
 ## turn, turn 0, the START phase, nothing playable.
 
 
-## One seat's display values, as PlayerBoard.sync_to_state takes them.
+## One seat's display values, as PlayerBoard.sync_to_display takes them.
 class SeatDisplay extends RefCounted:
 	## The seat's player state (a client's: rebuilt from each broadcast, the
 	## hidden areas of another seat empty).
