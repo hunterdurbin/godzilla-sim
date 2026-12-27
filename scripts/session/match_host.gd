@@ -4,8 +4,8 @@ extends RefCounted
 ## The host's match flow (GLOSSARY: MatchHost; ADR 0014,
 ## hunterdurbin/godzilla-sim-issue-tracker#275): build the match, bind its
 ## TurnManager, flip for the first player, broadcast and announce each change,
-## route every seat-addressed event to the seat's screen, run the rematch
-## negotiation and restart the match. Owned by GameSession, which creates it
+## route every seat-addressed event to the seat's screen, run the match end
+## (`_end_match`), the rematch negotiation and restart the match. Owned by GameSession, which creates it
 ## only on a host (`GameSession.host_match`) and tears it down with the
 ## TurnManager (`discard_match`); a client has none.
 ##
@@ -19,7 +19,8 @@ extends RefCounted
 ## Driven by signals: the engine's, and the first-player answer arriving
 ## through first_player_chosen (no per-frame poll). The board keeps its
 ## local-seat UI and its own wiring (the dedicated server's stall watchdog,
-## stats, log, flight and game-end wiring; GameBoard's board modules).
+## log and flight wiring; GameBoard's board modules), and reacts to the match
+## end on match_ended.
 ##
 ## The mode branches of a start live here too, read from the SessionConfig
 ## and the TableView: a loaded save resumes (a lesson's runner resumes its
@@ -52,6 +53,10 @@ signal first_player_decided(seat: int)
 ## A loaded save is about to resume at its saved boundary (no first-player
 ## decision): the board draws the restored match before the engine moves.
 signal match_resumed
+## The match is over (`winner_id`, `reason_key` as TurnManager.game_ended) and
+## everything the host does at its end is done (_end_match): GameBoard shows
+## the end panel, the dedicated server tells its room. Once per match.
+signal match_ended(winner_id: int, reason_key: String)
 ## A player's rematch deck passed the format check: the board stores it for
 ## the next match's SessionConfig before the rematch is agreed.
 signal rematch_deck_changed(seat: int, deck_name: String, monster_entries: Array, main_entries: Array)
@@ -78,6 +83,13 @@ var _local_seats: LocalSeats
 ## server: its opponent's reconnect grace ran out), asked only while the
 ## match is live. Signature: (seat: int) -> bool.
 var _claim_win_check: Callable
+## The board's part of the stats report, asked at each match end:
+## `() -> Dictionary`, {is_public: bool, reporter: String}, or {} for a match
+## that is not reported. Invalid: this host reports none.
+var _stats_details: Callable
+## Sends the stats report (StatsUploader.upload_game_result's arguments);
+## tests put their own here.
+var upload_stats: Callable = StatsUploader.upload_game_result
 ## The running match's config (its format checks a rematch deck).
 var _config: SessionConfig
 ## Bumped by teardown: a first-player wait from a discarded match ends there.
@@ -94,6 +106,8 @@ var _rematch_closed: bool = false
 var _start_called_off: bool = false
 ## The running match has a first player: decided here, or a save's.
 var _has_first_player: bool = false
+## The prepared match's end has run (_end_match).
+var _end_done: bool = false
 ## The prepared match was loaded from a save: begin() resumes it.
 var _resuming: bool = false
 ## Matches prepared so far (a rematch is every one after the first).
@@ -102,11 +116,13 @@ var _matches_prepared: int = 0
 var _bot_setup := BotMatchSetup.new()
 
 
-func _init(session: GameSession, sync: MultiplayerSync, local_seats: LocalSeats, claim_win_check: Callable) -> void:
+func _init(session: GameSession, sync: MultiplayerSync, local_seats: LocalSeats, claim_win_check: Callable,
+		stats_details: Callable = Callable()) -> void:
 	_session = session
 	_sync = sync
 	_local_seats = local_seats
 	_claim_win_check = claim_win_check
+	_stats_details = stats_details
 	# The replay keeps the flow's lines too (the seed, the coin flip, the
 	# first player chosen or drawn): hunterdurbin/godzilla-sim-issue-tracker#344.
 	log_message.connect(_record_log)
@@ -136,6 +152,7 @@ func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void
 	_resuming = not loaded_save.is_empty()
 	_rematch_closed = false
 	_start_called_off = false
+	_end_done = false
 	_has_first_player = _resuming
 	var rematch := _matches_prepared > 0
 	# The replay is this screen's record of its player's match: a server
@@ -218,7 +235,7 @@ func _bind(tm: TurnManager) -> void:
 	tm.phase_ended.connect(_on_match_changed.unbind(1))
 	tm.sub_phase_changed.connect(_on_match_changed.unbind(1))
 	tm.awaiting_player_action.connect(_route_action_context)
-	tm.game_ended.connect(call_off_start.unbind(2))
+	tm.game_ended.connect(_end_match)
 	tm.turn_started.connect(_on_turn_started)
 	tm.events.play_cancelled.connect(_route_play_cancelled)
 	if tm.player_input is SignalPlayerInput:
@@ -299,6 +316,68 @@ func call_off_start() -> void:
 ## before the choice was made, whose GameSession.first_player_id says nothing.
 func has_first_player() -> bool:
 	return _has_first_player
+
+
+# --- Match end ---
+
+## The match ended in the engine: what the host does about it, in order, at
+## every table (ADR 0014, hunterdurbin/godzilla-sim-issue-tracker#365). An open
+## first-player choice closes; the clients, if any, get the final state and
+## then the result, with no prompt left open; the replay, where one is
+## recorded, is saved; the match is reported, where the board says so; then
+## match_ended.
+func _end_match(winner_id: int, reason_key: String) -> void:
+	if _end_done:
+		return
+	_end_done = true
+	call_off_start()
+	_sync.broadcast_state()
+	_sync.flush_broadcast()
+	_sync.prompts.clear()
+	if _session.table.has_remote_seats():
+		_sync.send_game_ended(winner_id, reason_key)
+	_keep_replay(winner_id, reason_key)
+	_report_stats(winner_id, reason_key)
+	match_ended.emit(winner_id, reason_key)
+
+
+## Finish and save this screen's replay, and hold the client's copy until
+## there is no rematch (MultiplayerSync.hand_over_replays;
+## hunterdurbin/godzilla-sim-issue-tracker#378). Nothing on a server or in a
+## lesson, which record none.
+func _keep_replay(winner_id: int, reason_key: String) -> void:
+	var recorder := _session.replay_recorder
+	if recorder == null or not recorder.is_started():
+		return
+	recorder.finish(winner_id, reason_key, _session.first_player_id)
+	recorder.save()
+	if _session.table.has_remote_seats():
+		var compressed := recorder.export_compressed()
+		print("[Replay] Holding the client's replay (%d bytes compressed)" % compressed.size())
+		_sync.hold_replay(compressed)
+
+
+## Report the match, where the board gives its details. Not one that ended
+## before its first player was chosen: the report names the starting player.
+## A claimed win is reported as a disconnect.
+func _report_stats(winner_id: int, reason_key: String) -> void:
+	if not _stats_details.is_valid() or not _has_first_player:
+		return
+	var details: Dictionary = _stats_details.call()
+	if details.is_empty():
+		return
+	var report := details.merged({
+		"format": _config.format,
+		"deck_names": _config.deck_names,
+		"decklists": _config.decklists,
+	})
+	var state := _session.turn_manager.game_state
+	# The active player's think time runs up to now.
+	var clock := _session.match_clock
+	var now := Time.get_ticks_msec()
+	clock.close_turn(state.current_player_id, now)
+	upload_stats.call(state, winner_id, reason_key, _session.first_player_id, clock.elapsed_ms,
+			clock.total_ms(now), reason_key == TurnManager.REASON_OPPONENT_DISCONNECTED, report)
 
 
 # --- Changes ---

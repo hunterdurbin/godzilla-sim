@@ -138,14 +138,13 @@ func before_test() -> void:
 	_board.end_game = _end_game
 	_end_game.rematch_deck_select = StubDeckSelect.new()
 	_board.add_child(_end_game.rematch_deck_select)
-	_end_game.stats_uploaded = true # no upload from a unit test
+	_host.match_ended.connect(_end_game.on_match_ended)
 	_reconnect = ReconnectController.new()
 	_board.add_child(_reconnect)
 	_board.reconnect = _reconnect
 	_reconnect.overlay = ColorRect.new()
 	_board.add_child(_reconnect.overlay)
 	_host.start(SessionConfig.new())
-	_session.replay_recorder = null # no replay file from a unit test
 	# A relay host whose opponent dropped (set after the sync's _ready, so
 	# it doesn't broadcast).
 	NetworkManager.mode = NetworkManager.Mode.ONLINE_HOST

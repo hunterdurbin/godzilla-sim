@@ -209,6 +209,7 @@ func test_an_unstarted_recorder_has_no_replay() -> void:
 	assert_bool(recorder.is_started()).is_false()
 	assert_object(recorder.finish(-1, "", 0)).is_null()
 	assert_str(recorder.save()).is_empty()
+	assert_array(recorder.export_compressed()).is_empty()
 
 
 ## A file short of names (the oldest) still reads two seats.
