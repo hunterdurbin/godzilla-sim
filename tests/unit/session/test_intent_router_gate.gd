@@ -81,18 +81,25 @@ class FakeBoard extends Node:
 
 
 class RecordingSelection extends SelectionController:
-	var staged: Array[BoardIntent] = []
 	## What `offers_hand_play` answers (the rules and the policy's PLAY).
 	var offers_play: bool = true
 
 	func _ready() -> void:
 		pass # No board scene: nothing to resolve.
 
-	func stage(intent: BoardIntent) -> void:
-		staged.append(intent)
-
 	func offers_hand_play(_card: Control, _action: CardEnums.ActionType) -> bool:
 		return offers_play
+
+
+## The board's PlayDrag, recorded: the pickups it began.
+class RecordingDrag extends PlayDrag:
+	var begun: Array[BoardIntent] = []
+
+	func _ready() -> void:
+		pass # No board scene, no session.
+
+	func begin(pickup: BoardIntent) -> void:
+		begun.append(pickup)
 
 
 ## The board's asks, recorded: a BEGIN_ACTION opens the card pick (a play
@@ -148,6 +155,7 @@ class FakeCard extends Control:
 var _board: FakeBoard
 var _router: BoardInputRouter
 var _sel: RecordingSelection
+var _drag: RecordingDrag
 var _asks: RecordingAsks
 var _refused: Array[BoardIntent] = []
 var _committed: Array[BoardIntent] = []
@@ -159,6 +167,8 @@ func before_test() -> void:
 	_board.add_child(_router)
 	_sel = auto_free(RecordingSelection.new())
 	_router._sel = _sel
+	_drag = auto_free(RecordingDrag.new())
+	_router._drag = _drag
 	_asks = auto_free(RecordingAsks.new())
 	_board.asks = _asks
 	_refused.clear()
@@ -173,11 +183,11 @@ func after_test() -> void:
 		remove_child(_board)
 
 
-## Every staging intent run, in BoardAsks or SelectionController.
+## Every staging intent run, in BoardAsks or PlayDrag.
 func _staged() -> Array[BoardIntent]:
 	var staged: Array[BoardIntent] = []
 	staged.append_array(_asks.staged)
-	staged.append_array(_sel.staged)
+	staged.append_array(_drag.begun)
 	return staged
 
 
@@ -236,6 +246,23 @@ func test_a_refused_staging_intent_is_signalled_and_not_staged() -> void:
 
 	assert_array(_refused).contains_exactly([intent])
 	assert_array(_staged()).is_empty()
+
+
+func test_a_drag_pickup_starts_a_play_drag_only_when_allowed() -> void:
+	var pickup := BoardIntent.pick_hand_card(0, "ESD01-008_0_1", -1, &"", &"drag")
+	assert_bool(_router.submit(pickup)).is_true()
+	assert_array(_drag.begun).contains_exactly([pickup])
+	assert_array(_asks.staged).is_empty()
+
+	_refuse([BoardIntent.Kind.PICK_HAND_CARD])
+	assert_bool(_router.submit(pickup)).is_false()
+	assert_array(_drag.begun).contains_exactly([pickup])
+
+
+func test_a_stale_pick_with_no_ask_open_starts_no_drag() -> void:
+	_board.asks = null
+	_router.submit(BoardIntent.pick_hand_card(0, "ESD01-008_0_1", CardEnums.ActionType.GAIN_RAGE, &"", &"hand_card"))
+	assert_array(_drag.begun).is_empty()
 
 
 func test_an_allowed_intent_runs_its_cleanup_before_the_executor() -> void:

@@ -24,10 +24,10 @@ extends Node
 ## pointer press that places a battle card (`pointer_pressed`, #180). Each
 ## becomes a staging intent that BoardAsks runs (`BoardAsks.stage`: the
 ## play stages and the engine prompts are its asks,
-## hunterdurbin/godzilla-sim-issue-tracker#260) — a drag pickup
-## SelectionController (`SelectionController.stage`) —, or a commit. A press
-## that only means something while an ask is open (a click with none open, an
-## invalid zone) makes no intent.
+## hunterdurbin/godzilla-sim-issue-tracker#260) — or, for a
+## drag pickup, PlayDrag (`PlayDrag.begin`), or a commit. A press that only
+## means something while an ask is open (a click with none open, an invalid
+## zone) makes no intent.
 ##
 ## Controller (hunterdurbin/godzilla-sim-issue-tracker#182): GamepadBoardNav
 ## names the element under its cursor and calls the entry points below
@@ -98,6 +98,7 @@ var _table: TableView
 var _match: MatchView:
 	get: return _session.match
 var _sel: SelectionController
+var _drag: PlayDrag
 ## Router-owned button -> the handler its `pressed` runs; `press_button`
 ## runs the same handler for the pad.
 var _button_handlers: Dictionary = {}
@@ -121,6 +122,7 @@ func _ready() -> void:
 ## connects the FAB's collapse-on-press (which must run after the press).
 func setup() -> void:
 	_sel = _board.selection
+	_drag = _board.play_drag
 	_button_handlers = {
 		_board.btn_play_battle: _on_action_pressed.bind(CardEnums.ActionType.PLAY_BATTLE),
 		_board.btn_play_strategy: _on_action_pressed.bind(CardEnums.ActionType.PLAY_STRATEGY),
@@ -210,8 +212,8 @@ func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 		var asks := _asks()
 		if asks != null and asks.owns(intent):
 			asks.stage(intent)
-		else:
-			_sel.stage(intent) # A drag pickup
+		elif intent.is_drag_pickup():
+			_drag.begin(intent)
 		return true
 	# A PLAY names its card by id: resolve it now, so a commit is never
 	# announced that cannot be sent (handlers gate on the hand index first).
@@ -345,7 +347,7 @@ func _on_hand_card_selected(card: Control, _visual_index: int, hand: CardManager
 ## (signalled) lights no drop target and plays nothing; the drag goes on as
 ## a reorder of the hand fan, which is never refused.
 func _on_hand_drag_started(card: Control, hand: CardManager) -> void:
-	var intent := _sel.drag_pick_intent(hand, card)
+	var intent := _drag.pickup_intent(hand, card)
 	if intent:
 		submit(intent)
 
@@ -353,7 +355,7 @@ func _on_hand_drag_started(card: Control, hand: CardManager) -> void:
 ## A dragged hand card released at `drop_position` (the release event's
 ## point, never the OS cursor): a drop on a lit target submits its PLAY.
 func _on_hand_drag_ended(card: Control, drop_position: Vector2) -> void:
-	_sel.drop_dragged_card(card, drop_position)
+	_drag.drop(card, drop_position)
 
 
 ## A zone slot click (`zone` 0-based) on `board_pid`'s board — a slot's
