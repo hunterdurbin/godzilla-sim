@@ -483,6 +483,8 @@ func press_button(btn: BaseButton) -> void:
 		if _board.mobile.is_fab_action_button(btn):
 			_board.mobile.collapse_fab_instant()
 	elif not _sel.press_choice_button(btn):
+		if btn.toggle_mode:
+			btn.button_pressed = not btn.button_pressed # emits toggled
 		btn.pressed.emit()
 
 

@@ -320,7 +320,7 @@ func show_confirm_button(enabled: bool) -> void:
 
 
 ## Shows the choice panel (SelectionController's ChoicePanel): a button per
-## option in `options` (untranslated), the prompt header, each option's card
+## option in `options` (as shown), the prompt header, each option's card
 ## thumb (`card_ids`, "" for none) and the board card it points at on hover
 ## (`source_refs`, {} for none). The action buttons hide while it is up; its
 ## buttons press as the open ask's CHOICE_OPTION gestures

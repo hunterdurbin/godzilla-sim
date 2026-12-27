@@ -406,7 +406,7 @@ func set_card_data_dict(data: Dictionary) -> void:
 		card_name = raw_name
 		card_description = raw_desc
 	else:
-		card_name = _tr_card("CARD_%s_NAME" % id, raw_name)
+		card_name = CardNames.of(id, raw_name)
 		card_description = _tr_card("CARD_%s_DESC" % id, raw_desc)
 	# Load effect script if specified (skip in display-only contexts like deck builder)
 	if not skip_effect_load:
