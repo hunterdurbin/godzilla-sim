@@ -16,9 +16,9 @@ extends RefCounted
 ## |---|---|---|
 ## | 0 | BOARD | the board, its slots, the cards in them |
 ## | 0..49 | HAND_FAN_MAX | a hand card: its index in the fan, capped |
-## | 50 | HOVER, MOBILE_CHROME | a lifted (hovered) card; mobile menu button, phase label |
-## | 55 | HUD | effect stack, first-player UI, mobile menu backdrop |
-## | 56 | CHOICE | choice panel, selection rows, mobile stacks/prompt/menu panel, FAB backdrop |
+## | 50 | HOVER, MOBILE_CHROME | a lifted (hovered) card; mobile "..." button, phase label |
+## | 55 | HUD | effect stack, first-player UI |
+## | 56 | CHOICE | choice panel, selection rows, mobile stacks/prompt, FAB backdrop |
 ## | 57 | MOBILE_FAB | mobile action buttons |
 ## | 58 | TOTAL_BREAKDOWN | a CP / threat total's breakdown: scrim, corner badges, pill (TotalBreakdownBadges) |
 ## | 60 | LOG_OUTLINE | the log's hover outline |
@@ -32,6 +32,7 @@ extends RefCounted
 ## | 140 | PROMPT_OVERLAY, HOVER_PREVIEW, END_GAME, GAMEPAD_CURSOR | the surfaces a person opens: card select, deck search, deck arrange, grid viewer, board editor; the hover preview; the end-game panel; the pad cursor |
 ## | 145 | MINIMIZE_CHIP | above the passive viewers, so it stays clickable |
 ## | 150 | BANNER | the active-ability banner: it labels a prompt overlay (140), so it sits over the prompts and so over the flights too |
+## | 160 / 161 | MOBILE_MENU_BACKDROP / MOBILE_MENU | the open mobile "..." menu: its backdrop takes every press beside it, so it covers all a press could seem to reach |
 ## | 200 | CARD_ZOOM, RECONNECT, MOBILE_CHAT | card zoom, reconnect overlay, mobile chat bar |
 ## | 250 | NAV_DEBUG, PAD_HINT_ROW | the pad-nav debug overlay; the replay viewer's pad hints |
 ##
@@ -84,6 +85,8 @@ const END_GAME := 140
 const GAMEPAD_CURSOR := 140
 const MINIMIZE_CHIP := 145
 const BANNER := 150
+const MOBILE_MENU_BACKDROP := 160
+const MOBILE_MENU := 161
 const CARD_ZOOM := 200
 const RECONNECT := 200
 const MOBILE_CHAT := 200

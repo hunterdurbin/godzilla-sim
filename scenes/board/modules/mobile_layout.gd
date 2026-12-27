@@ -171,8 +171,11 @@ func apply_mobile_layout() -> void:
 	_create_mobile_phase_label()
 	trays.build_tracker()
 
+	# --- 11b. The "..." menu itself, over all of the above ---
+	_build_mobile_menu()
+
 	# --- 12. Reposition action prompt ---
-	_apply_mobile_action_prompt()
+	_place_mobile_action_prompt()
 
 	# --- 13. Re-position hands for wider board ---
 	_board.layout.position_hands()
@@ -224,12 +227,6 @@ func _apply_mobile_utility_buttons() -> void:
 	_mobile_menu_btn.anchor_right = 1.0
 	_mobile_menu_btn.anchor_top = 0.0
 	_mobile_menu_btn.anchor_bottom = 0.0
-	var menu_pad_r := maxf(20.0, safe_area.right + 4.0)
-	var menu_pad_t := maxf(40.0, safe_area.top + 24.0)
-	_mobile_menu_btn.offset_left = - (menu_pad_r + 58.0)
-	_mobile_menu_btn.offset_top = menu_pad_t
-	_mobile_menu_btn.offset_right = - menu_pad_r
-	_mobile_menu_btn.offset_bottom = menu_pad_t + 55.0
 	_mobile_menu_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_mobile_menu_btn.custom_minimum_size.y = 55
 	_mobile_menu_btn.add_theme_font_size_override("font_size", 20)
@@ -238,12 +235,34 @@ func _apply_mobile_utility_buttons() -> void:
 	_apply_mobile_menu_pill_style(_mobile_menu_btn)
 	_mobile_menu_btn.pressed.connect(_toggle_mobile_menu)
 	add_child(_mobile_menu_btn)
+	_place_mobile_menu()
 
+	# Hand toggle/sort buttons — fire on touch-down
+	for btn: Button in [hand_toggle_button, sort_hand_button,
+			opponent_hand_toggle_button, opponent_sort_hand_button]:
+		btn.custom_minimum_size.y = 60
+		btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+
+	# Minimize chip — fire on touch-down (sizing/clearance handled in show_chip)
+	_board.look.minimize_chip.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+
+	# End game buttons
+	btn_rematch.custom_minimum_size.y = 60
+	btn_rematch.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	btn_end_menu.custom_minimum_size.y = 60
+	btn_end_menu.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+
+
+## The "..." menu, closed: its backdrop and its option rows. Built after the
+## rest of the chrome, so that while it is open no other piece takes a row's
+## press (picking is tree order). Its rows are opaque: they lie over the
+## Turns tab and the action buttons.
+func _build_mobile_menu() -> void:
 	# Backdrop: dims screen when menu is open
 	_mobile_menu_backdrop = ColorRect.new()
 	_mobile_menu_backdrop.color = Color(0, 0, 0, 0.4)
 	_mobile_menu_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_mobile_menu_backdrop.z_index = BoardZ.HUD
+	_mobile_menu_backdrop.z_index = BoardZ.MOBILE_MENU_BACKDROP
 	_mobile_menu_backdrop.visible = false
 	_mobile_menu_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_mobile_menu_backdrop.gui_input.connect(func(event: InputEvent):
@@ -258,19 +277,13 @@ func _apply_mobile_utility_buttons() -> void:
 	_mobile_menu_panel.anchor_right = 1.0
 	_mobile_menu_panel.anchor_top = 0.0
 	_mobile_menu_panel.anchor_bottom = 0.0
-	var panel_w := 200.0
 	var btn_h := 55.0
-	var gap := 6.0
-	var panel_top := menu_pad_t + 55.0 + 8.0
-	_mobile_menu_panel.offset_left = - (menu_pad_r + panel_w)
-	_mobile_menu_panel.offset_right = - menu_pad_r
-	_mobile_menu_panel.offset_top = panel_top
-	_mobile_menu_panel.offset_bottom = panel_top + (btn_h + gap) * 4.0
-	_mobile_menu_panel.add_theme_constant_override("separation", int(gap))
-	_mobile_menu_panel.z_index = BoardZ.CHOICE
+	_mobile_menu_panel.add_theme_constant_override("separation", 6)
+	_mobile_menu_panel.z_index = BoardZ.MOBILE_MENU
 	_mobile_menu_panel.visible = false
 	_mobile_menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mobile_menu_panel)
+	_place_mobile_menu()
 
 	var sys: SystemMenuController = _board.system_menu
 	# The match's or a lesson's items (SystemMenuController.menu_items).
@@ -280,7 +293,7 @@ func _apply_mobile_utility_buttons() -> void:
 		btn.custom_minimum_size.y = btn_h
 		btn.add_theme_font_size_override("font_size", 18)
 		btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-		_apply_mobile_menu_pill_style(btn)
+		_apply_mobile_menu_pill_style(btn, 1.0)
 		if item[1] == sys.on_main_menu_pressed:
 			sys.add_leave_button(btn)
 		btn.pressed.connect(func():
@@ -298,7 +311,7 @@ func _apply_mobile_utility_buttons() -> void:
 	sound_btn.custom_minimum_size.y = btn_h
 	sound_btn.add_theme_font_size_override("font_size", 18)
 	sound_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	_apply_mobile_menu_pill_style(sound_btn)
+	_apply_mobile_menu_pill_style(sound_btn, 1.0)
 	sound_btn.pressed.connect(sys.on_sound_toggle_pressed)
 	_mobile_menu_panel.add_child(sound_btn)
 	_mobile_sound_button = sound_btn
@@ -309,13 +322,10 @@ func _apply_mobile_utility_buttons() -> void:
 	music_btn.custom_minimum_size.y = btn_h
 	music_btn.add_theme_font_size_override("font_size", 18)
 	music_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	_apply_mobile_menu_pill_style(music_btn)
+	_apply_mobile_menu_pill_style(music_btn, 1.0)
 	music_btn.pressed.connect(sys.on_music_toggle_pressed)
 	_mobile_menu_panel.add_child(music_btn)
 	_mobile_music_button = music_btn
-
-	# Expand panel height for the extra buttons
-	_mobile_menu_panel.offset_bottom += (btn_h + gap) * 2
 
 	# Controller: the open panel is a modal focus context (the board cursor
 	# parks while it is up and returns to sys_menu on close) with a fully
@@ -338,26 +348,28 @@ func _apply_mobile_utility_buttons() -> void:
 		opt.focus_neighbor_left = opt.get_path_to(opt)
 		opt.focus_neighbor_right = opt.get_path_to(opt)
 
-	# Hand toggle/sort buttons — fire on touch-down
-	for btn: Button in [hand_toggle_button, sort_hand_button,
-			opponent_hand_toggle_button, opponent_sort_hand_button]:
-		btn.custom_minimum_size.y = 60
-		btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 
-	# Minimize chip — fire on touch-down (sizing/clearance handled in show_chip)
-	_board.look.minimize_chip.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+## Keeps the "..." button and the menu below it (as tall as its rows) clear of
+## the safe area's top-right corner: as each is built, and again when the
+## insets arrive late.
+func _place_mobile_menu() -> void:
+	var pad_r := maxf(20.0, safe_area.right + 4.0)
+	var top := maxf(40.0, safe_area.top + 24.0)
+	_mobile_menu_btn.offset_left = - (pad_r + 58.0)
+	_mobile_menu_btn.offset_right = - pad_r
+	_mobile_menu_btn.offset_top = top
+	_mobile_menu_btn.offset_bottom = top + 55.0
+	if _mobile_menu_panel:
+		_mobile_menu_panel.offset_left = - (pad_r + 200.0)
+		_mobile_menu_panel.offset_right = - pad_r
+		_mobile_menu_panel.offset_top = top + 63.0
+		_mobile_menu_panel.offset_bottom = _mobile_menu_panel.offset_top
 
-	# End game buttons
-	btn_rematch.custom_minimum_size.y = 60
-	btn_rematch.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	btn_end_menu.custom_minimum_size.y = 60
-	btn_end_menu.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 
-
-func _apply_mobile_menu_pill_style(btn: Button) -> void:
-	var bg_color := Color(0.2, 0.3, 0.5, 0.9)
-	var hover_color := Color(0.25, 0.35, 0.55, 0.9)
-	var pressed_color := Color(0.15, 0.25, 0.45, 0.9)
+func _apply_mobile_menu_pill_style(btn: Button, alpha: float = 0.9) -> void:
+	var bg_color := Color(0.2, 0.3, 0.5, alpha)
+	var hover_color := Color(0.25, 0.35, 0.55, alpha)
+	var pressed_color := Color(0.15, 0.25, 0.45, alpha)
 	for state_name in ["normal", "hover", "pressed"]:
 		var sb := StyleBoxFlat.new()
 		match state_name:
@@ -542,19 +554,21 @@ func _apply_mobile_hand_button_stacks() -> void:
 	_apply_split_pill_style(opponent_hand_toggle_button, opponent_sort_hand_button, 60.0, 15.0)
 
 
-func _apply_mobile_action_prompt() -> void:
-	# Position action prompt in bottom-left, capped at 25% screen width.
-	# Grows vertically upward if text wraps.
+## Puts the action prompt bottom left, over the board-view toggle and clear of
+## the safe area, capped at 25% of the screen's width and growing upwards when
+## its text wraps: as the layout applies, and again when the insets arrive late.
+func _place_mobile_action_prompt() -> void:
 	var prompt := _board.get_node("ActionPrompt") as PanelContainer
 	var pad_l := maxf(20.0, safe_area.left + 4.0)
+	var pad_b := maxf(20.0, safe_area.bottom + 4.0)
 	prompt.anchor_left = 0.0
 	prompt.anchor_right = 0.25
 	prompt.anchor_top = 1.0
 	prompt.anchor_bottom = 1.0
 	prompt.offset_left = pad_l
-	prompt.offset_top = -186.0
+	prompt.offset_top = - (pad_b + 166.0)
 	prompt.offset_right = 0.0
-	prompt.offset_bottom = -160.0
+	prompt.offset_bottom = - (pad_b + 140.0)
 	prompt.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	prompt.z_index = BoardZ.CHOICE
 
@@ -569,9 +583,7 @@ func _apply_mobile_overlays() -> void:
 		"CardSelectOverlay/CardSelectPanel/VBox/ContentContainer/PoolPanel/PoolVBox/ScrollContainer",
 		"CardSelectOverlay/CardSelectPanel/VBox/ContentContainer/SelectionPanel/SelectionVBox/ScrollContainer",
 	]:
-		var sc: ScrollContainer = get_node_or_null(scroll_path)
-		if sc:
-			sc.scroll_deadzone = 40
+		(_board.get_node(scroll_path) as ScrollContainer).scroll_deadzone = 40
 
 	# Touch-friendly close/skip/confirm buttons
 	for btn: Button in [deck_search_skip, deck_search_dont_evolve, discard_view_close, monster_deck_view_close,
@@ -616,36 +628,18 @@ func _retry_safe_area_insets() -> void:
 	if safe_area.is_unset():
 		return # Still no safe area data — nothing to update
 	# Reposition all floating elements with the now-available safe area insets
-	var pad_l := maxf(20.0, safe_area.left + 4.0)
 	fab.place()
 	trays.place()
 	# Board view toggle button — positioned dynamically in BoardLayoutController.position_hands()
 	# Menu button + panel (top-right)
-	if _mobile_menu_btn:
-		var menu_pad := maxf(20.0, safe_area.right + 4.0)
-		var menu_pad_t := maxf(40.0, safe_area.top + 24.0)
-		_mobile_menu_btn.offset_left = - (menu_pad + 58.0)
-		_mobile_menu_btn.offset_right = - menu_pad
-		_mobile_menu_btn.offset_top = menu_pad_t
-		_mobile_menu_btn.offset_bottom = menu_pad_t + 55.0
-	if _mobile_menu_panel:
-		var menu_pad2 := maxf(20.0, safe_area.right + 4.0)
-		var menu_pad_t2 := maxf(40.0, safe_area.top + 24.0)
-		var panel_top := menu_pad_t2 + 55.0 + 8.0
-		_mobile_menu_panel.offset_left = - (menu_pad2 + 200.0)
-		_mobile_menu_panel.offset_right = - menu_pad2
-		_mobile_menu_panel.offset_top = panel_top
+	_place_mobile_menu()
 	# Phase label (top-right)
 	if _mobile_phase_label:
 		var phase_pad := maxf(60.0, safe_area.right + 50.0)
 		var phase_pad_t := maxf(20.0, safe_area.top + 4.0)
 		_mobile_phase_label.offset_right = - phase_pad
 		_mobile_phase_label.offset_top = phase_pad_t
-	# Action prompt — width capped at 25% via anchor_right
-	var prompt := get_node_or_null("ActionPrompt") as PanelContainer
-	if prompt:
-		prompt.offset_left = pad_l
-		prompt.offset_right = 0.0
+	_place_mobile_action_prompt()
 	# Hand button stacks update via BoardLayoutController.position_hands
 	_board.layout.position_hands()
 

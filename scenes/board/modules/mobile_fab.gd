@@ -30,6 +30,9 @@ const GRID_COLS := 3
 const GRID_W := BTN_SIZE * GRID_COLS + COL_GAP * (GRID_COLS - 1) # 279
 const CONTAINER_W := GRID_W + 20.0 # 299
 const CONTAINER_H := CELL_H * 2.0 + ROW_GAP + BTN_SIZE + 8.0 # 311
+## End Main, Confirm and Cancel.
+const PILL_SIZE := Vector2(138.0, 55.0)
+const PILL_GAP := 10.0
 
 var _board: Node
 var _layout: MobileLayout
@@ -84,7 +87,6 @@ func build() -> void:
 	_main_btn.draw.connect(_draw_main_icon)
 	_apply_circle_style(_main_btn, Color(0.2, 0.45, 0.8))
 	_container.add_child(_main_btn)
-	place()
 
 	# --- btn_end_main: standalone pill button, always visible alongside FAB ---
 	_board.btn_end_main.get_parent().remove_child(_board.btn_end_main)
@@ -100,6 +102,7 @@ func build() -> void:
 	_board.btn_cancel.disabled = true
 	_container.add_child(_board.btn_cancel)
 	_setup_standalone_buttons()
+	place()
 
 	# --- Reparent 5 action buttons into the FAB grid ---
 	# Row 0: Battle, Monster, Strategy (3 cols)
@@ -183,6 +186,19 @@ func place() -> void:
 	_container.offset_top = - (pad_b + CONTAINER_H)
 	_container.offset_bottom = - pad_b
 	_main_btn.position = Vector2(CONTAINER_W - BTN_SIZE, CONTAINER_H - BTN_SIZE)
+	_place_standalone_buttons()
+
+
+## Stacks End Main, Confirm and Cancel upwards from the "+", centred on it
+## unless that takes them past the safe area or within 4 px of the screen's
+## edge: they are wider than it.
+func _place_standalone_buttons() -> void:
+	var edge := CONTAINER_W - _container.offset_right - maxf(4.0, _layout.safe_area.right)
+	var x := minf(_main_btn.position.x + (BTN_SIZE - PILL_SIZE.x) / 2.0, edge - PILL_SIZE.x)
+	var y := _main_btn.position.y
+	for btn: Button in [_board.btn_end_main, _board.btn_confirm, _board.btn_cancel]:
+		y -= PILL_SIZE.y + PILL_GAP
+		btn.position = Vector2(x, y)
 
 
 func _create_circle_stylebox(bg_color: Color) -> StyleBoxFlat:
@@ -202,31 +218,16 @@ func _apply_circle_style(btn: Button, base_color: Color = Color(0.2, 0.3, 0.5, 0
 	btn.add_theme_stylebox_override("disabled", _create_circle_stylebox(Color(0.3, 0.3, 0.3, 0.5)))
 
 
+## End Main, Confirm and Cancel as pill-shaped text buttons above the FAB.
 func _setup_standalone_buttons() -> void:
-	## Position btn_end_main, btn_confirm, btn_cancel as pill-shaped text buttons above the FAB.
-	var pill_w := 138.0
-	var pill_h := 55.0
-	var gap := 10.0
-	var fab_cx := _main_btn.position.x + _main_btn.size.x / 2.0
-	var fab_top := _main_btn.position.y
-
-	# btn_end_main: directly above FAB main button
-	var end_main_y := fab_top - pill_h - gap
-	_apply_pill_style(_board.btn_end_main, pill_w, pill_h, fab_cx, end_main_y)
-
-	# btn_confirm: above btn_end_main
-	var confirm_y := end_main_y - pill_h - gap
-	_apply_pill_style(_board.btn_confirm, pill_w, pill_h, fab_cx, confirm_y)
-
-	# btn_cancel: above btn_confirm
-	var cancel_y := confirm_y - pill_h - gap
-	_apply_pill_style(_board.btn_cancel, pill_w, pill_h, fab_cx, cancel_y)
+	for btn: Button in [_board.btn_end_main, _board.btn_confirm, _board.btn_cancel]:
+		_apply_pill_style(btn)
+	_place_standalone_buttons()
 
 
-func _apply_pill_style(btn: Button, pill_w: float, pill_h: float, cx: float, y: float) -> void:
-	btn.custom_minimum_size = Vector2(pill_w, pill_h)
-	btn.size = Vector2(pill_w, pill_h)
-	btn.position = Vector2(cx - pill_w / 2.0, y)
+func _apply_pill_style(btn: Button) -> void:
+	btn.custom_minimum_size = PILL_SIZE
+	btn.size = PILL_SIZE
 	btn.scale = Vector2.ONE
 	btn.pivot_offset = Vector2.ZERO
 	btn.add_theme_font_size_override("font_size", 18)
