@@ -75,6 +75,8 @@ func restore() -> void:
 	for field in NET_FIELDS:
 		NetworkManager.set(field, _net[field])
 	NetworkManager.local_player_id = _seat
+	if NetworkManager.multiplayer.multiplayer_peer == null: # disconnect_game's
+		NetworkManager.multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	DecklistManager._player_decks = _selections
 	if _cfg == null:
 		DirAccess.remove_absolute(CFG)

@@ -33,7 +33,8 @@ and PublicLobby) is the lobbies' one deck exchange
 
 - **The check** is `DeckCheck` (`scripts/cards/deck_check.gd`) against the
   room's format; LAN and private rooms have none, so only the deck-building
-  rules apply. The host's own deck follows the same rule.
+  rules apply (every way into a room sets `NetworkManager.format`, so an
+  earlier room's is never used). The host's own deck follows the same rule.
 - **A pick is checked on its owner's machine first**; only a legal deck is
   sent. The host, or the server's room, checks what it receives again.
 - **A refused deck replaces the accepted one**: its seat has no deck until

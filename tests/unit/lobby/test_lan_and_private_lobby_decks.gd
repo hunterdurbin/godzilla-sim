@@ -296,6 +296,36 @@ func test_no_format_means_no_ban_list(path: String, mode: int,
 	assert_bool(_lobby.scene.start_button.visible).is_true()
 
 
+## The first pick goes out as soon as the client is connected, before the
+## host's word on the format: one left by an earlier room doesn't judge it.
+func test_an_earlier_rooms_format_does_not_judge_the_deck(path: String, button: String, _test_parameters := [
+		[LAN, "host_button"], [LAN, "join_button"], [PRIVATE, "join_button"]]) -> void:
+	var relay := [NetworkManager.relay_host, NetworkManager.relay_port]
+	NetworkManager.relay_host = "127.0.0.1"
+	NetworkManager.relay_port = 1 # closed
+	_lobby = LobbySetup.new(self, path)
+	_lobby.scene.deck_select.select_deck(LEGAL)
+	if path == LAN:
+		_lobby.scene.port_edit.text = "0" # any free port
+		_lobby.scene.ip_edit.text = "127.0.0.1"
+		_lobby.scene.join_port_edit.text = "1"
+	else:
+		_lobby.scene.code_edit.text = "ROOM"
+	NetworkManager.format = "bulkzilla" # restricts a card of this deck
+	NetworkManager.is_public_room = true
+
+	(_lobby.scene.get(button) as Button).pressed.emit()
+	NetworkManager.opponent_connected = true
+	_lobby.scene._on_player_connected(2)
+	var state: DeckCheck.State = _lobby.decks.own_state()
+	NetworkManager.disconnect_game()
+	await get_tree().create_timer(0.3).timeout # the relay join notices
+	NetworkManager.relay_host = relay[0]
+	NetworkManager.relay_port = relay[1]
+
+	assert_int(state).is_equal(DeckCheck.State.LEGAL)
+
+
 ## While the host waits, the refusal goes under the line the joiner needs.
 func test_a_waiting_host_keeps_seeing_where_to_join() -> void:
 	_lobby = LobbySetup.new(self, LAN)
