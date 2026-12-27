@@ -29,10 +29,14 @@ func can_play_as_monster(ctx: EffectContext) -> bool:
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
-	return opponent_rage_reducible_now(owner, opponent, effect_handler)
+	return _has_three_colors(owner) and opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
+static func _has_three_colors(owner: PlayerState) -> bool:
+	return CardUtils.count_distinct_colors(owner.discard_pile, CardUtils.is_battle) >= 3
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if CardUtils.count_distinct_colors(ctx.owner.discard_pile, CardUtils.is_battle) < 3:
+	if not _has_three_colors(ctx.owner):
 		return
 	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1)

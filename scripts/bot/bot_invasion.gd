@@ -116,6 +116,8 @@ func _decide_invade(player: PlayerState, opponent: PlayerState, payoff_only: boo
 			and not player.has_strategy_in_play_matching(CardUtils.is_base) \
 			and has_invasion_payoff(player, opponent):
 		inv_idx = _find_payoff_invade_card(player, exclude, monsters_in_hand)
+		if inv_idx >= 0 and not _payoff_fires_with(player, opponent, inv_idx):
+			inv_idx = -1
 		if inv_idx >= 0 and combo_max > 0 \
 				and mz + int(player.hand[inv_idx].get("invasion_icon", 0)) > combo_max:
 			inv_idx = -1
@@ -141,6 +143,14 @@ func has_invasion_payoff(player: PlayerState, opponent: PlayerState) -> bool:
 	var triggers: Array = _bot._TriggerMap.TRIGGERS.get(player.current_monster.get("effect_script", ""), [])
 	return "on_when_invading" in triggers \
 			and effect.bot_can_fulfill_on_when_invading(player, opponent, _bot.effect_handler)
+
+
+func _payoff_fires_with(player: PlayerState, opponent: PlayerState, inv_idx: int) -> bool:
+	## Whether has_invasion_payoff's payoff still fires when hand card
+	## `inv_idx` is the cost: the hint was asked before a cost was picked.
+	var effect := _bot.effect_handler.get_effect(player.current_monster)
+	return effect.bot_wants_invasion(player, opponent) \
+			or effect.bot_can_fulfill_with_invasion_cost(player, opponent, player.hand[inv_idx])
 
 
 func _find_payoff_invade_card(player: PlayerState, exclude: Array, monsters_in_hand: int) -> int:

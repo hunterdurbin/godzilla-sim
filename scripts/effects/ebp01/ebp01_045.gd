@@ -17,9 +17,13 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
-	if not opponent_rage_reducible_now(owner, opponent, effect_handler):
-		return false
-	return owner.count_battle_cards_matching(CardUtils.is_battle) >= 2
+	## No zone is picked yet: a legal one in the column is enough, and
+	## "column_dependent_monster" steers the zone pick there.
+	## 2 or more other battle cards: the Japanese text counts "他の交戦カード"
+	## (Q173), and this card is still in the hand here.
+	return owner.get_battle_card_zone_indices().size() >= 2 \
+			and has_legal_zone_facing_opponent_monster(owner, opponent, effect_handler) \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 func on_enter(ctx: EffectContext) -> void:
