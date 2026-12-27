@@ -212,6 +212,9 @@ func _on_prompt(kind: String, args: Array) -> void:
 	if kind == "choice" and str(args[1]) == FORGED:
 		_fail("took a forged choice prompt from the opponent")
 		return
+	if malicious and kind not in ["first_player_choice", "first_player_waiting", "cards_revealed_shown"]:
+		# No answer to this prompt: refused, the prompt still open for the real one.
+		sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PASS, "")
 	match kind:
 		"first_player_choice":
 			answered_first_player = true

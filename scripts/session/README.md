@@ -558,6 +558,11 @@ choice are not remote prompts.
 - `sent(fact)` is a fact as the client received it, by name: what the
   `_rpc_*_resolved` handlers in MultiplayerSync check an answer against, so
   no handler knows the argument order.
+- An action (`_rpc_submit_action`) answers the action context: the host takes
+  it only while that prompt is open for the sender's seat and the engine
+  awaits an action. An answer that is refused leaves the open prompt as it was;
+  an accepted one clears it before the engine goes on, which can open the
+  next prompt at once.
 - An answer names cards by instance id; the handler passes only the ids on
   (`_id_picks`) and the engine maps them to its own cards
   (`CardMover._take_picks`). `deck_search` still sends its whole card, of
