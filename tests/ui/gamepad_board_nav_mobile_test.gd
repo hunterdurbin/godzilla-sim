@@ -161,6 +161,19 @@ func _ready() -> void:
 	assert(not mobile.is_tracker_tray_open(), "B did not close the tracker tray")
 	assert(nav.snapshot().element == "sys_turns", "B did not return the cursor to sys_turns: %s" % nav.snapshot().element)
 
+	# --- The opp discard pile: Up is the opp fan and Left the Sort button, not
+	# Save Game (its desktop edges come in with the shared playmat) ---
+	nav.place_cursor("top_discard")
+	await _tick(1)
+	await _tap(&"pad_nav_up")
+	assert(nav.snapshot().element.begins_with("opp_hand_"), "up off top_discard: %s" % nav.snapshot().element)
+	nav.place_cursor("top_discard")
+	await _tick(1)
+	await _tap(&"pad_nav_left")
+	assert(nav.snapshot().element == "ap_opp_sort_hand", "left off top_discard: %s" % nav.snapshot().element)
+	nav.place_cursor("sys_menu")
+	await _tick(1)
+
 	# --- Cross to the LEFT column: sys_menu sits level with the top row;
 	# left enters the opp fan (solo: it exists) or the monster deck, and
 	# walking left lands on the opp hand stack — via the fan's left exit or

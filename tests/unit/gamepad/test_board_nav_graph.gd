@@ -428,6 +428,15 @@ func test_desktop_save_button_is_stitched_above_log_panel() -> void:
 	assert_that(map["top_discard"]["left"]).contains(["sys_save"])
 
 
+func test_mobile_top_discard_leads_to_the_opponent_hand_and_stack_before_save() -> void:
+	# Save Game's desktop edges come in with the shared playmat row; on mobile
+	# it sits in the left column, a fallback behind the Sort buttons.
+	var map := _build(3, true, 0, 0, 0, "", 0, 3)
+	assert_str(map["top_discard"]["up"][0]).starts_with("opp_hand_")
+	assert_that(map["top_discard"]["up"]).not_contains(["sys_save"])
+	assert_that(map["top_discard"]["left"]).is_equal(["ap_opp_sort_hand", "sys_save"])
+
+
 func test_no_zone_jail_keeps_free_browse_zone_edges() -> void:
 	var map := _build(3)
 	assert_that(map["bot_z1"]["up"]).is_equal(["bot_rage"])

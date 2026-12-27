@@ -345,6 +345,13 @@ static func build(ctx: Dictionary) -> Dictionary:
 		_add_empty_hand_return(map)
 	if mobile:
 		_strip_target(map, "log_panel")
+		# The shared playmat row puts Save Game first off the opp discard pile
+		# (its desktop corner). On mobile it sits in the left column: Up stays
+		# the opp hand, Left the Sort buttons, with Save Game behind them.
+		(map["top_discard"]["up"] as Array).erase("sys_save")
+		var discard_left: Array = map["top_discard"]["left"]
+		discard_left.erase("sys_save")
+		discard_left.append("sys_save")
 		# Desktop-only corner column — the "..." menu replaces it on mobile.
 		_strip_target(map, "sys_bug_report")
 		_strip_target(map, "sys_export_log")
