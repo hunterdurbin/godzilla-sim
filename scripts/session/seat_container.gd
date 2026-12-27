@@ -98,7 +98,7 @@ func _auto_instantiate_player_board() -> void:
 	if player_board_scene.is_empty():
 		return
 	# Existing PlayerBoard child wins (WYSIWYG path).
-	var existing := find_children("*", "PlayerBoard", true, false)
+	var existing := BoardModule.find_player_boards(self)
 	if not existing.is_empty():
 		if player_board == null:
 			player_board = existing[0]

@@ -21,6 +21,20 @@ class_name BoardModule
 ##           router.register_handler("deck_search", _show)
 
 
+## The group every PlayerBoard joins as it is made (player_board.gd `_init`):
+## how one is found in a scene (`find_player_boards`). The script has no
+## `class_name` to match on: one would let SeatContainer's chain reach back
+## to PlayerBoard.tscn (hunterdurbin/godzilla-sim-issue-tracker#380).
+const PLAYER_BOARD_GROUP := &"player_board"
+
+
+## Every PlayerBoard below `root`, at any depth, in tree order; works before
+## `root` enters the tree.
+static func find_player_boards(root: Node) -> Array[Node]:
+	return root.find_children("*", "Control", true, false).filter(
+			func(n: Node) -> bool: return n.is_in_group(PLAYER_BOARD_GROUP))
+
+
 ## Walk up to the GameBoard root (or start from it), then down to
 ## GameSession. Returns null + push_warning if the contract is violated;
 ## `quiet`: no warning when `node` is not under a GameBoard at all (a scene
@@ -107,14 +121,14 @@ static func find_seat(node: Node) -> SeatContainer:
 
 
 ## Locate the Card prefab to instantiate for any module that renders cards
-## (overlays, hand managers, etc.). Reads from the GameBoard's PlayerBoard
-## descendant — `card_scene` is `@export`-able there so a designer can swap
-## prefabs per-board variant. Falls back to the default Card.tscn when no
+## (overlays, hand managers, etc.). Reads `card_scene` from the GameBoard's
+## first PlayerBoard descendant, so a board variant that swaps the prefab is
+## followed. Falls back to the default Card.tscn when no
 ## PlayerBoard is reachable (spectator scene, ReplayViewer, etc.).
 static func get_card_scene(node: Node) -> PackedScene:
 	var board := node.find_parent("GameBoard")
 	if board:
-		for child in board.find_children("*", "PlayerBoard", true, false):
+		for child in find_player_boards(board):
 			if "card_scene" in child and child.card_scene:
 				return child.card_scene
 	return preload("res://scenes/cards/Card.tscn")
