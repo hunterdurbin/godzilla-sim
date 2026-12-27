@@ -22,7 +22,7 @@ func _init(board: GameBoard) -> void:
 func offer_first_player_choice(seat: int, chooser: int) -> void:
 	var table := _board.session.table
 	if seat == chooser:
-		_board.play_start_sounds(GameBoard.StartMoment.CHOICE_OFFERED)
+		_board.board_sfx.play_start_sounds(BoardSfx.StartMoment.CHOICE_OFFERED)
 		_board._first_player.start_choice(chooser)
 	elif table.kind(chooser) != TableView.SeatKind.LOCAL:
 		_board._first_player.start_waiting()
