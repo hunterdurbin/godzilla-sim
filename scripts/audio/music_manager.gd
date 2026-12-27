@@ -15,6 +15,8 @@ const _VOLUME_DB := [
 ]
 
 var _player: AudioStreamPlayer
+## Every playback started and not yet known freed (AppQuit.track_playback).
+var _playbacks: Array[WeakRef] = []
 
 
 func _ready() -> void:
@@ -31,21 +33,22 @@ func _ready() -> void:
 
 	if GameSettings.music_volume > 0:
 		_player.volume_db = _VOLUME_DB[GameSettings.music_volume]
-		_player.play()
+		_start()
 
 
-## Stop the music and return a weak ref to its playback (none when it was
-## not playing): the AudioServer drops it on its next mix pass, and AppQuit
-## waits for that before quitting (a playback still registered at quit
+func _start() -> void:
+	_player.play()
+	AppQuit.track_playback(_playbacks, _player)
+
+
+## Stop the music and return weak refs to the playbacks started here and
+## maybe still held, one stopped earlier included: the AudioServer drops a
+## stopped one on its next mix pass, and AppQuit waits for that before quitting (a playback still registered at quit
 ## leaks). The track stays loaded: set_volume can start it again.
 func release_playbacks() -> Array[WeakRef]:
-	var released: Array[WeakRef] = []
-	if _player == null:
-		return released
-	if _player.has_stream_playback():
-		released.append(weakref(_player.get_stream_playback()))
-	_player.stop()
-	return released
+	if _player != null:
+		_player.stop()
+	return _playbacks.duplicate()
 
 
 func stop_playback() -> void:
@@ -67,4 +70,4 @@ func set_volume(level: int) -> void:
 	elif _player.stream:
 		_player.volume_db = _VOLUME_DB[mini(level, VolumeLevels.COUNT - 1)]
 		if not _player.playing:
-			_player.play()
+			_start()

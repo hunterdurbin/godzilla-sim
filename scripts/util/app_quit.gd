@@ -45,8 +45,20 @@ static func quit(tree: SceneTree, code: int = 0) -> void:
 	tree.quit(_exit_code)
 
 
+## Record the playback [param player] has just started in [param playbacks],
+## dropping the refs already freed. Recorded at the start, because a stopped
+## or finished player no longer has its playback while the AudioServer may.
+static func track_playback(playbacks: Array[WeakRef], player: AudioStreamPlayer) -> void:
+	for i in range(playbacks.size() - 1, -1, -1):
+		if playbacks[i].get_ref() == null:
+			playbacks.remove_at(i)
+	if player.has_stream_playback():
+		playbacks.append(weakref(player.get_stream_playback()))
+
+
 ## Stop every sound and the music, through SfxManager's and MusicManager's
-## release_playbacks, and return weak refs to the playbacks they had. For a
+## release_playbacks, and return weak refs to their playbacks, those stopped
+## earlier and not yet freed included. For a
 ## quit that cannot wait on frames (UpdateInstaller.restart releases first,
 ## swaps the install in, then quits at once).
 static func release_audio() -> Array[WeakRef]:

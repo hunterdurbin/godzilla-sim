@@ -29,6 +29,8 @@ const SOUND_NAMES := [
 
 var _sounds: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
+## Every playback started and not yet known freed (AppQuit.track_playback).
+var _playbacks: Array[WeakRef] = []
 
 
 func _ready() -> void:
@@ -56,16 +58,13 @@ func _notification(what: int) -> void:
 		AppQuit.quit(get_tree())
 
 
-## Stop every player and return weak refs to the playbacks they had: the
-## AudioServer drops each on its next mix pass, and AppQuit waits for that
-## before quitting (a playback still registered at quit leaks).
+## Stop every player and return weak refs to the playbacks started here and
+## maybe still held: the AudioServer drops a stopped one on its next mix
+## pass, and AppQuit waits for that before quitting (a playback still
+## registered at quit leaks).
 func release_playbacks() -> Array[WeakRef]:
-	var released: Array[WeakRef] = []
-	for player: AudioStreamPlayer in _players:
-		if player.has_stream_playback():
-			released.append(weakref(player.get_stream_playback()))
 	stop_all()
-	return released
+	return _playbacks.duplicate()
 
 
 func stop_all() -> void:
@@ -118,5 +117,6 @@ func play(sound_name: String) -> void:
 			player.stream = stream
 			player.volume_db = db
 			player.play()
+			AppQuit.track_playback(_playbacks, player)
 			return
 	# All players busy — skip this sound
