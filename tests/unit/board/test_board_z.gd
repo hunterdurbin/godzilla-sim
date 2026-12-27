@@ -211,7 +211,7 @@ func test_the_bands_stack_in_order() -> void:
 			BoardZ.TOAST, BoardZ.TOAST_TOGGLE, BoardZ.DRAG,
 			BoardZ.stand_in_z(BoardZ.STAND_IN_DEPTH_MAX), BoardZ.FLIGHT_STAND_IN, BoardZ.FLIGHT,
 			BoardZ.SHOWCASE, BoardZ.PROMPT_OVERLAY, BoardZ.MINIMIZE_CHIP, BoardZ.BANNER,
-			BoardZ.CARD_ZOOM, BoardZ.NAV_DEBUG]
+			BoardZ.MOBILE_MENU_BACKDROP, BoardZ.MOBILE_MENU, BoardZ.CARD_ZOOM, BoardZ.NAV_DEBUG]
 	for i in range(1, order.size()):
 		assert_int(order[i]).override_failure_message("band %d over band %d" % [i, i - 1]) \
 				.is_greater(order[i - 1])

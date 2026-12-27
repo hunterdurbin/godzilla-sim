@@ -249,15 +249,11 @@ func _bind() -> void:
 
 
 func _on_effect_zone_highlighted(pid: int, zone_index: int) -> void:
-	for peer_id in net.peer_player_map:
-		RpcLogger.log_send("effect_zone_highlighted", 8)
-		multiplayer_sync._rpc_effect_zone_highlighted.rpc_id(peer_id, pid, zone_index)
+	multiplayer_sync.send_to_peers(multiplayer_sync._rpc_effect_zone_highlighted, [pid, zone_index])
 
 
 func _on_effect_zone_unhighlighted(pid: int, zone_index: int) -> void:
-	for peer_id in net.peer_player_map:
-		RpcLogger.log_send("effect_zone_unhighlighted", 8)
-		multiplayer_sync._rpc_effect_zone_unhighlighted.rpc_id(peer_id, pid, zone_index)
+	multiplayer_sync.send_to_peers(multiplayer_sync._rpc_effect_zone_unhighlighted, [pid, zone_index])
 
 
 ## Card highlights are public, like zone highlights: every client lights the
@@ -272,10 +268,7 @@ func _on_effect_card_unhighlighted(pid: int, card_id: String) -> void:
 
 
 func _on_effect_stack_changed(stack: Array) -> void:
-	var stack_json := JSON.stringify(stack)
-	for peer_id in net.peer_player_map:
-		RpcLogger.log_send("effect_stack_changed", stack_json.length())
-		multiplayer_sync._rpc_effect_stack_changed.rpc_id(peer_id, stack_json)
+	multiplayer_sync.send_to_peers(multiplayer_sync._rpc_effect_stack_changed, [JSON.stringify(stack)])
 
 
 # --- Routing helpers ---
@@ -400,9 +393,10 @@ func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -
 		# before reveal_cards() reaches its await, hanging the effect.
 		var ids_json := JSON.stringify(StateCodec.cards_to_ids(cards))
 		var summary := _active_summary()
+		var banner: Array = [summary.get("card_id", ""), summary.get("label", "")]
 		for peer_id in net.peer_player_map:
-			multiplayer_sync._rpc_ability_banner.rpc_id(peer_id, summary.get("card_id", ""), summary.get("label", ""))
-			multiplayer_sync._rpc_cards_revealed_shown.rpc_id(peer_id, ids_json, title)
+			multiplayer_sync.send_to_peer(peer_id, multiplayer_sync._rpc_ability_banner, banner)
+			multiplayer_sync.send_to_peer(peer_id, multiplayer_sync._rpc_cards_revealed_shown, [ids_json, title])
 		session.commands.resolve_cards_revealed.call_deferred(player_id)
 		return
 	# A reveal is public: show it on the local board (blocking — dismissing
@@ -415,10 +409,11 @@ func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -
 	if is_multiplayer:
 		var revealed_json := JSON.stringify(StateCodec.cards_to_ids(cards))
 		var summary := _active_summary()
+		var banner: Array = [summary.get("card_id", ""), summary.get("label", "")]
 		for peer_id in net.peer_player_map:
 			if net.peer_player_map[peer_id] != _viewer():
-				multiplayer_sync._rpc_ability_banner.rpc_id(peer_id, summary.get("card_id", ""), summary.get("label", ""))
-				multiplayer_sync._rpc_cards_revealed_shown.rpc_id(peer_id, revealed_json, title)
+				multiplayer_sync.send_to_peer(peer_id, multiplayer_sync._rpc_ability_banner, banner)
+				multiplayer_sync.send_to_peer(peer_id, multiplayer_sync._rpc_cards_revealed_shown, [revealed_json, title])
 
 
 func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices: Array, prompt: String) -> void:
