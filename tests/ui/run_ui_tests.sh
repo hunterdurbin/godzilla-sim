@@ -64,6 +64,7 @@ main() {
 		"LessonSelectPadNavTest|LESSON_SELECT_PAD_NAV_TEST_PASS|"
 		"MobileBotColumnTest|MOBILE_BOT_COLUMN_TEST_PASS|--quit-after 6000"
 		"PadElementKindsTest|PAD_ELEMENT_KINDS_PASS|--quit-after 12000"
+		"PlayDragGateTest|PLAY_DRAG_GATE_PASS|--quit-after 6000"
 		"RematchPickerPadNavTest|REMATCH_PICKER_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"ReplayViewerAtPadNavTest|REPLAY_VIEWER_AT_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"ReplayViewerPadNavTest|REPLAY_VIEWER_PAD_NAV_TEST_PASS|--quit-after 3000"
