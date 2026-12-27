@@ -65,6 +65,7 @@ main() {
 		"ReplayViewerAtPadNavTest|REPLAY_VIEWER_AT_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"ReplayViewerPadNavTest|REPLAY_VIEWER_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"StrategyZoneChoiceTest|STRATEGY_ZONE_CHOICE_PASS|--quit-after 3000"
+		"TurnTrackerQuitTest|TURN TRACKER QUIT: PASS|--verbose"
 	)
 	# A failure line: "<NAME>_FAIL..." or "<NAME> FAIL..." (every test's own form).
 	local FAIL_RE='[A-Z]_FAIL|[A-Z] FAIL'

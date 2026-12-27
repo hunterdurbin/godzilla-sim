@@ -11,10 +11,6 @@ extends RefCounted
 ## release their playbacks, waits for the mixer to drop them, then quits.
 ## scripts/tools/check_bare_quit.py keeps every other quit out.
 
-## The shortest quit() waits, released or not: a coroutine still awaiting a
-## SceneTreeTimer at quit leaks the timer, and work deferred a frame or two
-## settles first (hunterdurbin/godzilla-sim-issue-tracker#317).
-const MIN_WAIT_MS := 50
 ## The longest quit() waits for the playbacks: a mixer that has stopped (the
 ## machine asleep) never drops them, and the app must still quit.
 const MAX_WAIT_MS := 1000
@@ -30,8 +26,9 @@ static func is_quitting() -> bool:
 
 
 ## Quit [param tree] with [param code] once the audio playbacks are
-## released (between MIN_WAIT_MS and MAX_WAIT_MS). A second call while the
-## first waits starts no second wait; the highest exit code wins.
+## released (at once when none plays, after MAX_WAIT_MS at the latest). A
+## second call while the first waits starts no second wait; the highest exit
+## code wins.
 static func quit(tree: SceneTree, code: int = 0) -> void:
 	_exit_code = maxi(_exit_code, code)
 	if _quitting:
@@ -39,13 +36,10 @@ static func quit(tree: SceneTree, code: int = 0) -> void:
 	_quitting = true
 	var pending := release_audio()
 	var start := Time.get_ticks_msec()
-	while true:
-		var elapsed := Time.get_ticks_msec() - start
-		if elapsed >= MAX_WAIT_MS:
+	while _alive_count(pending) > 0:
+		if Time.get_ticks_msec() - start >= MAX_WAIT_MS:
 			push_warning("[AppQuit] quitting with %d audio playback(s) the mixer has not dropped in %d ms (they leak at exit)"
 					% [_alive_count(pending), MAX_WAIT_MS])
-			break
-		if elapsed >= MIN_WAIT_MS and _alive_count(pending) == 0:
 			break
 		await tree.process_frame
 	tree.quit(_exit_code)
