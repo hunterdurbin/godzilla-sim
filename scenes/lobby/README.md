@@ -39,6 +39,10 @@ and PublicLobby) is the lobbies' one deck exchange
 - **A refused deck replaces the accepted one**: its seat has no deck until
   its owner picks another, in the same room (PublicLobby opens its locked
   pick for that).
+- **The next joiner:** a joiner leaving unlocks the host's lobby, but the
+  room stays open. When another player joins, the lobby is locked again as
+  for the first; PublicLobby also goes back to the room's format and checks
+  the deck its picker shows.
 - **Who sees what:** the owner reads the exact reason (`problem_text()`);
   the other machine is sent only a `DeckCheck.State`, never the reason.
 - **Play vs Bot** (PublicLobby) is for waiting for an opponent: a relay

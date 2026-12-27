@@ -68,20 +68,61 @@ func test_auto_start_cannot_use_the_deck_a_refused_one_replaced() -> void:
 	assert_int(_starts()).is_equal(0)
 
 
-## The relay keeps a room open after its joiner leaves.
+## The relay keeps a room open after its joiner leaves: the next one finds
+## the lobby as the first did.
 func test_the_next_player_to_join_starts_a_match() -> void:
 	_host()
-	NetworkManager.opponent_connected = false
-	_lobby.scene._on_player_disconnected(2)
-	NetworkManager.opponent_connected = true
-	_lobby.decks.opponent_joined()
+	_opponent_leaves()
+	assert_bool(_controls_locked()).is_false()
+
+	_opponent_joins()
+	assert_bool(_controls_locked()).is_true()
+	assert_bool(_picker_locked()).is_true()
+	assert_bool(_bot_button().visible).is_true()
+	assert_bool(_bot_button().disabled).is_true()
+	assert_bool(_lobby.scene.queue_timer_label.visible).is_true()
 	assert_int(_starts()).is_equal(0)
 
 	_receive(Decks.too_small())
 	assert_str(_lobby.status()).is_equal(tr("STR_LOBBY_OPPONENT_DECK_REFUSED"))
-	_receive(Decks.legal())
+	assert_bool(_controls_locked()).is_true()
 
+	_receive(Decks.legal())
 	assert_int(_starts()).is_equal(1)
+
+
+func test_when_the_next_player_leaves_the_lobby_opens_again() -> void:
+	_host()
+	_opponent_leaves()
+	_opponent_joins()
+
+	_opponent_leaves()
+
+	assert_bool(_controls_locked()).is_false()
+	assert_bool(_picker_locked()).is_false()
+	assert_bool(_bot_button().visible).is_false()
+	assert_bool(_lobby.scene.queue_timer_label.visible).is_false()
+	assert_str(_lobby.status()).is_equal(tr("STR_LAN_OPPONENT_DISCONNECTED"))
+
+
+## Between two joiners the host may have picked another deck or format: the
+## room keeps its format, and the deck shown is the one checked and played.
+func test_the_next_player_meets_the_deck_and_format_shown() -> void:
+	_host()
+	_opponent_leaves()
+	_lobby.scene.mode_dropdown.select(_format_index("bulkzilla"))
+	_lobby.pick(SMALL)
+
+	_opponent_joins()
+	assert_str(_lobby.scene._get_selected_format()).is_equal("unrestricted")
+	assert_bool(_controls_locked()).is_true()
+	assert_bool(_picker_locked()).is_false()
+	_receive(Decks.legal())
+	assert_int(_starts()).is_equal(0)
+
+	_lobby.pick(LEGAL)
+	assert_int(_starts()).is_equal(1)
+	assert_str(DecklistManager.get_player_deck_name(0)).is_equal(LEGAL)
 
 
 func test_the_rooms_format_decides() -> void:
@@ -150,8 +191,7 @@ func test_the_bot_game_is_offered_again_once_the_opponent_left() -> void:
 	_opponent_joins()
 	_receive(Decks.too_small())
 
-	NetworkManager.opponent_connected = false
-	_lobby.scene._on_player_disconnected(2)
+	_opponent_leaves()
 
 	assert_bool(_bot_button().disabled).is_false()
 
@@ -229,8 +269,27 @@ func _host_waiting() -> void:
 
 func _opponent_joins() -> void:
 	NetworkManager.opponent_connected = true
-	_lobby.decks.opponent_joined()
-	_lobby.scene._refresh_room()
+	_lobby.scene._on_player_connected(2)
+
+
+func _opponent_leaves() -> void:
+	NetworkManager.opponent_connected = false
+	_lobby.scene._on_player_disconnected(2)
+
+
+func _format_index(format_id: String) -> int:
+	for i in FormatValidator.FORMATS.size():
+		if FormatValidator.FORMATS[i]["id"] == format_id:
+			return i
+	return -1
+
+
+## Create, Refresh and the format, which only a player in no room may use.
+func _controls_locked() -> bool:
+	var scene := _lobby.scene
+	var locked: Array = [scene.create_button.disabled, scene.refresh_button.disabled, scene.mode_dropdown.disabled]
+	assert_int(locked.count(locked[0])).override_failure_message("half locked: %s" % str(locked)).is_equal(3)
+	return locked[0]
 
 
 ## Joined a room, its host asking for our deck.

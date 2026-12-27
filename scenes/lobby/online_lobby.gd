@@ -134,6 +134,7 @@ func _on_deck_selected(deck_name: String) -> void:
 
 func _on_player_connected(_peer_id: int) -> void:
 	if NetworkManager.is_host():
+		_set_buttons_locked(true) # unlocked when an earlier joiner left
 		decks.opponent_joined()
 	else:
 		deck_select.set_header(tr("STR_DS_SELECT_YOUR_DECK"))

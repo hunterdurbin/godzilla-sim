@@ -54,7 +54,9 @@ func test_malformed_deck_data_is_refused(path: String, mode: int,
 	_host(path, mode)
 	for text: String in ["", "not json", "[]", "null", "7", "{\"monster\": 3, \"main\": \"x\"}",
 			"{\"monster\": [1], \"main\": [null]}", JSON.stringify(Decks.with_quantity("4")),
-			JSON.stringify(Decks.with_quantity(1.5))]:
+			JSON.stringify(Decks.with_quantity(1.5)),
+			JSON.stringify(Decks.with_entries("main", DeckCheck.MAX_ENTRIES + 1, 1)),
+			JSON.stringify(Decks.with_entries("main", 2, DeckCheck.MAX_QUANTITY))]:
 		_lobby.decks._rpc_send_deck_data(text)
 
 		assert_bool(_lobby.scene.start_button.visible).override_failure_message(text).is_false()
@@ -105,6 +107,29 @@ func test_a_player_who_leaves_takes_their_deck_with_them(path: String, mode: int
 
 	assert_bool(_lobby.scene.start_button.visible).is_false()
 	assert_bool(DecklistManager.has_player_deck(1)).is_false()
+
+
+## The room outlives its joiner: with the next one connected the lobby is as
+## it was for the first, so Host and Join can't replace the connection.
+func test_the_next_player_to_join_finds_the_lobby_locked(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
+	_host(path, mode)
+	NetworkManager.opponent_connected = false
+	_lobby.scene._on_player_disconnected(2)
+	assert_array(_locks()).not_contains([true])
+
+	NetworkManager.opponent_connected = true
+	_lobby.scene._on_player_connected(3)
+	_receive(Decks.too_small())
+	assert_array(_locks()).not_contains([false])
+	assert_bool(_lobby.scene.start_button.visible).is_false()
+
+	_receive(Decks.legal())
+	assert_bool(_lobby.scene.start_button.visible).is_true()
+
+	NetworkManager.opponent_connected = false
+	_lobby.scene._on_player_disconnected(3)
+	assert_array(_locks()).not_contains([true])
 
 
 func test_a_clients_legal_deck_is_sent(path: String, mode: int,
@@ -216,3 +241,13 @@ func _receive(payload: Dictionary) -> void:
 func _own_problem() -> String:
 	var small := DecklistManager.load_decklist(SMALL)
 	return tr("STR_LOBBY_DECK_REFUSED_FMT") % FormatValidator.validate("", small["monster"], small["main"])[0]
+
+
+## Whether each of Host, Join and their fields is locked.
+func _locks() -> Array:
+	var scene := _lobby.scene
+	var locks: Array = [scene.host_button.disabled, scene.join_button.disabled]
+	for field: String in ["ip_edit", "join_port_edit", "port_edit", "code_edit"]:
+		if field in scene:
+			locks.append(not (scene.get(field) as LineEdit).editable)
+	return locks

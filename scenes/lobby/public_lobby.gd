@@ -272,17 +272,35 @@ func _update_deck_status() -> void:
 
 # --- Relay flow (host-client) ---
 
-func _on_player_connected(peer_id: int) -> void:
+func _on_player_connected(_peer_id: int) -> void:
 	if NetworkManager.is_host():
+		if not _is_hosting:
+			_host_again()
 		decks.opponent_joined()
 		_refresh_room()
 		# Host-initiated deck pull: avoids the case where the client RPCs the deck
 		# while we're elsewhere (e.g. mid-bot-game) and the node isn't loaded.
-		_rpc_request_deck.rpc_id(peer_id)
+		_request_client_deck()
 	else:
 		# Client: wait for host to request the deck — see _rpc_request_deck.
 		status_label.text = tr("STR_PUBLIC_CONNECTED_WAITING")
 		_start_queue_timer()
+
+
+## A relay host's room outlives its joiner, whose leaving unlocks the lobby
+## (_on_player_disconnected): for the next one, host as for the first, in the
+## room's format, with the deck the picker shows.
+func _host_again() -> void:
+	_is_hosting = true
+	for i in FormatValidator.FORMATS.size():
+		if FormatValidator.FORMATS[i]["id"] == NetworkManager.format:
+			mode_dropdown.select(i)
+	_validate_current_deck()
+	_lock_lobby_controls(true)
+	play_bot_button.visible = true
+	_start_queue_timer()
+	if not deck_select.current_selection.is_empty():
+		decks.pick(deck_select.current_selection)
 
 
 func _on_player_disconnected(_peer_id: int) -> void:
@@ -334,10 +352,9 @@ func _update_play_bot_button() -> void:
 			or (NetworkManager.is_host() and NetworkManager.opponent_connected)
 
 
-## Creating, joining or in a room. A relay host's room outlives its joiner
-## (_on_player_disconnected unlocks the lobby): the next one is in it too.
+## Creating, joining or in a room.
 func _in_room() -> bool:
-	return _is_hosting or _is_joining or (NetworkManager.is_host() and NetworkManager.opponent_connected)
+	return _is_hosting or _is_joining
 
 
 func _room_status() -> String:

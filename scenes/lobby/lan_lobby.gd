@@ -57,11 +57,7 @@ func _on_host_pressed() -> void:
 		status_label.text = tr("STR_LAN_HOST_FAILED_FMT") % port
 		return
 
-	host_button.disabled = true
-	join_button.disabled = true
-	ip_edit.editable = false
-	join_port_edit.editable = false
-	port_edit.editable = false
+	_set_buttons_locked(true)
 
 	_hosting_text = tr("STR_LAN_HOSTING_FMT") % [_get_local_ip(), port]
 	# Register the already-selected deck now that we know we're the host
@@ -82,16 +78,13 @@ func _on_join_pressed() -> void:
 		status_label.text = tr("STR_LAN_CONNECT_FAILED")
 		return
 
-	host_button.disabled = true
-	join_button.disabled = true
-	ip_edit.editable = false
-	join_port_edit.editable = false
-	port_edit.editable = false
+	_set_buttons_locked(true)
 	status_label.text = tr("STR_LAN_CONNECTING_FMT") % [ip, port]
 
 
 func _on_player_connected(_peer_id: int) -> void:
 	if NetworkManager.is_host():
+		_set_buttons_locked(true) # unlocked when an earlier joiner left
 		decks.opponent_joined()
 	else:
 		deck_select.set_header(tr("STR_DS_SELECT_YOUR_DECK"))
@@ -108,32 +101,29 @@ func _on_player_disconnected(_peer_id: int) -> void:
 		status_label.text = tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
 	else:
 		status_label.text = tr("STR_LAN_OPPONENT_DISCONNECTED")
-	host_button.disabled = false
-	join_button.disabled = false
-	ip_edit.editable = true
-	join_port_edit.editable = true
-	port_edit.editable = true
+	_set_buttons_locked(false)
 	start_button.visible = false
 
 
 func _on_connection_failed() -> void:
 	status_label.text = tr("STR_LAN_CONNECTION_FAILED_RETRY")
-	host_button.disabled = false
-	join_button.disabled = false
-	ip_edit.editable = true
-	join_port_edit.editable = true
-	port_edit.editable = true
+	_set_buttons_locked(false)
 
 
 func _on_version_mismatch(local_version: String, remote_version: String) -> void:
 	_version_mismatch_shown = true
 	status_label.text = tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_version, remote_version]
-	host_button.disabled = false
-	join_button.disabled = false
-	ip_edit.editable = true
-	join_port_edit.editable = true
-	port_edit.editable = true
+	_set_buttons_locked(false)
 	start_button.visible = false
+
+
+## Host, Join and their fields, which only an unconnected player may use.
+func _set_buttons_locked(locked: bool) -> void:
+	host_button.disabled = locked
+	join_button.disabled = locked
+	ip_edit.editable = not locked
+	join_port_edit.editable = not locked
+	port_edit.editable = not locked
 
 
 func _on_deck_selected(deck_name: String) -> void:
