@@ -989,209 +989,246 @@ When you place the 30th card, you win the game.","あなたのスタートフェ
 <あなたのターン中>あなたの怪獣カードの<怒り>が減る際、それをこれの下に置く。それが15枚目なら相手の交戦カードをすべて<破壊>し、22枚目なら相手は自分の手札をすべて捨て、30枚目ならあなたはこのゲームに勝利する。"
 CARD_EBP04-T01_NAME,Godzilla Earth,ゴジラ・アース
 CARD_EBP04-T01_DESC,(Tokens cannot be added to the deck. They are banished when removed from zones.),(トークンはデッキに入れられない。エリア外に移動すると消滅する)
-CARD_EBP05-001_NAME,Godzilla(2026),
-CARD_EBP05-001_DESC,"<Dominate> At the beginning of your end phase, if this card invaded this turn, you may decrease its <Rage> by 1. If you do, advance your opponent's monster card by 1 zone. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
-CARD_EBP05-002_NAME,Godzilla(2026),
-CARD_EBP05-002_DESC,"<When Invading> If this card advanced into zone 6, reveal the top 5 cards of your deck. Add 1 card with <《MINUS ZERO》> from among them to your hand, then return the rest to your deck and shuffle it. (Also activates if this card passes through zone 6.)",
-CARD_EBP05-003_NAME,Godzilla(2026),
+CARD_EBP05-001_NAME,Godzilla(2026),ゴジラ(2026)
+CARD_EBP05-001_DESC,"<Dominate> At the beginning of your end phase, if this card invaded this turn, you may decrease its <Rage> by 1. If you do, advance your opponent's monster card by 1 zone. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",<圧倒>あなたのエンドフェイズ開始時、このターンこれが進攻しているなら、これの<怒り>を１減らすことで、相手の怪獣カードを１エリア前進させる。(これが相手の怪獣と同じか、より先のエリアにいれば有効)
+CARD_EBP05-002_NAME,Godzilla(2026),ゴジラ(2026)
+CARD_EBP05-002_DESC,"<When Invading> If this card advanced into zone 6, reveal the top 5 cards of your deck. Add 1 card with <《MINUS ZERO》> from among them to your hand, then return the rest to your deck and shuffle it. (Also activates if this card passes through zone 6.)",<進攻時>これがエリア６に前進したら、あなたの山札を上から５枚公開し、その中の<《-0.0》>を持つカードを１枚手札に加え、残りを山札に戻してシャッフルする。(エリア６を通過しても発動する)
+CARD_EBP05-003_NAME,Godzilla(2026),ゴジラ(2026)
 CARD_EBP05-003_DESC,"<Enter> You may reveal cards from the top of your deck equal to the number of the zone this card is in. If you do, add 1 card with <Step 2> from among them to your hand, return the rest to your deck and shuffle it, then <Destroy> all battle cards in your zones.
-<Awakening 6> This card gains +5,000 threat.",
-CARD_EBP05-004_NAME,Godzilla(2026),
-CARD_EBP05-004_DESC,"<Enter> If there is a card with <《MINUS ZERO》> in your discard pile, advance this card to zone 5.",
-CARD_EBP05-005_NAME,Godzilla(2026),
+<Awakening 6> This card gains +5,000 threat.","<出現時>あなたの山札を上から、これがいるエリアの数字と同じ枚数公開してよい。公開したら、その中の<足２>を１枚手札に加え、残りを山札に戻してシャッフルし、あなたのエリアにいる交戦カードをすべて<破壊>する。
+<覚醒６>これの脅威度＋5000。"
+CARD_EBP05-004_NAME,Godzilla(2026),ゴジラ(2026)
+CARD_EBP05-004_DESC,"<Enter> If there is a card with <《MINUS ZERO》> in your discard pile, advance this card to zone 5.",<出現時>あなたの捨て札に<《-0.0》>を持つカードがあるなら、これをエリア５まで前進させる。
+CARD_EBP05-005_NAME,Godzilla(2026),ゴジラ(2026)
 CARD_EBP05-005_DESC,"<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)
 At the beginning of your counter phase, if you have 0 cards in your hand, <Destroy> all battle cards of each player that don't have <《Godzilla》>, and increase this card's <Rage> by 3.
-<Opponent’s Turn> <Dominate> This card's <Rage> cannot be reduced below 3. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
-CARD_EBP05-006_NAME,Godzilla(2023),
+<Opponent’s Turn> <Dominate> This card's <Rage> cannot be reduced below 3. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)","<君臨>(怪獣デッキにのみ入れられる。これの上に怪獣は出現できない)
+あなたの撃退フェイズ開始時、あなたの手札が０枚なら、各プレイヤーの<《ゴジラ》>を持たない交戦カードをすべて<破壊>し、これの<怒り>を３増やす。
+<相手のターン中><圧倒>これの<怒り>は３より減らせない。(これが相手の怪獣と同じか、より先のエリアにいれば有効)"
+CARD_EBP05-006_NAME,Godzilla(2023),ゴジラ(2023)
 CARD_EBP05-006_DESC,"<Burst 2> (You can play this card from rank II. If you do, send this card to your discard pile at the beginning of that turn’s end phase.)
-At the beginning of your counter phase, if this card has 2 or more <Rage>, increase its <Rage> by 1.",
-CARD_EBP05-007_NAME,Godzilla(1993),
-CARD_EBP05-007_DESC,"<Your Turn> When this card advances into an even-numbered zone, draw 2 cards, then discard 2 cards from your hand. (Zones 2, 4, 6 and 8 are even-numbered.)",
-CARD_EBP05-008_NAME,Godzilla(1994),
-CARD_EBP05-008_DESC,"<Enter> If this card is in an odd-numbered zone, play 1 battle card with <Evolution> and <《Baby Godzilla》> or <《Little Godzilla》> from your discard pile. (Zones 1, 3, 5 and 7 are odd-numbered.)",
-CARD_EBP05-009_NAME,Godzilla(1995),
+At the beginning of your counter phase, if this card has 2 or more <Rage>, increase its <Rage> by 1.","<強襲Ⅱ>(これは等級Ⅱから出現できる。そうしたら、そのターンのエンドフェイズ開始時にこのカード１枚を捨て札にする)
+あなたの撃退フェイズ開始時、これの<怒り>が２以上なら、これの<怒り>を１増やす。"
+CARD_EBP05-007_NAME,Godzilla(1993),ゴジラ(1993)
+CARD_EBP05-007_DESC,"<Your Turn> When this card advances into an even-numbered zone, draw 2 cards, then discard 2 cards from your hand. (Zones 2, 4, 6 and 8 are even-numbered.)",<あなたのターン中>これが偶数エリアに前進した時、あなたは２枚引き、手札を２枚捨てる。(２、４、６、８が偶数エリア)
+CARD_EBP05-008_NAME,Godzilla(1994),ゴジラ(1994)
+CARD_EBP05-008_DESC,"<Enter> If this card is in an odd-numbered zone, play 1 battle card with <Evolution> and <《Baby Godzilla》> or <《Little Godzilla》> from your discard pile. (Zones 1, 3, 5 and 7 are odd-numbered.)",<出現時>これが奇数エリアにいるなら、あなたの捨て札から<進化>を持つ、<《ベビーゴジラ》>か<《リトルゴジラ》>を持つ交戦カードを１枚出現させる。(１、３、５、７が奇数エリア)
+CARD_EBP05-009_NAME,Godzilla(1995),ゴジラ(1995)
 CARD_EBP05-009_DESC,"If this card is in an odd-numbered zone, add +5,000 threat.
 If this card is in an even-numbered zone, add +5,000 counter power to your total.
-<Enter> If this card is in zones 1–5, decrease your opponent's <Rage> by 1.",
-CARD_EBP05-010_NAME,Godzilla(1995),
+<Enter> If this card is in zones 1–5, decrease your opponent's <Rage> by 1.","これが奇数エリアにいるなら、脅威度＋5000。
+これが偶数エリアにいるなら、あなたの撃退力の合計を＋5000。
+<出現時>これがエリア１～５にいるなら、相手の<怒り>を１減らす。"
+CARD_EBP05-010_NAME,Godzilla(1995),ゴジラ(1995)
 CARD_EBP05-010_DESC,"If this card is in zones 6–8, this card gets -30,000 threat.
 If this card is in an odd-numbered zone, all of your battle cards with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in zones adjacent to this card gain +5,000 counter power.
-<Enter> If this card is in an even-numbered zone, decrease your opponent's <Rage> by 1 for each blue battle card in your zones.",
-CARD_EBP05-011_NAME,Destoroyah Aggregate Form,
-CARD_EBP05-011_DESC,"<Enter> Choose up to 1 「Godzilla vs. Destoroyah」 strategy card from your discard pile. If you have 1 or fewer strategy cards in play, play the chosen card and activate it. (Its rank can be ignored.)",
-CARD_EBP05-012_NAME,Destoroyah Perfect Form,
+<Enter> If this card is in an even-numbered zone, decrease your opponent's <Rage> by 1 for each blue battle card in your zones.","これがエリア６～８にいるなら、脅威度－30000。
+これが奇数エリアにいるなら、これの隣接エリアにいるあなたの、<《ベビーゴジラ》>か<《リトルゴジラ》>か<《ゴジラジュニア》>を持つ交戦カードすべての撃退力＋5000。
+<出現時>これが偶数エリアにいるなら、あなたのエリアにいる青の交戦カード１枚につき、相手の<怒り>を１減らす。"
+CARD_EBP05-011_NAME,Destoroyah Aggregate Form,デストロイア集合体
+CARD_EBP05-011_DESC,"<Enter> Choose up to 1 「Godzilla vs. Destoroyah」 strategy card from your discard pile. If you have 1 or fewer strategy cards in play, play the chosen card and activate it. (Its rank can be ignored.)",<出現時>あなたの捨て札から「ゴジラVSデストロイア」の戦略カードを１枚まで選ぶ。あなたが置いている戦略カードが１枚以下なら、選んだカードを置いて発動させる。(等級は無視できる)
+CARD_EBP05-012_NAME,Destoroyah Perfect Form,デストロイア完全体
 CARD_EBP05-012_DESC,"This card cannot be advanced by your opponent's effects.
-This card gains +5,000 threat for each strategy card you have in play.",
-CARD_EBP05-013_NAME,Ghidorah,
-CARD_EBP05-013_DESC,"When this card's <Rage> increases, send the top 2 cards of your deck to your discard pile. This ability can only activate once per turn. (If <Rage> increases by 2 or more at once, you still only send 2 cards.)",
-CARD_EBP05-014_NAME,King Ghidorah(2026),
-CARD_EBP05-014_DESC,"<Enter> Search your deck for 1 card with <《King Ghidorah》>, send it to your discard pile, then shuffle your deck.",
-CARD_EBP05-015_NAME,King Ghidorah(2026),
-CARD_EBP05-015_DESC,"<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, <Destroy> 1 of your opponent's rank 6 or lower battle cards. (Activates twice if you invade by 2 zones.)",
-CARD_EBP05-016_NAME,King Ghidorah(2026),
-CARD_EBP05-016_DESC,<Enter> Play 1 battle card with <Revenge> from your discard pile in a zone adjacent to this card.,
-CARD_EBP05-017_NAME,King Ghidorah(2026),
-CARD_EBP05-017_DESC,"<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, decrease your opponent's <Rage> by 1. (Activates twice if you invade by 2 zones.)",
-CARD_EBP05-019_NAME,King Ghidorah(2026),
+This card gains +5,000 threat for each strategy card you have in play.","これは相手の効果で前進しない。
+あなたが置いている戦略カード１枚につき、これの脅威度＋5000。"
+CARD_EBP05-013_NAME,Ghidorah,ギドラ
+CARD_EBP05-013_DESC,"When this card's <Rage> increases, send the top 2 cards of your deck to your discard pile. This ability can only activate once per turn. (If <Rage> increases by 2 or more at once, you still only send 2 cards.)",これの<怒り>が増えた時、あなたの山札を上から２枚捨て札にする。この能力は各ターン１回のみ発動する。(<怒り>が同時に２以上増えても捨てる枚数は２枚)
+CARD_EBP05-014_NAME,King Ghidorah(2026),キングギドラ(2026)
+CARD_EBP05-014_DESC,"<Enter> Search your deck for 1 card with <《King Ghidorah》>, send it to your discard pile, then shuffle your deck.",<出現時>あなたの山札から<《キングギドラ》>を持つカードを１枚まで探して捨て札にし、山札をシャッフルする。
+CARD_EBP05-015_NAME,King Ghidorah(2026),キングギドラ(2026)
+CARD_EBP05-015_DESC,"<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, <Destroy> 1 of your opponent's rank 6 or lower battle cards. (Activates twice if you invade by 2 zones.)",<進攻時>これの進攻で<《-0.0》>を持つカードを手札から捨てていたら、相手の等級６以下の交戦カードを１枚<破壊>する。(２エリア進攻したら２回発動)
+CARD_EBP05-016_NAME,King Ghidorah(2026),キングギドラ(2026)
+CARD_EBP05-016_DESC,<Enter> Play 1 battle card with <Revenge> from your discard pile in a zone adjacent to this card.,<出現時>あなたの捨て札から<逆襲>を持つ交戦カードを１枚、これの隣接エリア１つに出現させる。
+CARD_EBP05-017_NAME,King Ghidorah(2026),キングギドラ(2026)
+CARD_EBP05-017_DESC,"<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, decrease your opponent's <Rage> by 1. (Activates twice if you invade by 2 zones.)",<進攻時>これの進攻で<《-0.0》>を持つカードを手札から捨てていたら、相手の<怒り>を１減らす。(２エリア進攻したら２回発動)
+CARD_EBP05-019_NAME,King Ghidorah(2026),キングギドラ(2026)
 CARD_EBP05-019_DESC,"<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)
-<When Invading> You may place 3 cards with <《MINUS ZERO》> from your discard pile underneath this card. If you do, <Destroy> 3 of your opponent's battle cards, discard the top 3 cards of your deck, then play up to 3 battle cards with <《King Ghidorah》> from your discard pile.",
-CARD_EBP05-020_NAME,King Ghidorah(1965),
-CARD_EBP05-020_DESC,"Your discard pile cannot be returned to your deck by your opponent's battle card effects. (For example, if an effect would return your discard pile to your deck and shuffle it, only shuffle your deck.)",
-CARD_EBP05-021_NAME,King Ghidorah(1972),
-CARD_EBP05-021_DESC,"Each time this card's <Rage> increases, you may place 1 monster card with <《King Ghidorah》> from your discard pile underneath this card.",
-CARD_EBP05-022_NAME,Chuo Ward Ginza Forbidden Zone,
-CARD_EBP05-022_DESC,"If you have a strategy card with a trait in play, add +4,000 counter power to your total.",
-CARD_EBP05-023_NAME,Mothra Larva(1964),
-CARD_EBP05-023_DESC,"You may play red battle cards with <《Godzilla》> and red battle cards with <《Rodan》> from your hand with their rank reduced by 1. (After being played, they return to their original rank.)",
-CARD_EBP05-024_NAME,Anguirus(1972),
-CARD_EBP05-024_DESC,"Each time you play a battle card with <《Godzilla》>, look at the top 3 cards of your deck. Place any number of them on top of your deck in any order, and send the rest to your discard pile.",
-CARD_EBP05-025_NAME,Godzilla(1972),
+<When Invading> You may place 3 cards with <《MINUS ZERO》> from your discard pile underneath this card. If you do, <Destroy> 3 of your opponent's battle cards, discard the top 3 cards of your deck, then play up to 3 battle cards with <《King Ghidorah》> from your discard pile.","<君臨>（怪獣デッキにのみ入れられる。これの上に怪獣は出現できない）
+<進攻時>あなたの捨て札の<《-0.0》>を持つカードを３枚これの下に重ねることで、相手の交戦カードを３枚<破壊>し、あなたの山札を上から３枚捨て札にし、あなたの捨て札から<《キングギドラ》>を持つ交戦カードを３枚まで出現させる。"
+CARD_EBP05-020_NAME,King Ghidorah(1965),キングギドラ(1965)
+CARD_EBP05-020_DESC,"Your discard pile cannot be returned to your deck by your opponent's battle card effects. (For example, if an effect would return your discard pile to your deck and shuffle it, only shuffle your deck.)",あなたの捨て札は相手の交戦カードの効果で山札に戻らない。(例えば山札に戻してシャッフルする場合、シャッフルのみを行う)
+CARD_EBP05-021_NAME,King Ghidorah(1972),キングギドラ(1972)
+CARD_EBP05-021_DESC,"Each time this card's <Rage> increases, you may place 1 monster card with <《King Ghidorah》> from your discard pile underneath this card.",これの<怒り>が増えるたび、あなたの捨て札から<《キングギドラ》>を持つ怪獣カードを１枚これの下に重ねてよい。
+CARD_EBP05-022_NAME,Chuo Ward Ginza Forbidden Zone,中央区銀座 立入禁止指定区域
+CARD_EBP05-022_DESC,"If you have a strategy card with a trait in play, add +4,000 counter power to your total.",あなたが特徴を持つ戦略カードを置いているなら、あなたの撃退力の合計を＋4000。
+CARD_EBP05-023_NAME,Mothra Larva(1964),モスラ幼虫(1964)
+CARD_EBP05-023_DESC,"You may play red battle cards with <《Godzilla》> and red battle cards with <《Rodan》> from your hand with their rank reduced by 1. (After being played, they return to their original rank.)",あなたの手札の、<《ゴジラ》>を持つ赤の交戦カードと<《ラドン》>を持つ赤の交戦カードすべては等級を－１して出現できる。(出現後は元の等級)
+CARD_EBP05-024_NAME,Anguirus(1972),アンギラス(1972)
+CARD_EBP05-024_DESC,"Each time you play a battle card with <《Godzilla》>, look at the top 3 cards of your deck. Place any number of them on top of your deck in any order, and send the rest to your discard pile.",あなたの<《ゴジラ》>を持つ交戦カードが出現するたび、あなたの山札を上から３枚見て、望む枚数山札の上に好きな順で置き、残りを捨て札にする。
+CARD_EBP05-025_NAME,Godzilla(1972),ゴジラ(1972)
 CARD_EBP05-025_DESC,"At the beginning of your counter phase, you may send the top card of your deck to your discard pile. If you sent a card with <Step 2>, place it underneath this card.
-If there is a card underneath this card, this card gains +5,000 counter power.",
-CARD_EBP05-026_NAME,Rodan(1964),
-CARD_EBP05-026_DESC,"If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",
-CARD_EBP05-027_NAME,Godzilla(2026),
-CARD_EBP05-027_DESC,"<Enter> If your monster card invaded this turn, increase your monster card's <Rage> by 1.",
-CARD_EBP05-028_NAME,Godzilla & Rodan(1965),
+If there is a card underneath this card, this card gains +5,000 counter power.","あなたの撃退フェイズ開始時、あなたの山札を上から１枚捨て札にしてよい。<足２>を捨てたら、それをこれの下に重ねる。
+これの下にカードがあるなら、撃退力＋5000。"
+CARD_EBP05-026_NAME,Rodan(1964),ラドン(1964)
+CARD_EBP05-026_DESC,"If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",あなたのエリアに<《モスラ》>を持つ交戦カードがいないなら、これは相手の怪獣カードと戦闘しない。(撃退フェイズにこれの撃退力は合計されない)
+CARD_EBP05-027_NAME,Godzilla(2026),ゴジラ(2026)
+CARD_EBP05-027_DESC,"<Enter> If your monster card invaded this turn, increase your monster card's <Rage> by 1.",<出現時>このターンあなたの怪獣カードが進攻しているなら、あなたの怪獣カードの<怒り>を１増やす。
+CARD_EBP05-028_NAME,Godzilla & Rodan(1965),ゴジラ&ラドン(1965)
 CARD_EBP05-028_DESC,"<Awakening 6> This card gains +3,000 counter power. (Active if your monster card is in zone 6 or beyond.)
-<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
-CARD_EBP05-029_NAME,Godzilla(1964),
-CARD_EBP05-029_DESC,"If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",
-CARD_EBP05-030_NAME,Godzilla(2023),
+<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)","<覚醒６>これの撃退力＋3000。(あなたの怪獣がエリア６以降にいれば有効)
+<圧倒>これの撃退力＋3000。(あなたの怪獣が相手の怪獣と同じか、より先のエリアにいれば有効)"
+CARD_EBP05-029_NAME,Godzilla(1964),ゴジラ(1964)
+CARD_EBP05-029_DESC,"If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",あなたのエリアに<《モスラ》>を持つ交戦カードがいないなら、これは相手の怪獣カードと戦闘しない。(撃退フェイズにこれの撃退力は合計されない)
+CARD_EBP05-030_NAME,Godzilla(2023),ゴジラ(2023)
 CARD_EBP05-030_DESC,"If you have 0 cards in your hand, this card gains +10,000 counter power.
 When this card would be <Destroy>, place it on the bottom of your deck instead.
-<Dominate> You may play this card from your hand with its rank reduced by 1. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 7.)",
-CARD_EBP05-031_NAME,Baby Godzilla,
-CARD_EBP05-031_DESC,"You may play battle cards with <《Little Godzilla》> from your hand on top of this card, ignoring their rank.",
-CARD_EBP05-032_NAME,Rodan(1993),
-CARD_EBP05-032_DESC,"<Enter> If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your zones, decrease your opponent's <Rage> by 1.",
-CARD_EBP05-033_NAME,Little Godzilla,
-CARD_EBP05-033_DESC,"<Evolution7> <《Godzilla Jr.》> (At the beginning of your main phase, you may play a rank 7 or lower <《Godzilla Jr.》> battle card from your deck by placing it on top of this card.)",
-CARD_EBP05-034_NAME,Destoroyah Aggregate Form,
-CARD_EBP05-034_DESC,"When this card is <Destroy> by your opponent's effect, you may search your deck for up to 1 card identical to this card, play it in any of zones 1–5, then shuffle your deck.",
-CARD_EBP05-035_NAME,Super X3,
+<Dominate> You may play this card from your hand with its rank reduced by 1. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 7.)","あなたの手札が０枚なら、これの撃退力＋10000。
+これが<破壊>される際、かわりにあなたの山札の下に置く。
+<圧倒>等級を－１して手札から出現できる。(あなたの怪獣が相手の怪獣と同じか、より先のエリアにいれば有効。出現後は等級７)"
+CARD_EBP05-031_NAME,Baby Godzilla,ベビーゴジラ
+CARD_EBP05-031_DESC,"You may play battle cards with <《Little Godzilla》> from your hand on top of this card, ignoring their rank.",あなたの手札の<《リトルゴジラ》>を持つ交戦カードは等級を無視してこれの上に重ねて出現できる。
+CARD_EBP05-032_NAME,Rodan(1993),ラドン(1993)
+CARD_EBP05-032_DESC,"<Enter> If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your zones, decrease your opponent's <Rage> by 1.",<出現時>あなたのエリアに、<《ベビーゴジラ》>か<《リトルゴジラ》>か<《ゴジラジュニア》>を持つ交戦カードがいるなら、相手の<怒り>を１減らす。
+CARD_EBP05-033_NAME,Little Godzilla,リトルゴジラ
+CARD_EBP05-033_DESC,"<Evolution7> <《Godzilla Jr.》> (At the beginning of your main phase, you may play a rank 7 or lower <《Godzilla Jr.》> battle card from your deck by placing it on top of this card.)",<進化７><《ゴジラジュニア》>(あなたのメインフェイズ開始時、山札から<《ゴジラジュニア》>を持つ等級７以下の交戦カードをこれの上に重ねて出現させてよい)
+CARD_EBP05-034_NAME,Destoroyah Aggregate Form,デストロイア集合体
+CARD_EBP05-034_DESC,"When this card is <Destroy> by your opponent's effect, you may search your deck for up to 1 card identical to this card, play it in any of zones 1–5, then shuffle your deck.",これが相手の効果で<破壊>された時、あなたの山札からこれと同じカードを１枚まで探してエリア１～５のいずれかに出現させ、山札をシャッフルする。
+CARD_EBP05-035_NAME,Super X3,スーパーX3
 CARD_EBP05-035_DESC,"<Enter> You may place 1 「Operation Freezing Maser!」 from your hand underneath this card.
-At the beginning of your counter phase, if there are cards underneath this card, you may send all of them to your discard pile. If you do, decrease your opponent's <Rage> by 3.",
-CARD_EBP05-036_NAME,Mechagodzilla(1993),
+At the beginning of your counter phase, if there are cards underneath this card, you may send all of them to your discard pile. If you do, decrease your opponent's <Rage> by 3.","<出現時>あなたの手札から「冷凍メーサー作戦！」を１枚、これの下に重ねてよい。
+あなたの撃退フェイズ開始時、これの下にカードがあるなら、それをすべて捨ててよい。捨てたら、相手の<怒り>を３減らす。"
+CARD_EBP05-036_NAME,Mechagodzilla(1993),メカゴジラ(1993)
 CARD_EBP05-036_DESC,"<Dominate> This card gains +5,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)
-At the beginning of your end phase, if this card's counter power is 5,000 or more, <Destroy> this card.",
-CARD_EBP05-037_NAME,Destoroyah Flying Form,
-CARD_EBP05-037_DESC,"If there is another battle card with <《Destoroyah》> in your zones, this card gains +3,000 counter power.",
-CARD_EBP05-038_NAME,Fire Rodan,
+At the beginning of your end phase, if this card's counter power is 5,000 or more, <Destroy> this card.","<圧倒>これの撃退力＋5000。(あなたの怪獣が相手の怪獣と同じか、より先のエリアにいれば有効)
+あなたのエンドフェイズ開始時、これの撃退力が5000以上なら、これを<破壊>する。"
+CARD_EBP05-037_NAME,Destoroyah Flying Form,デストロイア飛翔体
+CARD_EBP05-037_DESC,"If there is another battle card with <《Destoroyah》> in your zones, this card gains +3,000 counter power.",あなたのエリアに他の<《デストロイア》>を持つ交戦カードがいるなら、これの撃退力＋3000。
+CARD_EBP05-038_NAME,Fire Rodan,ファイヤーラドン
 CARD_EBP05-038_DESC,"When this card is discarded from your hand by your opponent's effect, if your opponent's monster card is in zones 4–8, you may play this card.
-If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your discard pile, this card gains +5,000 counter power.",
-CARD_EBP05-039_NAME,Godzilla Jr.,
+If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your discard pile, this card gains +5,000 counter power.","相手の効果でこれを手札から捨てた時、相手の怪獣カードがエリア４～８にいるなら、これを出現させてよい。
+あなたの捨て札に、<《ベビーゴジラ》>か<《リトルゴジラ》>か<《ゴジラジュニア》>を持つ交戦カードがあるなら、これの撃退力＋5000。"
+CARD_EBP05-039_NAME,Godzilla Jr.,ゴジラジュニア
 CARD_EBP05-039_DESC,"If your opponent has no strategy cards in play, this card gains +5,000 counter power.
-<Enter> <Destroy> 1 of your opponent's strategy cards. If there is a card underneath this card, <Destroy> all of your opponent's strategy cards instead.",
-CARD_EBP05-040_NAME,Destoroyah Perfect Form,
+<Enter> <Destroy> 1 of your opponent's strategy cards. If there is a card underneath this card, <Destroy> all of your opponent's strategy cards instead.","相手の戦略カードが置かれていないなら、これの撃退力＋5000。
+<出現時>相手の戦略カードを１枚<破壊>する。これの下にカードがあるなら、かわりに相手の戦略カードをすべて<破壊>する。"
+CARD_EBP05-040_NAME,Destoroyah Perfect Form,デストロイア完全体
 CARD_EBP05-040_DESC,"<Awakening 6> This card cannot be <Destroy> by your opponent's monster card effects. (Active if your monster card is in zone 6 or beyond.)
-<Awakening 8> This card cannot be <Destroy> by your opponent's effects. (Active if your monster card is in zone 8.)",
-CARD_EBP05-041_NAME,MOTHER,
-CARD_EBP05-041_DESC,"<Awakening 4> All green battle cards in zones adjacent to this card gain +3,000 counter power. (Active if your monster card is in zone 4 or beyond.)",
-CARD_EBP05-042_NAME,KIDS,
+<Awakening 8> This card cannot be <Destroy> by your opponent's effects. (Active if your monster card is in zone 8.)","<覚醒６>これは相手の怪獣カードの効果で<破壊>されない。(あなたの怪獣がエリア６以降にいれば有効)
+<覚醒８>これは相手の効果で<破壊>されない。(あなたの怪獣がエリア８にいれば有効)"
+CARD_EBP05-041_NAME,MOTHER,MOTHER
+CARD_EBP05-041_DESC,"<Awakening 4> All green battle cards in zones adjacent to this card gain +3,000 counter power. (Active if your monster card is in zone 4 or beyond.)",<覚醒４>これの隣接エリアにいる緑の交戦カードすべての撃退力＋3000。（あなたの怪獣がエリア４以降にいれば有効）
+CARD_EBP05-042_NAME,KIDS,KIDS
 CARD_EBP05-042_DESC,"<Revenge> Return 1 other battle card with <《23rd century》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)
-<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
-CARD_EBP05-043_NAME,Ghidorah,
-CARD_EBP05-043_DESC,"<Revenge> You may discard 1 card from your hand. If you do, return 1 other green card with <《MINUS ZERO》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)",
-CARD_EBP05-044_NAME,Godzilla Tower,
+<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)","<逆襲>あなたの捨て札の他の<《23世紀》>を持つ交戦カードを１枚手札に戻す。(カード効果か怪獣の移動で破壊されたら発動。これは戻せない）
+<圧倒>これの撃退力＋3000。（あなたの怪獣が相手の怪獣と同じか、より先のエリアにいれば有効）"
+CARD_EBP05-043_NAME,Ghidorah,ギドラ
+CARD_EBP05-043_DESC,"<Revenge> You may discard 1 card from your hand. If you do, return 1 other green card with <《MINUS ZERO》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)",<逆襲>あなたの手札を１枚捨てることで、あなたの捨て札の他の<《-0.0》>を持つ緑のカードを１枚手札に戻す。(カード効果か怪獣の移動で破壊されたら発動。これは戻せない)
+CARD_EBP05-044_NAME,Godzilla Tower,ゴジラタワー
 CARD_EBP05-044_DESC,"This card cannot be moved. (It can still be destroyed.)
 If this card is in the same column as your opponent's monster card, this card gains +3,000 counter power.
-<Your Turn> Add the counter power of the nearest opponent's battle card in the same column as this card to this card's counter power.",
-CARD_EBP05-045_NAME,Gigan(1972),
+<Your Turn> Add the counter power of the nearest opponent's battle card in the same column as this card to this card's counter power.","これは移動しない。(破壊はされる)
+これが相手の怪獣カードと同じ縦列にいるなら、撃退力＋3000。
+<あなたのターン中>これの撃退力に、これから見て、同じ縦列にいる最も近い相手の交戦カード１枚の撃退力を加える。"
+CARD_EBP05-045_NAME,Gigan(1972),ガイガン(1972)
 CARD_EBP05-045_DESC,"If there is a 「Godzilla Tower」 in your zones, this card gains +3,000 counter power.
-<Opponent’s Turn> If your opponent has no strategy cards in play, your opponent cannot play strategy cards from their hand whose original rank equals the number of the zone this card is in. (For example, if this card is in zone 3, they cannot play strategy cards with an original rank of 3.)",
-CARD_EBP05-046_NAME,King Ghidorah(2026),
-CARD_EBP05-046_DESC,"If this card is in zone 8, each time your opponent draws cards with a battle card effect, increase your monster card's <Rage> by 1 for each card drawn. (For example, if they draw 2 and discard 2, increase <Rage> by 2.)",
-CARD_EBP05-047_NAME,Godzilla(1991),
-CARD_EBP05-047_DESC,"If there are 7 or more cards underneath your monster card, this card gains +10,000 counter power.",
-CARD_EBP05-048_NAME,G Ghidorah,
+<Opponent’s Turn> If your opponent has no strategy cards in play, your opponent cannot play strategy cards from their hand whose original rank equals the number of the zone this card is in. (For example, if this card is in zone 3, they cannot play strategy cards with an original rank of 3.)","あなたのエリアに「ゴジラタワー」がいるなら、これの撃退力＋3000。
+<相手のターン中>相手が戦略カードを置いていないなら、相手は手札から、元の等級がこれがいるエリアの数字と同じ等級の戦略カードを置くことができない。（例えばエリア３にいるなら、元の等級が３の戦略カードは置けない）"
+CARD_EBP05-046_NAME,King Ghidorah(2026),キングギドラ(2026)
+CARD_EBP05-046_DESC,"If this card is in zone 8, each time your opponent draws cards with a battle card effect, increase your monster card's <Rage> by 1 for each card drawn. (For example, if they draw 2 and discard 2, increase <Rage> by 2.)",これがエリア８にいるなら、相手が交戦カードの効果でカードを引くたび、あなたの怪獣カードの<怒り>を１増やす。(例えば２枚引いて２枚捨てたら<怒り>を２増やす)
+CARD_EBP05-047_NAME,Godzilla(1991),ゴジラ(1991)
+CARD_EBP05-047_DESC,"If there are 7 or more cards underneath your monster card, this card gains +10,000 counter power.",あなたの怪獣カードの下にカードが７枚以上あるなら、これの撃退力＋10000。
+CARD_EBP05-048_NAME,G Ghidorah,？
 CARD_EBP05-048_DESC,"If you play this card on top of your battle card with <《Godzilla》> or <《MINUS ZERO》>, you may play it from your hand with its rank reduced by 2. (After being played, this card is rank 8.)
-If there is a battle card with <《Godzilla》> underneath this card, this card gains +5,000 counter power.",
-CARD_EBP05-049_NAME,Mecha-King Ghidorah,
+If there is a battle card with <《Godzilla》> underneath this card, this card gains +5,000 counter power.","これをあなたの、<《ゴジラ》>か<《-0.0》>を持つ交戦カードの上に重ねて出現させるなら、等級を－２して手札から出現できる。(出現後は等級８)
+これの下に<《ゴジラ》>を持つ交戦カードがあるなら、撃退力＋5000。"
+CARD_EBP05-049_NAME,Mecha-King Ghidorah,メカキングギドラ
 CARD_EBP05-049_DESC,"You may play this card from your hand with its rank reduced by 2 for each card with <《King Ghidorah》> in your discard pile that is not rank 23. (After being played, this card is rank 23.)
-<Awakening 6> This card gains +5,000 counter power. (Active if your monster card is in zone 6 or beyond.)",
-CARD_EBP05-050_NAME,Godzilla(2026),
+<Awakening 6> This card gains +5,000 counter power. (Active if your monster card is in zone 6 or beyond.)","あなたの捨て札の、等級㉓でない<《キングギドラ》>を持つカード１枚につき、等級を－２して手札から出現できる。(出現後は等級㉓)
+<覚醒６>これの撃退力＋5000。(あなたの怪獣がエリア６以降にいれば有効)"
+CARD_EBP05-050_NAME,Godzilla(2026),ゴジラ(2026)
 CARD_EBP05-050_DESC,"This card gains +5,000 counter power for each 「Heat Ray」 you have in play.
-<Dominate> If there are 5 or more cards with <《MINUS ZERO》> in your discard pile, you may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 8.)",
-CARD_EBP05-051_NAME,Find the Anomaly!,
-CARD_EBP05-051_DESC,"Send the top card of your deck to your discard pile. If it is a battle card whose rank is less than or equal to the number of the zone your monster card is in, play it.",
-CARD_EBP05-052_NAME,Silk Soaring Through the Sky,
-CARD_EBP05-052_DESC,"<Opponent’s Turn> If you have 2 or more battle cards in your zones, your opponent's rank 6 or lower battle cards cannot engage your monster card. (Their counter power is not added to the total in the counter phase.)",
-CARD_EBP05-053_NAME,Beat of Destruction,
+<Dominate> If there are 5 or more cards with <《MINUS ZERO》> in your discard pile, you may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 8.)","あなたが置いている「放射熱線」１枚につき、これの撃退力＋5000。
+<圧倒>あなたの捨て札の<《-0.0》>を持つカードが５枚以上あるなら、等級を－２して手札から出現できる。(あなたの怪獣が相手の怪獣と同じか、より先のエリアにいれば有効。出現後は等級８)"
+CARD_EBP05-051_NAME,Find the Anomaly!,異変を探れ！
+CARD_EBP05-051_DESC,"Send the top card of your deck to your discard pile. If it is a battle card whose rank is less than or equal to the number of the zone your monster card is in, play it.",あなたの山札を上から１枚捨て札にする。それの等級が、あなたの怪獣カードがいるエリアの数字以下の交戦カードなら、それを出現させる。
+CARD_EBP05-052_NAME,Silk Soaring Through the Sky,空駆ける繭糸
+CARD_EBP05-052_DESC,"<Opponent’s Turn> If you have 2 or more battle cards in your zones, your opponent's rank 6 or lower battle cards cannot engage your monster card. (Their counter power is not added to the total in the counter phase.)",<相手のターン中>あなたのエリアに交戦カードが２枚以上いるなら、相手の等級６以下の交戦カードすべてはあなたの怪獣カードと戦闘できない。(撃退フェイズにそれらの撃退力は合計されない)
+CARD_EBP05-053_NAME,Beat of Destruction,破壊の鼓動
 CARD_EBP05-053_DESC,"Reveal the rank IV card in your monster deck. If it has <Step 2> or <Overlord>, draw 1 card.
-<Opponent’s Turn> At the beginning of the counter phase, if your monster card is rank III or higher, has <《MINUS ZERO》>, and has 3 or more <Rage>, <Destroy> 1 of your opponent's battle cards.",
-CARD_EBP05-054_NAME,Eye of the King of the Monsters,
-CARD_EBP05-054_DESC,"Each player returns all cards in their hand to their deck and shuffles it. Then, your opponent draws until they have 3 cards in their hand.",
-CARD_EBP05-055_NAME,Decisive Battle,
+<Opponent’s Turn> At the beginning of the counter phase, if your monster card is rank III or higher, has <《MINUS ZERO》>, and has 3 or more <Rage>, <Destroy> 1 of your opponent's battle cards.","あなたの怪獣デッキの等級Ⅳを公開する。それが<足２>か<君臨>を持つなら、１枚引く。
+<相手のターン中>撃退フェイズ開始時、あなたの怪獣カードが等級Ⅲ以上で<《-0.0》>を持ち、<怒り>が３以上なら、相手の交戦カードを１枚<破壊>する。"
+CARD_EBP05-054_NAME,Eye of the King of the Monsters,怪獣王の眼光
+CARD_EBP05-054_DESC,"Each player returns all cards in their hand to their deck and shuffles it. Then, your opponent draws until they have 3 cards in their hand.",各プレイヤーは自分の手札をすべて山札に戻してシャッフルする。その後、相手は手札が３枚になるよう引く。
+CARD_EBP05-055_NAME,Decisive Battle,決戦
 CARD_EBP05-055_DESC,"<Destroy> all of your opponent's battle cards in zones numbered less than or equal to the zone your monster card is in.
-<Dominate> You may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
-CARD_EBP05-056_NAME,Uranium Heat Ray,
-CARD_EBP05-056_DESC,Choose 1 battle card with <《Rodan》> in your zones. <Destroy> all of your opponent's battle cards in the same column as it.,
-CARD_EBP05-057_NAME,Operation Freezing Maser!,
+<Dominate> You may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)","あなたの怪獣カードがいるエリア以下の数字のエリアにいる、相手の交戦カードをすべて<破壊>する。
+<圧倒>等級を－２して手札から発動できる。(あなたの怪獣が相手の怪獣と同じか、より先のエリアにいれば有効)"
+CARD_EBP05-056_NAME,Uranium Heat Ray,ウラニウム熱線
+CARD_EBP05-056_DESC,Choose 1 battle card with <《Rodan》> in your zones. <Destroy> all of your opponent's battle cards in the same column as it.,あなたのエリアにいる<《ラドン》>を持つ交戦カードを１枚選ぶ。それと同じ縦列にいる相手の交戦カードをすべて<破壊>する。
+CARD_EBP05-057_NAME,Operation Freezing Maser!,冷凍メーサー作戦！
 CARD_EBP05-057_DESC,"Choose 1 of the following:
 • Choose 1 of your opponent's zones. <Destroy> all of your opponent's rank 4 or lower battle cards in that zone and adjacent zones.
-• <Destroy> 1 of your opponent's battle cards with <《Destoroyah》>.",
-CARD_EBP05-058_NAME,Crystal Prison,
+• <Destroy> 1 of your opponent's battle cards with <《Destoroyah》>.","以下を１つ行う。
+・相手のエリア１つを指定し、そのエリアおよび隣接エリアにいる相手の等級４以下の交戦カードをすべて<破壊>する。
+・相手のエリアにいる<《デストロイア》>を持つ交戦カードを１枚<破壊>する。"
+CARD_EBP05-058_NAME,Crystal Prison,結晶の牢獄
 CARD_EBP05-058_DESC,"<Your Turn> At the beginning of the end phase, place all rank 4 or lower battle cards in your zones underneath this card, keeping them stacked.
-When this card leaves the strategy card area, play each battle card underneath it, keeping them stacked. (Evolved cards and the like move while stacked. You choose the zones they are played in.)",
-CARD_EBP05-059_NAME,Persistent Threat,
-CARD_EBP05-059_DESC,"<Opponent’s Turn> When a battle card with <《Destoroyah》> is discarded from your hand by your opponent's effect, you may play it. (Its rank can be ignored.)",
-CARD_EBP05-060_NAME,Familial Bond,
+When this card leaves the strategy card area, play each battle card underneath it, keeping them stacked. (Evolved cards and the like move while stacked. You choose the zones they are played in.)","<あなたのターン中>エンドフェイズ開始時、あなたのエリアにいる等級４以下の交戦カードをすべて、重ねたままでこれの下に置く。
+これが戦略カード置き場から離れた時、これの下の交戦カードをそれぞれ、重ねたままで出現させる。(進化などは重ねたまま移動する。出現させるエリアは選べる)"
+CARD_EBP05-059_NAME,Persistent Threat,脅威の執念
+CARD_EBP05-059_DESC,"<Opponent’s Turn> When a battle card with <《Destoroyah》> is discarded from your hand by your opponent's effect, you may play it. (Its rank can be ignored.)",<相手のターン中>相手の効果であなたが<《デストロイア》>を持つ交戦カードを手札から捨てた時、それを出現させてよい。(等級は無視できる)
+CARD_EBP05-060_NAME,Familial Bond,同族の絆
 CARD_EBP05-060_DESC,"If your monster card is a rank IV card with <《Godzilla》>, you may play this card from your hand ignoring its rank.
 If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your zones, add +10,000 counter power to your total.
-<Opponent’s Turn> Your monster card with <《Godzilla》> loses its abilities.",
-CARD_EBP05-061_NAME,King Ghidorah Appears,
-CARD_EBP05-061_DESC,Play 1 battle card with <《King Ghidorah》> from your discard pile whose rank is less than or equal to the number of the zone your monster card is in.,
-CARD_EBP05-062_NAME,Gravity Beam,
-CARD_EBP05-062_DESC,"Halve your opponent's <Rage>, rounding up. (For example, 8 <Rage> becomes 4, and 3 becomes 2.)",
-CARD_EBP05-063_NAME,Destruction Beam,
-CARD_EBP05-063_DESC,<Destroy> 1 of your opponent's lowest-rank battle cards.,
-CARD_EBP05-064_NAME,Operation Narukami,
+<Opponent’s Turn> Your monster card with <《Godzilla》> loses its abilities.","あなたの怪獣カードが<《ゴジラ》>を持つ等級Ⅳなら、これは等級を無視して手札から発動できる。
+あなたのエリアに、<《ベビーゴジラ》>か<《リトルゴジラ》>か<《ゴジラジュニア》>を持つ交戦カードがいるなら、あなたの撃退力の合計を＋10000。
+<相手のターン中>あなたの<《ゴジラ》>を持つ怪獣カードは能力を失う。"
+CARD_EBP05-061_NAME,King Ghidorah Appears,キングギドラ出現
+CARD_EBP05-061_DESC,Play 1 battle card with <《King Ghidorah》> from your discard pile whose rank is less than or equal to the number of the zone your monster card is in.,あなたの捨て札から<《キングギドラ》>を持つ、等級があなたの怪獣カードがいるエリアの数字以下の交戦カードを１枚出現させる。
+CARD_EBP05-062_NAME,Gravity Beam,引力光線
+CARD_EBP05-062_DESC,"Halve your opponent's <Rage>, rounding up. (For example, 8 <Rage> becomes 4, and 3 becomes 2.)",相手の<怒り>を半分にし、端数は切り上げる。(例えば<怒り>が８の場合は４に、３の場合は２になる)
+CARD_EBP05-063_NAME,Destruction Beam,破壊光線
+CARD_EBP05-063_DESC,<Destroy> 1 of your opponent's lowest-rank battle cards.,相手の最も等級の低い交戦カードを１枚<破壊>する。
+CARD_EBP05-064_NAME,Operation Narukami,鳴神作戦
 CARD_EBP05-064_DESC,"If your monster card invaded this turn, increase your monster card's <Rage> by 2.
-<Your Turn> If your monster card has <《Ghidorah》> or <《King Ghidorah》>, add +5,000 counter power to your total.",
-CARD_EBP05-065_NAME,Hunter Nebula M Aliens’ Trap,
-CARD_EBP05-065_DESC,"<Opponent’s Turn> All battle cards in your opponent's hand get +1 rank. (After being played, they return to their original rank.)",
-CARD_EBP05-066_NAME,Heat Ray,
-CARD_EBP05-066_DESC,"<Destroy> all of your opponent's battle cards in the same column as your monster card. If you <Destroy> 2 cards, increase your monster card's <Rage> by 1.",
-CARD_EBP05-067_NAME,Operation Hachiman,
-CARD_EBP05-067_DESC,Advance your opponent's monster card to zone 8.,
-CARD_EPR-001_NAME,"Godzilla, King of the Monsters 70th",
+<Your Turn> If your monster card has <《Ghidorah》> or <《King Ghidorah》>, add +5,000 counter power to your total.","このターンあなたの怪獣カードが進攻していたら、あなたの怪獣カードの<怒り>を２増やす。
+<あなたのターン中>あなたの怪獣カードが、<《ギドラ》>か<《キングギドラ》>を持つなら、あなたの撃退力の合計を＋5000。"
+CARD_EBP05-065_NAME,Hunter Nebula M Aliens’ Trap,M宇宙ハンター星雲人の罠
+CARD_EBP05-065_DESC,"<Opponent’s Turn> All battle cards in your opponent's hand get +1 rank. (After being played, they return to their original rank.)",<相手のターン中>相手の手札の交戦カードすべての等級＋１。(出現後は元の等級)
+CARD_EBP05-066_NAME,Heat Ray,放射熱線
+CARD_EBP05-066_DESC,"<Destroy> all of your opponent's battle cards in the same column as your monster card. If you <Destroy> 2 cards, increase your monster card's <Rage> by 1.",あなたの怪獣カードと同じ縦列にいる相手の交戦カードをすべて<破壊>する。２枚<破壊>したら、あなたの怪獣カードの<怒り>を１増やす。
+CARD_EBP05-067_NAME,Operation Hachiman,八幡作戦
+CARD_EBP05-067_DESC,Advance your opponent's monster card to zone 8.,相手の怪獣カードをエリア８まで前進させる。
+CARD_EPR-001_NAME,"Godzilla, King of the Monsters 70th",怪獣王ゴジラ
 CARD_EPR-001_DESC,,
-CARD_EPR-002_NAME,GODZILLA THE ART｜Eric Haze,
+CARD_EPR-002_NAME,GODZILLA THE ART｜Eric Haze,GODZILLA THE ART｜Eric Haze
 CARD_EPR-002_DESC,,
-CARD_EPR-003_NAME,Godzilla Galaxy Odyssey,
+CARD_EPR-003_NAME,Godzilla Galaxy Odyssey,ゴジラ ギャラクシーオデッセイ
 CARD_EPR-003_DESC,,
 CARD_EPR-004_NAME,Heat Ray,放射熱線
 CARD_EPR-004_DESC,<Destroy> all of your opponent's battle cards in the same column as your monster card.,あなたの怪獣カードと同じ縦列にいる相手の交戦カードをすべて<破壊>する。
 CARD_EPR-005_NAME,Godzilla's Bite,噛みつき
 CARD_EPR-005_DESC,<Destroy> all of your opponent's battle cards in the same column as your monster card.,あなたの怪獣カードと同じ縦列にいる相手の交戦カードをすべて<破壊>する。
-CARD_EPR-006_NAME,"Godzilla, King of the Monsters - Kaiju on the Earth LEGENDS",
+CARD_EPR-006_NAME,"Godzilla, King of the Monsters - Kaiju on the Earth LEGENDS",怪獣王ゴジラ
 CARD_EPR-006_DESC,,
-CARD_EPR-007_NAME,Chibi Godzilla,
+CARD_EPR-007_NAME,Chibi Godzilla,ちびゴジラ
 CARD_EPR-007_DESC,,
-CARD_EPR-008_NAME,Chibi Godzilla,
+CARD_EPR-008_NAME,Chibi Godzilla,ちびゴジラ
 CARD_EPR-008_DESC,,
-CARD_EPR-009_NAME,Chibi Godzilla,
+CARD_EPR-009_NAME,Chibi Godzilla,ちびゴジラ
 CARD_EPR-009_DESC,,
-CARD_EPR-010_NAME,Chibi Godzilla,
+CARD_EPR-010_NAME,Chibi Godzilla,ちびゴジラ
 CARD_EPR-010_DESC,,
-CARD_EPR-014_NAME,Anti-Gravity Beam,
-CARD_EPR-014_DESC,<Destroy> all of your opponent's battle cards in the same column as your monster card.,
-CARD_EPR-015_NAME,Godzilla(GODZILLA THE RIDE: GREAT CLASH),
-CARD_EPR-015_DESC,"If you have a card with <《GODZILLA THE RIDE》> in your discard pile, this card gains +5000 counter power.",
-CARD_EPR-016_NAME,KIJU Type 0 -G BREAKER-,
+CARD_EPR-014_NAME,Anti-Gravity Beam,反重力光線
+CARD_EPR-014_DESC,<Destroy> all of your opponent's battle cards in the same column as your monster card.,あなたの怪獣カードと同じ縦列にいる相手の交戦カードをすべて<破壊>する。
+CARD_EPR-015_NAME,Godzilla(GODZILLA THE RIDE: GREAT CLASH),ゴジラ(ゴジラ・ザ・ライド グレートクラッシュ)
+CARD_EPR-015_DESC,"If you have a card with <《GODZILLA THE RIDE》> in your discard pile, this card gains +5000 counter power.",あなたの捨て札に<《ゴジラ・ザ・ライド》>を持つカードがあるなら、これの撃退力＋5000。
+CARD_EPR-016_NAME,KIJU Type 0 -G BREAKER-,ゼロ式機獣 Gブレイカー
 CARD_EPR-016_DESC,"At the beginning of your counter phase, you may place 1 <《Mech》>, <《Weapon》>, or <《GODZILLA THE RIDE》> battle card from your hand under this card. If you do, <Destroy> this card at the beginning of the end phase.
-If there is a card under this card, this card gains +5000 counter power.",
-CARD_EPR-017_NAME,Godzilla(GODZILLA THE RIDE: GREAT CLASH),
-CARD_EPR-017_DESC,<Enter> Place 1 card with <《GODZILLA THE RIDE》> from your discard pile under your monster card.,
-CARD_EPR-018_NAME,GODZILLA THE RIDE: GREAT CLASH,
-CARD_EPR-018_DESC,"Discard 1 card from your hand. If you do, search your deck for up to 1 <《Mech》>, <《Weapon》>, or <《GODZILLA THE RIDE》> battle card, reveal it, add it to your hand, then shuffle your deck.",
-CARD_EPR-019_NAME,Gravity Beam,
+If there is a card under this card, this card gains +5000 counter power.","あなたの撃退フェイズ開始時、あなたの手札から<《機械》>か<《兵器》>か<《ゴジラ・ザ・ライド》>を持つ交戦カードを１枚これの下に重ねてよい。重ねたら、そのターンのエンドフェイズ開始時にこれを<破壊>する。
+これの下にカードがあるなら、撃退力＋5000。"
+CARD_EPR-017_NAME,Godzilla(GODZILLA THE RIDE: GREAT CLASH),ゴジラ(ゴジラ・ザ・ライド グレートクラッシュ)
+CARD_EPR-017_DESC,<Enter> Place 1 card with <《GODZILLA THE RIDE》> from your discard pile under your monster card.,<出現時>あなたの捨て札から<《ゴジラ・ザ・ライド》>を持つカードを１枚、あなたの怪獣カードの下に重ねる。
+CARD_EPR-018_NAME,GODZILLA THE RIDE: GREAT CLASH,ゴジラ・ザ・ライド グレートクラッシュ
+CARD_EPR-018_DESC,"Discard 1 card from your hand. If you do, search your deck for up to 1 <《Mech》>, <《Weapon》>, or <《GODZILLA THE RIDE》> battle card, reveal it, add it to your hand, then shuffle your deck.",あなたの手札を１枚捨てる。１枚捨てたら、あなたの山札から<《機械》>か<《兵器》>か<《ゴジラ・ザ・ライド》>を持つ交戦カードを１枚まで探して公開し、手札に加えて山札をシャッフルする。
+CARD_EPR-019_NAME,Gravity Beam,引力光線
 CARD_EPR-019_DESC,"If you have a battle card with both <《Fest》> and <《King Ghidorah》> in your zones, you can play this card from your hand with its rank reduced by 3.
-Your opponent discards cards until they have 3 cards remaining in their hand.",
-CARD_EPR-020_NAME,Godzilla(2003),
+Your opponent discards cards until they have 3 cards remaining in their hand.","あなたのエリアに<《フェス・ゴジラ》>と<《キングギドラ》>を両方持つ交戦カードがいるなら、等級を－３して手札から発動できる。
+相手は自分の手札を３枚になるよう捨てる。"
+CARD_EPR-020_NAME,Godzilla(2003),ゴジラ(2003)
 CARD_EPR-020_DESC,"Whenever you discard a battle card from your hand, reduce your opponent's <Rage> by 1.
-<Your Turn> When your opponent's <Rage> becomes 0, increase this card's <Rage> by 2. (Does not activate if their <Rage> was already 0.)",
+<Your Turn> When your opponent's <Rage> becomes 0, increase this card's <Rage> by 2. (Does not activate if their <Rage> was already 0.)","あなたが手札から交戦カードを捨てるたび、相手の<怒り>を１減らす。
+<あなたのターン中>相手の<怒り>が０になった時、これの<怒り>を２増やす。（元から<怒り>が０の場合は発動しない）"
 CARD_ESD01-001_NAME,Godzilla(2023),ゴジラ(2023)
 CARD_ESD01-001_DESC,,
 CARD_ESD01-002_NAME,Godzilla(2023),ゴジラ(2023)
@@ -1274,52 +1311,60 @@ CARD_ESD02-014_DESC,Evolve 1 of your battle cards with <Evolution> .,あなた�
 CARD_ESD02-015_NAME,Burning Godzilla's Rampage,バーニングゴジラ暴走
 CARD_ESD02-015_DESC,"Choose 1 of your opponent’s zones. <Destroy> all of your opponent’s battle cards in that zone and zones adjacent to it.
 (For example, if a card is in zone 7, the adjacent zones are 4, 6, and 8.)",相手のエリア１つを指定し、そのエリアおよび隣接エリアにいる相手の交戦カードをすべて<破壊>する。（例えばエリア７を指定したら４、６、７、８にいる交戦カードを破壊）
-CARD_ESD03-001_NAME,Godzilla(2026),
-CARD_ESD03-001_DESC,"<When Invading> If you discarded a monster card from your hand for this card's invade action, increase this card's <Rage> by 1. (If you invaded 2 zones, activate this effect 2 times.)",
-CARD_ESD03-002_NAME,Godzilla(2026),
-CARD_ESD03-002_DESC,<Enter> <Destroy> All rank 3 or lower battle cards of both players.,
-CARD_ESD03-003_NAME,Godzilla(2026),
+CARD_ESD03-001_NAME,Godzilla(2026),ゴジラ(2026)
+CARD_ESD03-001_DESC,"<When Invading> If you discarded a monster card from your hand for this card's invade action, increase this card's <Rage> by 1. (If you invaded 2 zones, activate this effect 2 times.)",<進攻時>これの進攻で怪獣カードを手札から捨てていたら、これの<怒り>を１増やす。(２エリア進攻したら２回発動)
+CARD_ESD03-002_NAME,Godzilla(2026),ゴジラ(2026)
+CARD_ESD03-002_DESC,<Enter> <Destroy> All rank 3 or lower battle cards of both players.,<出現時>各プレイヤーの等級３以下の交戦カードをすべて<破壊>する。
+CARD_ESD03-003_NAME,Godzilla(2026),ゴジラ(2026)
 CARD_ESD03-003_DESC,"<Enter> Reveal the top card of your deck. If it is a monster card, add it to your hand. Otherwise, send it to your discard pile.
-<Opponent’s Turn> <Dominate> At the beginning of the counter phase, <Destroy> all of your opponent’s rank 6 or lower battle cards in the same column as this card. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",
-CARD_ESD03-004_NAME,Godzilla(2026),
-CARD_ESD03-004_DESC,"<Enter> Reveal from the top of your deck a number of cards equal to the number of the zone this card occupies. Add 1 red 《Godzilla》 monster card from among them to your hand, then return the rest to your deck and shuffle.",
-CARD_ESD03-005_NAME,Godzilla(2026),
+<Opponent’s Turn> <Dominate> At the beginning of the counter phase, <Destroy> all of your opponent’s rank 6 or lower battle cards in the same column as this card. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)","<出現時>あなたの山札を上から１枚公開する。それが怪獣カードなら手札に加え、違うなら捨て札にする。
+<相手のターン中><圧倒>撃退フェイズ開始時、これと同じ縦列にいる相手の等級６以下の交戦カードをすべて<破壊>する。(これが相手の怪獣と同じか、より先のエリアにいれば有効)"
+CARD_ESD03-004_NAME,Godzilla(2026),ゴジラ(2026)
+CARD_ESD03-004_DESC,"<Enter> Reveal from the top of your deck a number of cards equal to the number of the zone this card occupies. Add 1 red 《Godzilla》 monster card from among them to your hand, then return the rest to your deck and shuffle.",<出現時>あなたの山札の上から、これがいるエリアの数字と同じ枚数公開し、その中の<《ゴジラ》>を持つ赤の怪獣カードを１枚手札に加え、残りを山札に戻してシャッフルする。
+CARD_ESD03-005_NAME,Godzilla(2026),ゴジラ(2026)
 CARD_ESD03-005_DESC,"If there is a rank IV monster card under this card, this card gains +15,000 threat level.
 At the beginning of your end phase, if this card has 3 or more <Rage>, you may advance this card by 1 zone.
-<Awakening 8> This card gains +15,000 threat level. (Active if this card is in zone 8.)",
-CARD_ESD03-006_NAME,Godzilla(2023),
+<Awakening 8> This card gains +15,000 threat level. (Active if this card is in zone 8.)","これの下に等級Ⅳの怪獣カードがあるなら、脅威度＋15000。
+あなたのエンドフェイズ開始時、これの<怒り>が３以上なら、これを１エリア前進させてよい。
+<覚醒８>これの脅威度＋15000。(これがエリア８にいれば有効)"
+CARD_ESD03-006_NAME,Godzilla(2023),ゴジラ(2023)
 CARD_ESD03-006_DESC,"<Enter> Reduce your opponent's rank I monster card's <Rage> by 1.
-<Dominate> This card gains +3000 counter power. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",
-CARD_ESD03-007_NAME,Godzilla(2026),
+<Dominate> This card gains +3000 counter power. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)","<出現時>相手の等級Ⅰの怪獣カードの<怒り>を１減らす。
+<圧倒>これの撃退力＋3000。(あなたの怪獣が相手の怪獣と同じか、より先のエリアにいれば有効)"
+CARD_ESD03-007_NAME,Godzilla(2026),ゴジラ(2026)
 CARD_ESD03-007_DESC,"<Awakening 6> This card gains +3000 counter power. (Active if your monster card is in zone 6 or beyond.)
-<Dominate> If your monster card invaded this turn, you can play this card from your hand with its rank reduced by 1. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card. After being played, this card is rank 6.)",
-CARD_ESD03-008_NAME,Humanity's Crime and Punishment,
+<Dominate> If your monster card invaded this turn, you can play this card from your hand with its rank reduced by 1. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card. After being played, this card is rank 6.)","<覚醒６>これの撃退力＋3000。(あなたの怪獣がエリア６以降にいれば有効)
+<圧倒>このターンあなたの怪獣カードが進攻しているなら、これの等級を－１して手札から出現できる。(あなたの怪獣が相手の怪獣と同じか、より先のエリアにいれば有効。出現後は等級６)"
+CARD_ESD03-008_NAME,Humanity's Crime and Punishment,人類の罪と罰。
 CARD_ESD03-008_DESC,"If your monster card is rank III or higher, each player chooses 1 battle card in their zones, and <Destroy> all other battle cards. (First, you declare the battle card you will keep in your zones.)
-If your monster card has 3 or more <Rage>, your opponent discards cards until they have 2 cards remaining in their hand.",
-CARD_ESD04-001_NAME,Destoroyah Larva Form,
-CARD_ESD04-001_DESC,"<Dominate> At the beginning of your end phase, you may reveal 1 battle card from your hand and place it on the bottom of your deck. If you do, draw 1 card. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",
-CARD_ESD04-002_NAME,Destoroyah Aggregate Form,
-CARD_ESD04-002_DESC,"<When Invading> Evolve 1 of your rank 6 or lower battle cards with <Evolution>. (If you invaded 2 zones, activate this effect 2 times.)",
-CARD_ESD04-003_NAME,Destoroyah Flying Form,
+If your monster card has 3 or more <Rage>, your opponent discards cards until they have 2 cards remaining in their hand.","あなたの怪獣カードが等級Ⅲ以上なら、各プレイヤーは自分のエリアにいる交戦カードを1枚選び、それら以外の交戦カードをすべて<破壊>する。(先にあなたがエリアに残す交戦カードを宣言する)
+あなたの怪獣カードの<怒り>が３以上なら、相手は自分の手札を２枚になるよう捨てる。"
+CARD_ESD04-001_NAME,Destoroyah Larva Form,デストロイア幼体
+CARD_ESD04-001_DESC,"<Dominate> At the beginning of your end phase, you may reveal 1 battle card from your hand and place it on the bottom of your deck. If you do, draw 1 card. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",<圧倒>あなたのエンドフェイズ開始時、あなたの手札の交戦カードを１枚公開し山札の下に置くことで、１枚引く。(これが相手の怪獣と同じか、より先のエリアにいれば有効)
+CARD_ESD04-002_NAME,Destoroyah Aggregate Form,デストロイア集合体
+CARD_ESD04-002_DESC,"<When Invading> Evolve 1 of your rank 6 or lower battle cards with <Evolution>. (If you invaded 2 zones, activate this effect 2 times.)",<進攻時>あなたの<進化>を持つ等級６以下の交戦カードを１枚進化させる。(２エリア進攻したら２回発動)
+CARD_ESD04-003_NAME,Destoroyah Flying Form,デストロイア飛翔体
 CARD_ESD04-003_DESC,"<Enter> Return 1 card named 「Godzilla vs. Destoroyah」 from your discard pile to your hand.
-<When Invading> Place 1 《Destoroyah》 battle card from your discard pile on the bottom of your deck. (If you invaded 2 zones, activate this effect 2 times.)",
-CARD_ESD04-004_NAME,Destoroyah Perfect Form,
+<When Invading> Place 1 《Destoroyah》 battle card from your discard pile on the bottom of your deck. (If you invaded 2 zones, activate this effect 2 times.)","<出現時>あなたの捨て札の「ゴジラVSデストロイア」を１枚手札に戻す。
+<進攻時>あなたの捨て札の<《デストロイア》>を持つ交戦カードを1枚山札の下に置く。(２エリア進攻したら２回発動)"
+CARD_ESD04-004_NAME,Destoroyah Perfect Form,デストロイア完全体
 CARD_ESD04-004_DESC,"<Enter> You may discard 1 strategy card from your hand. If you do, reduce your opponent's <Rage> by 1.
-<Dominate> If you have a strategy card named 「Godzilla vs. Destoroyah」 in play, increase your total counter power by +10,000. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",
-CARD_ESD04-005_NAME,Godzilla(1995),
-CARD_ESD04-005_DESC,"<Opponent’s Turn> At the beginning of the counter phase, if there are no cards in your strategy zones, <Destroy> all battle cards in your zones. (This card is also destroyed.)",
-CARD_ESD04-006_NAME,Godzilla vs. Destoroyah,
-CARD_ESD04-006_DESC,<Opponent’s Turn> Your monster card gains +5000 threat level for each 《Destoroyah》 battle card in your zones. (Cards stacked by evolution are treated as 1 card.),
-CARD_ESD05-001_NAME,King Ghidorah(1991),
-CARD_ESD05-001_DESC,<Enter> Send a number of cards equal to the number of the zone this card occupies from the top of your deck to your discard pile.,
-CARD_ESD05-002_NAME,King Ghidorah(1991),
-CARD_ESD05-002_DESC,"<Enter> Send the top card of your deck to your discard pile. You may choose any number of battle cards in your opponent's zones whose total rank is less than or equal to the rank of the discarded card, and <Destroy> them.",
-CARD_ESD05-003_NAME,Dorat,
-CARD_ESD05-003_DESC,<Dominate> <Enter> Send the top 3 cards of your deck to your discard pile. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.),
-CARD_ESD05-004_NAME,Godzillasaurus,
-CARD_ESD05-004_DESC,"If there is a card under your monster card, this card gains +3000 counter power.",
-CARD_ESD05-005_NAME,Engineered Future,
-CARD_ESD05-005_DESC,"<Destroy> 3 of your battle cards in your zones, starting with the lowest rank. If you <Destroy> 3 cards this way, play 1 battle card with the highest rank from your discard pile.",
+<Dominate> If you have a strategy card named 「Godzilla vs. Destoroyah」 in play, increase your total counter power by +10,000. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)","<出現時>あなたの手札の戦略カードを１枚捨てることで、相手の<怒り>を１減らす。
+<圧倒>あなたが「ゴジラVSデストロイア」を置いているなら、あなたの撃退力の合計を＋10000。(これが相手の怪獣と同じか、より先のエリアにいれば有効)"
+CARD_ESD04-005_NAME,Godzilla(1995),ゴジラ(1995)
+CARD_ESD04-005_DESC,"<Opponent’s Turn> At the beginning of the counter phase, if there are no cards in your strategy zones, <Destroy> all battle cards in your zones. (This card is also destroyed.)",<相手のターン中>撃退フェイズ開始時、あなたの戦略カード置き場にカードがないなら、あなたのエリアにいる交戦カードをすべて<破壊>する。(これも破壊される)
+CARD_ESD04-006_NAME,Godzilla vs. Destoroyah,ゴジラVSデストロイア
+CARD_ESD04-006_DESC,<Opponent’s Turn> Your monster card gains +5000 threat level for each 《Destoroyah》 battle card in your zones. (Cards stacked by evolution are treated as 1 card.),<相手のターン中>あなたのエリアにいる<《デストロイア》>を持つ交戦カード１枚につき、あなたの怪獣カードの脅威度＋5000。(進化で重なっているカードはまとめて１枚として扱う)
+CARD_ESD05-001_NAME,King Ghidorah(1991),キングギドラ(1991)
+CARD_ESD05-001_DESC,<Enter> Send a number of cards equal to the number of the zone this card occupies from the top of your deck to your discard pile.,<出現時>あなたの山札を上から、これがいるエリアの数字と同じ枚数捨て札にする。
+CARD_ESD05-002_NAME,King Ghidorah(1991),キングギドラ(1991)
+CARD_ESD05-002_DESC,"<Enter> Send the top card of your deck to your discard pile. You may choose any number of battle cards in your opponent's zones whose total rank is less than or equal to the rank of the discarded card, and <Destroy> them.",<出現時>あなたの山札を上から１枚捨て札にし、相手のエリアにいる交戦カードを、等級の合計が捨て札にしたカードの等級以下になるよう望む枚数選び、それらを<破壊>する。
+CARD_ESD05-003_NAME,Dorat,ドラット
+CARD_ESD05-003_DESC,<Dominate> <Enter> Send the top 3 cards of your deck to your discard pile. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.),<圧倒><出現時>あなたの山札を上から３枚捨て札にする。(あなたの怪獣が相手の怪獣と同じか、より先のエリアにいれば有効)
+CARD_ESD05-004_NAME,Godzillasaurus,ゴジラザウルス
+CARD_ESD05-004_DESC,"If there is a card under your monster card, this card gains +3000 counter power.",あなたの怪獣カードの下にカードがあるなら、これの撃退力＋3000。
+CARD_ESD05-005_NAME,Engineered Future,仕組まれた未来
+CARD_ESD05-005_DESC,"<Destroy> 3 of your battle cards in your zones, starting with the lowest rank. If you <Destroy> 3 cards this way, play 1 battle card with the highest rank from your discard pile.",あなたのエリアにいる交戦カードを、等級が低い順に３枚<破壊>する。３枚<破壊>したら、あなたの捨て札から最も等級が高い交戦カードを１枚出現させる。
 CARD_ESC01-001_NAME,Godzilla(1954),ゴジラ(1954)
 CARD_ESC01-001_DESC,"When playing this from your hand, if you discard a <Godzilla> card from your hand you can play this card at a -4 rank. (Afterwards it's a Rank 8). 
 If this is in the same column as your opponent's Monster card this gains +3000 counter power.
@@ -1352,5 +1397,5 @@ CARD_EFC01-005_DESC,"《Your Turn》 When your monster card enters, reveal the t
 あなたの撃退フェイズ開始時、あなたの手札をすべて捨てる。"
 CARD_EFC01-006_NAME,King Ghidorah's Defense,キングギドラの防御
 CARD_EFC01-006_DESC,"<Opponent's Turn> If the opponent has 2 or less battle cards in their zones, none of the battle cards in your zones can be destroyed by your opponent's effects.",<相手のターン中>相手のエリアにいる交戦カードが２枚以下なら、あなたのエリアにいる交戦カードすべては相手の効果で<破壊>されない。
-CARD_RAGE-MARKER_NAME,Rage,
+CARD_RAGE-MARKER_NAME,Rage,怒り
 CARD_RAGE-MARKER_DESC,"Placeholder representing 1 <Rage> placed by an effect. Has its own card type so the engine never treats it as a Monster, Battle, or Strategy card. Never enters the deck or discard pile.",
