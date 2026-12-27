@@ -181,12 +181,12 @@ func _check_buttons(label: String, board: Node, targets: BoardTargets, mobile: b
 		var button: Button = board.get(BUTTONS[target_name])
 		_check(targets.control_of(target_name) == button,
 			"%s: %s does not resolve to %s" % [label, target_name, BUTTONS[target_name]])
-	var fab: Control = board.mobile.fab_main_button() if mobile else null
+	var fab: Control = board.mobile.fab.main_button() if mobile else null
 	# End Main is a standalone pill on mobile, never behind the FAB.
 	_check(targets.press_target("ActionPanel/Row2/EndMain") == board.btn_end_main,
 		"%s: End Main press target is not the End Main button" % label)
 	if mobile:
-		_check(not board.mobile.fab_expanded(), "%s: FAB starts expanded" % label)
+		_check(not board.mobile.fab.is_expanded(), "%s: FAB starts expanded" % label)
 		_check(targets.press_target("ActionPanel/Row1/PlayBattle") == fab,
 			"%s: collapsed FAB: Play Battle press target is not the FAB" % label)
 		_check(targets.rect_of("ActionPanel/Row1/PlayBattle") == PlayerBoardScript.drawn_rect(fab),
@@ -235,12 +235,12 @@ func _check_groups_and_cards(label: String, board: Node, targets: BoardTargets) 
 ## Opened, the FAB and the trays give way to the elements themselves.
 func _check_mobile_reveal(label: String, board: Node, targets: BoardTargets) -> void:
 	var mobile: MobileLayout = board.mobile
-	_check(targets.press_target("TurnTracker/P1Main") == mobile.tracker_toggle_button(),
+	_check(targets.press_target("TurnTracker/P1Main") == mobile.trays.tracker_toggle_button(),
 		"%s: closed tray: P1Main press target is not the tracker tab" % label)
-	_check(targets.press_target("LogPanel") == mobile.log_toggle_button(),
+	_check(targets.press_target("LogPanel") == mobile.trays.log_toggle_button(),
 		"%s: closed tray: LogPanel press target is not the log tab" % label)
-	mobile._expand_fab()
-	mobile.set_tracker_tray_open(true)
+	mobile.fab._expand()
+	mobile.trays.set_tracker_open(true)
 	await _tick(30)
 	_check(targets.press_target("ActionPanel/Row1/PlayBattle") == board.btn_play_battle,
 		"%s: expanded FAB: Play Battle press target is not the button" % label)
@@ -249,6 +249,6 @@ func _check_mobile_reveal(label: String, board: Node, targets: BoardTargets) -> 
 		"%s: open tray: P1Main press target is not the label" % label)
 	_check(targets.rect_of("TurnTracker/P1Main") == PlayerBoardScript.drawn_rect(label_node).abs(),
 		"%s: open tray: P1Main spotlight is not the label" % label)
-	mobile.set_tracker_tray_open(false)
-	mobile.collapse_fab_instant()
+	mobile.trays.set_tracker_open(false)
+	mobile.fab.collapse_instant()
 	await _tick(5)

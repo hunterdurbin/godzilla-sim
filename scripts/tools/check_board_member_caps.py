@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-r"""The board modules split out of SelectionController touch few GameBoard members.
+r"""The board modules split out of a larger one touch few GameBoard members.
 
 Moving code out of a module without cutting its dependence on the board only
 adds shallow modules, so each split module has a cap on the distinct
 GameBoard members it touches (hunterdurbin/godzilla-sim-issue-tracker#360
 row 28; docs/architecture/maintainability-patterns.md § SelectionController
-limits). CAPS is the list: a new split module is one line there. Lower a cap
-when a module needs less; raising one needs the maintainer.
+limits); MobileLayout's parts do too
+(hunterdurbin/godzilla-sim-issue-tracker#310). CAPS is the list: a new split
+module is one line there. Lower a cap when a module needs less; raising one
+needs the maintainer.
 
 Counted, once each, comments and strings stripped:
   - `_board.<name>`, also across a `\` line continuation or through a cast
@@ -19,10 +21,12 @@ Counted, once each, comments and strings stripped:
 Refused, since each would reach board members the count cannot see:
   - the board handed on or kept under another name: `_board` in any other
     place (an argument, `var b := _board`, a named accessor with a computed
-    name) but its declaration, `_board = get_parent()` and a null or
-    `is_instance_valid` test;
+    name) but its declaration, `_board = get_parent()` (a MobileLayout part:
+    `get_parent().get_parent()`) and a null or `is_instance_valid` test;
   - the board reached another way: the module's own `get_parent()` in any other
-    statement or `find_parent(`, or another object's `_board` (`x._board`).
+    statement (but a MobileLayout part's `_layout = get_parent() as
+    MobileLayout`) or `find_parent(`, `_layout.get_parent()`, or another
+    object's `_board` (`x._board`).
 Deliberate gap: a board widget got through another module's public member
 (`_board.selection.btn_confirm`) counts only that module; review catches it.
 
@@ -39,6 +43,10 @@ from gd_ratchet import ROOT, blank_strings_and_comments, indexed_statements
 # Module -> the most distinct GameBoard members it may touch.
 CAPS = {
     "scenes/board/modules/play_drag.gd": 5,
+    "scenes/board/modules/mobile_chat_bar.gd": 2,
+    "scenes/board/modules/mobile_fab.gd": 9,
+    "scenes/board/modules/mobile_safe_area.gd": 1,
+    "scenes/board/modules/mobile_trays.gd": 3,
 }
 
 RECV = r"(?<![\w.])(?:\(\s*_board\s+as\s+\w+\s*\)|_board\b)"
@@ -48,10 +56,11 @@ NAMED_RE = re.compile(RECV + r"\s*(?:\\\s*)?(?:\.\s*(?:%s)\s*\(|\[)\s*[&^]?[\"']
 # The uses of a bare `_board` that reach no member.
 HARMLESS_RE = re.compile(
     r"^\s*(?:@onready\s+)?var _board\b(?:\s*:\s*\w+)?(?:\s*:?=\s*(?:null|get_parent\(\)))?\s*$"
-    r"|^\s*_board\s*=\s*get_parent\(\)\s*$"
+    r"|^\s*_board\s*=\s*get_parent\(\)(?:\.get_parent\(\))?\s*$"
+    r"|^\s*_layout\s*=\s*get_parent\(\) as MobileLayout\s*$"
     r"|is_instance_valid\(\s*_board\s*\)"
     r"|(?<![\w.])_board\s*(?:==|!=)\s*null\b")
-OTHER_WAY_RE = re.compile(r"(?:(?<![\w.])|\bself\.)get_parent\(\)|(?:(?<![\w.])|\bself\.)find_parent\(|\.\s*_board\b")
+OTHER_WAY_RE = re.compile(r"\b_layout\s*\.\s*get_parent\(\)|(?:(?<![\w.])|\bself\.)get_parent\(\)|(?:(?<![\w.])|\bself\.)find_parent\(|\.\s*_board\b")
 BARE_RE = re.compile(r"\b_board\b")
 
 
@@ -90,6 +99,9 @@ def self_test():
         "var _board: Node": (set(), 0),
         "@onready var _board: Node = get_parent()": (set(), 0),
         "\t_board = get_parent()": (set(), 0),
+        "\t_board = get_parent().get_parent()": (set(), 0),
+        "\t_layout = get_parent() as MobileLayout": (set(), 0),
+        "\t_layout.safe_area.left": (set(), 0),
         "\tif not is_instance_valid(_board):": (set(), 0),
         "\tif _board != null and _board.look:": ({"look"}, 0),
         "\t_session.match # _board.look": (set(), 0),
@@ -105,6 +117,9 @@ def self_test():
         "\t_board[field]": (set(), 1),
         "\tget_parent().look.x()": (set(), 1),
         "\tself.get_parent().look.x()": (set(), 1),
+        "\t_layout = get_parent()": (set(), 1),
+        "\t_layout.get_parent().look.x()": (set(), 1),
+        "\t_layout._board.look.x()": (set(), 1),
         "\tfind_parent(\"GameBoard\").look": (set(), 1),
         "\t_board.asks.ctx._board.look.x()": ({"asks"}, 1),
         "\tif _board == null or use(_board):": (set(), 1),

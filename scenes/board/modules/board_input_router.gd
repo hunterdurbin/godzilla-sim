@@ -476,14 +476,14 @@ func strategy_slot_clicked(board_pid: int, strategy_idx: int) -> void:
 ## is chrome (hand sort and toggles, trays, menus, sound, the FAB toggle):
 ## no game action, so it is pressed the way the pointer presses it — the one
 ## press the pad still synthesizes, and only here. A mobile FAB action
-## button also collapses the FAB, as its click does (MobileLayout wires that
+## button also collapses the FAB, as its click does (MobileFab wires that
 ## to the button's own `pressed`, which a handler call skips).
 func press_button(btn: BaseButton) -> void:
 	var handler: Callable = _button_handlers.get(btn, Callable())
 	if handler.is_valid():
 		handler.call()
-		if _board.mobile.is_fab_action_button(btn):
-			_board.mobile.collapse_fab_instant()
+		if _board.mobile.fab.is_action_button(btn):
+			_board.mobile.fab.collapse_instant()
 	elif not _sel.press_choice_button(btn):
 		if btn.toggle_mode:
 			btn.button_pressed = not btn.button_pressed # emits toggled

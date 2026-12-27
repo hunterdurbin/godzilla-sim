@@ -63,17 +63,17 @@ func _check_tree_order() -> void:
 	var chrome: Array[Node] = _mobile.get_children().filter(func(n: Node) -> bool: return n is Control)
 	var want: Array[Control] = [
 		_mobile.view_toggle_button(),
-		_mobile.log_toggle_button(),
-		_mobile._mobile_cp_panel,
-		_mobile.cp_toggle_button(),
-		_mobile._fab_backdrop,
-		_mobile.fab_container(),
+		_mobile.trays.log_toggle_button(),
+		_mobile.trays._cp_panel,
+		_mobile.trays.cp_toggle_button(),
+		_mobile.fab._backdrop,
+		_mobile.fab.container(),
 		_mobile.menu_button(),
 		_mobile._mobile_menu_backdrop,
 		_mobile._mobile_menu_panel,
 		_mobile._mobile_phase_label,
 		_mobile.get_node("MobileTrackerPanel"),
-		_mobile.tracker_toggle_button(),
+		_mobile.trays.tracker_toggle_button(),
 	]
 	assert(chrome.size() == want.size(), "chrome pieces: %d, wanted %d" % [chrome.size(), want.size()])
 	for i in range(want.size()):
@@ -82,14 +82,14 @@ func _check_tree_order() -> void:
 
 func _check_fab() -> void:
 	var toggles: Array[bool] = []
-	_mobile.fab_toggled.connect(func(expanded: bool) -> void: toggles.append(expanded))
-	var backdrop: Control = _mobile._fab_backdrop
+	_mobile.fab.toggled.connect(func(expanded: bool) -> void: toggles.append(expanded))
+	var backdrop: Control = _mobile.fab._backdrop
 	var pills: Array[Button] = [_board.btn_end_main, _board.btn_confirm, _board.btn_cancel]
 	var grid: Array[Button] = [_board.btn_play_battle, _board.btn_play_monster, _board.btn_play_strategy,
 			_board.btn_gain_rage, _board.btn_invade]
 	_expect_fab(false, backdrop, pills, grid, "at the start")
 
-	_mobile.fab_main_button().pressed.emit()
+	_mobile.fab.main_button().pressed.emit()
 	await _settle()
 	_expect_fab(true, backdrop, pills, grid, "after a press")
 	assert(toggles == [true], "opening signalled %s" % [toggles])
@@ -100,32 +100,32 @@ func _check_fab() -> void:
 			"grid laid out at %s" % [grid.map(func(b: Button) -> Vector2: return b.position)])
 
 	_press_at(backdrop)
-	assert(not _mobile.fab_expanded(), "a press beside the grid did not close it")
+	assert(not _mobile.fab.is_expanded(), "a press beside the grid did not close it")
 	await _settle()
 	_expect_fab(false, backdrop, pills, grid, "after a press beside it")
 	assert(toggles == [true, false], "closing signalled %s" % [toggles])
 
-	_mobile.fab_main_button().pressed.emit()
+	_mobile.fab.main_button().pressed.emit()
 	await _settle()
-	_mobile.collapse_fab_instant()
-	_expect_fab(false, backdrop, pills, grid, "after collapse_fab_instant")
+	_mobile.fab.collapse_instant()
+	_expect_fab(false, backdrop, pills, grid, "after collapse_instant")
 	assert(toggles == [true, false, true, false], "an instant close signalled %s" % [toggles])
-	_mobile.collapse_fab_instant()
+	_mobile.fab.collapse_instant()
 	assert(toggles.size() == 4, "closing a closed grid signalled")
 
-	_mobile.fab_main_button().pressed.emit()
+	_mobile.fab.main_button().pressed.emit()
 	await _settle()
-	_mobile.set_fab_visible(false)
-	assert(not _mobile.fab_expanded() and not backdrop.visible, "hiding the FAB left its grid open")
-	_mobile.set_fab_visible(true)
+	_mobile.fab.set_shown(false)
+	assert(not _mobile.fab.is_expanded() and not backdrop.visible, "hiding the FAB left its grid open")
+	_mobile.fab.set_shown(true)
 
 	for btn: Button in grid:
-		assert(_mobile.is_fab_action_button(btn), "%s is no FAB action button" % btn.name)
-	assert(not _mobile.is_fab_action_button(_board.btn_end_main), "End Main counts as a FAB action button")
+		assert(_mobile.fab.is_action_button(btn), "%s is no FAB action button" % btn.name)
+	assert(not _mobile.fab.is_action_button(_board.btn_end_main), "End Main counts as a FAB action button")
 
 
 func _expect_fab(open: bool, backdrop: Control, pills: Array[Button], grid: Array[Button], when: String) -> void:
-	assert(_mobile.fab_expanded() == open, "%s: fab_expanded() is not %s" % [when, open])
+	assert(_mobile.fab.is_expanded() == open, "%s: is_expanded() is not %s" % [when, open])
 	assert(backdrop.visible == open, "%s: backdrop visible is not %s" % [when, open])
 	for btn: Button in pills:
 		assert(btn.visible != open, "%s: %s visible is not %s" % [when, btn.name, not open])
@@ -135,8 +135,8 @@ func _expect_fab(open: bool, backdrop: Control, pills: Array[Button], grid: Arra
 
 func _check_log_tray() -> void:
 	var panel: Control = _board.get_node("LogPanel")
-	var tab := _mobile.log_toggle_button()
-	var badge: Label = _mobile._mobile_log_badge
+	var tab := _mobile.trays.log_toggle_button()
+	var badge: Label = _mobile.trays._log_badge
 	assert(panel.position.x == -320.0 and tab.offset_left == 4.0, "the log tray does not start closed")
 	assert(not badge.visible, "an unread badge with nothing unread")
 	_board.log_chat.receive_chat(1, "gg")
@@ -145,15 +145,15 @@ func _check_log_tray() -> void:
 
 	tab.pressed.emit()
 	await _settle()
-	assert(_mobile.is_log_tray_open() and panel.position.x == 0.0, "the log tab did not open its tray")
+	assert(_mobile.trays.is_log_open() and panel.position.x == 0.0, "the log tab did not open its tray")
 	assert(tab.offset_left == 324.0 and tab.offset_right == 374.0, "the log tab did not ride its tray")
 	assert(not badge.visible, "opening the log kept the badge")
 	_board.log_chat.receive_chat(1, "again")
 	assert(not badge.visible, "a line on the open log raised the badge")
-	_mobile.set_log_tray_open(true)
-	assert(_mobile.is_log_tray_open(), "opening the open log closed it")
+	_mobile.trays.set_log_open(true)
+	assert(_mobile.trays.is_log_open(), "opening the open log closed it")
 
-	_mobile.set_log_tray_open(false)
+	_mobile.trays.set_log_open(false)
 	await _settle()
 	assert(panel.position.x == -320.0 and tab.offset_left == 4.0 and tab.offset_right == 54.0,
 			"the log tray did not close")
@@ -162,20 +162,20 @@ func _check_log_tray() -> void:
 
 
 func _check_cp_tray() -> void:
-	var panel: Control = _mobile._mobile_cp_panel
-	var tab := _mobile.cp_toggle_button()
+	var panel: Control = _mobile.trays._cp_panel
+	var tab := _mobile.trays.cp_toggle_button()
 	assert(panel.position.x == -180.0 and tab.offset_left == 4.0, "the CP tray does not start closed")
 	var displays: Array[MatchView.SeatDisplay] = _board.session.match.seat_displays()
-	_mobile.sync_cp_tray(displays)
+	_mobile.trays.sync_cp(displays)
 	var me: MatchView.SeatDisplay = displays[0]
 	var opponent: MatchView.SeatDisplay = displays[1]
-	assert(_mobile._mobile_cp_local_cp_label.text == NumberFormat.thousands(me.cp_total())
-			and _mobile._mobile_cp_local_threat_label.text == NumberFormat.thousands(me.threat_total())
-			and _mobile._mobile_cp_opp_cp_label.text == NumberFormat.thousands(opponent.cp_total())
-			and _mobile._mobile_cp_opp_threat_label.text == NumberFormat.thousands(opponent.threat_total()),
+	assert(_mobile.trays._cp_local_cp_label.text == NumberFormat.thousands(me.cp_total())
+			and _mobile.trays._cp_local_threat_label.text == NumberFormat.thousands(me.threat_total())
+			and _mobile.trays._cp_opp_cp_label.text == NumberFormat.thousands(opponent.cp_total())
+			and _mobile.trays._cp_opp_threat_label.text == NumberFormat.thousands(opponent.threat_total()),
 			"the CP tray does not show the seats' totals")
 	# Threat is never 0 once a monster is out: the labels start at "0".
-	assert(_mobile._mobile_cp_local_threat_label.text != "0", "the CP tray was not synced")
+	assert(_mobile.trays._cp_local_threat_label.text != "0", "the CP tray was not synced")
 	tab.pressed.emit()
 	await _settle()
 	assert(panel.position.x == 0.0 and tab.offset_left == 184.0 and tab.offset_right == 234.0,
@@ -187,15 +187,15 @@ func _check_cp_tray() -> void:
 
 func _check_tracker_tray() -> void:
 	var panel: Control = _mobile.get_node("MobileTrackerPanel")
-	var tab := _mobile.tracker_toggle_button()
+	var tab := _mobile.trays.tracker_toggle_button()
 	assert(panel.offset_left == 0.0 and tab.offset_right == -4.0, "the tracker tray does not start closed")
 	tab.pressed.emit()
 	await _settle()
-	assert(_mobile.is_tracker_tray_open() and panel.offset_left == -144.0 and panel.offset_right == -4.0
+	assert(_mobile.trays.is_tracker_open() and panel.offset_left == -144.0 and panel.offset_right == -4.0
 			and tab.offset_left == -194.0 and tab.offset_right == -144.0, "the Turns tab did not open its tray")
-	_mobile.set_tracker_tray_open(false)
+	_mobile.trays.set_tracker_open(false)
 	await _settle()
-	assert(not _mobile.is_tracker_tray_open() and panel.offset_left == 0.0 and tab.offset_left == -54.0,
+	assert(not _mobile.trays.is_tracker_open() and panel.offset_left == 0.0 and tab.offset_left == -54.0,
 			"the tracker tray did not close")
 
 
@@ -205,17 +205,17 @@ func _check_chat_field() -> void:
 	var field := LineEdit.new()
 	field.max_length = LogChat.CHAT_MAX_LENGTH
 	var count := Label.new()
-	_mobile._mobile_chat_input = field
-	_mobile._mobile_chat_char_count = count
+	_mobile.chat_bar._field = field
+	_mobile.chat_bar._char_count = count
 	field.text = "hello"
-	_mobile._on_mobile_chat_text_changed(field.text)
+	_mobile.chat_bar._on_text_changed(field.text)
 	assert(count.text == str(LogChat.CHAT_MAX_LENGTH - 5), "characters left: '%s'" % count.text)
-	_mobile._on_mobile_chat_submitted(field.text)
+	_mobile.chat_bar._on_submitted(field.text)
 	var sent: Dictionary = _board.log_chat.log_tokens.back()
 	assert(sent.get("type") == "chat" and sent.get("text") == "hello", "sent %s" % sent)
 	assert(field.text.is_empty() and count.text == str(LogChat.CHAT_MAX_LENGTH), "sending kept the text")
-	_mobile._mobile_chat_input = null
-	_mobile._mobile_chat_char_count = null
+	_mobile.chat_bar._field = null
+	_mobile.chat_bar._char_count = null
 	field.free()
 	count.free()
 
@@ -224,23 +224,23 @@ func _check_chat_field() -> void:
 ## then moves every piece of chrome clear of it, an open tray's tab included.
 ## (Headless reports no screen, so the insets set here stand.)
 func _check_late_safe_area() -> void:
-	_mobile.set_log_tray_open(true)
+	_mobile.trays.set_log_open(true)
 	await _settle()
-	_mobile.safe_left = 50.0
-	_mobile.safe_right = 30.0
-	_mobile.safe_top = 25.0
-	_mobile.safe_bottom = 40.0
+	_mobile.safe_area.left = 50.0
+	_mobile.safe_area.right = 30.0
+	_mobile.safe_area.top = 25.0
+	_mobile.safe_area.bottom = 40.0
 	_mobile._retry_safe_area_insets()
-	var fab := _mobile.fab_container()
+	var fab := _mobile.fab.container()
 	assert(fab.offset_right == -34.0 and fab.offset_left == -333.0
 			and fab.offset_bottom == -44.0 and fab.offset_top == -355.0, "the FAB at %s" % fab.get_rect())
-	assert(_mobile.log_toggle_button().offset_left == 370.0, "the open log's tab did not move")
-	assert(_mobile.cp_toggle_button().offset_left == 50.0, "the CP tab did not move")
-	assert(_mobile.tracker_toggle_button().offset_right == -30.0, "the Turns tab did not move")
+	assert(_mobile.trays.log_toggle_button().offset_left == 370.0, "the open log's tab did not move")
+	assert(_mobile.trays.cp_toggle_button().offset_left == 50.0, "the CP tab did not move")
+	assert(_mobile.trays.tracker_toggle_button().offset_right == -30.0, "the Turns tab did not move")
 	assert(_mobile.menu_button().offset_right == -34.0 and _mobile.menu_button().offset_top == 49.0,
 			"the menu button did not move")
 	assert(_mobile._mobile_menu_panel.offset_top == 112.0, "the menu panel did not move")
 	assert(_mobile._mobile_phase_label.offset_right == -80.0, "the phase label did not move")
-	_mobile.set_log_tray_open(false)
+	_mobile.trays.set_log_open(false)
 	await _settle()
-	assert(_mobile.log_toggle_button().offset_left == 50.0, "the closed log's tab is not clear of the inset")
+	assert(_mobile.trays.log_toggle_button().offset_left == 50.0, "the closed log's tab is not clear of the inset")

@@ -22,6 +22,10 @@
 [ext_resource type="Script" uid="uid://lbmxyv1flokw" path="res://scenes/board/modules/hand_controller.gd" id="20_hc"]
 [ext_resource type="Script" uid="uid://r7kjd0dv8qgh" path="res://scenes/board/modules/selection_controller.gd" id="21_sc"]
 [ext_resource type="Script" uid="uid://bmy1ysedr4lmp" path="res://scenes/board/modules/mobile_layout.gd" id="22_ml"]
+[ext_resource type="Script" uid="uid://d047hsehjghwy" path="res://scenes/board/modules/mobile_safe_area.gd" id="m_mobilesafearea"]
+[ext_resource type="Script" uid="uid://bi3qa4sm3llse" path="res://scenes/board/modules/mobile_fab.gd" id="m_mobilefab"]
+[ext_resource type="Script" uid="uid://bclnaqj8jrgcf" path="res://scenes/board/modules/mobile_trays.gd" id="m_mobiletrays"]
+[ext_resource type="Script" uid="uid://c8qrbhkvlv34s" path="res://scenes/board/modules/mobile_chat_bar.gd" id="m_mobilechatbar"]
 [ext_resource type="Script" uid="uid://dpnbf7fl7c5uu" path="res://scenes/board/overlays/active_ability_banner.gd" id="23_ab"]
 [ext_resource type="Texture2D" uid="uid://dk22cytgh5173" path="res://assets/ui/input_glyphs/xbox/face_east.png" id="24_dbwji"]
 [ext_resource type="Script" uid="uid://bgjjvk1cc3mhd" path="res://scenes/board/modules/effect_stack_panel.gd" id="24_es"]
@@ -112,6 +116,18 @@ script = ExtResource("m_playdrag")
 
 [node name="MobileLayout" type="Node" parent="." unique_id=2027279412]
 script = ExtResource("22_ml")
+
+[node name="MobileSafeArea" type="Node" parent="MobileLayout" unique_id=1310310001]
+script = ExtResource("m_mobilesafearea")
+
+[node name="MobileFab" type="Node" parent="MobileLayout" unique_id=1310310002]
+script = ExtResource("m_mobilefab")
+
+[node name="MobileTrays" type="Node" parent="MobileLayout" unique_id=1310310003]
+script = ExtResource("m_mobiletrays")
+
+[node name="MobileChatBar" type="Node" parent="MobileLayout" unique_id=1310310004]
+script = ExtResource("m_mobilechatbar")
 
 [node name="EffectStackPanel" type="Node" parent="." unique_id=1405441881]
 script = ExtResource("24_es")
