@@ -702,14 +702,28 @@ kinds to the action they lead to with the unchosen fields omitted, `PLAY` /
 `scripts/tools/check_board_intents.py` fails on an engine or RPC send
 outside the adapters (and MultiplayerSync's host-side decode), and on a
 port call in `scenes/` outside BoardInputRouter (or in EffectUIRouter, but
-for that reveal auto-dismiss). Other sends
-(prompts and lifecycle — chat, concede, rematch, resync) go through
-MultiplayerSync's `send_to_host` / `send_to_peers` / `send_to_peer` (each
-logs the send to RpcLogger), or still call `_sync._rpc_X.rpc(...)` directly
-in a few places; the game end goes through `send_game_ended` (recorded for a resync after
-game over, whose re-send to the one returning peer is `send_to_peer`) and the
-replays through `hold_replay` and `hand_over_replays`. Adapters are unit-tested in
+for that reveal auto-dismiss). Adapters are unit-tested in
 `tests/unit/session/test_match_commands.gd`.
+
+### Sending an RPC
+
+Outside MultiplayerSync every match RPC goes out through one of its helpers,
+each of which logs the send to RpcLogger and can be overridden by a test that
+records the wire:
+
+| Helper | To |
+|---|---|
+| `send_to_host(rpc, args)` | the host (a client's actions, answers, concede, resync, claim win) |
+| `send_to_seat(seat, rpc, args)` | the client(s) seated there; nobody while the seat is disconnected |
+| `send_to_peers(rpc, args)` | every connected peer (chat, rematch, effect highlights and stack) |
+| `send_to_peer(peer_id, rpc, args)` | that one peer (a re-send to a returning client, a reveal per player) |
+
+The game end goes through `send_game_ended` (recorded for a resync after
+game over, whose re-send to the one returning peer is `send_to_peer`) and the
+replays through `hold_replay` and `hand_over_replays`.
+`scripts/tools/check_direct_rpc_sends.py` fails on a direct
+`_sync._rpc_X.rpc(...)` / `.rpc_id(...)` under `scripts/` and `scenes/`
+outside `multiplayer_sync.gd`.
 
 ## Conventions
 
