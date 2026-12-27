@@ -141,9 +141,11 @@ func _update_action_buttons() -> void:
 func _fetch_rooms() -> void:
 	refresh_button.disabled = true
 
-	var rooms: Array = await NetworkManager.fetch_public_rooms(_get_selected_format())
+	_show_rooms(await NetworkManager.fetch_public_rooms(_get_selected_format()))
 
-	refresh_button.disabled = false
+
+func _show_rooms(rooms: Array) -> void:
+	refresh_button.disabled = _in_room()
 
 	# Clear existing room entries
 	for child in room_list.get_children():
@@ -207,11 +209,12 @@ func _on_create_pressed() -> void:
 		NetworkManager.create_room(true, _get_selected_format())
 		return
 
-	var err := await NetworkManager.host_public(_get_selected_format())
+	_on_create_finished(await NetworkManager.host_public(_get_selected_format()))
+
+
+func _on_create_finished(err: Error) -> void:
 	if err != OK:
-		status_label.text = tr("STR_PUBLIC_CREATE_FAILED_FMT") % err
-		_is_hosting = false
-		_lock_lobby_controls(false)
+		_open_lobby(tr("STR_PUBLIC_CREATE_FAILED_FMT") % err)
 		return
 
 	play_bot_button.visible = true
@@ -237,15 +240,19 @@ func _on_join_room(code: String) -> void:
 		NetworkManager.join_room(code)
 		return
 
-	var err := await NetworkManager.join_online(code)
-	if err != OK:
-		status_label.text = tr("STR_PUBLIC_JOIN_FAILED_FMT") % err
-		_is_joining = false
-		_lock_lobby_controls(false)
-		_fetch_rooms()
-		return
+	var joining := status_label.text
+	_on_join_finished(joining, await NetworkManager.join_online(code))
 
-	status_label.text = tr("STR_ONLINE_CONNECTING_HOST")
+
+## `joining` is the message shown when the join began: a newer one (connected,
+## a refused deck, a version mismatch) stays.
+func _on_join_finished(joining: String, err: Error) -> void:
+	var newer := status_label.text != joining
+	if err != OK:
+		_open_lobby(status_label.text if newer else tr("STR_PUBLIC_JOIN_FAILED_FMT") % err)
+		_fetch_rooms()
+	elif not newer:
+		status_label.text = tr("STR_ONLINE_CONNECTING_HOST")
 
 
 func _on_deck_selected(deck_name: String) -> void:
@@ -292,10 +299,7 @@ func _on_player_connected(_peer_id: int) -> void:
 ## room's format, with the deck the picker shows.
 func _host_again() -> void:
 	_is_hosting = true
-	for i in FormatValidator.FORMATS.size():
-		if FormatValidator.FORMATS[i]["id"] == NetworkManager.format:
-			mode_dropdown.select(i)
-	_validate_current_deck()
+	_show_room_format()
 	_lock_lobby_controls(true)
 	play_bot_button.visible = true
 	_start_queue_timer()
@@ -303,20 +307,31 @@ func _host_again() -> void:
 		decks.pick(deck_select.current_selection)
 
 
+## The format dropdown shows the room's own format.
+func _show_room_format() -> void:
+	for i in FormatValidator.FORMATS.size():
+		if FormatValidator.FORMATS[i]["id"] == NetworkManager.format:
+			mode_dropdown.select(i)
+
+
 func _on_player_disconnected(_peer_id: int) -> void:
-	_stop_queue_timer()
-	decks.opponent_left()
 	if _version_mismatch_shown:
-		return
-	if not NetworkManager.version_verified:
-		status_label.text = tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
-	else:
-		status_label.text = tr("STR_LAN_OPPONENT_DISCONNECTED")
+		return # the lobby is open already, and keeps saying why
+	_open_lobby(tr("STR_LAN_OPPONENT_DISCONNECTED") if NetworkManager.version_verified
+			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION)
+
+
+## Out of the room (or never in it), whatever the way: `message` says which,
+## and Create, Join, the pick and the format are open again.
+func _open_lobby(message: String) -> void:
 	_is_hosting = false
 	_is_joining = false
+	_stop_queue_timer()
+	decks.opponent_left()
 	play_bot_button.visible = false
 	_update_play_bot_button()
 	_lock_lobby_controls(false)
+	status_label.text = message
 
 
 func _try_auto_start() -> void:
@@ -370,14 +385,8 @@ func _room_status() -> String:
 func _on_match_declined() -> void:
 	# Host kept their bot match — disconnect us from this lobby so we can find
 	# another. The host's lobby stays alive on the relay and remains listed.
-	_stop_queue_timer()
 	NetworkManager.disconnect_game()
-	_is_joining = false
-	_is_hosting = false
-	decks.opponent_left()
-	status_label.text = tr("STR_PUBLIC_HOST_DECLINED_MATCH")
-	play_bot_button.visible = false
-	_lock_lobby_controls(false)
+	_open_lobby(tr("STR_PUBLIC_HOST_DECLINED_MATCH"))
 	# Defer auto-refresh so the decline message stays visible long enough to read.
 	# _fetch_rooms() is async; once the HTTP response lands it overwrites status_label.
 	await get_tree().create_timer(4.0).timeout
@@ -433,40 +442,25 @@ func _on_lobby_update(info: Dictionary) -> void:
 func _on_server_error(code: String) -> void:
 	match code:
 		"not_found":
-			status_label.text = tr("STR_ONLINE_ROOM_NOT_FOUND")
+			_open_lobby(tr("STR_ONLINE_ROOM_NOT_FOUND"))
 		"full":
-			status_label.text = tr("STR_ONLINE_ROOM_FULL")
+			_open_lobby(tr("STR_ONLINE_ROOM_FULL"))
 		"version":
 			return # version_mismatch handler shows the message
 		_:
-			status_label.text = tr("STR_PUBLIC_CONNECTION_FAILED")
-	_stop_queue_timer()
-	_is_hosting = false
-	_is_joining = false
-	play_bot_button.visible = false
-	_lock_lobby_controls(false)
+			_open_lobby(tr("STR_PUBLIC_CONNECTION_FAILED"))
 	_fetch_rooms()
 
 
 # --- Shared ---
 
 func _on_connection_failed() -> void:
-	status_label.text = tr("STR_PUBLIC_CONNECTION_FAILED")
-	_stop_queue_timer()
-	_is_hosting = false
-	_is_joining = false
-	play_bot_button.visible = false
-	_lock_lobby_controls(false)
+	_open_lobby(tr("STR_PUBLIC_CONNECTION_FAILED"))
 
 
 func _on_version_mismatch(local_version: String, remote_version: String) -> void:
 	_version_mismatch_shown = true
-	_stop_queue_timer()
-	status_label.text = tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_version, remote_version]
-	_is_hosting = false
-	_is_joining = false
-	play_bot_button.visible = false
-	_lock_lobby_controls(false)
+	_open_lobby(tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_version, remote_version])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -485,7 +479,13 @@ func _on_back_pressed() -> void:
 	NetworkManager.change_scene("res://scenes/lobby/OnlinePlay.tscn")
 
 
+## Locked from Create or Join on, while in a room. Entering one forgets an
+## earlier version mismatch; opening the lobby judges the deck now shown.
 func _lock_lobby_controls(locked: bool) -> void:
+	if locked:
+		_version_mismatch_shown = false
+	else:
+		_validate_current_deck()
 	create_button.disabled = locked or not _deck_valid
 	refresh_button.disabled = locked
 	_set_join_buttons_disabled(locked or not _deck_valid)
@@ -513,7 +513,7 @@ func _on_play_bot_pressed() -> void:
 
 func _resume_hosting_state() -> void:
 	_is_hosting = true
-	_deck_valid = true
+	_show_room_format()
 	_lock_lobby_controls(true)
 	play_bot_button.visible = true
 	if NetworkManager.USE_DEDICATED_SERVER:

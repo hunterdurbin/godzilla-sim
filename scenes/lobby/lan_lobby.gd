@@ -94,31 +94,35 @@ func _on_player_connected(_peer_id: int) -> void:
 
 
 func _on_player_disconnected(_peer_id: int) -> void:
-	decks.opponent_left()
 	if _version_mismatch_shown:
-		return
-	if not NetworkManager.version_verified:
-		status_label.text = tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
-	else:
-		status_label.text = tr("STR_LAN_OPPONENT_DISCONNECTED")
-	_set_buttons_locked(false)
-	start_button.visible = false
+		return # the lobby is open already, and keeps saying why
+	_open_lobby(tr("STR_LAN_OPPONENT_DISCONNECTED") if NetworkManager.version_verified
+			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION)
 
 
 func _on_connection_failed() -> void:
-	status_label.text = tr("STR_LAN_CONNECTION_FAILED_RETRY")
-	_set_buttons_locked(false)
+	_open_lobby(tr("STR_LAN_CONNECTION_FAILED_RETRY"))
 
 
 func _on_version_mismatch(local_version: String, remote_version: String) -> void:
 	_version_mismatch_shown = true
-	status_label.text = tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_version, remote_version]
+	_open_lobby(tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_version, remote_version])
+
+
+## Out of the room (or never in it), whatever the way: `message` says which,
+## and Host and Join are open again.
+func _open_lobby(message: String) -> void:
+	decks.opponent_left()
 	_set_buttons_locked(false)
 	start_button.visible = false
+	status_label.text = message
 
 
-## Host, Join and their fields, which only an unconnected player may use.
+## Host, Join and their fields, locked from Host or Join on. Entering a room
+## forgets an earlier version mismatch.
 func _set_buttons_locked(locked: bool) -> void:
+	if locked:
+		_version_mismatch_shown = false
 	host_button.disabled = locked
 	join_button.disabled = locked
 	ip_edit.editable = not locked

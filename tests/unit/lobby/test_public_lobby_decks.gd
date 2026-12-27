@@ -125,6 +125,95 @@ func test_the_next_player_meets_the_deck_and_format_shown() -> void:
 	assert_str(DecklistManager.get_player_deck_name(0)).is_equal(LEGAL)
 
 
+## A replacement picked in the room counts once the joiner has left.
+func test_leaving_opens_the_lobby_for_the_deck_now_shown(shown: String, usable: bool,
+		_test_parameters := [[LEGAL, true], [SMALL, false]]) -> void:
+	_host()
+	_opponent_leaves()
+	_lobby.pick(SMALL if usable else LEGAL)
+	_opponent_joins()
+	if usable:
+		_lobby.pick(shown)
+	else:
+		LobbySetup.save(LEGAL, Decks.too_small()) # edited since
+
+	_opponent_leaves()
+
+	assert_bool(_picker_locked()).is_false()
+	assert_bool(_lobby.scene.create_button.disabled).is_equal(not usable)
+
+
+## Every way out of a room ends in the same open lobby, with its own message.
+func test_every_way_out_of_a_room_opens_the_lobby(way: String, hosting: bool, _test_parameters := [
+		["left", true], ["left", false], ["mismatch", true], ["mismatch", false], ["declined", false],
+		["failed", false], ["join failed", false], ["create failed", true], ["server error", true]]) -> void:
+	if hosting:
+		_host()
+	else:
+		_join(LEGAL)
+	_lobby.scene._start_queue_timer()
+
+	var expected := _leave_by(way)
+
+	_assert_lobby_open(expected)
+	# Nothing of that room's decks is left for the next one.
+	assert_int(_lobby.decks.opponent_state()).is_equal(DeckCheck.State.NONE)
+	assert_bool(_lobby.decks.own_refused()).is_false()
+
+
+## The connection closes right after a mismatch: its message stays.
+func test_a_mismatch_message_outlives_the_disconnect_that_follows() -> void:
+	_host()
+	var message := _leave_by("mismatch")
+
+	_opponent_leaves()
+
+	_assert_lobby_open(message)
+
+
+func test_a_mismatch_is_forgotten_when_hosting_or_joining_again(hosting: bool,
+		_test_parameters := [[true], [false]]) -> void:
+	_host()
+	_leave_by("mismatch")
+	_opponent_leaves()
+
+	_lobby.scene._lock_lobby_controls(true) # as Create and Join do first
+	if hosting:
+		_host()
+	else:
+		_join(LEGAL)
+	_opponent_leaves()
+
+	_assert_lobby_open(tr("STR_LAN_OPPONENT_DISCONNECTED"))
+	assert_bool(_bot_button().disabled).is_false()
+
+
+## What happened while the join was still being set up is not overwritten.
+func test_a_finished_join_keeps_a_newer_message() -> void:
+	_join(LEGAL)
+	_lobby.scene.status_label.text = tr("STR_PUBLIC_JOINING_FMT") % "ROOM"
+	_lobby.scene._on_join_finished(tr("STR_PUBLIC_JOINING_FMT") % "ROOM", OK)
+	assert_str(_lobby.status()).is_equal(tr("STR_ONLINE_CONNECTING_HOST"))
+
+	var message := _leave_by("mismatch")
+	_lobby.scene._on_join_finished(tr("STR_PUBLIC_JOINING_FMT") % "ROOM", ERR_CANT_CONNECT)
+	_assert_lobby_open(message)
+
+
+## The room list may arrive once the player is in a room.
+func test_a_room_list_that_arrives_in_a_room_unlocks_nothing() -> void:
+	_host()
+
+	_lobby.scene._show_rooms([{"code": "ABCD", "name": "P", "mode": "unrestricted"}])
+
+	assert_bool(_controls_locked()).is_true()
+	var join: Button = _lobby.scene.room_list.get_child(-1).get_child(1)
+	assert_bool(join.disabled).is_true()
+
+	_opponent_leaves()
+	assert_bool(join.disabled).is_false()
+
+
 func test_the_rooms_format_decides() -> void:
 	_host("bulkzilla")
 
@@ -208,10 +297,22 @@ func test_a_host_back_from_a_bot_game_has_the_button_right(opponent_connected: b
 	var button: Button = back.scene.play_bot_button
 	var shown := button.visible
 	var disabled := button.disabled
+	var format_shown: String = back.scene._get_selected_format()
+	var refresh_locked: bool = back.scene.refresh_button.disabled
+	var timer_shown: bool = back.scene.queue_timer_label.visible
+	back.scene.deck_select.select_deck(LEGAL)
+	NetworkManager.opponent_connected = false
+	back.scene._on_player_disconnected(2)
+	var open_after: bool = not back.scene.create_button.disabled and not button.visible \
+			and not back.scene.queue_timer_label.visible
 	back.restore()
 
 	assert_bool(shown).is_true()
 	assert_bool(disabled).is_equal(opponent_connected)
+	assert_str(format_shown).is_equal("unrestricted")
+	assert_bool(refresh_locked).is_true()
+	assert_bool(timer_shown).is_true()
+	assert_bool(open_after).is_true()
 
 
 ## The server's room keeps the decks and holds START while the host is in a
@@ -253,6 +354,7 @@ func _host(format: String = "unrestricted", deck_name: String = LEGAL) -> void:
 	_lobby.pick(deck_name)
 	_lobby.connect_as(NetworkManager.Mode.ONLINE_HOST, format)
 	_lobby.scene._is_hosting = true
+	_lobby.scene._lock_lobby_controls(true)
 	_lobby.decks.pick(deck_name)
 	_lobby.decks.opponent_joined()
 
@@ -277,6 +379,46 @@ func _opponent_leaves() -> void:
 	_lobby.scene._on_player_disconnected(2)
 
 
+## Take one way out of the room; returns the message it shows.
+func _leave_by(way: String) -> String:
+	var scene := _lobby.scene
+	match way:
+		"left":
+			_opponent_leaves()
+			return tr("STR_LAN_OPPONENT_DISCONNECTED")
+		"mismatch":
+			scene._on_version_mismatch("1", "2")
+			return tr("STR_LAN_VERSION_MISMATCH_FMT") % ["1", "2"]
+		"declined":
+			scene._on_match_declined()
+			return tr("STR_PUBLIC_HOST_DECLINED_MATCH")
+		"failed":
+			scene._on_connection_failed()
+			return tr("STR_PUBLIC_CONNECTION_FAILED")
+		"join failed":
+			scene.status_label.text = tr("STR_PUBLIC_JOINING_FMT") % "ROOM"
+			scene._on_join_finished(tr("STR_PUBLIC_JOINING_FMT") % "ROOM", ERR_CANT_CONNECT)
+			return tr("STR_PUBLIC_JOIN_FAILED_FMT") % ERR_CANT_CONNECT
+		"create failed":
+			scene._on_create_finished(ERR_CANT_CONNECT)
+			return tr("STR_PUBLIC_CREATE_FAILED_FMT") % ERR_CANT_CONNECT
+		"server error":
+			scene._on_server_error("full")
+			return tr("STR_ONLINE_ROOM_FULL")
+	fail("no such way out: %s" % way)
+	return ""
+
+
+## In no room: every control usable, no bot game or queue timer offered.
+func _assert_lobby_open(message: String) -> void:
+	assert_str(_lobby.status()).is_equal(message)
+	assert_bool(_controls_locked()).is_false()
+	assert_bool(_picker_locked()).is_false()
+	assert_bool(_bot_button().visible).is_false()
+	assert_bool(_lobby.scene.queue_timer_label.visible).is_false()
+	assert_bool(_lobby.scene._in_room()).is_false()
+
+
 func _format_index(format_id: String) -> int:
 	for i in FormatValidator.FORMATS.size():
 		if FormatValidator.FORMATS[i]["id"] == format_id:
@@ -297,6 +439,7 @@ func _join(deck_name: String) -> void:
 	_lobby.pick(deck_name)
 	_lobby.connect_as(NetworkManager.Mode.ONLINE_CLIENT, "unrestricted")
 	_lobby.scene._is_joining = true
+	_lobby.scene._lock_lobby_controls(true)
 	_lobby.decks._rpc_deck_states(DeckCheck.State.NONE, DeckCheck.State.LEGAL)
 	_lobby.decks.pick(_lobby.scene.deck_select.current_selection)
 

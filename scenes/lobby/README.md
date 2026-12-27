@@ -43,6 +43,10 @@ and PublicLobby) is the lobbies' one deck exchange
   room stays open. When another player joins, the lobby is locked again as
   for the first; PublicLobby also goes back to the room's format and checks
   the deck its picker shows.
+- **Leaving a room** (the other player left, a version mismatch, declined, a
+  failed connection) goes through each lobby's `_open_lobby(message)`, so
+  every way out ends with the same open controls; PublicLobby judges the deck
+  shown then. A mismatch message stays until the player hosts or joins again.
 - **Who sees what:** the owner reads the exact reason (`problem_text()`);
   the other machine is sent only a `DeckCheck.State`, never the reason.
 - **Play vs Bot** (PublicLobby) is for waiting for an opponent: a relay

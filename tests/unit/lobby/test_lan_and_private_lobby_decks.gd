@@ -195,6 +195,95 @@ func test_a_client_of_a_resumed_match_is_not_refused(path: String, mode: int,
 	assert_str(_lobby.status()).is_equal(tr("STR_LAN_DECK_SENT_FMT") % SMALL)
 
 
+## Every way out of a room ends with Host and Join usable and no Start.
+func test_every_way_out_of_a_room_opens_the_lobby(path: String, mode: int, way: String, _test_parameters := [
+		[LAN, NetworkManager.Mode.HOST, "left"], [LAN, NetworkManager.Mode.CLIENT, "left"],
+		[LAN, NetworkManager.Mode.HOST, "mismatch"], [LAN, NetworkManager.Mode.CLIENT, "mismatch"],
+		[LAN, NetworkManager.Mode.CLIENT, "failed"],
+		[PRIVATE, NetworkManager.Mode.ONLINE_HOST, "left"], [PRIVATE, NetworkManager.Mode.ONLINE_CLIENT, "left"],
+		[PRIVATE, NetworkManager.Mode.ONLINE_HOST, "mismatch"],
+		[PRIVATE, NetworkManager.Mode.ONLINE_CLIENT, "mismatch"],
+		[PRIVATE, NetworkManager.Mode.ONLINE_CLIENT, "failed"]]) -> void:
+	_in_a_ready_room(path, mode)
+
+	var message := _leave_by(way)
+
+	_assert_lobby_open(message)
+	assert_int(_lobby.decks.opponent_state()).is_equal(DeckCheck.State.NONE)
+
+
+func test_a_mismatch_message_outlives_the_disconnect_that_follows(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
+	_in_a_ready_room(path, mode)
+	var message := _leave_by("mismatch")
+
+	_leave_by("left")
+
+	_assert_lobby_open(message)
+
+
+func test_a_mismatch_is_forgotten_when_hosting_or_joining_again(path: String, mode: int, _test_parameters := [
+		[LAN, NetworkManager.Mode.HOST], [LAN, NetworkManager.Mode.CLIENT],
+		[PRIVATE, NetworkManager.Mode.ONLINE_HOST], [PRIVATE, NetworkManager.Mode.ONLINE_CLIENT]]) -> void:
+	_in_a_ready_room(path, mode)
+	_leave_by("mismatch")
+	_leave_by("left")
+
+	_lobby.scene._set_buttons_locked(true) # as Host and Join do
+	_lobby.connect_as(mode as NetworkManager.Mode)
+	_lobby.scene._on_player_connected(3)
+
+	_assert_lobby_open(_leave_by("left"))
+
+
+## The same through the real Host button.
+func test_hosting_again_after_a_mismatch_with_the_button() -> void:
+	_in_a_ready_room(LAN, NetworkManager.Mode.HOST)
+	_leave_by("mismatch")
+	_leave_by("left")
+	_lobby.scene.port_edit.text = "0" # any free port
+
+	_lobby.scene.host_button.pressed.emit()
+	assert_array(_locks()).not_contains([false])
+	_lobby.connect_as(NetworkManager.Mode.HOST)
+	_lobby.scene._on_player_connected(3)
+	var message := _leave_by("left")
+	NetworkManager.disconnect_game()
+
+	_assert_lobby_open(message)
+
+
+## A closed room's code is not offered for sharing; one whose joiner left is.
+func test_the_code_is_shown_while_its_room_is_open() -> void:
+	_in_a_ready_room(PRIVATE, NetworkManager.Mode.ONLINE_HOST)
+	_lobby.scene.code_label.text = "ABCD"
+	_lobby.scene.copy_button.visible = true
+
+	_leave_by("left")
+	assert_str(_lobby.scene.code_label.text).is_equal("ABCD")
+	assert_bool(_lobby.scene.copy_button.visible).is_true()
+
+	_leave_by("mismatch")
+	assert_str(_lobby.scene.code_label.text).is_empty()
+	assert_bool(_lobby.scene.copy_button.visible).is_false()
+
+
+## What happened while the join was still being set up is not overwritten.
+func test_a_finished_join_keeps_a_newer_message() -> void:
+	_in_a_ready_room(PRIVATE, NetworkManager.Mode.ONLINE_CLIENT)
+	_lobby.pick(SMALL)
+	_lobby.scene._on_join_finished(OK)
+	assert_str(_lobby.status()).is_equal(_own_problem())
+
+	var message := _leave_by("mismatch")
+	_lobby.scene._on_join_finished(ERR_CANT_CONNECT)
+	_assert_lobby_open(message)
+
+	_lobby.scene.status_label.text = tr("STR_ONLINE_CONNECTING_RELAY")
+	_lobby.scene._on_join_finished(ERR_CANT_CONNECT)
+	_assert_lobby_open(tr("STR_ONLINE_CONNECT_FAILED_FMT") % ERR_CANT_CONNECT)
+
+
 ## LAN and private matches have no format: a card a format bans is fine.
 func test_no_format_means_no_ban_list(path: String, mode: int,
 		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
@@ -232,6 +321,42 @@ func _join(path: String, mode: int) -> void:
 	_lobby = LobbySetup.new(self, path)
 	_lobby.connect_as(mode as NetworkManager.Mode)
 	_lobby.decks._rpc_deck_states(DeckCheck.State.NONE, DeckCheck.State.LEGAL)
+
+
+## Connected, controls locked, both decks legal.
+func _in_a_ready_room(path: String, mode: int) -> void:
+	if mode in [NetworkManager.Mode.HOST, NetworkManager.Mode.ONLINE_HOST]:
+		_host(path, mode)
+		_receive(Decks.legal())
+	else:
+		_join(path, mode)
+		_lobby.pick(LEGAL)
+		_lobby.scene._set_buttons_locked(true)
+
+
+## Take one way out of the room; returns the message it shows.
+func _leave_by(way: String) -> String:
+	var scene := _lobby.scene
+	match way:
+		"left":
+			NetworkManager.opponent_connected = false
+			scene._on_player_disconnected(2)
+			return tr("STR_LAN_OPPONENT_DISCONNECTED")
+		"mismatch":
+			scene._on_version_mismatch("1", "2")
+			return tr("STR_LAN_VERSION_MISMATCH_FMT") % ["1", "2"]
+		"failed":
+			scene._on_connection_failed()
+			return tr("STR_LAN_CONNECTION_FAILED_RETRY") if "ip_edit" in scene \
+					else tr("STR_ONLINE_CONNECTION_FAILED_RETRY")
+	fail("no such way out: %s" % way)
+	return ""
+
+
+func _assert_lobby_open(message: String) -> void:
+	assert_str(_lobby.status()).is_equal(message)
+	assert_array(_locks()).not_contains([true])
+	assert_bool(_lobby.scene.start_button.visible).is_false()
 
 
 func _receive(payload: Dictionary) -> void:

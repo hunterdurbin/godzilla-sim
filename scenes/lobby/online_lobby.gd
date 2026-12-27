@@ -75,16 +75,15 @@ func _on_host_pressed() -> void:
 		return
 
 	_set_buttons_locked(true)
+	_show_code("")
 	status_label.text = tr("STR_ONLINE_CONNECTING_RELAY")
 
 	var err := await NetworkManager.host_online()
 	if err != OK:
-		status_label.text = tr("STR_ONLINE_RELAY_FAILED_FMT") % err
-		_set_buttons_locked(false)
+		_open_lobby(tr("STR_ONLINE_RELAY_FAILED_FMT") % err)
 		return
 
-	code_label.text = NetworkManager.get_game_code()
-	copy_button.visible = true
+	_show_code(NetworkManager.get_game_code())
 
 	# Register the already-selected deck now that we know we're the host
 	_on_deck_selected(deck_select.current_selection)
@@ -105,15 +104,20 @@ func _on_join_pressed() -> void:
 		return
 
 	_set_buttons_locked(true)
+	_show_code("")
 	status_label.text = tr("STR_ONLINE_CONNECTING_RELAY")
 
-	var err := await NetworkManager.join_online(code)
-	if err != OK:
-		status_label.text = tr("STR_ONLINE_CONNECT_FAILED_FMT") % err
-		_set_buttons_locked(false)
-		return
+	_on_join_finished(await NetworkManager.join_online(code))
 
-	status_label.text = tr("STR_ONLINE_CONNECTING_HOST")
+
+## A message newer than the join's own (connected, a refused deck, a version
+## mismatch) stays.
+func _on_join_finished(err: Error) -> void:
+	var newer := status_label.text != tr("STR_ONLINE_CONNECTING_RELAY")
+	if err != OK:
+		_open_lobby(status_label.text if newer else tr("STR_ONLINE_CONNECT_FAILED_FMT") % err)
+	elif not newer:
+		status_label.text = tr("STR_ONLINE_CONNECTING_HOST")
 
 
 func _on_deck_selected(deck_name: String) -> void:
@@ -143,15 +147,25 @@ func _on_player_connected(_peer_id: int) -> void:
 
 
 func _on_player_disconnected(_peer_id: int) -> void:
-	decks.opponent_left()
 	if _version_mismatch_shown:
-		return
-	if not NetworkManager.version_verified:
-		status_label.text = tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
-	else:
-		status_label.text = tr("STR_LAN_OPPONENT_DISCONNECTED")
+		return # the lobby is open already, and keeps saying why
+	_open_lobby(tr("STR_LAN_OPPONENT_DISCONNECTED") if NetworkManager.version_verified
+			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION)
+
+
+## Out of the room (or never in it), whatever the way: `message` says which,
+## and Host and Join are open again.
+func _open_lobby(message: String) -> void:
+	decks.opponent_left()
 	_set_buttons_locked(false)
 	start_button.visible = false
+	status_label.text = message
+
+
+## The room's code to share, "" when there is no room of ours.
+func _show_code(code: String) -> void:
+	code_label.text = code
+	copy_button.visible = not code.is_empty()
 
 
 func _on_start_pressed() -> void:
@@ -252,18 +266,21 @@ func _on_server_error(code: String) -> void:
 # --- Shared ---
 
 func _on_connection_failed() -> void:
-	status_label.text = tr("STR_ONLINE_CONNECTION_FAILED_RETRY")
-	_set_buttons_locked(false)
+	_open_lobby(tr("STR_ONLINE_CONNECTION_FAILED_RETRY"))
+	_show_code("")
 
 
 func _on_version_mismatch(local_version: String, remote_version: String) -> void:
 	_version_mismatch_shown = true
-	status_label.text = tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_version, remote_version]
-	_set_buttons_locked(false)
-	start_button.visible = false
+	_open_lobby(tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_version, remote_version])
+	_show_code("")
 
 
+## Host, Join and the code field, locked from Host or Join on. Entering a room
+## forgets an earlier version mismatch.
 func _set_buttons_locked(locked: bool) -> void:
+	if locked:
+		_version_mismatch_shown = false
 	host_button.disabled = locked
 	join_button.disabled = locked
 	code_edit.editable = not locked
