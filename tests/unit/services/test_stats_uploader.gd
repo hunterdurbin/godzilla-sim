@@ -4,6 +4,7 @@ extends GdUnitTestSuite
 ## reason the game can end with (hunterdurbin/godzilla-sim-issue-tracker#348).
 
 const UploaderScript := preload("res://scripts/services/stats_uploader.gd")
+const States := preload("res://tests/fixtures/states.gd")
 const REASON_PREFIX := "STR_LOG_REASON_"
 
 ## Win reason -> wire value. A reason without a short name is sent as its key.
@@ -45,3 +46,25 @@ func test_the_table_lists_every_reason_in_the_strings_file() -> void:
 	assert_array(found) \
 			.override_failure_message("every STR_LOG_REASON_* in strings.csv needs a row in EXPECTED (its /game-results win_condition)") \
 			.contains_exactly_in_any_order(EXPECTED.keys())
+
+
+## The payload takes the format, the visibility, the reporter and the decks
+## from the report's details alone.
+func test_the_payload_reads_its_details() -> void:
+	var state := States.make_table(2)
+	var uploader: Node = auto_free(UploaderScript.new())
+	var monster := {"id": "EBP01-001_0_0", "card_number": "EBP01-001"}
+	var payload: Dictionary = uploader._build_payload(state, 1, "STR_LOG_REASON_INVASION_VICTORY", 0,
+			[10, 20] as Array[int], 30, false, {
+				"format": "", "is_public": true, "reporter": "host", "deck_names": ["One", "Two"],
+				"decklists": [{"main_entries": [{"card_number": "EBP01-044", "quantity": 4}],
+						"monster_deck": [monster, monster]}, null]})
+
+	assert_str(payload["game_mode"]).is_equal(FormatValidator.normalize_format_id("rumble_west"))
+	assert_bool(payload["is_public"]).is_true()
+	assert_str(payload["reporter"]).is_equal("host")
+	assert_str(payload["players"][1]["deck_name"]).is_equal("Two")
+	assert_dict(payload["players"][0]["decklist_json"]).is_equal({
+			"monster": [{"quantity": 2, "card_number": "EBP01-001"}],
+			"main": [{"card_number": "EBP01-044", "quantity": 4}]})
+	assert_dict(payload["players"][1]["decklist_json"]).is_equal({"monster": [], "main": []})

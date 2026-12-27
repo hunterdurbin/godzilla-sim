@@ -43,12 +43,6 @@ class HandoverBoard extends ClaimWin.StubBoard:
 		rematches += 1
 
 
-## A recorder that keeps no file.
-class NoFileRecorder extends ReplayRecorder:
-	func save() -> String:
-		return ""
-
-
 var _board: HandoverBoard
 var _session: GameSession
 var _sync: WireSync
@@ -85,10 +79,11 @@ func before_test() -> void:
 	_board.reconnect = _reconnect
 	_reconnect.overlay = ColorRect.new()
 	_board.add_child(_reconnect.overlay)
+	_host.match_ended.connect(_end_game.on_match_ended)
 	_host.rematch_declined_by.connect(_end_game.on_opponent_declined.unbind(1))
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	NetworkManager.opponent_connected = true
-	_start(func() -> void: _host.prepare(SessionConfig.new()))
+	_host.prepare(SessionConfig.new())
 
 
 func after_test() -> void:
@@ -98,16 +93,8 @@ func after_test() -> void:
 	_board.free()
 
 
-## Builds a match through `build` and swaps in a recorder that keeps no file.
-func _start(build: Callable) -> void:
-	build.call()
-	_end_game.stats_uploaded = true # no upload from a unit test
-	_session.replay_recorder = NoFileRecorder.new()
-	_session.setup_replay_recorder()
-
-
 func _next_match() -> void:
-	_start(func() -> void: _host.prepare_restart(SessionConfig.new()))
+	_host.prepare_restart(SessionConfig.new())
 
 
 func _end_match() -> void:

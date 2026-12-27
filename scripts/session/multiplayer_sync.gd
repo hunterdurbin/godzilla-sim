@@ -228,10 +228,6 @@ func flights_for(viewer_id: int) -> Array[Dictionary]:
 	return out
 
 
-func has_pending_logs() -> bool:
-	return not pending_log_tokens.is_empty()
-
-
 ## Host: drop whatever is buffered for the next broadcast (dedicated-server
 ## rematch, before the new match's first broadcast).
 func clear_broadcast_buffers() -> void:

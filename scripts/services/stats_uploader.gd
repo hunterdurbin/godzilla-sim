@@ -5,9 +5,10 @@ const API_BASE := "https://api.godzillatcg.com"
 const ENDPOINT := "/game-results"
 
 
-## `overrides` lets the dedicated server supply per-room context instead of
-## the NetworkManager/DecklistManager singletons (which are per-process):
-## {format, is_public, reporter, deck_names: [..], decklists: [{monster, main}, ..]}
+## `details` is what the game state does not hold:
+## {format, is_public, reporter, deck_names, decklists}, the last two one per
+## seat as SessionConfig keeps them. No NetworkManager / DecklistManager read
+## stands in for it: they are per process, a dedicated server's rooms are not.
 func upload_game_result(
 	game_state: GameState,
 	winner_id: int,
@@ -16,9 +17,9 @@ func upload_game_result(
 	elapsed_times: Array[int],
 	total_elapsed_ms: int,
 	is_disconnect: bool,
-	overrides: Dictionary = {},
+	details: Dictionary,
 ) -> void:
-	var payload := _build_payload(game_state, winner_id, reason, first_player_id, elapsed_times, total_elapsed_ms, is_disconnect, overrides)
+	var payload := _build_payload(game_state, winner_id, reason, first_player_id, elapsed_times, total_elapsed_ms, is_disconnect, details)
 	var json_str := JSON.stringify(payload)
 	print("[StatsUploader] Uploading game result (%d bytes)..." % json_str.length())
 	_post(json_str)
@@ -63,9 +64,9 @@ func _build_payload(
 	elapsed_times: Array[int],
 	total_elapsed_ms: int,
 	is_disconnect: bool,
-	overrides: Dictionary = {},
+	details: Dictionary,
 ) -> Dictionary:
-	var gm: String = overrides.get("format", NetworkManager.format)
+	var gm: String = details["format"]
 	if gm.is_empty():
 		gm = "rumble_west"
 	gm = FormatValidator.normalize_format_id(gm)
@@ -76,20 +77,20 @@ func _build_payload(
 		# (outside this repo) names the format `game_mode`; keep the wire key
 		# (hunterdurbin/godzilla-sim-issue-tracker#214).
 		"game_mode": gm,
-		"is_public": overrides.get("is_public", NetworkManager.is_public_room),
+		"is_public": details["is_public"],
 		"winner": winner_id,
 		"win_condition": _normalize_win_condition(reason, is_disconnect),
 		"turn_count": game_state.turn_number,
 		"starting_player": first_player_id,
 		"is_disconnect": is_disconnect,
 		"elapsed_time_ms": total_elapsed_ms,
-		"reporter": overrides.get("reporter", "host" if NetworkManager.is_host() else "client"),
+		"reporter": details["reporter"],
 		"players": [],
 	}
 
 	for i in range(2):
 		var ps: PlayerState = game_state.players[i]
-		payload["players"].append(_build_player_data(i, ps, game_state, elapsed_times, overrides))
+		payload["players"].append(_build_player_data(i, ps, game_state, elapsed_times, details))
 
 	return payload
 
@@ -99,7 +100,7 @@ func _build_player_data(
 	ps: PlayerState,
 	game_state: GameState,
 	elapsed_times: Array[int],
-	overrides: Dictionary = {},
+	details: Dictionary,
 ) -> Dictionary:
 	# Build zone card stacks
 	var zones_data: Array[Dictionary] = []
@@ -127,8 +128,8 @@ func _build_player_data(
 	return {
 		"player_index": player_index,
 		"player_name": game_state.player_names[player_index],
-		"deck_name": overrides.get("deck_names", [])[player_index] if overrides.has("deck_names") else DecklistManager.get_player_deck_name(player_index),
-		"decklist_json": overrides.get("decklists", [])[player_index] if overrides.has("decklists") else _get_decklist(player_index),
+		"deck_name": str(details["deck_names"][player_index]),
+		"decklist_json": _decklist_entries(details["decklists"][player_index]),
 		"elapsed_time_ms": elapsed_times[player_index] if player_index < elapsed_times.size() else 0,
 		"final_monster_zone": ps.monster_zone,
 		"final_rage": ps.rage,
@@ -142,13 +143,14 @@ func _build_player_data(
 	}
 
 
-func _get_decklist(player_id: int) -> Dictionary:
-	var deck_data = DecklistManager._player_decks[player_id]
-	if deck_data == null:
+## A SessionConfig decklist ({main_entries, monster_deck}, or null for a seat
+## with none) as entries.
+func _decklist_entries(decklist: Variant) -> Dictionary:
+	if decklist == null:
 		return {"monster": [], "main": []}
 	return {
-		"monster": _entries_from_monster_deck(deck_data["monster_deck"]),
-		"main": deck_data["main_entries"],
+		"monster": _entries_from_monster_deck(decklist.get("monster_deck", [])),
+		"main": decklist.get("main_entries", []),
 	}
 
 

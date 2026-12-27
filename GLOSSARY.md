@@ -358,8 +358,9 @@ match, flips for the first player, and sends each event addressed to a seat
 (the action prompt, an advance confirmation, a cancelled play, the first-player
 choice) to the screen that plays that seat: over the network for a remote
 player, to the host's own board for a seat played there, and to nobody for a
-bot or a lesson's scripted seat. The host's board only shows what it hands
-to the seats played there (ADR 0014).
+bot or a lesson's scripted seat. When the match ends it sends the result,
+keeps the replay and reports the match before the board hears of it. The
+host's board only shows what it hands to the seats played there (ADR 0014).
 _Avoid_: Host board (for the flow), game driver, match runner
 
 **Remote prompt**:

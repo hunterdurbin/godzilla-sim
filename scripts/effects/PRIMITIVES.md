@@ -43,7 +43,7 @@ Primitives for the common intents:
 | "play / put into play / place … and activate a strategy card" (from deck, discard or hand; 5.9.1 activate = play) | `play_strategy_from_effect` (refuses while the opponent locks strategy plays, EBP02-070 / Q354, and the card remains where it was: choose a hand or discard card with `choose_hand_card` / `choose_discard_card`, not `take_hand_card` / `search_discard`; a `search_deck` card goes back into the deck) |
 | "place a card from your strategy zone under <card>" | `move_strategy_card_under_zone` |
 | "place <battle cards in your zones> underneath this card, keeping them stacked" (a strategy card; neither a Move nor a Leave — GLOSSARY: Place under a strategy card) | `place_battle_cards_under_strategy` (stacks kept in `PlayerState.stacks_under_strategy`, keyed by the strategy card's instance id; public, saved and synced) |
-| "play each battle card underneath it, keeping them stacked (you choose the zones)" | `play_stacks_under_strategy` (`EnterZone.enter_stack`: rule legality only, the top card's required zones included; its <Enter> fires; a stack with no legal zone goes to the discard pile) |
+| "play each battle card underneath it, keeping them stacked (you choose the zones)" | `play_stacks_under_strategy` (`EnterZone.enter_stack`: rule legality only, the top card's own play condition and required zones included; its <Enter> fires; a stack with no legal zone goes to the discard pile) |
 | "you have N strategy zones" | `ensure_strategy_zone_count` |
 | "move your monster" | `advance_monster_to_zone`, `retreat_monster_to_zone`, `teleport_monster` |
 | "reduce <player>'s <Rage> by N" (the effect controller is the reducer — prevention judges it, docs/adr/0008; a Rage floor stops it) | `reduce_rage` |

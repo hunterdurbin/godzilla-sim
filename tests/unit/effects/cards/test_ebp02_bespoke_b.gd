@@ -8,6 +8,16 @@ const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
 
+const ALL_ZONES_BLOCKED := "test://all_zones_blocked"
+
+
+## Opponent card: p0 can play battle cards in no zone.
+class AllZonesBlocked:
+	extends CardEffect
+
+	func get_blocked_opponent_zones(_ctx: EffectContext) -> Array[int]:
+		return [0, 1, 2, 3, 4, 5, 6, 7]
+
 
 func _session(state: GameState) -> Dictionary:
 	var session := States.make_session(state)
@@ -19,6 +29,13 @@ func _session(state: GameState) -> Dictionary:
 ## bare template id — PlayerState.count_zone_tokens_by_id relies on that).
 static func _token(token_id: String) -> Dictionary:
 	return CardData.get_card_by_id(token_id).duplicate(true)
+
+
+## p1's options: SpaceGodzilla in zone 8 with 3 Crystals, so p0 can't play
+## battle cards in zones 3 and 8 (EBP02-055; Q269, Q270).
+static func _space_godzilla() -> Dictionary:
+	return {"current_monster": Real.instance("EBP02-055"), "monster_zone": 8, "zone_cards": {
+		0: Real.instance("EBP02-T03", 0), 1: Real.instance("EBP02-T03", 1), 3: Real.instance("EBP02-T03", 2)}}
 
 
 # --- EBP02-042: enter: discard KG/Megalon card → opp -2 rage; end start: +1 rage if opp in 1-5 ---
@@ -1102,6 +1119,42 @@ func test_ebp02_077_just_mills_when_no_godzilla_is_hit() -> void:
 	assert_int(input.count_calls("select_zone")).is_equal(0)
 
 
+func test_ebp02_077_offers_the_token_only_the_legal_zones() -> void:
+	var state := States.make_state({"p0": {
+		"zone_cards": {4: Real.instance("EBP02-077")},
+		"main_deck": [Cards.battle(2, 2000, "GOJI", [CardEnums.CardTrait.GODZILLA]), Cards.battle(2, 2000, "N1")],
+	}, "p1": _space_godzilla()})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [5]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.MAIN)
+	await handler.check_timing.resolve()
+
+	var zones: Array = input.calls_of("select_zone")
+	assert_array(zones.map(func(c: Dictionary) -> Array: return c["valid"])).is_equal([[1, 3, 4, 5, 6]])
+	assert_str(CardUtils.base_id(state.players[0].get_zone_top_card(5))).is_equal("EBP02-T04")
+
+
+func test_ebp02_077_asks_for_no_zone_when_none_is_legal() -> void:
+	var state := States.make_state({"p0": {
+		"zone_cards": {4: Real.instance("EBP02-077")},
+		"main_deck": [Cards.battle(2, 2000, "GOJI", [CardEnums.CardTrait.GODZILLA]), Cards.battle(2, 2000, "N1")],
+	}})
+	state.players[1].current_monster["effect_script"] = ALL_ZONES_BLOCKED
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+	handler.registry.register_for_test(ALL_ZONES_BLOCKED, AllZonesBlocked.new(), ["get_blocked_opponent_zones"])
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.MAIN)
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_array(state.players[0].get_battle_card_zone_indices()).is_empty()
+
+
 # --- EBP02-078: enter in opp monster column → reveal 2, keep rank<=5 battle cards ---
 
 
@@ -1292,3 +1345,59 @@ func test_ebp02_t04_banishes_itself_even_without_a_chibi_godzilla() -> void:
 	assert_bool(p0.zone_has_cards(4)).is_false()
 	assert_int(p0.discard_pile.size()).is_equal(1)
 	assert_int(input.count_calls("select_zone")).is_equal(0)
+
+
+func test_ebp02_t04_offers_only_the_legal_zones() -> void:
+	var chibi := Real.instance("EBP02-077")
+	var state := States.make_state({"p0": {"zone_cards": {4: _token("EBP02-T04")}}, "p1": _space_godzilla()})
+	state.players[0].add_to_discard(chibi)
+	state.current_phase = CardEnums.GamePhase.END
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [5]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
+	await handler.check_timing.resolve()
+
+	var zones: Array = input.calls_of("select_zone")
+	assert_array(zones.map(func(c: Dictionary) -> Array: return c["valid"])).is_equal([[1, 3, 4, 5, 6]])
+	assert_dict(state.players[0].get_zone_top_card(5)).is_equal(chibi)
+
+
+func test_ebp02_t04_leaves_chibi_godzilla_in_the_discard_pile_when_no_zone_is_legal() -> void:
+	var chibi := Real.instance("EBP02-077")
+	var state := States.make_state({"p0": {"zone_cards": {4: _token("EBP02-T04")}}})
+	state.players[0].add_to_discard(chibi)
+	state.players[1].current_monster["effect_script"] = ALL_ZONES_BLOCKED
+	state.current_phase = CardEnums.GamePhase.END
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+	handler.registry.register_for_test(ALL_ZONES_BLOCKED, AllZonesBlocked.new(), ["get_blocked_opponent_zones"])
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_array(state.players[0].discard_pile).contains_exactly([chibi])
+	assert_array(state.players[0].get_battle_card_zone_indices()).is_empty()
+
+
+func test_ebp02_t04_does_not_offer_a_monster_card_named_chibi_godzilla() -> void:
+	# "play 1 battle card named “Chibi Godzilla”": the promo monsters share the name.
+	var monster := Cards.monster(1, 5000, [], "PROMO")
+	monster["name"] = "Chibi Godzilla"
+	var state := States.make_state({"p0": {"zone_cards": {4: _token("EBP02-T04")}}})
+	state.players[0].add_to_discard(monster)
+	state.current_phase = CardEnums.GamePhase.END
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
+	await handler.check_timing.resolve()
+
+	assert_array(input.calls_of("search_cards").map(func(c: Dictionary) -> Array: return c["matching"])).is_equal([[]])
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_array(state.players[0].discard_pile).contains_exactly([monster])

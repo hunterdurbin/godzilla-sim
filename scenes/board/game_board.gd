@@ -324,11 +324,13 @@ func _ready() -> void:
 		# first player; the board redraws and keeps its own wiring
 		# (_connect_match_signals, on every match the session builds).
 		var host := session.host_match(GameBoardLocalSeats.new(self),
-				func(_seat: int) -> bool: return false) # the claimant's opponent hosts: never
+				func(_seat: int) -> bool: return false, # the claimant's opponent hosts: never
+				stats_report_details)
 		host.log_message.connect(log_chat.append_message)
 		host.match_changed.connect(_on_match_changed)
 		host.first_player_decided.connect(_on_first_player_decided)
 		host.match_resumed.connect(_on_match_resumed)
+		host.match_ended.connect(end_game.on_match_ended)
 		host.rematch_asked.connect(end_game.on_rematch_asked)
 		host.rematch_declined_by.connect(end_game.on_opponent_declined.unbind(1))
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
@@ -499,6 +501,14 @@ func _on_first_player_decided(_first: int) -> void:
 		_first_player.finish()
 	_apply_gradients_and_sync()
 	play_start_sounds(StartMoment.DECIDED)
+
+
+## This board's part of the stats report (MatchHost's stats details): only a
+## relay host reports its match, {} for any other.
+static func stats_report_details() -> Dictionary:
+	if NetworkManager.mode != NetworkManager.Mode.ONLINE_HOST:
+		return {}
+	return {"is_public": NetworkManager.is_public_room, "reporter": "host"}
 
 
 ## The match is over on this screen (EndGameController.end_shown): a

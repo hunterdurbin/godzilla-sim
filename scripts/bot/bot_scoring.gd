@@ -229,7 +229,7 @@ func _hand_unlock_count(card: Dictionary, player: PlayerState, opponent: PlayerS
 		if delta >= 0:
 			continue
 		var rank: int = int(other.get("rank", 99)) + q.get_play_rank_modifier(pid, other)
-		if rank + delta <= opponent.monster_zone and q.can_card_be_played(pid, other) \
+		if rank + delta <= opponent.monster_zone \
 				and not EnterZone.rule_legal_zones(q, player, other).is_empty():
 			count += 1
 	return count

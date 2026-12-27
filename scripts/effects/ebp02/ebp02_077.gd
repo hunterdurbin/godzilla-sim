@@ -9,8 +9,12 @@ extends CardEffect
 ##
 ## Tested: Yes
 ## Known issues: None
-## Edge cases: None
-## Rules: None
+## Edge cases: No legal zone: this card is still destroyed, no token is played.
+## Rules: Q279 "Q: Is this effect mandatory? A: Yes, it is mandatory. However,
+##   if the discarded card is not 《Godzilla》, nothing happens." Q280 "Q: Must it
+##   be played into the same zone it was previously in? A: No. You may play it
+##   in a different zone." A zone the opponent blocks is not offered: Q269
+##   (EBP02-055) "In general, “cannot” takes priority."
 ## Interactions: None
 ## Implementation notes: None
 
@@ -38,13 +42,11 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# <Destroy> this card.
 	await ctx.effect_handler.destroy_zones(ctx.owner, [zone_idx])
 
-	# Player picks any non-monster zone for the token (defaults to the now-
-	# empty zone if no UI is wired up).
-	var monster_idx: int = ctx.owner.monster_zone - 1
-	var valid_zones: Array[int] = []
-	for i in range(8):
-		if i != monster_idx:
-			valid_zones.append(i)
+	# Player picks any legal zone for the token (defaults to the now-empty
+	# zone if no UI is wired up).
+	var valid_zones: Array[int] = ctx.effect_handler.legal_play_zones(ctx.owner.player_id, {})
+	if valid_zones.is_empty():
+		return
 	var target_zone: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, valid_zones,
 		tr("STR_EFF_EBP02_T04_PROMPT"), false, "EBP02-T04")
