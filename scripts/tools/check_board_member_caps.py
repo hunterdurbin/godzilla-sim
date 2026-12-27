@@ -47,7 +47,7 @@ CAPS = {
     "scenes/board/modules/action_offers.gd": 25,
     "scenes/board/modules/mobile_chat_bar.gd": 2,
     "scenes/board/modules/mobile_fab.gd": 9,
-    "scenes/board/modules/mobile_safe_area.gd": 1,
+    "scenes/board/modules/mobile_safe_area.gd": 0,
     "scenes/board/modules/mobile_trays.gd": 3,
 }
 

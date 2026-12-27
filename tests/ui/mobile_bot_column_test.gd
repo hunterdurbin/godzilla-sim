@@ -9,8 +9,8 @@ extends Node
 ## notch. Below 16:9 the drawn boards keep clear of the whole corner in every
 ## board view, the opponent hand buttons and the deck pick included, both
 ## boards and both hands stay centred on one line, and the slots of your
-## discard pile and monster deck keep clear of the buttons beside them, so far
-## as that costs next to no board size (hunterdurbin/godzilla-sim-issue-tracker#389).
+## discard pile and monster deck keep clear of the buttons beside them
+## (hunterdurbin/godzilla-sim-issue-tracker#389).
 ## At 16:9 and wider the boards stand where they did before that change
 ## (WIDE_BOARDS). A controller walks down the column and A works the toggle.
 ##
@@ -18,10 +18,12 @@ extends Node
 ##   tests/ui/run_ui_tests.sh <godot> MobileBotColumnTest
 
 const SettingsOverride := preload("res://tests/ui/settings_override.gd")
+const ReportedScreen := preload("res://tests/ui/reported_screen.gd")
 
-## 16:9, 16:10, 4:3, 19.5:9, 20:9, 21:9.
+## 16:9, 16:10, 4:3, 6:5 (an unfolded phone), square, 19.5:9, 20:9, 21:9.
 const CANVASES: Array[Vector2i] = [
 	Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1280, 960),
+	Vector2i(1280, 1067), Vector2i(1280, 1280),
 	Vector2i(1560, 720), Vector2i(1600, 720), Vector2i(1680, 720),
 ]
 ## Safe-area insets (left, top, right, bottom) tried on the narrow canvases: a
@@ -38,7 +40,7 @@ const WIDE_BOARDS: Array[Array] = [
 ## the canvas's middle, and the deck pick's width.
 const WIDE_STACK_LEFT := -575.0
 const WIDE_PICK_W := 240.0
-## Your board at 4:3 enlarged: what it gives up at most (1.7%).
+## Your board's share enlarged at 16:10 and 4:3: it gives up 1.7% at most.
 const ENLARGED_SHARE := 0.62
 const LEAST_ENLARGED_SHARE := 0.61
 
@@ -81,15 +83,45 @@ func _ready() -> void:
 			await _check_pick_without_save(board)
 		board.queue_free()
 		await _tick(5)
+	TranslationServer.set_locale("en")
+	for insets: Vector4 in [Vector4.ZERO, NARROW_INSETS[0], NARROW_INSETS[2]]:
+		await _check_reported_screen(insets)
 	TranslationServer.set_locale(locale)
 	SettingsOverride.restore(settings)
 	print("MOBILE_BOT_COLUMN_TEST_PASS")
 	AppQuit.quit(get_tree())
 
 
-func _boot() -> Node:
+## A 4:3 display that reports `insets` itself, as a tablet does: the boards
+## stand clear once the layout has asked it again, after a resize and in every
+## frame between.
+func _check_reported_screen(insets: Vector4) -> void:
+	get_window().content_scale_size = CANVASES[2]
+	var board: Node = await _boot(insets)
+	await _deal(board)
+	await get_tree().create_timer(0.5).timeout # past the layout's 0.2 s retry
+	var what := "a 4:3 display with insets %s" % insets
+	await _check_views(board, what, false)
+	board.mobile.view_toggle_button().pressed.emit() # the opponent's board enlarged
+	await _tick(8)
+	for canvas: Vector2i in [CANVASES[3], CANVASES[2]]:
+		get_window().content_scale_size = canvas
+		for frame in range(4):
+			await _tick(1) # on to the next frame: what stands now is what the last one drew
+			_check_narrow(board, 1, "%s, resized to %s, frame %d" % [what, canvas, frame])
+	get_window().content_scale_size = CANVASES[0]
+	board.queue_free()
+	await _tick(5)
+
+
+## `reported` (the insets of a display to stand in): none for headless's own.
+func _boot(reported: Variant = null) -> Node:
 	NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
 	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
+	if reported != null:
+		var area: Node = board.find_child("MobileSafeArea", true, false)
+		area.set_script(ReportedScreen)
+		area.insets = reported
 	add_child(board)
 	await _tick(40)
 	assert(board.mobile.is_mobile_layout, "board did not apply the mobile layout")
@@ -224,15 +256,16 @@ func _check_narrow(board: Node, view: int, what: String) -> void:
 		assert(absf(hand.global_position.x + card.size.x * card.scale.x / 2.0 - middle) < 1.5,
 				"%s: seat %d's hand is not over the boards' middle %s" % [what, seat, middle])
 	var share := own.size.y / (own.size.y + opponent.size.y)
-	if view == 0:
+	var screen: Vector2 = board.get_viewport().get_visible_rect().size
+	var notched: bool = board.mobile.safe_area.right > 0.0
+	if view == 0 and screen.x > screen.y * 1.3 and not notched:
 		assert(share > LEAST_ENLARGED_SHARE - 0.002 and share < ENLARGED_SHARE + 0.002,
 				"%s: your board enlarged has %s of the height" % [what, share])
 	elif view == 1:
-		assert(opponent.size.x > own.size.x * 1.1, "%s: the opponent's board is hardly enlarged: %s, yours %s" % [
+		assert(opponent.size.x > own.size.x * 1.05, "%s: the opponent's board is hardly enlarged: %s, yours %s" % [
 				what, opponent, own])
-	var screen: Vector2 = board.get_viewport().get_visible_rect().size
-	if board.mobile.safe_area.right > 0.0 and screen.x < screen.y * 1.5:
-		return # at 4:3 a notch each side leaves too little room for your board enlarged
+	elif view == 2:
+		assert(absf(opponent.size.x - own.size.x) < 2.5, "%s: balanced boards at %s and %s" % [what, opponent, own])
 	for slot: Control in [board.board_for(0).discard_display, board.board_for(0).monster_info_display]:
 		for button: Control in [board.btn_end_main, board.btn_confirm, board.btn_cancel, board.mobile.view_toggle_button()]:
 			assert(not slot.get_global_rect().intersects(button.get_global_rect()), "%s: %s at %s covers your %s at %s" % [

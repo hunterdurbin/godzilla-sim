@@ -46,12 +46,13 @@ const LOCAL_SHARE: Dictionary[MobileBoardView, float] = {
 	MobileBoardView.OPPONENT_ENLARGED: 0.38,
 	MobileBoardView.BALANCED: 0.5,
 }
-## How much of that share it gives up at most to clear the buttons beside it.
-const LOCAL_SHARE_SPARE := 0.01
 ## From a playmat's edge to its outer slots, over its width (PlayerBoard.tscn's
 ## MonsterInfo and DiscardInfo).
 const SLOT_INSET := 0.0237
 const BOARD_GAP := 4.0
+## The least gap your board's outer slots keep from the board-view button (left)
+## and from the action buttons (right).
+const SLOT_GAPS := Vector2(4.0, 2.4)
 ## The hand button stacks' width (the top-left column's too) and the
 ## board-view button's: both start at `left_edge` on a narrow screen.
 const HAND_STACK_W := 150.0
@@ -473,34 +474,46 @@ func left_edge() -> float:
 
 ## The enlarged / balanced split of the two boards; their labels scale with
 ## the heights it gives them (PlayerBoard, BoardTextScale). On a narrow screen
-## `fit_boards` moves both off the buttons (`board_shift`). Run as the layout
-## applies, on a view change and after the screen or its insets change; the
-## hands follow (BoardLayoutController.position_hands). A no-op before the
-## mobile layout has built the buttons.
+## `fit_boards` sizes them and moves both off the buttons (`board_shift`). Run
+## as the layout applies, on a view change and after the screen or its insets
+## change; the hands follow (BoardLayoutController.position_hands). A no-op
+## before the mobile layout has built the buttons. The only writer of the
+## boards' VBox: its insets and the shift go in together.
 func place_boards() -> void:
 	if _mobile_menu_btn == null or _mobile_view_toggle_btn == null:
 		return
-	var local_board: Control = _board.board_for(_table.viewer())
-	# Head-to-head only: an All Together table has no mobile layout.
-	var opponent_board: Control = _board.board_for(_table.head_to_head_opponent_seat())
+	var vbox := _board.get_node("VBoxContainer") as Control
+	vbox.offset_top = safe_area.top
+	var height := _boards_height()
 	var share: float = LOCAL_SHARE[_mobile_board_view]
+	var fit := BoardFit.new()
+	fit.local_share = share
 	board_shift = 0.0
 	var trim := 0.0
 	if is_narrow():
 		var screen_middle := get_viewport().get_visible_rect().size.x / 2.0
-		var fit := fit_boards(_boards_height(), share, screen_middle,
+		fit = fit_boards(height, share, screen_middle,
 				Vector2(left_edge() + HAND_STACK_W, _mobile_menu_btn.global_position.x),
 				Vector2(left_edge() + VIEW_TOGGLE_W, _board.btn_end_main.global_position.x))
-		share = fit.x
-		board_shift = fit.y - screen_middle
+		board_shift = fit.middle - screen_middle
 		# The boards are centred in the VBox, between the side insets: cutting
 		# twice the distance off one side of it moves them.
-		trim = 2.0 * (fit.y - screen_middle) - safe_area.left + safe_area.right
-	local_board.size_flags_stretch_ratio = share
-	opponent_board.size_flags_stretch_ratio = 1.0 - share
-	var vbox := _board.get_node("VBoxContainer") as Control
+		trim = 2.0 * board_shift - safe_area.left + safe_area.right
 	vbox.offset_left = safe_area.left + maxf(0.0, trim)
 	vbox.offset_right = -safe_area.right + minf(0.0, trim)
+	# In whole pixels: the column drops what is left of two part ones.
+	var local_height := ceilf(fit.local_share * height)
+	# Head-to-head only: an All Together table has no mobile layout.
+	_size_board(_board.board_for(_table.viewer()), local_height, fit.local_width)
+	_size_board(_board.board_for(_table.head_to_head_opponent_seat()), height - local_height, fit.opponent_width)
+
+
+## `height` of the boards' for `board`, drawn no wider than `width` (0: as wide
+## as that height makes it).
+func _size_board(board: Control, height: float, width: float) -> void:
+	board.size_flags_stretch_ratio = height
+	board.custom_minimum_size.x = width
+	board.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if width > 0.0 else Control.SIZE_FILL
 
 
 ## The height the two boards share: the VBox's, less everything else in it.
@@ -513,24 +526,58 @@ func _boards_height() -> float:
 	return height
 
 
-## Where the boards go on a narrow screen, as (your board's share of `height`,
-## the x both are centred on), from the view's own `share` and the screen's
-## `middle`. The opponent's playmat stays between the x's of `opponent_room`,
-## giving height to yours when it is too wide for them. Your board's outer
-## slots stay between `slot_room`'s: it shifts left for the action buttons as
-## far as the board-view button lets it, and gives up LOCAL_SHARE_SPARE at
-## most. A shift is no larger than needed.
-static func fit_boards(height: float, share: float, middle: float, opponent_room: Vector2, slot_room: Vector2) -> Vector2:
+## Where `fit_boards` puts the boards: your board's share of their height, the
+## x both are centred on, and the width each is drawn at where that is less
+## than its height allows (0 where it is not).
+class BoardFit:
+	var local_share: float = 0.5
+	var middle: float = 0.0
+	var local_width: float = 0.0
+	var opponent_width: float = 0.0
+
+
+## Where the boards go on a narrow screen, from their `height` together, the
+## view's `share` of it for your board and the screen's `middle`. The
+## opponent's playmat stays between the x's of `opponent_room` and your outer
+## slots between `slot_room`'s; the height one board gives up goes to the
+## other. Where one centre line cannot serve both, the board the view does not
+## enlarge is drawn smaller (both, in the balanced view). A shift is no larger
+## than needed.
+static func fit_boards(height: float, share: float, middle: float, opponent_room: Vector2, slot_room: Vector2) -> BoardFit:
 	var full_width := height * PlayerBoardScript.VISIBLE_ASPECT
 	var room := opponent_room + Vector2(BOARD_GAP, -BOARD_GAP)
-	var slots := slot_room + Vector2(BOARD_GAP, -BOARD_GAP)
-	var slot_reach := 0.5 - SLOT_INSET
-	share = minf(share, maxf(share - LOCAL_SHARE_SPARE, (slots.y - slots.x) / (2.0 * slot_reach * full_width)))
-	share = maxf(share, 1.0 - (room.y - room.x) / full_width)
-	var local_reach := share * full_width * slot_reach
-	var x := minf(middle, maxf(slots.y - local_reach, slots.x + local_reach))
-	var opponent_reach := (1.0 - share) * full_width / 2.0
-	return Vector2(share, maxf(minf(x, room.y - opponent_reach), room.x + opponent_reach))
+	var slots := slot_room + Vector2(SLOT_GAPS.x, -SLOT_GAPS.y)
+	# From a board's middle to its edge, and to its outer slots, over its width.
+	const EDGE := 0.5
+	const SLOT := 0.5 - SLOT_INSET
+	var opponent_most := (room.y - room.x) / (2.0 * EDGE)
+	var local_most := (slots.y - slots.x) / (2.0 * SLOT)
+	# What both reaches may add up to with the corner column at one side and
+	# the action buttons at the other (or the menu and the board-view button).
+	var both := minf(slots.y - room.x, room.y - slots.x)
+
+	var local := share * full_width
+	var opponent := full_width - local
+	if is_equal_approx(share, 0.5):
+		local = minf(minf(local, both / (EDGE + SLOT)), minf(local_most, opponent_most))
+		opponent = local
+	elif share > 0.5:
+		local = minf(local, local_most)
+		opponent = minf(minf(full_width - local, opponent_most), (both - local * SLOT) / EDGE)
+	else:
+		opponent = minf(opponent, opponent_most)
+		local = minf(minf(full_width - opponent, local_most), (both - opponent * EDGE) / SLOT)
+
+	var fit := BoardFit.new()
+	fit.local_share = 1.0 - opponent / full_width
+	if local + opponent < full_width - 1.0:
+		fit.local_share = local / (local + opponent)
+		fit.local_width = local
+		fit.opponent_width = opponent
+	var reach := local * SLOT
+	var shifted := maxf(slot_room.y - BOARD_GAP - reach, minf(slots.x + reach, slots.y - reach))
+	fit.middle = maxf(minf(minf(middle, shifted), room.y - opponent * EDGE), room.x + opponent * EDGE)
+	return fit
 
 
 func _setup_mobile_view_toggle() -> void:

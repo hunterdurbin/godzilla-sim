@@ -62,7 +62,7 @@ main() {
 		"LessonPlaythroughTest|LESSON PLAYTHROUGH TEST: PASS|"
 		"LessonRunnerTeardownTest|LESSON RUNNER TEARDOWN: PASS|--verbose"
 		"LessonSelectPadNavTest|LESSON_SELECT_PAD_NAV_TEST_PASS|"
-		"MobileBotColumnTest|MOBILE_BOT_COLUMN_TEST_PASS|--quit-after 6000"
+		"MobileBotColumnTest|MOBILE_BOT_COLUMN_TEST_PASS|--quit-after 20000"
 		"MobileChromeTest|MOBILE_CHROME_TEST_PASS|--quit-after 6000"
 		"MobileEdgeMenuTest|MOBILE_EDGE_MENU_TEST_PASS|--quit-after 12000"
 		"PadElementKindsTest|PAD_ELEMENT_KINDS_PASS|--quit-after 12000"
