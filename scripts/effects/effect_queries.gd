@@ -98,6 +98,17 @@ func ability_triggers(card: Dictionary, event: TriggerEvent) -> bool:
 	return not gate.matches(card, event).is_empty()
 
 
+func triggers_on_discard_from_hand(player_id: int, card: Dictionary, cause_player_id: int) -> bool:
+	## Whether discarding `card` from `player_id`'s hand now would trigger its
+	## own on_discard_from_hand ability; `cause_player_id` controls the effect
+	## discarding it (-1 = a rule). The event the discard submits
+	## (TriggerDispatcher), asked as a planning question (ability_triggers).
+	## Not whether the ability then does something, nor the
+	## on_hand_card_discarded watchers.
+	return ability_triggers(card,
+			_view_event("on_discard_from_hand").for_master(player_id).caused_by(cause_player_id))
+
+
 func ability_filters_pass(card: Dictionary, event: TriggerEvent) -> bool:
 	## Whether one of `card`'s printed abilities on `event.method` passes its
 	## declared filters (static keys, <Awakening N> / <Dominate>, once per

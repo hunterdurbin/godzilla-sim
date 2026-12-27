@@ -1,0 +1,29 @@
+# Coverage deck: EBP01-042 Godzilla(2000), rank 3 — <Enter> with 5+ monster
+# cards in the discard pile, you may discard a card: the opponent's Rage -1;
+# the bot keeps the card while that would take nothing
+# (hunterdurbin/godzilla-sim-issue-tracker#391). cov_godzilla_2000.deck with
+# that card as its rank 3 monster, the ESD02 rank 4 one, and more monster
+# cards in the main deck to fill the discard pile.
+# Opponent: any that counters it or lets it rank up, e.g. ESD01 Starter;
+# cov_ebp05_red.deck adds EBP05-005's Rage floor.
+[monster deck]
+1 ESD02-001
+1 ESD02-002
+1 EBP01-042
+1 ESD02-004
+
+[main deck]
+3 ESD02-001
+3 EBP01-042
+3 ESD02-003
+4 ESD02-005
+3 ESD02-004
+4 ESD02-006
+4 ESD02-007
+4 ESD02-008
+4 ESD02-009
+4 ESD02-010
+4 ESD02-011
+4 ESD02-012
+2 ESD02-013
+4 ESD02-014

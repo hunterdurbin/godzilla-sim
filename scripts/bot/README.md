@@ -129,6 +129,21 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   to the opponent-zone pick / zone priority): EBP05-056 picks the Rodan
   whose column holds the most opponent cards; EBP05-057's zone mode
   centres where it destroys most (the count its mode choice uses).
+- `bot_wants_hand_card(owner, opponent, card, prompt, effect_handler)` — `false`
+  when the card's own optional discard (`select_hand_card` with allow_skip)
+  buys nothing (`BotPlayer.declines_hand_card`, live and in KAIJU rollouts).
+  The default, `true`, picks a card whenever one is valid. EBP01-042,
+  EBP02-042, EBP03-034 and ESD04-004 answer `false` while their Rage
+  reduction would take nothing (`opponent_rage_reducible_now`). On `false`
+  the bot declines, unless a valid card would play itself into an empty zone
+  (EBP03-067 Monster X): it discards that one
+  (`BotSelections.pick_triggering_discard`), never a combo-reserved card or
+  the last 2-step one. That takes the `plays_from_discard` tag, the engine's
+  gate (`EffectQueries.triggers_on_discard_from_hand`) and an empty zone among
+  `legal_play_zones`; any other payoff of a discard, `on_hand_card_discarded`
+  watchers included, counts as none. When a card asks for the zone to play
+  itself into, the bot takes an empty one if there is one
+  (`BotZonePicker.prefer_empty_for_self_play`).
 
 Card-play and rank-up scoring share one activation check
 (`BotScoring._unfulfilled_trigger_penalty`, config `use_activation_check`):

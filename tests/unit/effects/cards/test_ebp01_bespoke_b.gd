@@ -638,10 +638,28 @@ func test_ebp01_066_gains_2_rage_when_discarded_by_opponent_effect() -> void:
 	await handler.check_timing.resolve()
 
 	assert_int(state.players[0].rage).is_equal(2)
-	# NOTE: the script declares no caused_by_opponent gate, so
-	# it would ALSO fire for self/rules-caused discards, contradicting the card
-	# text ("by your opponent's effect"). Reported as a suspected bug; the
-	# negative case is intentionally not asserted here.
+
+
+func test_ebp01_066_gains_no_rage_when_discarded_by_your_own_effect_or_a_rule() -> void:
+	# 相手の効果でこれを手札から捨てた時 — "discarded from your hand by your
+	# opponent's effect" only.
+	for own_effect: bool in [true, false]:
+		var card := Real.instance("EBP01-066")
+		var state := States.make_state({"p0": {"hand": [card]}})
+		var s := _session(state)
+		var handler: EffectHandler = s["effect_handler"]
+		if own_effect:
+			await handler.check_timing.run_effect(0, {"id": "OWN-FX", "name": "Own Effect"},
+					handler.discard_hand_to.bind(0, 0))
+		else:
+			state.players[0].hand.clear()
+			state.players[0].discard_pile.append(card)
+			handler.dispatcher.trigger_discard_from_hand(0, card)
+		await handler.check_timing.resolve()
+
+		assert_int(state.players[0].discard_pile.size()).is_equal(1)
+		assert_int(state.players[0].rage).override_failure_message(
+				"own effect" if own_effect else "a rule").is_equal(0)
 
 
 func test_ebp01_066_opponent_discard_raises_rage_through_gain_rage() -> void:
