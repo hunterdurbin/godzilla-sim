@@ -54,7 +54,7 @@ main() {
 	  RESULT=$(grep -hE "Match [0-9]+ ended" "$LOGDIR/g${i}_a.log" | head -1)
 	  PASSED=$(grep -c "PASS (full" "$LOGDIR/g${i}_a.log")
 	  echo "  game $i: pass=$PASSED | ${RESULT:-NO RESULT}"
-	  [ "$PASSED" -eq 1 ] || FAIL=1
+	  [ "$PASSED" -eq 1 ] || { FAIL=1; harness_print_closes "$LOGDIR" "$LOGDIR/g${i}_a.log" "$LOGDIR/g${i}_b.log"; }
 	done
 
 	ROOMS_PEAK=$(grep -c "Starting match" "$LOGDIR/server.log")
