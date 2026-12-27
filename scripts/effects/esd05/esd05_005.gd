@@ -24,8 +24,12 @@ extends CardEffect
 ##     that card wasn't destroyed, so it doesn't count. Tokens (Crystals)
 ##     destroyed this way DO count.
 ##   - EC-2 (comprehensive_rules/edge-cases.md, a question for a judge): the
-##     only highest-rank card is EBP04-067, which can only be played in zone 8,
-##     and zone 8 is not available. Assumed: nothing is played and it stays in
+##     only highest-rank card can't be played: EBP04-067, which can only be
+##     played in zone 8, while zone 8 is not available, or EBP01-073 with 7 or
+##     fewer monster cards in the discard pile (Q215: "Q: Even when played by
+##     another effect or swapped with a card in hand, must this card still meet
+##     its appearance conditions? A: Yes, it does."; the monster cards this
+##     effect sent there count). Assumed: nothing is played and it stays in
 ##     the discard pile; it is still the highest rank there, so a lower card
 ##     does not qualify. If another card shares that rank, only that one is
 ##     offered. Rests on EC-1 (ebp04_067.gd) and Q269 (EBP02-055): "Q: If there
@@ -78,7 +82,9 @@ func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, effect
 	## Cast only when the forced lowest-rank 3 will all really be destroyed
 	## and the play-back (`_play_back_rank` of the discard pile as it will be
 	## by then) beats the best of what we're giving up. Weighs the zones by
-	## printed rank.
+	## printed rank. A card's own play condition is read as things stand: a
+	## monster card the destroyed stacks would add for EBP01-073 is not counted,
+	## so the bot may hold back but never casts for a card it could not play.
 	var zones := owner.get_battle_card_zone_indices()
 	if zones.size() < DESTROY_COUNT:
 		return false
@@ -179,8 +185,9 @@ func _highest_rank(pile: Array[Dictionary]) -> int:
 
 func _can_play_back(card: Dictionary, top_rank: int, player_id: int, handler: EffectHandler) -> bool:
 	## Whether the play-back may choose `card`: a battle card of the pile's
-	## highest rank with a zone it may enter (EC-2). Without a handler (a bot
-	## hint asked with none) every zone counts as legal.
+	## highest rank that may be played: its own play condition met, on the
+	## live discard pile, and a zone open to it (EC-2). Without a handler (a
+	## bot hint asked with none) every card counts as playable.
 	return CardUtils.is_battle(card) and int(card.get("rank", 0)) == top_rank \
 			and (handler == null or not handler.legal_play_zones(player_id, card).is_empty())
 

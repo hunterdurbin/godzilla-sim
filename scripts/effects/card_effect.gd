@@ -368,8 +368,9 @@ func area_change_still_applies(_ctx: EffectContext) -> bool:
 
 
 func can_be_played(_ctx: EffectContext) -> bool:
-	## Return false if this card has a play restriction that prevents it from being played.
-	## Checked before rank/zone validation in the rules engine.
+	## Return false if this card has a play restriction that prevents it from being
+	## played, by the Play action or by an effect (Q215): no zone is legal for it
+	## then (EnterZone.rule_legal_zones).
 	return true
 
 

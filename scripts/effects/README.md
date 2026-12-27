@@ -403,11 +403,16 @@ shuffle, Q124) beside its skip (searched, found nothing: shuffle, Q798;
 but that search still opens, with nothing to pick (JA 12.6.2
 "探した場合、山札をシャッフルする";
 hunterdurbin/godzilla-sim-issue-tracker#328, hunterdurbin/godzilla-sim-issue-tracker#341).
-Every play also keeps to the card's required zones (`get_required_play_zones`:
-EBP04-067, "This card can only be played in zone 8."), an effect's like the
-Play action (hunterdurbin/godzilla-sim-issue-tracker#387). No ruling covers
-that card (EC-1 to EC-3, `comprehensive_rules/edge-cases.md`); the closest is
-Q215 (EBP01-073): "Q: Even when played by another effect or swapped with a card
+Every play, an effect's like the Play action, also needs the card's own play
+condition (`can_be_played`: EBP01-073, "This card cannot be played if you have
+7 or fewer monster cards in your discard pile.";
+hunterdurbin/godzilla-sim-issue-tracker#393): while it is not met, no zone is
+legal for the card. And every play keeps to the card's required zones
+(`get_required_play_zones`: EBP04-067, "This card can only be played in zone
+8."; hunterdurbin/godzilla-sim-issue-tracker#387). Q215 (EBP01-073) settles the
+condition; no ruling covers the zone limit, and Q215 is the closest (what an
+effect does instead is EC-1 to EC-3, `comprehensive_rules/edge-cases.md`):
+"Q: Even when played by another effect or swapped with a card
 in hand, must this card still meet its appearance conditions? A: Yes, it does."
 / 「他のカードの効果による出現や「手札とエリアのカードを入れ替える」といった
 効果の場合でも、このカードの条件を満たしていないと出現できないのですか？」
@@ -419,8 +424,9 @@ happens? A: It cannot be played. In general, “cannot” takes priority." /
 A battle card left with no legal zone is not listed as playable
 (`RulesEngine.get_playable_battle_cards`;
 hunterdurbin/godzilla-sim-issue-tracker#381), and an effect that picks the card
-to play asks `can_card_be_played(player_id, card)` (its own play condition and
-a legal zone, EBP03-080) or `legal_play_zones` before it offers the card.
+to play asks `can_card_be_played(player_id, card)` (some zone is legal, so its
+own play condition is met: EBP03-080, EBP02-T04) or `legal_play_zones` before
+it offers the card.
 
 *Rules note — "Don't evolve" on an effect's evolve.* An effect that evolves
 one named target (The Legend of Infant Island ESD02-014, Yakusugi EBP03-075,
