@@ -27,7 +27,7 @@ const PLACE_MONSTER_DECK := &"monster_deck"
 
 enum Kind {
 	# Staging: a step on the way to a game action or answer; the router hands
-	# it to SelectionController's state machine (`stage`), which commits.
+	# it to BoardAsks (`stage`), or a drag pickup to PlayDrag (`begin`).
 	BEGIN_ACTION, ## press an action button (`action`)
 	PICK_HAND_CARD, ## pick a hand card (`card_id`) for the pending `action`, or for the hand-card `prompt`; with neither, pick it up to drag (the drop is the PLAY)
 	PICK_ZONE, ## pick a zone (`board_pid`, `zone`) for the zone-target `prompt`

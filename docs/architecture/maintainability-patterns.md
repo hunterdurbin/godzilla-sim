@@ -566,7 +566,7 @@ A second review, weighted to the last 150 commits (mostly `scenes/board/` and `s
 
 ### SelectionController limits
 
-Moving code without cutting its dependence on the board only adds shallow modules. A check caps `PlayDrag` and `CardPreviews` at 5 board members each and the remaining controller at 25 (42 before).
+Moving code without cutting its dependence on the board only adds shallow modules. A check caps `PlayDrag` and `CardPreviews` at 5 board members each and the remaining controller at 25 (42 before): `scripts/tools/check_board_member_caps.py`, which holds the counting rule.
 
 ### Considered, not adopted (second round)
 
