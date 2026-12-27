@@ -43,6 +43,11 @@ func rematch_declined(_sender_player_id: int) -> void:
 	pass
 
 
+## The client has the replays the host handed over.
+func replays_received(_sender_player_id: int) -> void:
+	pass
+
+
 func receive_chat(_sender_player_id: int, _text: String) -> void:
 	pass
 

@@ -3,14 +3,19 @@ extends Node
 
 ## Game-end concern: the end panel, concede, rematch negotiation (request /
 ## deck change / execute / decline RPbodies), stats upload, and the
-## client-side replay save. Binds tm.game_ended on session_started
-## (idempotent, rematch-safe) and forgets the finished match's end on
-## match_reset.
+## replays' way to the client: the host holds each finished match's until
+## there is no rematch, then hands them all over; the client saves them.
+## Binds tm.game_ended on session_started (idempotent, rematch-safe) and
+## forgets the finished match's end on match_reset.
 ##
 ## The rematch itself runs GameBoard.execute_rematch (invoked from here): a
 ## host restarts through MatchHost, which tells the client
 ## (`_rpc_execute_rematch`); either way GameSession.reset_match has every
 ## module reset itself.
+
+## What start_handover said to wait for is over: the client has the replays
+## (or, on the client, they are all here), or the other player is gone.
+signal handover_finished
 
 var _board: Node
 var _table: TableView
@@ -31,6 +36,16 @@ var stats_uploaded: bool = false
 ## until the host's game end arrives; a repeat of it is ignored
 ## (rpc_receive_game_ended).
 var _shown_result: Array = []
+## This screen's player is leaving (lock_for_leaving): Rematch stays shut.
+var _leaving: bool = false
+## Host: replays went out and the client has not confirmed them yet.
+var _receipt_due: bool = false
+## Client: the host has sent every replay it held since the last match.
+var _replays_arrived: bool = false
+
+## The longest a leaving player or a closing window waits for the replays'
+## handover: past it, the other side has stopped answering.
+const HANDOVER_WAIT_S := 2.0
 
 const REASON_DISCONNECT := TurnManager.REASON_OPPONENT_DISCONNECTED
 
@@ -49,6 +64,9 @@ func _rematch_possible(reason_key: String) -> bool:
 func _show_rematch_controls(reason_key: String) -> void:
 	if _table.is_lesson():
 		# A lesson has no rematch: Restart replays it (hunterdurbin/godzilla-sim-issue-tracker#152 row 19).
+		withdraw_rematch()
+		return
+	if _leaving:
 		withdraw_rematch()
 		return
 	if _rematch_possible(reason_key):
@@ -97,6 +115,8 @@ func _ready() -> void:
 	_session = session_node
 	_session.session_started.connect(_bind_session)
 	_session.match_reset.connect(_on_match_reset)
+	NetworkManager.player_disconnected.connect(_on_player_disconnected)
+	AppQuit.finish_first(_is_owing_at_quit, int(HANDOVER_WAIT_S * 1000.0))
 
 
 ## The next match starts: the end panel goes, and with it the finished
@@ -113,6 +133,7 @@ func _on_match_reset() -> void:
 	rematch_deck_name = ""
 	stats_uploaded = false
 	_shown_result = []
+	_replays_arrived = false
 
 
 func _bind_session() -> void:
@@ -158,12 +179,13 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 	if _session.replay_recorder != null and _session.replay_recorder.is_started():
 		_session.replay_recorder.finish(winner_id, reason_key, _session.first_player_id)
 		_session.replay_recorder.save()
-		# Send replay to client so they get a complete copy
+		# The client's complete copy, sent once there is no rematch
+		# (hand_over_replays)
 		if _table.has_remote_seats() and NetworkManager.is_host():
 			var replay_json := JSON.stringify(_session.replay_recorder._replay.to_dict())
 			var compressed := replay_json.to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
-			print("[Replay] Sending replay to client (%d bytes compressed)" % compressed.size())
-			_sync.send_replay(compressed)
+			print("[Replay] Holding the client's replay (%d bytes compressed)" % compressed.size())
+			_sync.hold_replay(compressed)
 	RpcLogger.print_summary()
 	# A claimed win (the opponent left) is reported as a disconnect.
 	upload_stats(winner_id, reason_key, reason_key == REASON_DISCONNECT)
@@ -362,10 +384,14 @@ func on_rematch_pressed() -> void:
 ## (ReconnectController), so Rematch is offered again where it is gone: the
 ## button is hidden (their drop hid it) or the match ended on their
 ## disconnect (a claimed win, which offered none). A button still showing is
-## left as it is. Where this screen already asked (rematch_requested, which
-## MatchHost still counts), it comes back disabled at "Waiting" with no deck
-## pick, since the deck already went out with the request.
+## left as it is, and none comes back once the rematch is closed (the
+## replays went out: MatchHost.close_rematch). Where this screen already
+## asked (rematch_requested, which MatchHost still counts), it comes back
+## disabled at "Waiting" with no deck pick, since the deck already went out
+## with the request.
 func reoffer_rematch() -> void:
+	if _session.match_host.is_rematch_closed():
+		return
 	if _board.btn_rematch.visible and not game_ended_by_disconnect:
 		return
 	game_ended_by_disconnect = false
@@ -430,6 +456,11 @@ func rpc_execute_rematch() -> void:
 	if not _rematch_open():
 		return
 	_board.execute_rematch()
+	if _leaving:
+		# The rematch was agreed just as this player left: leave the new
+		# match too, as from any other.
+		_sync.send_to_host(_sync._rpc_concede)
+		_sync.send_to_peers(_sync._rpc_rematch_declined)
 
 
 ## The opponent declined the rematch (chose Main Menu), heard once the
@@ -443,7 +474,90 @@ func show_rematch_declined() -> void:
 	withdraw_rematch()
 
 
+# --- Leaving: the replays' handover ---
+# The host holds every finished match's replay and hands them over once there
+# is no rematch: the client declined, or the host's player leaves. Whoever
+# leaves waits for it (SystemMenuController), so the client gets its copies
+# whichever side goes first.
+
+## A host's board: the client declined the rematch. The end panel says so,
+## and the replays go to it (a client leaving waits for them).
+func on_opponent_declined() -> void:
+	show_rematch_declined()
+	if _session.is_match_over():
+		_hand_over_replays()
+
+
+## The match's end shows on this screen.
+func is_end_showing() -> bool:
+	return _board.end_game_panel.visible
+
+
+## This screen's player is leaving: no rematch can be asked for or offered
+## on it any more.
+func lock_for_leaving() -> void:
+	_leaving = true
+	_board.btn_rematch.disabled = true
+	if rematch_deck_select:
+		rematch_deck_select.set_disabled(true)
+
+
+## This screen's player is leaving, and the other one was told. True when
+## replays are still on their way between the two: the caller stays connected
+## until handover_finished. A host sends what it holds; a player-hosted
+## client's decline has asked the host for it. False when nothing is owed:
+## nobody is there, they already arrived, or the match is on the dedicated
+## server, which keeps no replay.
+func start_handover() -> bool:
+	if not NetworkManager.opponent_connected:
+		return false
+	if NetworkManager.is_host():
+		if _sync.has_held_replays():
+			_hand_over_replays()
+		return _receipt_due
+	return is_player_hosted_client() and not _replays_arrived
+
+
+## A client whose host is the other player's screen (LAN or relay), not the
+## dedicated server.
+func is_player_hosted_client() -> bool:
+	return not NetworkManager.is_host() and NetworkManager.mode != NetworkManager.Mode.ONLINE
+
+
+func _hand_over_replays() -> void:
+	_session.match_host.close_rematch()
+	var count := _sync.hand_over_replays()
+	print("[Replay] Sent %d replay(s) to the client" % count)
+	if count > 0:
+		_receipt_due = true
+
+
+## Host: the client has the replays.
+func on_replays_received() -> void:
+	_receipt_due = false
+	handover_finished.emit()
+
+
+## AppQuit's finish_first: a host whose window closes hands over the replays
+## it holds and stays until the client has them. False when nothing is owed.
+func _is_owing_at_quit() -> bool:
+	return _table.has_remote_seats() and NetworkManager.is_host() and start_handover()
+
+
+func _on_player_disconnected(_peer_id: int) -> void:
+	_receipt_due = false
+	handover_finished.emit()
+
+
 # --- Client-side game end + replay receive ---
+
+## Host -> Client: every held replay has arrived (and is saved): say so, and
+## let a player waiting to leave go.
+func rpc_replays_sent() -> void:
+	_replays_arrived = true
+	_sync.send_to_host(_sync._rpc_replays_received)
+	handover_finished.emit()
+
 
 ## Host -> Client: the match ended. A repeat of the result the end panel
 ## already shows is ignored: the host re-sends the end on every resync after

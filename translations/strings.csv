@@ -472,6 +472,7 @@ STR_GB_CLOSE,Close,閉じる
 STR_GB_GAME_OVER,Game Over!,ゲームオーバー!
 STR_GB_REMATCH,Rematch,再戦
 STR_GB_WAITING,Waiting...,待機中...
+STR_GB_SAVING_REPLAY,Saving replay...,リプレイを保存中...
 STR_GB_ARRANGE_CARDS,Arrange cards:,カードを並び替え:
 STR_GB_KEEP_ON_DECK,Keep on Deck (top -> bottom),デッキに戻す (上→下)
 STR_GB_SEND_TO_DISCARD,Send to Discard,捨て札に送る

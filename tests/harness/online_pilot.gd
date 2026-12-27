@@ -20,6 +20,8 @@ extends Node
 ##                              seeds each coin flip (_seed_coin_flip)
 ##   --seed=N                   RNG seed (joiner offsets by +1)
 ##   --rematches=N              rematch count after game 1 (default 2)
+##   --creator-leaves           after the last match the creator presses Main
+##                              Menu first (default: the joiner does)
 ##   --codefile=PATH            room-code handoff file (default /tmp/gz_pilot_code.txt);
 ##                              claimwin-return also hands off PATH.claimed
 ##   --drill=claimwin           joiner quits abruptly mid-game; creator claims win
@@ -83,6 +85,7 @@ enum LobbyStep { ENTER, SEND_DECK, PRESS_START, DONE }
 var is_creator := false
 var server_port := DEFAULT_PORT
 var rematches_target := 2
+var creator_leaves := false
 var code_file := DEFAULT_CODE_FILE
 var drill := "" # --drill=: "claimwin", "claimwin-return", "nodraw" or none
 var listen_mode := false
@@ -163,6 +166,8 @@ func _ready() -> void:
 			shot_dir = arg.get_slice("=", 1)
 		elif arg == "--listen":
 			listen_mode = true
+		elif arg == "--creator-leaves":
+			creator_leaves = true
 	if shot_dir.is_empty():
 		shot_dir = OS.get_environment("SMOKE_SHOT_DIR")
 	if not shot_dir.is_empty():
@@ -1095,11 +1100,12 @@ func _handle_end_game() -> void:
 		return
 
 	if matches_done > rematches_target:
-		# Final match done. Joiner leaves first; creator waits for the
+		# Final match done. One side leaves first (the joiner, or with
+		# --creator-leaves the creator); the other waits for the
 		# rematch-declined notice (btn_rematch hides) to screenshot it —
 		# UNLESS the opponent is already gone (disconnect end / crash),
 		# where no decline will ever arrive. Capped wait as a backstop.
-		if is_creator:
+		if is_creator != creator_leaves:
 			_final_wait_ticks += 1
 			if board.end_game.game_ended_by_disconnect or not NetworkManager.opponent_connected \
 					or _final_wait_ticks > 120:

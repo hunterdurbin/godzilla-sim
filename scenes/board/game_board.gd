@@ -324,7 +324,7 @@ func _ready() -> void:
 		host.first_player_decided.connect(_on_first_player_decided)
 		host.match_resumed.connect(_on_match_resumed)
 		host.rematch_asked.connect(end_game.on_rematch_asked)
-		host.rematch_declined_by.connect(end_game.show_rematch_declined.unbind(1))
+		host.rematch_declined_by.connect(end_game.on_opponent_declined.unbind(1))
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
 		host.rematch_agreed.connect(execute_rematch)
 		session.session_started.connect(_connect_match_signals)
@@ -408,7 +408,8 @@ func _ready() -> void:
 	_leave_dialog.confirmed.connect(system_menu.on_main_menu_pressed)
 	add_child(_leave_dialog)
 	GamepadHelper.register_modal(_leave_dialog)
-	GamepadHelper.register_modal(end_game_panel, func() -> Control: return btn_rematch)
+	GamepadHelper.register_modal(end_game_panel, func() -> Control:
+		return btn_rematch if btn_rematch.visible else btn_end_menu)
 
 	# Card hover preview panel (right side of screen)
 	look.build_preview_panel()
@@ -829,7 +830,7 @@ func _input(event: InputEvent) -> void:
 			mobile.collapse_fab_instant()
 		elif input_router.cancel_key():
 			pass # Board rungs: prompt skip / refusal, cancel the staged action
-		elif not GamepadHelper.is_using_gamepad():
+		elif not GamepadHelper.is_using_gamepad() and not system_menu.is_leaving():
 			# Controller has no path to the leave dialog (it can't be pad-navigated);
 			# pad users leave via the on-screen Main Menu button instead.
 			_leave_dialog.popup_centered()

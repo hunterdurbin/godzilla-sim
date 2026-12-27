@@ -176,5 +176,9 @@ func replay_received(compressed: PackedByteArray) -> void:
 	_board.end_game.rpc_receive_replay(compressed)
 
 
+func replays_sent() -> void:
+	_board.end_game.rpc_replays_sent()
+
+
 func play_cancelled(player_id: int) -> void:
 	_board._restore_cancelled_play(player_id)

@@ -44,6 +44,10 @@ func rematch_declined(sender_player_id: int) -> void:
 	_board.session.match_host.rematch_declined(sender_player_id)
 
 
+func replays_received(_sender_player_id: int) -> void:
+	_board.end_game.on_replays_received()
+
+
 func receive_chat(sender_player_id: int, text: String) -> void:
 	_board.log_chat.receive_chat(sender_player_id, text)
 

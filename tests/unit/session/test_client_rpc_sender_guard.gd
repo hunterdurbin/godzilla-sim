@@ -37,6 +37,9 @@ class RecordingClient extends ClientBoard:
 	func play_cancelled(player_id: int) -> void:
 		calls.append(["play_cancelled", player_id])
 
+	func replays_sent() -> void:
+		calls.append(["replays_sent"])
+
 	func replay_received(compressed: PackedByteArray) -> void:
 		calls.append(["replay", compressed.size()])
 
@@ -101,6 +104,7 @@ func _authority_calls() -> Array:
 		[_sync._rpc_effect_stack_changed, ["[]"]],
 		[_sync._rpc_receive_game_ended, [0, "STR_FORGED"]],
 		[_sync._rpc_receive_replay, [PackedByteArray([1])]],
+		[_sync._rpc_replays_sent, []],
 	]
 
 

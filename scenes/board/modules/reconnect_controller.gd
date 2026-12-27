@@ -32,6 +32,8 @@ var waiting_for_reconnect: bool = false
 var attempting: bool = false # Guard for client reconnect loop
 var cumulative_seconds: float = 0.0 # Cumulative across all disconnects
 var _current_start_ms: int = 0
+## This screen's player is leaving (stand_down): a drop changes nothing here.
+var _standing_down: bool = false
 
 # Overlay nodes (built in code)
 var overlay: ColorRect = null
@@ -87,8 +89,15 @@ func is_overlay_active() -> bool:
 	return waiting_for_reconnect and overlay and overlay.visible
 
 
+## This screen's player is leaving for the menu: the overlay goes, and a
+## peer that drops or returns from here on is ignored.
+func stand_down() -> void:
+	_standing_down = true
+	hide_overlay()
+
+
 ## Stops waiting for the dropped peer and takes the overlay down: the match
-## ended, or this screen's player left for the menu.
+## ended, or this screen's player is leaving.
 func hide_overlay() -> void:
 	waiting_for_reconnect = false
 	attempting = false
@@ -186,6 +195,8 @@ func _lock_board() -> bool:
 
 
 func _on_opponent_disconnected(_peer_id: int) -> void:
+	if _standing_down:
+		return
 	if _lock_board():
 		return # The game was already over (normal end)
 
@@ -302,7 +313,7 @@ func _attempt_server_reconnect() -> void:
 
 ## Dedicated server: the opponent dropped or returned (our own link is fine).
 func _on_peer_present(player_id: int, connected: bool, grace_s: float) -> void:
-	if player_id == _table.viewer():
+	if _standing_down or player_id == _table.viewer():
 		return
 	if connected:
 		if not waiting_for_reconnect:
@@ -328,11 +339,13 @@ func _on_peer_present(player_id: int, connected: bool, grace_s: float) -> void:
 
 ## Relay host: the opponent is back. Mid-match, resync them. After game over
 ## (a claimed win, which cleared waiting_for_reconnect), their own resync
-## request re-sends them the result and the replay
+## request re-sends them the result
 ## (MultiplayerSync.resync_client), and Rematch is offered again
 ## (EndGameController.reoffer_rematch), now that someone is there to accept
 ## it (hunterdurbin/godzilla-sim-issue-tracker#297).
 func _on_opponent_reconnected(_peer_id: int) -> void:
+	if _standing_down:
+		return
 	var was_waiting := waiting_for_reconnect
 	if was_waiting:
 		cumulative_seconds += (Time.get_ticks_msec() - _current_start_ms) / 1000.0
@@ -376,7 +389,7 @@ func _on_claim_win() -> void:
 	# ("You Win! Opponent disconnected", no Rematch while the opponent is
 	# away), saves the replay and uploads the stats as a disconnect; once
 	# the opponent is back (_on_opponent_reconnected) their resync re-sends
-	# them the result and the replay, Rematch comes back, and a rematch is
+	# them the result, Rematch comes back, and a rematch is
 	# negotiated as after any other end.
 	waiting_for_reconnect = false
 	overlay.visible = false

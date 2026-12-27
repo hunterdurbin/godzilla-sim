@@ -55,6 +55,9 @@ class RecordingHost extends HostBoard:
 	func receive_chat(sender_player_id: int, text: String) -> void:
 		calls.append(["chat", sender_player_id, text])
 
+	func replays_received(sender_player_id: int) -> void:
+		calls.append(["replays_received", sender_player_id])
+
 
 ## A sync whose RPC sender is set by the test (no SceneMultiplayer here).
 class SenderSync extends MultiplayerSync:
@@ -216,3 +219,17 @@ func test_claim_win_asks_the_host_board_by_seat_and_ends_the_game() -> void:
 	assert_array(_host.calls).contains_exactly([["can_claim_win", CLIENT_SEAT], ["can_claim_win", CLIENT_SEAT]])
 	assert_bool(session.turn_manager.is_game_over).is_true()
 	session.turn_manager.teardown()
+
+
+## The client's receipt for the replays reaches the host with its seat; a
+## seatless sender's, or one that lands on a client, is dropped
+## (hunterdurbin/godzilla-sim-issue-tracker#378).
+func test_the_replay_receipt_reaches_the_host_with_the_senders_seat() -> void:
+	_sync._rpc_replays_received()
+	_as_host()
+	_sync._rpc_replays_received()
+	_sync.sender_peer = 99
+	_sync._rpc_replays_received()
+
+	assert_array(_host.calls).contains_exactly([["replays_received", CLIENT_SEAT]])
+	assert_array(_client.calls).is_empty()

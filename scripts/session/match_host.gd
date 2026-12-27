@@ -86,6 +86,9 @@ var _match_serial: int = 0
 var _chooser: int = -1
 ## The seats that asked for a rematch since the match ended.
 var _rematch_wants: Dictionary[int, bool] = {}
+## No rematch follows the finished match (close_rematch), until a next match
+## is prepared.
+var _rematch_closed: bool = false
 ## The prepared match was loaded from a save: begin() resumes it.
 var _resuming: bool = false
 ## Matches prepared so far (a rematch is every one after the first).
@@ -126,6 +129,7 @@ func start(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void:
 ## the built match first (GameBoard) calls begin() later.
 func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void:
 	_resuming = not loaded_save.is_empty()
+	_rematch_closed = false
 	var rematch := _matches_prepared > 0
 	# The replay is this screen's record of its player's match: a server
 	# watches from no seat, and a lesson keeps none
@@ -410,6 +414,17 @@ func rematch_declined(seat: int) -> void:
 	rematch_declined_by.emit(seat)
 
 
+## A player is leaving and the match is really over: what was asked is
+## forgotten and no request counts any more, a returning player's included.
+func close_rematch() -> void:
+	_rematch_wants.clear()
+	_rematch_closed = true
+
+
+func is_rematch_closed() -> bool:
+	return _rematch_closed
+
+
 ## Start the next match from `config` over the finished one:
 ## prepare_restart() and begin() back to back (the dedicated server's
 ## rematch). `config` null = the singletons', as for prepare().
@@ -437,7 +452,7 @@ func prepare_restart(config: SessionConfig = null) -> void:
 
 
 func _rematch_open(seat: int) -> bool:
-	return _is_player_seat(seat) and _session.turn_manager != null and _session.turn_manager.is_game_over
+	return not _rematch_closed and _is_player_seat(seat) and _session.turn_manager != null and _session.turn_manager.is_game_over
 
 
 func _is_player_seat(seat: int) -> bool:

@@ -21,6 +21,8 @@ const MAX_WAIT_MS := 1000
 
 static var _quitting: bool = false
 static var _exit_code: int = 0
+static var _unfinished: Callable
+static var _unfinished_max_ms: int = 0
 
 
 ## Whether a quit has started: SfxManager and MusicManager start no new
@@ -29,14 +31,27 @@ static func is_quitting() -> bool:
 	return _quitting
 
 
+## Something to finish before any quit (a last send reaching its peer):
+## a quit first asks [param unfinished] () -> bool, every frame, until it says
+## false, for at most [param max_ms]. The first call may start the work; a
+## false one costs the quit nothing. One at a time, the latest; it ends with
+## the object it belongs to.
+static func finish_first(unfinished: Callable, max_ms: int) -> void:
+	_unfinished = unfinished
+	_unfinished_max_ms = max_ms
+
+
 ## Quit [param tree] with [param code] once the audio playbacks are
 ## released (between MIN_WAIT_MS and MAX_WAIT_MS). A second call while the
-## first waits starts no second wait; the highest exit code wins.
+## first waits starts no second wait; the highest exit code wins. What
+## finish_first asked for comes before all of that.
 static func quit(tree: SceneTree, code: int = 0) -> void:
 	_exit_code = maxi(_exit_code, code)
 	if _quitting:
 		return
 	_quitting = true
+	if _is_unfinished():
+		await _finish(tree)
 	var pending := release_audio()
 	var start := Time.get_ticks_msec()
 	while true:
@@ -59,6 +74,16 @@ static func release_audio() -> Array[WeakRef]:
 	var released: Array[WeakRef] = SfxManager.release_playbacks()
 	released.append_array(MusicManager.release_playbacks())
 	return released
+
+
+static func _is_unfinished() -> bool:
+	return _unfinished.is_valid() and _unfinished.call()
+
+
+static func _finish(tree: SceneTree) -> void:
+	var start := Time.get_ticks_msec()
+	while _is_unfinished() and Time.get_ticks_msec() - start < _unfinished_max_ms:
+		await tree.process_frame
 
 
 static func _alive_count(refs: Array[WeakRef]) -> int:

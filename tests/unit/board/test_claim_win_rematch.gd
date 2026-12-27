@@ -7,8 +7,8 @@ extends GdUnitTestSuite
 ## ends the match in the engine; while the opponent is away Rematch is
 ## hidden and a press does nothing; once the reconnect re-shows it, a press
 ## goes to the client and to MatchHost's negotiation. The returning client's
-## resync re-sends it the result and the replay
-## (hunterdurbin/godzilla-sim-issue-tracker#297).
+## resync re-sends it the result (hunterdurbin/godzilla-sim-issue-tracker#297);
+## the replay's way to it: test_replay_handover.gd.
 
 
 const SessionTree := preload("res://tests/fixtures/session_tree.gd")
@@ -279,21 +279,6 @@ func test_a_resync_after_game_over_re_sends_the_result_to_that_peer() -> void:
 	assert_array(_sync.sent_to_peer).is_equal([
 			[2, "_rpc_receive_game_ended", 0, TurnManager.REASON_OPPONENT_DISCONNECTED]])
 	assert_array(_sync.sent).is_empty()
-
-
-## With a replay sent at the game end (a GameBoard host's EndGameController
-## sends it after the result), the resync re-sends the same bytes after the
-## result.
-func test_a_resync_after_game_over_re_sends_the_replay_after_the_result() -> void:
-	_claim()
-	var replay := PackedByteArray([31, 139, 8, 0, 1, 2, 3])
-	_sync.send_replay(replay)
-
-	_sync.resync_client(2)
-
-	assert_array(_sync.sent_to_peer).is_equal([
-			[2, "_rpc_receive_game_ended", 0, TurnManager.REASON_OPPONENT_DISCONNECTED],
-			[2, "_rpc_receive_replay", replay]])
 
 
 func test_a_resync_while_the_match_is_live_sends_no_result() -> void:
