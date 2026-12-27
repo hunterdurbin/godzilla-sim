@@ -46,17 +46,22 @@ Sources:
 ## EC-2: Engineered Future when the highest-rank card can't be played
 
 - **Status:** Open
-- **Cards:** ESD05-005 Engineered Future, EBP04-067 Godzilla Earth (rank 7)
+- **Cards:** ESD05-005 Engineered Future, with EBP04-067 Godzilla Earth or
+  EBP01-073 Godzilla Against Mechagodzilla (both rank 7)
 - **Ask:** Engineered Future says "play 1 battle card with the highest rank from
   your discard pile." Godzilla Earth is the only card with the highest rank
   there, and zone 8 is not available. Do I play nothing, or the card with the
-  next highest rank?
-- **Assumed:** Nothing is played, and Godzilla Earth stays in the discard pile.
+  next highest rank? The same for Godzilla Against Mechagodzilla ("This card
+  cannot be played if you have 7 or fewer monster cards in your discard pile.")
+  with 7 or fewer monster cards there.
+- **Assumed:** Nothing is played, and the card stays in the discard pile.
   It is still the highest rank there, so a lower card does not qualify. If
   another card shares that rank, that one is played.
 - **In the simulator:** as assumed
-  (hunterdurbin/godzilla-sim-issue-tracker#387).
-- **Depends on:** EC-1.
+  (hunterdurbin/godzilla-sim-issue-tracker#387,
+  hunterdurbin/godzilla-sim-issue-tracker#393).
+- **Depends on:** EC-1, for Godzilla Earth. Q215, quoted there, settles that
+  Godzilla Against Mechagodzilla can't be played.
 
 Sources:
 - Q269, quoted in EC-1: a mandatory "play" loses to "cannot be played". It does
@@ -66,20 +71,23 @@ Sources:
 - Q668–Q672, Q706 and Q707 are about Engineered Future. None covers a
   highest-rank card that can't be played.
 
-## EC-3: Crystal Prison releases Godzilla Earth while Zone 8 is not available
+## EC-3: Crystal Prison releases a card that can't be played
 
 - **Status:** Open
-- **Cards:** EBP05-058 Crystal Prison, EBP04-067 Godzilla Earth, stored after
-  its rank was reduced to 4 or lower
+- **Cards:** EBP05-058 Crystal Prison, with EBP04-067 Godzilla Earth or
+  EBP01-073 Godzilla Against Mechagodzilla, stored after its rank was reduced
+  to 4 or lower
 - **Ask:** Crystal Prison leaves play and says to "play each battle card
   underneath it, keeping them stacked", in zones I choose. Must Godzilla Earth
   go to zone 8? If zone 8 is not available, what happens to it and the cards
-  stacked with it?
-- **Assumed:** It can only go to zone 8. When zone 8 is not available, it goes
-  to the discard pile with its stack.
+  stacked with it? And what happens to Godzilla Against Mechagodzilla while I
+  have 7 or fewer monster cards in my discard pile?
+- **Assumed:** Godzilla Earth can only go to zone 8. A card that can't be
+  played goes to the discard pile with its stack.
 - **In the simulator:** as assumed (`EnterZone.enter_stack`;
-  hunterdurbin/godzilla-sim-issue-tracker#387).
-- **Depends on:** EC-1.
+  hunterdurbin/godzilla-sim-issue-tracker#387,
+  hunterdurbin/godzilla-sim-issue-tracker#393).
+- **Depends on:** EC-1, for Godzilla Earth.
 
 Sources:
 - Q215 and Q269, quoted in EC-1.

@@ -9,7 +9,16 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: 5.19.3 "set to 0" = decrease by the difference from the Rage when
+## Rules: The play condition binds every play, an effect's too (the engine asks
+##   can_be_played, EnterZone.rule_legal_zones). Q215: "Q: Even when played by
+##   another effect or swapped with a card in hand, must this card still meet
+##   its appearance conditions? A: Yes, it does." / 「他のカードの効果による
+##   出現や「手札とエリアのカードを入れ替える」といった効果の場合でも、この
+##   カードの条件を満たしていないと出現できないのですか？」「はい、そうです。」
+##   JA card text: 「あなたの捨て札の怪獣カードが７枚以下ではこれは出現でき
+##   ない。」 What an effect does instead: EC-2 (Engineered Future, esd05_005.gd)
+##   and EC-3 (Crystal Prison, ebp05_058.gd), comprehensive_rules/edge-cases.md.
+##   5.19.3 "set to 0" = decrease by the difference from the Rage when
 ##   it is first applied (set_rage_to_zero): a Rage floor stops it.
 ## Interactions: None
 ## Implementation notes: None

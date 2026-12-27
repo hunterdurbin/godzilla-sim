@@ -1,0 +1,22 @@
+# Coverage deck (hunterdurbin/godzilla-sim-issue-tracker#393): EBP02-055
+# SpaceGodzilla, which blocks the opponent's zones in its column while 3
+# "Crystals" are in play (<Awakening4>), with the monsters that make them.
+# Pair it with a deck whose effects pick zones, e.g. cov_own_play_condition.deck.
+[monster deck]
+1 EBP02-052
+1 EBP02-053
+1 EBP02-055
+1 EBP04-026
+
+[main deck]
+3 EBP02-052
+3 EBP02-053
+4 EBP02-054
+3 EBP02-055
+3 EBP04-026
+4 EBP02-062
+4 EBP04-055
+14 EBP04-059
+4 EBP04-060
+4 EBP04-061
+4 EBP04-062

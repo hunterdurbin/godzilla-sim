@@ -149,9 +149,9 @@ func validate_action(state: GameState, action: CardEnums.ActionType, params: Dic
 
 
 func get_playable_battle_cards(player: PlayerState, opponent: PlayerState) -> Array[int]:
-	## Hand indices of the battle cards the Play action offers: free of a play
-	## restriction (e.g. EBP01-073's discard pile requirement) and with at
-	## least one zone they may be played into (get_valid_zones_for_card).
+	## Hand indices of the battle cards the Play action offers: with at least
+	## one zone they may be played into (get_valid_zones_for_card; none while
+	## a play restriction applies, e.g. EBP01-073's discard pile requirement).
 	## Playing one indicates "1 of your zones that your invading monster does
 	## not occupy" (10.5.2.1.2), so a card none of whose zones is legal cannot
 	## be played: EBP04-067 (zone 8 only) while the player's monster holds
@@ -160,8 +160,7 @@ func get_playable_battle_cards(player: PlayerState, opponent: PlayerState) -> Ar
 	var indices: Array[int] = []
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
-		if CardUtils.is_battle(card) and queries.can_card_be_played(player.player_id, card) \
-				and not get_valid_zones_for_card(card, player, opponent).is_empty():
+		if CardUtils.is_battle(card) and not get_valid_zones_for_card(card, player, opponent).is_empty():
 			indices.append(i)
 	return indices
 
@@ -179,8 +178,8 @@ func get_valid_zones_for_battle_card(player: PlayerState, _opponent: PlayerState
 
 func get_valid_zones_for_card(card: Dictionary, player: PlayerState, _opponent: PlayerState) -> Array[int]:
 	## The zone indices battle card `card` may be played into: every zone
-	## can_play_battle_card_at_zone accepts (rule legality, the card's own zone
-	## limit included, and the rank cost).
+	## can_play_battle_card_at_zone accepts (rule legality, the card's own play
+	## restriction and zone limit included, and the rank cost).
 	if not CardUtils.is_battle(card):
 		return []
 	return _battle_rank_zones(queries, player, card,
@@ -224,8 +223,7 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 	var playable := get_playable_battle_cards(player, opponent)
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
-		if not CardUtils.is_battle(card) or i in playable \
-				or not queries.can_card_be_played(player.player_id, card):
+		if not CardUtils.is_battle(card) or i in playable:
 			continue
 		var raise: int = 0
 		for entry: Dictionary in queries.get_opponent_battle_hand_rank_breakdown(player.player_id, card):
@@ -233,7 +231,7 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 		if raise == 0:
 			continue
 		if EnterZone.rule_legal_zones(queries, player, card).is_empty():
-			continue  # no zone may take it, whatever its rank
+			continue  # a play restriction, or no zone may take it, whatever its rank
 		var rank: int = int(card.get("rank", 99)) + queries.get_play_rank_modifier(player.player_id, card) - raise
 		if rank <= battle_rank_limit(queries.game_state, player.player_id):
 			kept_out.append(i)
