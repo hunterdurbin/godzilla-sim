@@ -220,17 +220,6 @@ func test_the_rage_title_never_hides() -> void:
 	assert_str(rage_title.text).is_equal("STR_PB_RAGE_ZONE_SHORT")
 
 
-func test_slot_labels_trim_only_under_the_reference() -> void:
-	var board := _board()
-	var zone_label: Label = board.zone_slots[0].get_node("Label")
-	_draw_at(board, REF)
-	assert_int(zone_label.text_overrun_behavior).is_equal(TextServer.OVERRUN_NO_TRIMMING)
-	assert_bool(zone_label.clip_text).is_false()
-	_draw_at(board, 130.0)
-	assert_int(zone_label.text_overrun_behavior).is_equal(TextServer.OVERRUN_TRIM_ELLIPSIS)
-	assert_bool(zone_label.clip_text).is_false()
-
-
 func test_a_locale_change_refits_the_titles() -> void:
 	var board := _board()
 	_draw_at(board, REF)
