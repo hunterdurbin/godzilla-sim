@@ -34,7 +34,7 @@ const _ARGS := {
 	"zones_target": [1, [0, 2, 3], 2, false, "pick zones", "SRC-001", {}],
 	"hand_card_selection": [[0, 1], "pick a card", false, "SRC-001"],
 	"hand_discard": [2, "SRC-001"],
-	"choice": [["yes", "no"], "choose", ["", ""], [{}, {}]],
+	"choice": [["yes", "no"], "choose", ["", ""], [{}, {}], []],
 }
 
 var _asks: RecordingAsks

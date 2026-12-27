@@ -464,7 +464,7 @@ func show_rematch_declined() -> void:
 		return
 	var win_label := _win_label()
 	if win_label:
-		win_label.text = win_label.text + "\nOpponent returned to menu."
+		win_label.text = win_label.text + "\n" + tr("STR_GB_OPPONENT_RETURNED_TO_MENU")
 	withdraw_rematch()
 
 

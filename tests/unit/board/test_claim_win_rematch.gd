@@ -244,6 +244,21 @@ func test_a_reconnect_leaves_a_showing_rematch_alone() -> void:
 	assert_int(_end_game.deck_select_refreshes).is_equal(1)
 
 
+## The opponent left the end screen for the menu: the end panel says so, in
+## the UI's language (hunterdurbin/godzilla-sim-issue-tracker#386).
+func test_a_declined_rematch_is_told_in_the_uis_language() -> void:
+	var saved := TranslationServer.get_locale()
+	NetworkManager.opponent_connected = true
+	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
+	TranslationServer.set_locale("ja")
+
+	_end_game.show_rematch_declined()
+	TranslationServer.set_locale(saved)
+
+	assert_str((_board.end_game_panel.get_node("VBox/WinLabel") as Label).text) \
+			.ends_with("\n対戦相手がメインメニューに戻りました。")
+
+
 ## Client side: a second delivery of the result the end panel already shows
 ## (a resync after game over re-sends it) changes nothing: the panel text
 ## and a pressed Rematch stay.

@@ -22,7 +22,8 @@ extends RefCounted
 
 # --- PlayerInput prompts ---
 
-func show_choice(_options: Array[String], _prompt: String, _card_ids: Array[String], _source_refs: Array[Dictionary]) -> void:
+func show_choice(_options: Array[String], _prompt: String, _card_ids: Array[String], _source_refs: Array[Dictionary],
+		_named_ids: Array[String]) -> void:
 	pass
 
 

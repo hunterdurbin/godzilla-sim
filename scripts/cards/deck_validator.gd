@@ -92,7 +92,7 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 				continue
 			if not _has_allowed_color(template, allowed_colors):
 				errors.append(Loc.t(ERR_COLOR_MISMATCH) % [
-					template.get("name", entry["card_number"]), entry["card_number"]])
+					CardNames.of(entry["card_number"]), entry["card_number"]])
 
 	# --- Main Deck ---
 	var main_total := 0
@@ -121,7 +121,7 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 
 		# <Overlord>: "this card can only be included in a monster deck" (12.11.2).
 		if CardUtils.is_overlord(template):
-			errors.append(Loc.t(ERR_OVERLORD_IN_MAIN) % [template.get("name", cn), cn])
+			errors.append(Loc.t(ERR_OVERLORD_IN_MAIN) % [CardNames.of(cn), cn])
 
 		if template.get("invasion_icon", 0) >= 2:
 			invasion2_count += qty
@@ -129,7 +129,7 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 		# Color check
 		if allowed_colors.size() > 1:
 			if not _has_allowed_color(template, allowed_colors):
-				errors.append(Loc.t(ERR_COLOR_MISMATCH) % [template.get("name", cn), cn])
+				errors.append(Loc.t(ERR_COLOR_MISMATCH) % [CardNames.of(cn), cn])
 
 	if main_total != 50:
 		errors.append(Loc.t(ERR_MAIN_COUNT) % main_total)
@@ -263,7 +263,7 @@ static func warnings(monster_entries: Array, main_entries: Array) -> Array[Strin
 			lowest_overlord_rank = mini(lowest_overlord_rank, template.get("rank", 0))
 			if template.get("rank", 0) < 4:
 				result.append(Loc.t(WARN_OVERLORD_BELOW_RANK_4) % [
-					template.get("name", entry["card_number"]), template.get("rank", 0)])
+					CardNames.of(entry["card_number"]), template.get("rank", 0)])
 	if overlord_count >= 2:
 		result.append(Loc.t(WARN_MULTIPLE_OVERLORDS) % overlord_count)
 
@@ -289,8 +289,8 @@ static func warnings(monster_entries: Array, main_entries: Array) -> Array[Strin
 				break
 		if not shared:
 			result.append(Loc.t(WARN_NO_SHARED_TRAITS) % [
-				current.get("name", Loc.t("STR_VALIDATE_RANK_FALLBACK_FMT") % r), r,
-				next.get("name", Loc.t("STR_VALIDATE_RANK_FALLBACK_FMT") % (r + 1)), r + 1])
+				CardNames.of(current["id"]), r,
+				CardNames.of(next["id"]), r + 1])
 
 	return result
 
@@ -346,7 +346,7 @@ static func _validate_resonance(resonance: Dictionary, main_entries: Array, prin
 			continue
 		var card_type: int = tmpl.get("card_type", -1)
 		var traits: Array = CardData.get_printed_field(tmpl, "traits", printing, [])
-		var card_label: Array = [tmpl.get("name", entry["card_number"]), entry["card_number"]]
+		var card_label: Array = [CardNames.of(entry["card_number"]), entry["card_number"]]
 
 		if card_type == CardEnums.CardType.STRATEGY:
 			strategy_count += entry["quantity"]

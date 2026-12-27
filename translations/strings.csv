@@ -536,6 +536,7 @@ STR_GB_CONNECTION_LOST_RETRYING,"Connection lost.
 Retrying...","接続が失われました。
 再試行中..."
 STR_GB_OPPONENT_DISCONNECTED,Opponent disconnected.,対戦相手が切断されました。
+STR_GB_OPPONENT_RETURNED_TO_MENU,Opponent returned to menu.,対戦相手がメインメニューに戻りました。
 STR_GB_YOU_WIN_OPP_DISC,"You Win!
 Opponent disconnected","あなたの勝利!
 対戦相手が切断されました"
@@ -719,6 +720,8 @@ STR_DB_SAVE,Save,保存
 STR_DB_LOAD,Load,読み込み
 STR_DB_DELETE,Delete,削除
 STR_DB_IMPORT,Import from Clipboard,クリップボードから読み込み
+STR_DB_CLIPBOARD_EMPTY,Clipboard is empty.,クリップボードが空です。
+STR_DB_CLIPBOARD_NO_DECK,Could not parse decklist from clipboard.,クリップボードからデッキリストを読み込めませんでした。
 STR_DB_IMPORT_DECKLOG,Import from Decklog,Decklogから読み込み
 STR_DB_EXPORT,Export to Clipboard,クリップボードに書き出し
 STR_DB_COPIED,Copied!,コピーしました!
@@ -838,7 +841,6 @@ STR_VALIDATE_OVERLORD_IN_MAIN_FMT,"%s (%s) is an Overlord: it can only be includ
 STR_VALIDATE_NO_SHARED_TRAITS_FMT,"%s (rank %d) shares no traits with %s (rank %d)","%s (等級 %d) と %s (等級 %d) は共通の特徴がありません"
 STR_VALIDATE_MULTIPLE_OVERLORDS_FMT,"%d Overlord monster cards: no monster card can be played on top of an Overlord, so only one of them can ever be played","【オーバーロード】の怪獣カードが %d 枚あります：その上には怪獣カードを出現させられないため、出現できるのは1枚だけです"
 STR_VALIDATE_OVERLORD_BELOW_RANK_4_FMT,"%s (rank %d) is an Overlord: no monster card ranked above it can ever be played","%s (等級 %d) は【オーバーロード】です：それより上の等級の怪獣カードは出現させられません"
-STR_VALIDATE_RANK_FALLBACK_FMT,Rank %d,等級 %d
 STR_VALIDATE_OR_SEPARATOR," or ",または
 STR_VALIDATE_RESTRICTED_FMT,"%s is restricted (max %d copies, has %d)","%s は制限カードです (最大%d枚、現在 %d 枚)"
 STR_VALIDATE_CHOICE_RESTRICTED_FMT,%s and %s are choice restricted (only one allowed),%s と %s は選択制限カードです (どちらか1枚のみ)
@@ -1197,16 +1199,16 @@ STR_EFF_EBP04_086_PROMPT,Play a Valkyrie from your discard pile:,捨て札から
 STR_EFF_EBP04_087_PROMPT,Choose a battle card to destroy (one per remaining color; skip when done):,<破壊>する交戦カードを選ぶ (残りの色ごとに1枚; 終わるならスキップ):
 STR_EFF_EBP04_088_PROMPT,Return up to 2 non-green battle cards from your discard pile to your hand:,捨て札から緑以外の交戦カードを最大2枚手札に戻す:
 STR_EFF_EBP05_001_CONFIRM,Decrease this card's Rage by 1 to advance your opponent's monster card by 1 zone?,このカードの<怒り>を1減らして、相手の怪獣カードを1エリア前進させますか？
-STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《MINUS ZERO》を持つカード1枚を手札に加える:
+STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《-0.0》を持つカード1枚を手札に加える:
 STR_EFF_EBP05_002_COPY_VARIANT,step into zone 6,エリア6への進攻
 STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるエリアの数字と同じ枚数、山札の上からカードを公開しますか？
 STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<足2>を持つカード1枚を手札に加える:
 STR_EFF_EBP05_008_PROMPT,Play 1 Evolution battle card with Baby Godzilla or Little Godzilla from your discard pile:,捨て札から【進化】と《ベビーゴジラ》か《リトルゴジラ》を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_011_PROMPT,Choose up to 1 'Godzilla vs. Destoroyah' strategy card from your discard pile to play:,捨て札から「ゴジラVSデストロイア」の戦略カードを最大1枚選んで出現させる:
 STR_EFF_EBP05_014_PROMPT,Send 1 card with King Ghidorah from your deck to your discard pile:,山札から《キングギドラ》を持つカード1枚を捨て札に置く:
-STR_EFF_EBP05_016_PROMPT,Play 1 battle card with Revenge from your discard pile:,捨て札から【報復】を持つ交戦カード1枚を出現させる:
+STR_EFF_EBP05_016_PROMPT,Play 1 battle card with Revenge from your discard pile:,捨て札から【逆襲】を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_019_DESTROY,Destroy 3 of your opponent's battle cards:,相手の交戦カード3枚を<破壊>する:
-STR_EFF_EBP05_019_PLACE,Place 3 MINUS ZERO cards from your discard pile underneath this card (or skip):,捨て札から《MINUS ZERO》を持つカード3枚をこのカードの下に置く (またはスキップ):
+STR_EFF_EBP05_019_PLACE,Place 3 MINUS ZERO cards from your discard pile underneath this card (or skip):,捨て札から《-0.0》を持つカード3枚をこのカードの下に置く (またはスキップ):
 STR_EFF_EBP05_019_PLAY,Play up to 3 King Ghidorah battle cards from your discard pile:,捨て札から《キングギドラ》を持つ交戦カードを最大3枚出現させる:
 STR_EFF_EBP05_019_PLAY_PICK,Choose the next King Ghidorah battle card to play:,次に出現させる《キングギドラ》を持つ交戦カードを選ぶ:
 STR_EFF_EBP05_021_PROMPT,Place 1 King Ghidorah monster card from your discard pile underneath this card (or skip):,捨て札から《キングギドラ》を持つ怪獣カード1枚をこのカードの下に置く (またはスキップ):
@@ -1215,10 +1217,10 @@ STR_EFF_EBP05_025_CONFIRM,Send the top card of your deck to your discard pile?,�
 STR_EFF_EBP05_034_SEARCH,Search your deck for up to 1 card identical to this card (or skip):,山札からこのカードと同じカードを最大1枚探す (またはスキップ):
 STR_EFF_EBP05_034_ZONE,Choose a zone 1–5 to play it in:,出現させるエリア1〜5を選ぶ:
 STR_EFF_EBP05_035_CONFIRM,Send all cards underneath this card to your discard pile to decrease your opponent's Rage by 3?,このカードの下にあるカードをすべて捨て札に置き、相手の<怒り>を3減らしますか？
-STR_EFF_EBP05_035_PLACE,Place 1 「Operation Freezing Maser!」 from your hand underneath this card (or skip):,手札から「Operation Freezing Maser!」1枚をこのカードの下に置く (またはスキップ):
+STR_EFF_EBP05_035_PLACE,Place 1 「Operation Freezing Maser!」 from your hand underneath this card (or skip):,手札から「冷凍メーサー作戦！」1枚をこのカードの下に置く (またはスキップ):
 STR_EFF_EBP05_042_PROMPT,Return 1 other battle card with 23rd century from your discard pile to your hand:,捨て札からこのカード以外の《23世紀》を持つ交戦カード1枚を手札に戻す:
-STR_EFF_EBP05_043_DISCARD,Discard 1 card from your hand to return a green MINUS ZERO card (or skip):,手札を1枚捨てて、緑の《MINUS ZERO》を持つカードを手札に戻す (またはスキップ):
-STR_EFF_EBP05_043_PROMPT,Return 1 other green card with MINUS ZERO from your discard pile to your hand:,捨て札からこのカード以外の《MINUS ZERO》を持つ緑のカード1枚を手札に戻す:
+STR_EFF_EBP05_043_DISCARD,Discard 1 card from your hand to return a green MINUS ZERO card (or skip):,手札を1枚捨てて、緑の《-0.0》を持つカードを手札に戻す (またはスキップ):
+STR_EFF_EBP05_043_PROMPT,Return 1 other green card with MINUS ZERO from your discard pile to your hand:,捨て札からこのカード以外の《-0.0》を持つ緑のカード1枚を手札に戻す:
 STR_EFF_EBP05_053_REVEAL,Revealed from your monster deck,怪獣デッキから公開
 STR_EFF_EBP05_056_PROMPT,Choose 1 battle card with Rodan in your zones:,自分のエリアにある《ラドン》を持つ交戦カード1枚を選ぶ:
 STR_EFF_EBP05_057_CHOICE,Choose 1:,1つを選ぶ:

@@ -120,7 +120,9 @@ labels in both Total breakdown orders, then walks the pad cursor onto them:
 the badges' order, running totals (none on the first), the struck badge,
 the bonus, the rage band, the pill, the scrim, badges hidden and restored,
 an in-place update and the mirrored board's on-screen bottom-right corner
-(hunterdurbin/godzilla-sim-issue-tracker#238); read its `RESULT` line (the
+(hunterdurbin/godzilla-sim-issue-tracker#238), and that opening, leaving and
+moving between totals each take one drawn frame (`TIMING` lines,
+hunterdurbin/godzilla-sim-issue-tracker#401); read its `RESULT` line (the
 wrapper's `SCENARIO PASS` does not look at it). Run it with
 `HEADFUL_FOCUS=1` when the shots all come out the same: a window that is
 covered stops drawing on macOS.

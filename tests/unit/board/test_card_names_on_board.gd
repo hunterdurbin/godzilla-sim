@@ -17,6 +17,7 @@ class RecordingContext:
 
 	var row := ""
 	var options: Array[String] = []
+	var header := ""
 
 	func _init() -> void:
 		super(null)
@@ -36,9 +37,10 @@ class RecordingContext:
 	func show_previews(_source_id: String, _placed_id: String) -> void:
 		pass
 
-	func show_choice_panel(p_options: Array[String], _prompt: String, _card_ids: Array[String],
+	func show_choice_panel(p_options: Array[String], prompt: String, _card_ids: Array[String],
 			_source_refs: Array) -> void:
 		options = p_options
+		header = prompt
 
 	func offer_choice_options(_offered: Array[int]) -> void:
 		pass
@@ -73,6 +75,13 @@ func test_the_choice_buttons_name_each_options_card() -> void:
 	ask.render(ctx)
 	assert_array(ctx.options).is_equal([JAPANESE, "エリア 3: ファイヤーラドン", "スキップ"])
 	assert_array(ask.options).contains([ENGLISH]) # the engine's text
+
+
+func test_a_choice_header_names_its_cards() -> void:
+	var ctx := RecordingContext.new()
+	ChoiceAsk.new(0, ["はい", "いいえ"], "Fire RodanをMothra(larva)(1992)の下に置く?", [], [],
+			["EBP01-059", LARVA]).render(ctx)
+	assert_str(ctx.header).is_equal("ファイヤーラドンをモスラ幼虫(1992)の下に置く?")
 
 
 func test_a_zone_prompt_names_the_card_being_placed() -> void:

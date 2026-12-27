@@ -382,9 +382,11 @@ func _hand_discard_ask(seat: int, count: int, source_id: String) -> BoardAsk:
 	return HandDiscardAsk.new(seat, count, source_id)
 
 
-## `card_ids` / `source_refs`: each option's card and board location.
-func _choice_ask(seat: int, options: Array, prompt: String, card_ids: Array, source_refs: Array) -> BoardAsk:
-	return ChoiceAsk.new(seat, options, prompt, card_ids, source_refs)
+## `card_ids` / `source_refs`: each option's card and board location;
+## `named_ids`: the cards the prompt names.
+func _choice_ask(seat: int, options: Array, prompt: String, card_ids: Array, source_refs: Array,
+		named_ids: Array) -> BoardAsk:
+	return ChoiceAsk.new(seat, options, prompt, card_ids, source_refs, named_ids)
 
 
 func _input(event: InputEvent) -> void:

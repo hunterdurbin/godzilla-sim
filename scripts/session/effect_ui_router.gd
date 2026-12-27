@@ -68,7 +68,7 @@ extends Node
 ##                    source_id, constraints)
 ##   "hand_card_selection": (valid_indices, prompt, allow_skip, source_id)
 ##   "hand_discard": (count, source_id)
-##   "choice": (options, prompt, card_ids, source_refs)
+##   "choice": (options, prompt, card_ids, source_refs, named_ids)
 
 const _GALLERY_KEYS := ["deck_search", "deck_arrange", "card_select", "cards_revealed", "monster_rankup"]
 ## Board prompts served by the board's asks (no ability banner RPC): the
@@ -435,20 +435,23 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices
 ## (hunterdurbin/godzilla-sim-issue-tracker#259): a remote seat's goes to
 ## its peer, a local seat's to `open_board_ask` (the choice ask) with the
 ## seat. Both carry each option's card art and board location (parallel to
-## the options; ""/{} for a text-only option).
+## the options; ""/{} for a text-only option) and the cards the prompt names.
 func _on_choice_requested(player_id: int, options: Array, prompt: String) -> void:
 	if _is_automated_seat(player_id):
 		return
 	var card_ids: Array[String] = []
 	var source_refs: Array = []
+	var named_ids: Array[String] = []
 	if session.effect_handler:
 		card_ids = session.effect_handler.choice_card_ids
 		source_refs = session.effect_handler.choice_source_refs
+		named_ids = session.effect_handler.choice_named_ids
 	if _is_remote_seat(player_id):
 		_send_to_remote(player_id, &"choice", {
-			&"options": options, &"prompt": prompt, &"card_ids": card_ids, &"source_refs": source_refs})
+			&"options": options, &"prompt": prompt, &"card_ids": card_ids, &"source_refs": source_refs,
+			&"named_ids": named_ids})
 		return
-	open_board_ask("choice", player_id, [options, prompt, card_ids, source_refs])
+	open_board_ask("choice", player_id, [options, prompt, card_ids, source_refs, named_ids])
 
 
 ## The one engine listener for the hand discard prompt, on every board

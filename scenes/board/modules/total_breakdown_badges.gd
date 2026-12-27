@@ -2,9 +2,9 @@ class_name TotalBreakdownBadges
 extends Control
 
 ## Total breakdown badges (hunterdurbin/godzilla-sim-issue-tracker#238):
-## while the pointer hovers, or the pad cursor rests on, a seat's CP or
-## threat total label (either board), its Total breakdown (GLOSSARY) shows
-## on that seat's board:
+## while the pointer hovers a seat's CP or threat total (its whole row: the
+## title and the value; either board), or the pad cursor rests on its label,
+## its Total breakdown (GLOSSARY) shows on that seat's board:
 ##
 ## - The board is dimmed (a scrim over its playmat only) and the label
 ##   becomes a pill with the total alone ("CP 12,000").
@@ -15,8 +15,7 @@ extends Control
 ##   total ("= 7,000"); the last one equals the label.
 ## - A battle card that does not engage (5.16.1): a grey badge with its
 ##   counter power struck through and "can't engage" above it (no running
-##   total: the total did not move); its tooltip gives the reason. Only
-##   these badges take the pointer.
+##   total: the total did not move). The zone's own tooltip gives the reason.
 ## - An "add … to your total" bonus (EBP05-022): its own badge, at the
 ##   bottom of its card's stack of badges, "to total" under it. A card whose
 ##   own counter power adds 0 gets no badge of its own.
@@ -27,10 +26,12 @@ extends Control
 ##   battle zones 1→8 and strategy zones 1→3, which first per the local
 ##   Options › Total breakdown order (GameSettings.total_breakdown_order;
 ##   never synced — TotalBreakdown's own order is untouched).
-## - The badges fade in one by one (STEP, at most REVEAL_MAX in all; all at
-##   once with Animations: Off) and go together when the hover ends (LINGER
-##   lets the pointer reach a struck badge's tooltip). A state change while
-##   open updates them in place, no replay.
+## - It follows the pointer with no delay and no animation
+##   (hunterdurbin/godzilla-sim-issue-tracker#401): the whole breakdown shows
+##   in the frame the hover starts and goes in the frame it ends, and moving
+##   to another total swaps one for the other in one frame. Nothing here takes
+##   the pointer, so the total under the pill stays the hover target. A state
+##   change while open updates the badges in place.
 ## - The cards that carry a badge hide their own badges meanwhile
 ##   (PlayerBoard.hide_badges_at).
 ##
@@ -40,14 +41,6 @@ extends Control
 ## headless board.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
-
-## Seconds between two badges appearing, the whole sequence's cap, and one
-## badge's fade.
-const STEP := 0.05
-const REVEAL_MAX := 0.45
-const FADE := 0.12
-## Seconds the badges stay after the hover leaves the label and its badges.
-const LINGER := 0.35
 
 ## Spec styles.
 const STYLE_BADGE := "badge"
@@ -91,12 +84,11 @@ var _session: GameSession
 var _open_board: PlayerBoardScript = null
 var _open_threat: bool = false
 var _items: Array[Control] = []
+## Hidden items by style, kept for the next total: building them is most of
+## what an opening costs.
+var _spare_items: Dictionary[String, Array] = {}
 ## The open badges' specs (the last refresh), for in-place updates.
 var _specs: Array[Dictionary] = []
-var _revealed: int = 0
-var _reveal_clock: float = 0.0
-var _step: float = STEP
-var _linger: float = 0.0
 var _scrim: ColorRect
 var _pill: PanelContainer
 var _bold: FontVariation
@@ -179,64 +171,48 @@ func scrim_rect() -> Rect2:
 	return _scrim.get_global_rect() if _scrim.visible else Rect2()
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	var mobile: Node = _board.get("mobile") if _board else null
 	if mobile and bool(mobile.get("is_mobile_layout")):
-		if _open_board:
-			close()
+		close()
 		return
 	var target := _hover_target()
-	if not target.is_empty():
-		_linger = LINGER
-		if target["board"] != _open_board or target["threat"] != _open_threat:
-			open(target["board"], target["threat"])
-	elif _open_board:
-		if _badge_hovered():
-			_linger = LINGER
-		else:
-			_linger -= delta
-			if _linger <= 0.0:
-				close()
-	if _open_board:
-		_advance_reveal(delta)
+	if target.is_empty():
+		close()
+	elif target["board"] != _open_board or target["threat"] != _open_threat:
+		open(target["board"], target["threat"])
+	else:
 		_refresh()
 
 
-## Opens `board`'s CP (or threat) breakdown, closing any other.
+## Shows `board`'s CP (or threat) breakdown, whole, in place of any other.
 func open(board: PlayerBoardScript, threat: bool) -> void:
-	close()
+	if _open_board != board:
+		_uncover_board()
 	_open_board = board
 	_open_threat = threat
-	_revealed = 0
-	_reveal_clock = 0.0
-	_linger = LINGER
 	_scrim.visible = true
 	_pill.visible = true
-	_refresh()
-	var count := _specs.size()
-	_step = minf(STEP, REVEAL_MAX / count) if count > 0 else STEP
-	if _animations_off():
-		_revealed = count
-	_apply_reveal()
+	_show_specs(_current_specs())
+	_place()
 
 
 func close() -> void:
+	if not _scrim.visible:
+		return
+	_uncover_board()
+	_open_board = null
+	_specs.clear()
+	_sync_items()
+	_scrim.visible = false
+	_pill.visible = false
+
+
+## The open board's own badges and rage text show again.
+func _uncover_board() -> void:
 	if _open_board and is_instance_valid(_open_board):
 		_open_board.hide_badges_at([])
 		_open_board.hide_rage_bonus(false)
-	_open_board = null
-	for item in _items:
-		item.queue_free()
-	_items.clear()
-	_specs.clear()
-	if _scrim:
-		_scrim.visible = false
-	if _pill:
-		_pill.visible = false
-
-
-func _animations_off() -> bool:
-	return GameSettings.animation_speed == GameSettings.AnimationSpeed.OFF
 
 
 func _hover_target() -> Dictionary:
@@ -251,9 +227,15 @@ func _hover_target() -> Dictionary:
 			continue
 		for threat: bool in [false, true]:
 			var label: Label = pb.threat_label if threat else pb.cp_label
-			if label and label.is_visible_in_tree() and (label == hovered or label == focused):
+			if label and label.is_visible_in_tree() and (label == focused or _in_row(hovered, label)):
 				return {"board": pb, "threat": threat}
 	return {}
+
+
+## Whether `hovered` is `label`, or its row (which has the hover over the
+## title and the gap beside the value).
+static func _in_row(hovered: Control, label: Label) -> bool:
+	return hovered != null and (hovered == label or hovered == label.get_parent())
 
 
 ## While the pad cursor opened this breakdown, its ring goes round the pill
@@ -267,35 +249,6 @@ func _fit_pad_cursor() -> void:
 		nav.fit_cursor(_pill.get_global_rect())
 
 
-func _badge_hovered() -> bool:
-	var hovered: Control = get_viewport().gui_get_hovered_control()
-	while hovered:
-		if hovered in _items:
-			return true
-		hovered = hovered.get_parent() as Control
-	return false
-
-
-func _advance_reveal(delta: float) -> void:
-	if _revealed >= _specs.size():
-		return
-	_reveal_clock += delta
-	while _reveal_clock >= _step and _revealed < _specs.size():
-		_reveal_clock -= _step
-		_revealed += 1
-	_apply_reveal()
-
-
-func _apply_reveal() -> void:
-	for i in range(_items.size()):
-		var item := _items[i]
-		var show_now := i < _revealed
-		if show_now and not item.visible and not _animations_off():
-			item.modulate.a = 0.0
-			create_tween().tween_property(item, "modulate:a", 1.0, FADE)
-		item.visible = show_now
-
-
 # --- Specs ---------------------------------------------------------------
 
 ## The badges of a Total breakdown, in shown order: one per Share that adds
@@ -304,7 +257,6 @@ func _apply_reveal() -> void:
 ##   { loc, style (STYLE_*), amount, running (the total after it),
 ##     show_running (false on the first counted badge and on struck ones),
 ##     text (the badge's: "+6,000", a struck card's counter power "3,000"),
-##     whole (the card's own counter power, for a struck badge's tooltip),
 ##     rage (the rage count, STYLE_RAGE) }
 ## Order: the monster, then the rage, then battle zones 1→8 and strategy
 ## zones 1→3 — strategy first when `strategy_first`; a stable sort, so a
@@ -337,7 +289,7 @@ static func specs_for(shares: Array, strategy_first: bool = false) -> Array[Dict
 			counted += 1
 		out.append({
 			"loc": loc, "style": style, "amount": amount, "running": running,
-			"show_running": not struck and counted > 1, "text": text, "whole": whole,
+			"show_running": not struck and counted > 1, "text": text,
 			"rage": roundi(float(amount) / TotalBreakdown.RAGE_THREAT) if style == STYLE_RAGE else 0,
 		})
 	return out
@@ -380,56 +332,63 @@ static func strategy_first_setting() -> bool:
 
 # --- Badges --------------------------------------------------------------
 
+## Follows the board while open: changed Shares redo the badges, and
+## everything is placed again (cards move, the board resizes).
 func _refresh() -> void:
 	if not is_instance_valid(_open_board):
 		close()
 		return
-	var shares: Array = _open_board.total_shares(_open_threat)
-	var specs := specs_for(shares, strategy_first_setting())
+	var specs := _current_specs()
 	if specs != _specs:
-		# A badge added after the sequence finished shows at once (no replay).
-		var done := _revealed >= _specs.size()
-		var grew := not _specs.is_empty() and specs.size() > _specs.size() and done
-		_specs = specs
-		_sync_items()
-		if grew:
-			_revealed = _specs.size()
-		_revealed = mini(_revealed, _specs.size())
-		if grew or done:
-			for i in range(_revealed):
-				_items[i].visible = true
-				_items[i].modulate.a = 1.0
-		_apply_reveal()
-		var locs: Array = []
-		var rage := false
-		for spec in _specs:
-			locs.append(spec["loc"])
-			rage = rage or spec["style"] == STYLE_RAGE
-		_open_board.hide_badges_at(locs)
-		_open_board.hide_rage_bonus(rage)
+		_show_specs(specs)
 	_place()
+
+
+func _current_specs() -> Array[Dictionary]:
+	return specs_for(_open_board.total_shares(_open_threat), strategy_first_setting())
+
+
+## Shows `specs` as the open total's badges, over the cards' own.
+func _show_specs(specs: Array[Dictionary]) -> void:
+	_specs = specs
+	_sync_items()
+	var locs: Array = []
+	var rage := false
+	for spec in _specs:
+		locs.append(spec["loc"])
+		rage = rage or spec["style"] == STYLE_RAGE
+	_open_board.hide_badges_at(locs)
+	_open_board.hide_rage_bonus(rage)
 
 
 func _color() -> Color:
 	return THREAT_COLOR if _open_threat else CP_COLOR
 
 
-## Rebuilds every item from _specs (a spec's style can change in place).
+## One filled item per spec, in order (a spec's style can change in place).
 func _sync_items() -> void:
 	while _items.size() > _specs.size():
-		_items.pop_back().queue_free()
+		_put_item(_items.pop_back())
 	for i in range(_specs.size()):
 		var want: String = _specs[i]["style"]
-		if i < _items.size() and _items[i].get_meta("style", "") != want:
-			var old := _items[i]
-			_items[i] = _make_item(want)
-			_items[i].visible = old.visible
-			old.queue_free()
-		elif i >= _items.size():
-			var item := _make_item(want)
-			item.visible = false
-			_items.append(item)
+		if i >= _items.size():
+			_items.append(_take_item(want))
+		elif _items[i].get_meta("style", "") != want:
+			_put_item(_items[i])
+			_items[i] = _take_item(want)
 		_fill_item(_items[i], _specs[i])
+
+
+func _take_item(style: String) -> Control:
+	var spare: Array = _spare_items.get(style, [])
+	var item: Control = _make_item(style) if spare.is_empty() else spare.pop_back()
+	item.visible = true
+	return item
+
+
+func _put_item(item: Control) -> void:
+	item.visible = false
+	_spare_items.get_or_add(item.get_meta("style"), []).append(item)
 
 
 func _make_item(style: String) -> Control:
@@ -440,7 +399,7 @@ func _make_item(style: String) -> Control:
 	add_child(item)
 	var badge := PanelContainer.new()
 	badge.name = "Badge"
-	badge.mouse_filter = Control.MOUSE_FILTER_STOP if style == STYLE_STRUCK else Control.MOUSE_FILTER_IGNORE
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := StyleBoxFlat.new()
 	box.set_corner_radius_all(6 if style == STYLE_RAGE else 4)
 	box.shadow_color = Color(0, 0, 0, 0.6)
@@ -524,8 +483,6 @@ func _fill_item(item: Control, spec: Dictionary) -> void:
 		_:
 			box.bg_color = color
 			amount.add_theme_color_override("font_color", THREAT_INK if _open_threat else BADGE_INK)
-	badge.tooltip_text = tr("STR_PB_NO_ENGAGE_TIP").format({"CP": NumberFormat.thousands(int(spec["whole"]))}) \
-			if style == STYLE_STRUCK else ""
 	var running := item.get_node("Running") as Label
 	running.visible = bool(spec["show_running"])
 	running.text = "= %s" % NumberFormat.thousands(int(spec["running"]))

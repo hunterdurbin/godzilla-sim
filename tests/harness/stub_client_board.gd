@@ -34,7 +34,8 @@ class Port extends ClientBoard:
 	func _emit(kind: String, args: Array) -> void:
 		_board.prompt_received.emit(kind, args)
 
-	func show_choice(options: Array[String], prompt: String, card_ids: Array[String], _source_refs: Array[Dictionary]) -> void:
+	func show_choice(options: Array[String], prompt: String, card_ids: Array[String], _source_refs: Array[Dictionary],
+			_named_ids: Array[String]) -> void:
 		_emit("choice", [options, prompt, card_ids])
 
 	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: PlayerInput.SearchDecline) -> void:
