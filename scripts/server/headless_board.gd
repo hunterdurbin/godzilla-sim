@@ -166,9 +166,10 @@ func _on_game_ended(winner_id: int, reason_key: String) -> void:
 ## Server-side stats report (GameBoard's own, EndGameController.upload_stats,
 ## is a relay host's only).
 ## Per-room context goes in via overrides — the singletons the uploader
-## falls back to are per-process and would bleed across rooms.
+## falls back to are per-process and would bleed across rooms. A match that
+## ended before its first player was chosen is not reported, as there.
 func _upload_stats(winner_id: int, reason_key: String) -> void:
-	if room == null or not room.stats_enabled:
+	if room == null or not room.stats_enabled or not _session.match_host.has_first_player():
 		return
 	var now := Time.get_ticks_msec()
 	var clock: MatchClock = _session.match_clock

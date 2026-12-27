@@ -196,6 +196,70 @@ func test_a_local_seat_is_offered_the_choice_on_the_board() -> void:
 	assert_array(_sent_to(1, remote_method)).has_size(1)
 
 
+# --- A match that ends before the first player is chosen ---
+# (hunterdurbin/godzilla-sim-issue-tracker#378)
+
+func test_a_match_that_ends_during_the_choice_closes_it() -> void:
+	var chooser := _start()
+
+	_host.concede(1)
+	assert_int(_host.chooser()).is_equal(-1)
+	_host.first_player_chosen(chooser, 0)
+
+	assert_array(_decided).is_empty()
+	assert_array(_logged("first_player_chose")).is_empty()
+	assert_int(_session.turn_manager.game_state.turn_number).is_equal(0)
+
+
+## Both stats reports ask it: they name the starting player.
+func test_a_match_has_a_first_player_once_one_is_chosen() -> void:
+	_start()
+	_host.concede(1)
+	assert_bool(_host.has_first_player()).is_false()
+
+	_host.restart(SessionConfig.new())
+	assert_bool(_host.has_first_player()).is_false()
+	_host.first_player_chosen(_host.chooser(), 1)
+	assert_bool(_host.has_first_player()).is_true()
+
+
+func test_a_claimed_win_during_the_choice_closes_it() -> void:
+	var chooser := _start()
+
+	_host.claim_win(0)
+	_host.first_player_chosen(chooser, 0)
+
+	assert_array(_decided).is_empty()
+
+
+## A rematch agreed as a player left: its concession can land between the
+## build and the start.
+func test_a_match_that_ended_before_it_began_does_not_begin() -> void:
+	_start()
+	_host.concede(0)
+	_host.prepare_restart(SessionConfig.new())
+	_host.concede(1)
+	_sync.sent.clear()
+	_logs.clear()
+
+	_host.begin()
+
+	assert_int(_host.chooser()).is_equal(-1)
+	assert_array(_logs).is_empty()
+	assert_array(_sync.sent).is_empty()
+
+
+func test_the_match_after_one_that_ended_during_the_choice_begins() -> void:
+	_start()
+	_host.concede(0)
+	_logs.clear()
+
+	_host.restart(SessionConfig.new())
+
+	assert_int(_host.chooser()).is_between(0, 1)
+	assert_array(_logged("coin_flip_won")).has_size(1)
+
+
 # --- Seat routing ---
 
 ## Seat 1 filled as `seat_kind` (seat 0 the viewer's), seat 1's turn.

@@ -281,8 +281,13 @@ func _apply_mobile_utility_buttons() -> void:
 		btn.add_theme_font_size_override("font_size", 18)
 		btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		_apply_mobile_menu_pill_style(btn)
+		if item[1] == sys.on_main_menu_pressed:
+			sys.add_leave_button(btn)
 		btn.pressed.connect(func():
-			_close_mobile_menu()
+			# Leaving an online match can wait: the menu stays up, since
+			# its button says what for.
+			if item[1] != sys.on_main_menu_pressed or not _board.session.table.has_remote_seats():
+				_close_mobile_menu()
 			(item[1] as Callable).call()
 		)
 		_mobile_menu_panel.add_child(btn)

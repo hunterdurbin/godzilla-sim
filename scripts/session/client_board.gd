@@ -195,6 +195,11 @@ func replay_received(_compressed: PackedByteArray) -> void:
 	pass
 
 
+## The host has sent every replay it held for this client.
+func replays_sent() -> void:
+	pass
+
+
 ## The host cancelled `player_id`'s pending play (cost declined / invasion
 ## aborted): put the dragged card back in the hand.
 func play_cancelled(_player_id: int) -> void:

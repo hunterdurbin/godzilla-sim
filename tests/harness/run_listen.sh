@@ -10,6 +10,10 @@
 #   rematches  default 2 — the fewest that reach both host rematch starts
 #              (the client asks first, then the host; and the reverse) and
 #              both rematch-with-deck directions.
+# LEAVER=host: the host presses Main Menu first after the last match
+#   (default: the client). Either way the client must end with every match's
+#   replay, saved after the last rematch, and the leaver must not have left
+#   because nothing came for 2 s.
 # Port: $PORT if set (a UDP port: ENet), else the first free one from 12091.
 # Logs: $LOGDIR if set, else a fresh /tmp/godzilla_listen.XXXXXX. Only the
 # processes this run starts are killed (tests/harness/lib.sh).
@@ -47,6 +51,7 @@ main() {
 	harness_keep_awake
 
 	PILOT_FLAGS=(--listen --port="$PORT" --seed="$SEED" --rematches="$REMATCHES")
+	[ "${LEAVER:-client}" = "host" ] && PILOT_FLAGS+=(--creator-leaves)
 	echo "listen host on port $PORT, $GAMES games (logs: $LOGDIR)"
 
 	# Both pilots give the focus back to the app in front now (tests/headful_launch.sh).
@@ -133,6 +138,21 @@ main() {
 	done < <(grep -h "rematch deck: seat" "$LOGDIR/host.log" "$LOGDIR/client.log")
 	if [ "$changes" -ne "$want_changes" ]; then
 		echo "  deck change: $changes rematch decks changed, want $want_changes"
+		FAIL=1
+	fi
+
+	# The replays: none before the last rematch, one per match after it.
+	local early saved waited_ms
+	saved=$(grep -c "Client saved replay" "$LOGDIR/client.log")
+	early=$(awk '/rematch executing/ { n += seen; seen = 0 } /Client saved replay/ { seen++ } END { print n + 0 }' "$LOGDIR/client.log")
+	waited_ms=$(sed -n 's/.*Left after waiting \([0-9]*\) ms.*/\1/p' "$LOGDIR/${LEAVER:-client}.log")
+	echo "  replays: the client saved $saved, $early of them before the last rematch; the ${LEAVER:-client} left after ${waited_ms:-?} ms"
+	if [ "$saved" -ne "$GAMES" ] || [ "$early" -ne 0 ]; then
+		echo "  replays: want $GAMES, none before the last rematch"
+		FAIL=1
+	fi
+	if [ -z "$waited_ms" ] || [ "$waited_ms" -ge 1900 ]; then
+		echo "  replays: the ${LEAVER:-client}'s wait was not ended by the handover"
 		FAIL=1
 	fi
 
