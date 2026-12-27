@@ -95,7 +95,6 @@ var global_timeout_s := 1200.0
 var rng := RandomNumberGenerator.new()
 
 var board: Node = null
-var sel: Node = null
 var end_game: Node = null
 var session: GameSession = null
 
@@ -517,7 +516,6 @@ func _check_turn_announcement() -> void:
 
 
 func _hook_board() -> void:
-	sel = board.selection
 	end_game = board.end_game
 	session = board.get_node("GameSession")
 	_board_hook_ms = Time.get_ticks_msec()
@@ -679,7 +677,7 @@ func _ladder() -> void:
 			return # Card flights playing: the options come back when they land
 		await _shot("choice")
 		var idx: int = offered[rng.randi() % offered.size()]
-		var buttons: Array[Button] = sel.choice_panel().buttons
+		var buttons: Array[Button] = board.choice_panel.buttons
 		_log("choice: option %d of %d" % [idx, buttons.size()])
 		buttons[idx].pressed.emit()
 		return

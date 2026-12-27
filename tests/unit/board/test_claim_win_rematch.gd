@@ -58,13 +58,15 @@ class StubLogChat extends RefCounted:
 
 ## The SelectionController methods the modules call.
 class StubSelection extends RefCounted:
-	var previews_cleared: int = 0
 	func disable_action_buttons() -> void:
 		pass
-	func clear_prompt_previews() -> void:
-		previews_cleared += 1
-	func clear_stack_hover_preview() -> void:
-		pass
+
+
+## The CardPreviews method the modules call.
+class StubPreviews extends RefCounted:
+	var cleared: int = 0
+	func clear() -> void:
+		cleared += 1
 
 
 ## The real EndGameController, counting the deck pick's offers (the real
@@ -85,6 +87,7 @@ class StubBoard extends Node:
 	var reconnect: ReconnectController
 	var log_chat := StubLogChat.new()
 	var selection := StubSelection.new()
+	var card_previews := StubPreviews.new()
 
 	func _init() -> void:
 		end_game_panel = Control.new()
@@ -335,4 +338,4 @@ func test_a_game_end_takes_down_a_showing_reconnect_overlay() -> void:
 func test_a_game_end_clears_the_prompt_previews() -> void:
 	NetworkManager.opponent_connected = true
 	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
-	assert_int(_board.selection.previews_cleared).is_equal(1)
+	assert_int(_board.card_previews.cleared).is_equal(1)

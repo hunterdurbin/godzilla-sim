@@ -42,7 +42,8 @@ func on_enter(ctx: EffectContext) -> void:
 		tr("STR_EFF_EBP04_055_CHOICE_B"),
 	]
 	var chosen: int = await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, options, tr("STR_EFF_EBP04_055_PROMPT"), [], DECLINE)
+		ctx.owner.player_id, options, tr("STR_EFF_EBP04_055_PROMPT"), [], DECLINE,
+		[{}, {"destroys_self": true}])
 
 	if chosen == 1:
 		if my_zone >= 0:

@@ -60,6 +60,10 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var selection: SelectionController = $SelectionController
 ## scenes/board/modules/README.md, `play_drag.gd` row.
 @onready var play_drag: PlayDrag = $PlayDrag
+## scenes/board/modules/README.md, `card_previews.gd` row.
+@onready var card_previews: CardPreviews = $CardPreviews
+## scenes/board/modules/README.md, `choice_panel.gd` row.
+@onready var choice_panel: ChoicePanel = $ChoicePanel
 ## Public (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#184): the one
 ## place board input becomes a game action. A lesson installs its
 ## IntentPolicy here (`input_router.policy`) and listens to

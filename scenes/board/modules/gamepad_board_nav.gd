@@ -149,7 +149,9 @@ func _ready() -> void:
 	if selection:
 		selection.selection_context_changed.connect(_on_selection_context_changed)
 		selection.action_buttons_changed.connect(_on_action_buttons_changed)
-		selection.prompt_previews_changed.connect(_on_prompt_previews_changed)
+	var previews := _board.get_node_or_null("CardPreviews") as CardPreviews
+	if previews:
+		previews.row_changed.connect(_on_preview_row_changed)
 	# By node, not `_board.mobile`: the board's @onready fields are still
 	# unset while its children run _ready.
 	var mobile := _board.get_node_or_null("MobileLayout") as MobileLayout
@@ -889,7 +891,7 @@ func consume_cancel_for_effects_return() -> bool:
 ## Destination of the next Select press, for the glyph hint rows: "board"
 ## while the cursor is on the effects area, "effects" while it is anywhere
 ## else, "" when the toggle is unavailable. Consumed by EffectStackPanel and
-## SelectionController's choice panel.
+## ChoicePanel.
 func select_toggle_target() -> String:
 	if not _is_active() or not _effects_toggle_available():
 		return ""
@@ -919,7 +921,7 @@ func _on_stack_rows_changed() -> void:
 ## The prompt-preview row was (re)built/freed or the sticky slot joined/left
 ## it: re-resolve so the ring and synthesized hover bind to the NEW card
 ## instances, clamping to the last surviving hint when the focused one left.
-func _on_prompt_previews_changed() -> void:
+func _on_preview_row_changed() -> void:
 	if not GamepadHelper.is_using_gamepad() or not _element.begins_with("hint_"):
 		return
 	_rebuild_map()
@@ -1224,9 +1226,7 @@ func _zoom_stack_row(entry: Dictionary) -> void:
 ## The prompt-preview card: the exact call its pointer click makes (A and Y
 ## are both read-only here).
 func _zoom_hint(entry: Dictionary) -> void:
-	var data: Dictionary = _selection_ctrl().prompt_preview_card_data(int(entry["idx"]))
-	if not data.is_empty():
-		_board.look.show_card_zoom(data, 0)
+	_board.look.show_card_zoom(entry["control"].card_data, 0)
 
 
 func _open_chat() -> void:
@@ -1570,27 +1570,17 @@ func _router() -> BoardInputRouter:
 	return _board.input_router
 
 
-func _selection_ctrl() -> SelectionController:
-	return _board.get_node_or_null("SelectionController") as SelectionController
-
-
 ## The open choice panel's option buttons (ChoiceAsk; [] with none up).
 func _choice_buttons() -> Array[Button]:
-	var selection := _selection_ctrl()
-	var panel: ChoicePanel = selection.choice_panel() if selection else null
-	if panel == null:
-		return [] as Array[Button]
-	return panel.buttons
+	return _board.choice_panel.buttons
 
 
 func _hint_card(index: int) -> Control:
-	var selection := _selection_ctrl()
-	return selection.prompt_preview_control(index) if selection else null
+	return _board.card_previews.stop(index)
 
 
 func _hint_count() -> int:
-	var selection := _selection_ctrl()
-	return selection.prompt_preview_count() if selection else 0
+	return _board.card_previews.stop_count()
 
 
 func _effect_stack() -> EffectStackPanel:

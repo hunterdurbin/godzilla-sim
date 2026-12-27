@@ -152,6 +152,52 @@ func test_select_choice_passes_options_and_clears_card_ids() -> void:
 	assert_array(handler.choice_card_ids).is_empty()
 
 
+## Notes the facts published while the prompt is open.
+class _FactsInput extends ScriptedPlayerInput:
+	var handler: EffectHandler
+	var seen: Array[Dictionary] = []
+
+	func choose_option(player_id: int, options: Array[String], prompt: String) -> int:
+		seen = handler.choice_option_facts.duplicate(true)
+		return super(player_id, options, prompt)
+
+
+func test_select_choice_publishes_the_option_facts_while_open_and_clears_them() -> void:
+	var input := _FactsInput.new()
+	var handler := _make_handler(States.make_state(), input)
+	input.handler = handler
+
+	await handler.select_choice(0, ["a", "b"], "choose", [], -1, [{"gains_rage": 3}, {}])
+
+	assert_array(input.seen).is_equal([{"gains_rage": 3}, {}])
+	assert_array(handler.choice_option_facts).is_empty()
+
+	await handler.select_choice(0, ["Yes", "No"], "choose")
+	assert_array(input.seen).is_empty()
+	input.handler = null
+
+
+func test_choose_up_to_count_publishes_each_count() -> void:
+	var input := _FactsInput.new()
+	var handler := _make_handler(States.make_state(), input)
+	input.handler = handler
+	await handler.choose_up_to_count(0, 2, "take %d", "choose")
+	assert_array(input.seen).is_equal([{"count": 2}, {"count": 1}, {"count": 0}])
+	input.handler = null
+
+
+func test_select_choice_reports_facts_the_bot_cannot_read() -> void:
+	var handler := _make_handler(States.make_state(), ScriptedPlayerInput.new())
+	@warning_ignore("redundant_await")
+	await assert_error(func() -> void:
+		await handler.select_choice(0, ["a"], "choose", [], -1, [{"destroy": 1}])) \
+			.is_push_error("select_choice: unknown fact 'destroy'")
+	@warning_ignore("redundant_await")
+	await assert_error(func() -> void:
+		await handler.select_choice(0, ["a", "b"], "choose", [], -1, [{}])) \
+			.is_push_error("select_choice: 1 facts for 2 options")
+
+
 func test_select_zone_target_empty_zones_short_circuits() -> void:
 	var state := States.make_state()
 	var input := ScriptedPlayerInput.new()
