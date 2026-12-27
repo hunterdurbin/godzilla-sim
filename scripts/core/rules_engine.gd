@@ -174,7 +174,7 @@ func get_valid_zones_for_battle_card(player: PlayerState, _opponent: PlayerState
 	## are legal: the play overloads them (11.5). Like every Play / Invade
 	## rule here, it reads the player's opponents (GameState.get_opponents),
 	## whichever `opponent` the caller named.
-	return EnterZone.rule_legal_zones(queries, player, {}, false)
+	return EnterZone.rule_legal_zones(queries, player, {})
 
 
 func get_valid_zones_for_card(card: Dictionary, player: PlayerState, _opponent: PlayerState) -> Array[int]:
@@ -184,7 +184,7 @@ func get_valid_zones_for_card(card: Dictionary, player: PlayerState, _opponent: 
 	if not CardUtils.is_battle(card):
 		return []
 	return _battle_rank_zones(queries, player, card,
-			EnterZone.rule_legal_zones(queries, player, card, false), true)
+			EnterZone.rule_legal_zones(queries, player, card), true)
 
 
 func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: PlayerState, _opponent: PlayerState) -> bool:
@@ -195,7 +195,7 @@ func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: Pla
 		return false
 	if not _battle_rank_fits(queries, player, card, zone_index, true):
 		return false
-	return EnterZone.is_rule_legal(queries, player, card, zone_index, false)
+	return EnterZone.is_rule_legal(queries, player, card, zone_index)
 
 
 func get_playable_strategy_cards(player: PlayerState) -> Array[int]:
@@ -232,7 +232,7 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 			raise += maxi(0, int(entry.get("amount", 0)))
 		if raise == 0:
 			continue
-		if EnterZone.rule_legal_zones(queries, player, card, false).is_empty():
+		if EnterZone.rule_legal_zones(queries, player, card).is_empty():
 			continue  # no zone may take it, whatever its rank
 		var rank: int = int(card.get("rank", 99)) + queries.get_play_rank_modifier(player.player_id, card) - raise
 		if rank <= battle_rank_limit(queries.game_state, player.player_id):

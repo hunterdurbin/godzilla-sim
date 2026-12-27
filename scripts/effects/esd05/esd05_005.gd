@@ -23,6 +23,18 @@ extends CardEffect
 ##     instead" — ESD01-011/012, EBP03-041, ESC01-004) resolves immediately;
 ##     that card wasn't destroyed, so it doesn't count. Tokens (Crystals)
 ##     destroyed this way DO count.
+##   - EC-2 (comprehensive_rules/edge-cases.md, a question for a judge): the
+##     only highest-rank card is EBP04-067, which can only be played in zone 8,
+##     and zone 8 is not available. Assumed: nothing is played and it stays in
+##     the discard pile; it is still the highest rank there, so a lower card
+##     does not qualify. If another card shares that rank, only that one is
+##     offered. Rests on EC-1 (ebp04_067.gd) and Q269 (EBP02-055): "Q: If there
+##     is a mandatory effect to “play” a card and another effect that says it
+##     “cannot be played,” what happens? A: It cannot be played. In general,
+##     “cannot” takes priority." (it does not say whether another card is
+##     chosen instead), and rule 1.3.2: "If anything attempts to make a player
+##     do something they cannot perform, nothing happens." None of Q668–Q672,
+##     Q706 and Q707 below covers it.
 ## Rules: Automatic abilities triggered by the batch (revenge, ally /
 ##   opponent zone-card-destroyed, EBP04-067's leave link) enter standby and
 ##   resolve at the check timing after the whole effect — i.e. after the
@@ -62,10 +74,11 @@ func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
 	## Cast only when the forced lowest-rank 3 will all really be destroyed
-	## and the play-back beats the best of what we're giving up. Uses printed
-	## ranks — the bot hook has no field-modifier access.
+	## and the play-back (`_play_back_rank` of the discard pile as it will be
+	## by then) beats the best of what we're giving up. Weighs the zones by
+	## printed rank.
 	var zones := owner.get_battle_card_zone_indices()
 	if zones.size() < DESTROY_COUNT:
 		return false
@@ -92,10 +105,29 @@ func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effec
 	for card in owner.strategy_zones:
 		if _protects_others(card):
 			return false
-	for card in owner.discard_pile:
-		if CardUtils.is_battle(card) and int(card.get("rank", 0)) > best_given_up:
-			return true
-	return false
+	# The destroyed stacks reach the discard pile before the play-back: those
+	# below the cutoff rank for sure; of those at it, all or an unknown few.
+	var pile: Array[Dictionary] = owner.discard_pile.duplicate()
+	var at_cutoff: Array[Array] = []
+	var below: int = 0
+	for zi in zones:
+		var stack: Array = owner.get_zone_stack(zi)
+		var rank: int = int(owner.get_zone_top_card(zi).get("rank", 0))
+		if rank < cutoff:
+			pile.append_array(CardMover.discarded_of(stack))
+			below += 1
+		elif rank == cutoff:
+			at_cutoff.append(CardMover.discarded_of(stack))
+	if below + at_cutoff.size() == DESTROY_COUNT:
+		for stack: Array in at_cutoff:
+			pile.append_array(stack)
+		at_cutoff.clear()
+	if _play_back_rank(pile, owner.player_id, effect_handler) <= best_given_up:
+		return false
+	for stack: Array in at_cutoff:
+		if _play_back_rank(pile + stack, owner.player_id, effect_handler) <= best_given_up:
+			return false
+	return true
 
 
 func on_enter(ctx: EffectContext) -> void:
@@ -121,21 +153,46 @@ func on_enter(ctx: EffectContext) -> void:
 
 
 func _play_highest_from_discard(ctx: EffectContext) -> void:
-	var top_rank: int = -1
-	for card in ctx.owner.discard_pile:
-		if CardUtils.is_battle(card):
-			top_rank = maxi(top_rank, int(card.get("rank", 0)))
+	var top_rank := _highest_rank(ctx.owner.discard_pile)
 	if top_rank < 0:
 		return
 	var found := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
-			return CardUtils.is_battle(card) and int(card.get("rank", 0)) == top_rank,
+			return _can_play_back(card, top_rank, ctx.owner.player_id, ctx.effect_handler),
 		tr("STR_EFF_ESD05_005_PLAY_PROMPT"),
 		false)
 	if found.is_empty():
 		return
 	await ctx.effect_handler.play_from_discard(ctx.owner.player_id, found)
+
+
+func _highest_rank(pile: Array[Dictionary]) -> int:
+	## The highest rank among `pile`'s battle cards, playable or not (EC-2);
+	## -1 for none.
+	var top_rank: int = -1
+	for card in pile:
+		if CardUtils.is_battle(card):
+			top_rank = maxi(top_rank, int(card.get("rank", 0)))
+	return top_rank
+
+
+func _can_play_back(card: Dictionary, top_rank: int, player_id: int, handler: EffectHandler) -> bool:
+	## Whether the play-back may choose `card`: a battle card of the pile's
+	## highest rank with a zone it may enter (EC-2). Without a handler (a bot
+	## hint asked with none) every zone counts as legal.
+	return CardUtils.is_battle(card) and int(card.get("rank", 0)) == top_rank \
+			and (handler == null or not handler.legal_play_zones(player_id, card).is_empty())
+
+
+func _play_back_rank(pile: Array[Dictionary], player_id: int, handler: EffectHandler) -> int:
+	## The rank the play-back would put in play from `pile`; -1 when it would
+	## play nothing.
+	var top_rank := _highest_rank(pile)
+	for card in pile:
+		if _can_play_back(card, top_rank, player_id, handler):
+			return top_rank
+	return -1
 
 
 func _is_legal_pick(picked: Array[int], zones: Array[int], count: int, constraints: Dictionary) -> bool:
