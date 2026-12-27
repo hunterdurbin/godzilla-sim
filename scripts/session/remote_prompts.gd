@@ -345,10 +345,10 @@ func _judge_index(args: Array) -> Variant:
 
 ## Distinct cards of the hand, exactly as many as asked (all of a smaller hand).
 func _judge_hand_discard(args: Array) -> Variant:
-	var picked: Variant = _distinct_indices(args[0])
-	if picked == null:
-		return "hand_discard: not a list of distinct indices"
 	var hand_size: int = _sync._session.turn_manager.game_state.players[_open_seat].hand.size()
+	var picked: Variant = _distinct_indices(args[0], hand_size)
+	if picked == null:
+		return "hand_discard: not a list of up to %d distinct indices" % hand_size
 	for index: int in picked:
 		if index >= hand_size:
 			return "hand_discard: bad index %d" % index
@@ -360,10 +360,10 @@ func _judge_hand_discard(args: Array) -> Variant:
 ## Distinct offered zones: up to `count` of them (none = declined), or exactly
 ## `count`, within the selection's rules (ZoneSelectConstraints).
 func _judge_zones_target(args: Array) -> Variant:
-	var picked: Variant = _distinct_indices(args[0])
-	if picked == null:
-		return "zones_target: not a list of distinct zones"
 	var offered: Array = _open_facts[&"valid_zones"]
+	var picked: Variant = _distinct_indices(args[0], offered.size())
+	if picked == null:
+		return "zones_target: not a list of up to %d distinct zones" % offered.size()
 	for zone: int in picked:
 		if not offered.has(zone):
 			return "zones_target: bad zone %d" % zone
@@ -395,10 +395,11 @@ static func _index(value: Variant) -> int:
 	return int(value)
 
 
-## A JSON list of indices, none twice, as Array[int]; null when it is anything else.
-static func _distinct_indices(text: String) -> Variant:
+## A JSON list of up to `most` indices, none twice, as Array[int]; null when it
+## is anything else.
+static func _distinct_indices(text: String, most: int) -> Variant:
 	var parsed: Variant = _parse(text)
-	if not parsed is Array:
+	if not parsed is Array or parsed.size() > most:
 		return null
 	var indices: Array[int] = []
 	for value: Variant in parsed:
@@ -423,7 +424,8 @@ static func _as_picks(ids: Array) -> Array[Dictionary]:
 
 
 ## The host's own cards of card fact `fact` that `ids` name, in their order,
-## each at most once: fewer than `ids` when one was not offered (or not as often).
+## each at most once: fewer than `ids` when one was not offered (or not as
+## often). The caller has checked how many `ids` there are.
 func _take_offered(fact: StringName, ids: Array) -> Array[Dictionary]:
 	var pool: Array = _open_facts[fact].duplicate()
 	var cards: Array[Dictionary] = []

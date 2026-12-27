@@ -402,3 +402,42 @@ func test_a_pick_without_limits_takes_two_of_a_colour() -> void:
 	_commands.resolve_card_select(SEAT, _picks([RED_A, RED_B]))
 
 	assert_int(_input.taken.size()).is_equal(1)
+
+
+# --- Long answers ---
+
+## More entries than the prompt can take: refused by the length alone.
+func test_a_list_longer_than_the_prompt_can_take_is_refused_as_such() -> void:
+	var long := JSON.stringify(range(9000))
+	_open(&"hand_discard")
+	assert_error(func() -> void: _host._rpc_hand_discard_resolved(long)).is_push_warning(
+			"[Sync] Rejected hand_discard: not a list of up to %d distinct indices" % HAND_SIZE)
+	_open(&"zones_target")
+	assert_error(func() -> void: _host._rpc_zones_target_resolved(long)).is_push_warning(
+			"[Sync] Rejected zones_target: not a list of up to %d distinct zones" % _facts(&"zones_target")[&"valid_zones"].size())
+	var ids := JSON.stringify(range(9000).map(func(i: int) -> String: return "C-%d" % i))
+	_open(&"card_select")
+	assert_error(func() -> void: _host._rpc_card_select_resolved(ids)).is_push_warning(
+			"[Sync] Rejected card_select: count out of range")
+	_open(&"deck_arrange")
+	assert_error(func() -> void: _host._rpc_deck_arrange_resolved(ids, ids)).is_push_warning(
+			"[Sync] Rejected deck_arrange: returned cards don't match offered set")
+
+
+## A warning says what was wrong, never the whole answer.
+func test_a_refusal_is_short_however_long_the_answer() -> void:
+	var text := "x".repeat(5000)
+	var texts: Array[String] = [text, JSON.stringify([text]), JSON.stringify({"id": text}),
+			JSON.stringify(range(5000)), JSON.stringify({"hand_index": text}), JSON.stringify({text: 1})]
+	var answers: Dictionary = {
+		&"action_context": texts.map(func(t: String) -> Array: return [GAIN_RAGE, t]),
+		&"deck_arrange": texts.map(func(t: String) -> Array: return [t, t]),
+	}
+	for kind: StringName in [&"deck_search", &"card_select", &"hand_discard", &"zones_target"]:
+		answers[kind] = texts.map(func(t: String) -> Array: return [t])
+	for kind: StringName in answers:
+		_open(kind)
+		for args: Array in answers[kind]:
+			var judged: Variant = _host.prompts._kinds[kind].judge.call(args)
+			assert_bool(judged is String and judged.length() < 300) \
+					.override_failure_message("%s: %s" % [kind, str(judged).left(400)]).is_true()
