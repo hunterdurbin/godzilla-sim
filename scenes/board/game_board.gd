@@ -507,27 +507,34 @@ func _on_match_resumed() -> void:
 ## The start sounds, the one rule for every mode, played at each `moment`
 ## of a hosted start:
 ## - online: game_start once the first player is decided;
-## - with a bot: game_start at its first moment (Head-to-head: as the human
-##   here is offered the choice; All Together, which has none: as the drawn
-##   first player is decided), then game_setup as the first player is
-##   decided;
+## - Head-to-head with a bot: game_start as the human here is offered the
+##   choice, then game_setup as the first player is decided;
+## - All Together with a bot: game_start alone, as the drawn first player is
+##   decided (its one moment: game_setup would play on top of it);
 ## - otherwise (hotseat, All Together without a bot): game_setup as the
 ##   first player is decided;
 ## - a resumed save: game_setup.
 func play_start_sounds(moment: StartMoment) -> void:
-	var table := session.table
+	for sound_name in start_sounds(moment, session.table):
+		SfxManager.play(sound_name)
+
+
+## The sounds play_start_sounds plays at `moment` of a start at `table`.
+static func start_sounds(moment: StartMoment, table: TableView) -> Array[String]:
+	var sounds: Array[String] = []
 	if moment == StartMoment.RESUMED:
-		SfxManager.play("game_setup")
-		return
+		sounds.append("game_setup")
+		return sounds
 	if table.has_remote_seats():
 		if moment == StartMoment.DECIDED:
-			SfxManager.play("game_start")
-		return
-	if table.has_kind(TableView.SeatKind.BOT) \
-			and (moment == StartMoment.CHOICE_OFFERED or not table.is_head_to_head()):
-		SfxManager.play("game_start")
-	if moment == StartMoment.DECIDED:
-		SfxManager.play("game_setup")
+			sounds.append("game_start")
+		return sounds
+	var with_bot := table.has_kind(TableView.SeatKind.BOT)
+	if with_bot and moment == StartMoment.CHOICE_OFFERED:
+		sounds.append("game_start")
+	elif moment == StartMoment.DECIDED:
+		sounds.append("game_start" if with_bot and not table.is_head_to_head() else "game_setup")
+	return sounds
 
 
 func _apply_gradients_and_sync() -> void:

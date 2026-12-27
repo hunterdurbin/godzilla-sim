@@ -103,6 +103,7 @@ CHECKS=(
 	'check_board_z.py'
 	'check_log_message_tokens.py'
 	'check_log_kinds.py'
+	'check_sfx_names.py'
 	'check_card_log_emits.py'
 	'check_card_lasting_state.py'
 	'check_when_invading_copy_variant.py'
