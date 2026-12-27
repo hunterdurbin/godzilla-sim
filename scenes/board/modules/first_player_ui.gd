@@ -133,8 +133,7 @@ func _show_local_starter_monster() -> void:
 	var temp_state := PlayerState.new(_table.viewer())
 	temp_state.current_monster = rank1
 	temp_state.monster_zone = int(rank1.get("start_zone", 1))
-	if local_board.has_method("_sync_monster"):
-		local_board._sync_monster(temp_state, 0, 0)
+	local_board.show_monster_alone(temp_state)
 
 
 func _cleanup_ui() -> void:

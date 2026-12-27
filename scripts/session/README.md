@@ -394,7 +394,7 @@ hunterdurbin/godzilla-sim-issue-tracker#277): `has_state()`, `seat_count()`,
 `player(seat)` / `players()`, `current_seat()` (whose turn it is; it took over
 GameSession's `current_seat()`), `turn_number()`, `phase()`,
 `seat_displays()` (one `MatchView.SeatDisplay` per seat: the player and what
-`PlayerBoard.sync_to_state` draws — the seat's Total breakdowns
+`PlayerBoard.sync_to_display` draws — the seat's Total breakdowns
 (`cp_shares` / `threat_shares`, TotalBreakdown Shares in the board's views:
 the labels sum them, the CP / threat badges and the chips read them;
 `cp_total()` / `threat_total()`), the zone rank modifiers, the hand's cost
@@ -441,7 +441,8 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
   lacks keeps its last value too.
 - **Shared helpers.** `MatchView.entry_or(list, seat, fallback)` (a
   per-seat list's entry, or the no-label value past its end) and
-  `MatchView.badge_marks(zone_cp, threat, zone_total_cp)` serve both
+  `MatchView.shown_shares(shares, player, threat)` / `shown_total` (the
+  seat's Shares, or its printed ones without engine numbers) serve both
   adapters.
 - **Readers.** GameBoard's `_sync_boards` and the client monster
   gradients; LookController, LogOutline, MobileLayout's CP tray,

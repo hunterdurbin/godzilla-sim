@@ -80,14 +80,9 @@ const VISIBLE_ASPECT := SVG_W / SVG_H / 0.79
 ## `_META_TEXT_BASE`. The board's cards are card images (their names are in
 ## the art); a card's full face shows in the hover preview.
 const _META_TEXT_BASE := &"text_base"
-## Meta on a shrink-to-fit label (TotalCPBadge): its scaled size, the most
-## `_fit_total_cp_badge` draws it at.
-const _META_TEXT_FIT_MAX := &"text_fit_max"
 ## The smallest font a CP / Threat value autofits down to.
 const AUTOFIT_MIN_FONT := BoardTextScale.FLOOR
-## Badge font sizes on the board's cards at the reference height.
-const BADGE_FONT := 12
-const STACK_BADGE_FONT := 14
+## Font sizes at the reference height (the cards' badges: CardBadges).
 const COUNT_BADGE_FONT := 14
 const DISCARD_LABEL_FONT := 9
 ## The drawn playmat's height the labels are sized for (`_apply_text_scale`).
@@ -142,6 +137,9 @@ var strategy_slots: Array[Slot] = []
 var hand_manager: CardManager # Set externally by GameBoard
 var monster_card: Control
 var monster_card_zone: int = -1 # Zone index (0-7) where monster card is currently placed
+## Draws the badges on the board's cards (made with the board's references:
+## none in the editor's preview).
+var _card_badges: CardBadges = null
 var rage_label: Label
 var rage_threat_label: Label
 var rage_display: Control
@@ -149,7 +147,7 @@ var discard_display: Control
 var monster_info_display: Control
 var cp_label: Label
 var threat_label: Label
-## The seat's Total breakdowns as last synced (sync_to_state: the engine's
+## The seat's Total breakdowns as last synced (sync_to_display: the engine's
 ## Shares, or the printed totals): the labels' sums, the badges' and the
 ## breakdown badges' source (total_shares).
 var _cp_shares: Array = []
@@ -230,15 +228,6 @@ const RAGE_CARD_HEIGHT := 0.62
 const RAGE_CARD_STEP := 0.07
 ## Meta on a field card `_render_field_holds` hid (so it only shows its own).
 const _META_FIELD_HOLD := &"field_flight_hold"
-## Badge colour of a card that does not engage (its CP is not in the total).
-const NO_ENGAGE_COLOR := Color(0.6, 0.6, 0.62, 1)
-## Badge colour of a battle card's "add … to your total" (the monster CP blue).
-const TOTAL_CP_COLOR := Color(0.3, 0.6, 1.0, 1)
-## TotalCPBadge base font size (scaled with the board), and the size
-## _fit_total_cp_badge shrinks it to at most when its text is too wide for
-## the card (a fit-to-width last resort, under BoardTextScale.FLOOR).
-const TOTAL_CP_FONT_SIZE := 10
-const TOTAL_CP_MIN_FONT_SIZE := 6
 const GLOW_INSET := 6.0 # keeps the outward shadow inside the clipped rect
 var _active_glow: Panel = null
 var _glow_style: StyleBoxFlat = null
@@ -619,9 +608,8 @@ func _scale_label(label: Label, base: int) -> void:
 func _apply_label_size(label: Label) -> void:
 	var base: int = label.get_meta(_META_TEXT_BASE)
 	var size_px := BoardTextScale.px(base, _text_height)
-	if label.has_meta(_META_TEXT_FIT_MAX):
-		label.set_meta(_META_TEXT_FIT_MAX, size_px)
-		_fit_total_cp_badge(label)
+	if label.has_meta(CardBadges.META_FIT_MAX):
+		CardBadges.resize_total(label, size_px)
 	elif label.get_theme_font_size("font_size") != size_px or not label.has_theme_font_size_override("font_size"):
 		label.add_theme_font_size_override("font_size", size_px)
 
@@ -776,6 +764,7 @@ func _capture_text_bases() -> void:
 
 
 func _setup_references() -> void:
+	_card_badges = CardBadges.new(_scale_label)
 	# Mirror for player 2: flip all child anchors and background
 	if is_mirrored:
 		_apply_mirror()
@@ -1017,37 +1006,70 @@ func apply_monster_gradient(monster_data: Dictionary) -> void:
 	overlay.color = Color(0, 0, 0, 0) # Keep parent transparent
 
 
-## Sync the entire board display to match a PlayerState.
-## cp_shares / threat_shares: the seat's Total breakdowns (TotalBreakdown
-## Shares, MatchView.SeatDisplay) — [] shows the printed totals
-## (MatchView.shown_shares). The labels sum them; the CP / threat badges read
-## them: a card's CP modifier, a variable printed base ("counter power /
-## threat level X") as a plain value instead of a "+N" badge, a card that
-## does not engage (5.16.1) with its counter power greyed out and a tooltip
-## on it, and a battle card's "add … counter power to your total"
-## (EBP05-022) as a TotalCPBadge on the card. The badges that break a total
-## down (TotalBreakdownBadges) read them through total_shares.
-func sync_to_state(player_state: PlayerState, cp_shares: Array = [], threat_shares: Array = [], zone_rank_mods: Array = [], hand_rank_mods: Array = [], hand_power_mods: Array = []) -> void:
-	_cp_shares = MatchView.shown_shares(cp_shares, player_state, false)
-	_threat_shares = MatchView.shown_shares(threat_shares, player_state, true)
-	var seat: int = player_state.player_id
+## Draws a player's state with its printed numbers and no modifiers: a
+## replay's step, a bare test's board (`sync_to_display` without the engine's
+## display values).
+func sync_to_state(player_state: PlayerState) -> void:
+	var display := MatchView.SeatDisplay.new()
+	display.player = player_state
+	sync_to_display(display)
+
+
+## Draws a seat: its player's state with its display values. The CP / threat
+## labels sum the display's Shares (the printed totals when it has none,
+## MatchView.shown_shares), the cards' badges read them (`_zone_marks`,
+## `_sync_strategy_zones`, `_monster_marks`), and the badges that break a
+## total down (TotalBreakdownBadges) read them through total_shares.
+func sync_to_display(display: MatchView.SeatDisplay) -> void:
+	var player_state := display.player
+	_cp_shares = MatchView.shown_shares(display.cp_shares, player_state, false)
+	_threat_shares = MatchView.shown_shares(display.threat_shares, player_state, true)
 	_shown_monster_zone = player_state.monster_zone
-	var zone_var_bases: Array[int] = []
-	for i in range(8):
-		zone_var_bases.append(TotalBreakdown.variable_base(_cp_shares, BoardLocation.zone(seat, i), "cp_var_base"))
-	_sync_zones(player_state, TotalBreakdown.zone_cp_mods(_cp_shares), zone_rank_mods, zone_var_bases,
-			TotalBreakdown.non_engaging_zones(_cp_shares), TotalBreakdown.zone_bonuses(_cp_shares))
-	_sync_strategy_zones(player_state, TotalBreakdown.strategy_cp_mods(_cp_shares, player_state.strategy_zones.size()))
-	var threat_mod: int = TotalBreakdown.sum(_threat_shares) - TotalBreakdown.printed_threat(_threat_shares)
-	_sync_monster(player_state, threat_mod, TotalBreakdown.monster_cp_mod(_cp_shares),
-			TotalBreakdown.variable_base(_threat_shares, BoardLocation.monster(seat), "threat_var_base"))
+	_sync_zones(player_state, _zone_marks(player_state, display.zone_rank_mods))
+	_sync_strategy_zones(player_state)
+	_sync_monster(player_state, _monster_marks(player_state.player_id))
 	_sync_hand(player_state)
-	_sync_hand_badges(player_state, hand_rank_mods, hand_power_mods)
+	_sync_hand_badges(player_state, display.hand_rank_mods, display.hand_power_mods)
 	_sync_info(player_state)
 	_render_field_holds()
 
 
-func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: Array = [], zone_var_bases: Array = [], zone_no_engage: Array = [], zone_total_bonuses: Array = []) -> void:
+## Draws `player_state`'s monster alone, with no badges: the viewer's
+## starting monster while the first player is chosen (FirstPlayerUI), before
+## there is a seat to draw.
+func show_monster_alone(player_state: PlayerState) -> void:
+	_sync_monster(player_state, CardBadges.Marks.new())
+
+
+## What the monster card's badges say.
+func _monster_marks(seat: int) -> CardBadges.Marks:
+	var marks := CardBadges.Marks.new()
+	marks.threat_mod = TotalBreakdown.sum(_threat_shares) - TotalBreakdown.printed_threat(_threat_shares)
+	marks.threat_var_base = TotalBreakdown.variable_base(_threat_shares, BoardLocation.monster(seat), "threat_var_base")
+	marks.monster_cp_mod = TotalBreakdown.monster_cp_mod(_cp_shares)
+	return marks
+
+
+## Per zone, what its battle card's badges say.
+func _zone_marks(state: PlayerState, zone_rank_mods: Array[int]) -> Array[CardBadges.Marks]:
+	var cp_mods := TotalBreakdown.zone_cp_mods(_cp_shares)
+	var idle := TotalBreakdown.non_engaging_zones(_cp_shares)
+	var bonuses := TotalBreakdown.zone_bonuses(_cp_shares)
+	var out: Array[CardBadges.Marks] = []
+	for i in range(8):
+		var marks := CardBadges.Marks.new()
+		marks.stack = state.get_zone_stack(i).size()
+		marks.cp_mod = cp_mods[i]
+		marks.cp_var_base = TotalBreakdown.variable_base(_cp_shares, BoardLocation.zone(state.player_id, i), "cp_var_base")
+		marks.engages = not idle[i]
+		marks.whole_cp = int(state.get_zone_top_card(i).get("counter_power", 0)) + cp_mods[i]
+		marks.rank_mod = zone_rank_mods[i] if i < zone_rank_mods.size() else 0
+		marks.total_bonus = bonuses[i]
+		out.append(marks)
+	return out
+
+
+func _sync_zones(state: PlayerState, zone_marks: Array[CardBadges.Marks]) -> void:
 	for i in range(mini(zone_slots.size(), 8)):
 		var slot := zone_slots[i]
 		if not slot:
@@ -1065,50 +1087,33 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 
 		slot.set_monster_marker(false)
 		var zone_data: Dictionary = state.get_zone_top_card(i)
-		var stack_size: int = state.get_zone_stack(i).size()
+		var marks := zone_marks[i]
 		_note_field_card(LogPlace.AREA_ZONE, i, zone_data,
-				state.get_zone_stack(i)[1] if stack_size > 1 else {})
-		var cp_mod: int = zone_cp_mods[i] if i < zone_cp_mods.size() else 0
-		var rank_mod: int = zone_rank_mods[i] if i < zone_rank_mods.size() else 0
-		var var_base: int = int(zone_var_bases[i]) if i < zone_var_bases.size() else -1
-		# Does not engage (5.16.1): its whole counter power is left out of the
-		# total. The tooltip sits on the slot — a placed card ignores the mouse.
-		var no_engage: bool = not zone_data.is_empty() and i < zone_no_engage.size() \
-				and bool(zone_no_engage[i])
-		var whole_cp: int = int(zone_data.get("counter_power", 0)) + cp_mod
-		slot.tooltip_text = tr("STR_PB_NO_ENGAGE_TIP").format({"CP": NumberFormat.thousands(whole_cp)}) \
-				if no_engage else ""
-		# "Add … counter power to your total" (EBP05-022): the total's, not
-		# the card's counter power — added even when the card does not engage.
-		var total_bonus: int = int(zone_total_bonuses[i]) \
-				if not zone_data.is_empty() and i < zone_total_bonuses.size() else 0
+				state.get_zone_stack(i)[1] if marks.stack > 1 else {})
+		# The tooltip of a card that does not engage (5.16.1) sits on the
+		# slot — a placed card ignores the mouse.
+		slot.tooltip_text = "" if zone_data.is_empty() or marks.engages \
+				else tr("STR_PB_NO_ENGAGE_TIP").format({"CP": NumberFormat.thousands(marks.whole_cp)})
 
 		# Update card in slot
-		if zone_data.is_empty() and slot.has_card() and slot.get_card() != monster_card:
-			slot.remove_card(true)
-		elif not zone_data.is_empty() and not slot.has_card():
-			var card := _create_card(zone_data)
+		if zone_data.is_empty():
+			if slot.has_card() and slot.get_card() != monster_card:
+				slot.remove_card(true)
+			continue
+		var card: Control = slot.get_card() if slot.has_card() else null
+		if card == null:
+			card = _create_card(zone_data)
 			card.drag_enabled = false
 			slot.place_card(card, false)
-			if stack_size > 1:
-				_add_stack_badge(card, stack_size)
-			_update_modifier_badge(card, cp_mod, var_base, no_engage, whole_cp)
-			_update_rank_modifier_badge(card, rank_mod)
-			_update_total_cp_badge(card, total_bonus)
-			_clear_power_preview(card)
-		elif not zone_data.is_empty() and slot.has_card():
-			var card := slot.get_card()
-			if card.has_method("set_card_data_dict"):
-				card.set_card_data_dict(zone_data)
-			_update_stack_badge(card, stack_size)
-			_update_modifier_badge(card, cp_mod, var_base, no_engage, whole_cp)
-			_update_rank_modifier_badge(card, rank_mod)
-			_update_total_cp_badge(card, total_bonus)
-			_clear_power_preview(card)
+		elif card.has_method("set_card_data_dict"):
+			card.set_card_data_dict(zone_data)
+		_card_badges.show(card, marks)
+		_clear_power_preview(card)
 
 
-func _sync_strategy_zones(state: PlayerState, strategy_cp_mods: Array = []) -> void:
+func _sync_strategy_zones(state: PlayerState) -> void:
 	var zone_count: int = state.strategy_zones.size()
+	var cp_mods := TotalBreakdown.strategy_cp_mods(_cp_shares, zone_count)
 
 	# Show/hide and reposition slots when 3rd strategy zone is added
 	if zone_count >= 3 and strategy_slots.size() >= 3 and not strategy_slots[2].visible:
@@ -1120,29 +1125,30 @@ func _sync_strategy_zones(state: PlayerState, strategy_cp_mods: Array = []) -> v
 			continue
 		var sz_data: Dictionary = state.strategy_zones[i]
 		_note_field_card(LogPlace.AREA_STRATEGY, i, sz_data, {})
-		var cp_mod: int = strategy_cp_mods[i] if i < strategy_cp_mods.size() else 0
 		# Battle cards placed under it (EBP05-058): public to both players,
 		# shown as the stack size; clicking the slot lists them.
 		var under: Array[String] = []
 		if not sz_data.is_empty():
 			for stack: Array in state.get_stacks_under_strategy(str(sz_data.get("id", ""))):
-				for card: Dictionary in stack:
-					under.append(str(card.get("id", "")))
+				for held: Dictionary in stack:
+					under.append(str(held.get("id", "")))
 		if i < _strategy_under_ids.size():
 			_strategy_under_ids[i] = under
-		var held: int = _shown_under_count(under)
 
-		if sz_data.is_empty() and slot.has_card():
-			slot.remove_card(true)
-		elif not sz_data.is_empty() and not slot.has_card():
-			var card := _create_card(sz_data)
+		if sz_data.is_empty():
+			if slot.has_card():
+				slot.remove_card(true)
+			continue
+		var card: Control = slot.get_card() if slot.has_card() else null
+		if card == null:
+			card = _create_card(sz_data)
 			card.drag_enabled = false
 			slot.place_card(card, false)
-			_update_strategy_modifier_badge(card, cp_mod)
-			_update_stack_badge(card, 1 + held)
-		elif not sz_data.is_empty() and slot.has_card():
-			_update_strategy_modifier_badge(slot.get_card(), cp_mod)
-			_update_stack_badge(slot.get_card(), 1 + held)
+		var marks := CardBadges.Marks.new()
+		marks.sideways = true
+		marks.cp_mod = cp_mods[i]
+		marks.stack = 1 + _shown_under_count(under)
+		_card_badges.show(card, marks)
 
 
 func _redistribute_strategy_slots(count: int) -> void:
@@ -1192,7 +1198,7 @@ func _restore_strategy_slot_anchors() -> void:
 		slot.offset_bottom = 0
 
 
-func _sync_monster(state: PlayerState, threat_mod: int = 0, cp_mod: int = 0, threat_var_base: int = -1) -> void:
+func _sync_monster(state: PlayerState, marks: CardBadges.Marks) -> void:
 	var m: Dictionary = state.current_monster
 	var target_zone: int = mini(state.monster_zone - 1, zone_slots.size() - 1) # 0-indexed, clamped to zone 8
 	_note_field_card(LogPlace.AREA_MONSTER, -1, m, state.monster_stack[0] if not state.monster_stack.is_empty() else {})
@@ -1219,8 +1225,7 @@ func _sync_monster(state: PlayerState, threat_mod: int = 0, cp_mod: int = 0, thr
 					new_slot.place_card(monster_card, false)
 			monster_card_zone = target_zone
 
-		_update_threat_modifier_badge(monster_card, threat_mod, threat_var_base)
-		_update_monster_cp_badge(monster_card, cp_mod)
+		_card_badges.show(monster_card, marks)
 
 	_synced_rage = state.rage
 	_render_rage()
@@ -1290,7 +1295,7 @@ func _sync_hand(state: PlayerState) -> void:
 ## when a strategy is played that buffs/nerfs cost, or rage changes a CP
 ## preview). Face-down hands skip the badges to avoid leaking info to the
 ## opponent.
-func _sync_hand_badges(state: PlayerState, hand_rank_mods: Array, hand_power_mods: Array = []) -> void:
+func _sync_hand_badges(state: PlayerState, hand_rank_mods: Array, hand_power_mods: Array) -> void:
 	if not hand_manager:
 		return
 	var visual_cards := hand_manager.get_cards()
@@ -1487,7 +1492,7 @@ func _render_strategy_badges() -> void:
 		if slot and slot.has_card():
 			var under: Array[String] = []
 			under.assign(_strategy_under_ids[i])
-			_update_stack_badge(slot.get_card(), 1 + _shown_under_count(under))
+			_card_badges.show_stack(slot.get_card(), 1 + _shown_under_count(under))
 
 
 ## Hide each card on top of a field place (a zone, the monster, a strategy
@@ -1718,7 +1723,7 @@ static func _slot_rect(slot: Slot, card: bool) -> Rect2:
 # --- Total breakdown (TotalBreakdownBadges) ---
 
 ## The seat's CP (or threat) Total breakdown as last synced: TotalBreakdown
-## Shares in board order (sync_to_state).
+## Shares in board order (sync_to_display).
 func total_shares(threat: bool) -> Array:
 	return _threat_shares if threat else _cp_shares
 
@@ -1751,15 +1756,9 @@ func share_place_rect(loc: Dictionary) -> Rect2:
 	return Rect2()
 
 
-## The badge nodes a Total breakdown badge covers (the card's CP / threat
-## modifier, total-CP, rank and stack badges).
-const BREAKDOWN_HIDDEN_BADGES: Array[String] = ["ModifierBadge", "ThreatModifierBadge", "MonsterCPBadge",
-		"RankModifierBadge", "TotalCPBadge", "StackBadge"]
-
-
 ## Hides the badges of the cards at `locs` (BoardLocations) while a Total
 ## breakdown's badges sit on them, and shows every other card's: [] restores
-## them all. Through modulate, so the syncs' own show / hide stays theirs.
+## them all (CardBadges.set_covered).
 func hide_badges_at(locs: Array) -> void:
 	var hidden_cards: Array[Control] = []
 	for loc: Dictionary in locs:
@@ -1771,16 +1770,12 @@ func hide_badges_at(locs: Array) -> void:
 		if slot and slot.has_card():
 			cards.append(slot.get_card())
 	for card: Control in cards:
-		var alpha := 0.0 if card in hidden_cards else 1.0
-		for badge_name: String in BREAKDOWN_HIDDEN_BADGES:
-			var badge := card.get_node_or_null(badge_name) as CanvasItem
-			if badge:
-				badge.modulate.a = alpha
+		CardBadges.set_covered(card, card in hidden_cards)
 
 
 ## Hides (or shows again) the rage's "(+N)" threat text while a threat
-## breakdown's rage band covers the stack. Through modulate, like
-## hide_badges_at.
+## breakdown's rage band covers the stack. Through modulate, like the cards'
+## badges (hide_badges_at).
 func hide_rage_bonus(on: bool) -> void:
 	for label: Label in [rage_label, rage_threat_label]:
 		if label:
@@ -2158,266 +2153,10 @@ func _on_card_hover_ended(_card_ctrl: Control) -> void:
 
 
 ## A Card control reused from the hand (played onto the board) must not keep
-## its hand-time power-preview badge — the zone ModifierBadge takes over.
+## its hand-time power-preview badge — the zone's CardBadges take over.
 func _clear_power_preview(card: Control) -> void:
 	if card.has_method("set_power_preview"):
 		card.set_power_preview(0)
-
-
-func _add_stack_badge(card: Control, count: int) -> void:
-	if count <= 1:
-		return
-	var badge := Label.new()
-	badge.name = "StackBadge"
-	badge.text = "x%d" % count
-	_scale_label(badge, STACK_BADGE_FONT)
-	badge.add_theme_color_override("font_color", Color.YELLOW)
-	badge.add_theme_color_override("font_outline_color", Color.BLACK)
-	badge.add_theme_constant_override("outline_size", 3)
-	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	badge.offset_left = -40
-	badge.offset_right = -4
-	badge.offset_top = 4
-	card.add_child(badge)
-
-
-func _update_stack_badge(card: Control, count: int) -> void:
-	# Shown/hidden, never queue_free'd — see _update_modifier_badge for why.
-	var badge := card.get_node_or_null("StackBadge") as Label
-	if count <= 1:
-		if badge:
-			badge.visible = false
-	else:
-		if not badge:
-			_add_stack_badge(card, count)
-		else:
-			badge.visible = true
-			badge.text = "x%d" % count
-
-
-func _update_strategy_modifier_badge(card: Control, modifier: int) -> void:
-	# Shown/hidden, never queue_free'd — see _update_modifier_badge for why.
-	var badge := card.get_node_or_null("ModifierBadge") as Label
-	if modifier == 0:
-		if badge:
-			badge.visible = false
-		return
-	if not badge:
-		badge = Label.new()
-		badge.name = "ModifierBadge"
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_scale_label(badge, BADGE_FONT)
-		badge.add_theme_color_override("font_outline_color", Color.BLACK)
-		badge.add_theme_constant_override("outline_size", 3)
-		card.add_child(badge)
-	badge.visible = true
-	# Card is portrait in local space; slot rotates -90° CCW for landscape display.
-	# Portrait bottom-center → visual middle-right of landscape.
-	# Counter-rotate badge +90° so text reads horizontally on screen.
-	var bw: float = card.size.x * 0.8
-	var bh: float = card.size.y * 0.15
-	badge.size = Vector2(bw, bh)
-	badge.pivot_offset = Vector2(bw / 2.0, bh / 2.0)
-	badge.rotation = deg_to_rad(90)
-	badge.position = Vector2(card.size.x * 0.5 - bw / 2.0, card.size.y * 0.75 - bh / 2.0)
-	var prefix := "+" if modifier > 0 else ""
-	badge.text = "%s%d" % [prefix, modifier]
-	badge.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3, 1) if modifier > 0 else Color(1.0, 0.3, 0.3, 1))
-
-
-func _update_modifier_badge(card: Control, modifier: int, var_base: int = -1,
-		no_engage: bool = false, whole_cp: int = 0) -> void:
-	# Battle-card CP modifier badge — sits in the lower band so the green CP
-	# label lines up with monster cards' green threat label (also lower).
-	# Strategy cards use _update_strategy_modifier_badge instead.
-	# var_base >= 0: the card's printed CP is a variable X — the badge shows
-	# the resolved base as a plain value (always visible, the art reads "X")
-	# with any extra modifiers appended as "+N".
-	# NOTE: the badge is created once and then shown/hidden — never queue_free'd.
-	# queue_free() is deferred to end-of-frame, but get_node_or_null() keeps
-	# returning the dying node on syncs within the same frame, so a free+recreate
-	# races with the deferred deletion and the badge can vanish (e.g. when an
-	# engagement restriction briefly zeroes the modifier during the counter phase).
-	# no_engage: the card does not engage (5.16.1) — the badge shows its
-	# whole counter power (whole_cp) greyed out.
-	var badge := card.get_node_or_null("ModifierBadge") as Label
-	if modifier == 0 and var_base < 0 and not no_engage:
-		if badge:
-			badge.visible = false
-		return
-	if not badge:
-		badge = Label.new()
-		badge.name = "ModifierBadge"
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_scale_label(badge, BADGE_FONT)
-		badge.add_theme_color_override("font_outline_color", Color.BLACK)
-		badge.add_theme_constant_override("outline_size", 3)
-		badge.anchor_left = 0.4
-		badge.anchor_right = 0.95
-		badge.anchor_top = 0.72
-		badge.anchor_bottom = 0.84
-		card.add_child(badge)
-	badge.visible = true
-	if no_engage:
-		badge.text = "%d" % whole_cp
-		badge.add_theme_color_override("font_color", NO_ENGAGE_COLOR)
-		return
-	_apply_stat_badge_text(badge, modifier, var_base)
-
-
-func _update_threat_modifier_badge(card: Control, modifier: int, var_base: int = -1) -> void:
-	# Monster threat modifier badge — bottom-right band, distinct node name so it
-	# can coexist with the CP modifier badge that sits one band above it.
-	# var_base >= 0: printed threat is a variable X — see _update_modifier_badge.
-	var badge := card.get_node_or_null("ThreatModifierBadge") as Label
-	if modifier == 0 and var_base < 0:
-		if badge:
-			badge.visible = false
-		return
-	if not badge:
-		badge = Label.new()
-		badge.name = "ThreatModifierBadge"
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_scale_label(badge, BADGE_FONT)
-		badge.add_theme_color_override("font_outline_color", Color.BLACK)
-		badge.add_theme_constant_override("outline_size", 3)
-		badge.anchor_left = 0.4
-		badge.anchor_right = 0.95
-		badge.anchor_top = 0.72
-		badge.anchor_bottom = 0.84
-		card.add_child(badge)
-	badge.visible = true
-	_apply_stat_badge_text(badge, modifier, var_base)
-
-
-## Shared CP/threat badge formatting. modifier is the full in-sum total for
-## the stat (includes the resolved variable base when there is one).
-func _apply_stat_badge_text(badge: Label, modifier: int, var_base: int) -> void:
-	if var_base < 0:
-		var prefix := "+" if modifier > 0 else ""
-		badge.text = "%s%d" % [prefix, modifier]
-		badge.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3, 1) if modifier > 0 else Color(1.0, 0.3, 0.3, 1))
-		return
-	# Variable printed base: show the resolved X plainly, extras as a delta.
-	var extra: int = modifier - var_base
-	badge.text = ("%d" % var_base) if extra == 0 else ("%d%+d" % [var_base, extra])
-	var color := Color(0.92, 0.92, 0.95, 1)
-	if modifier > 0:
-		color = Color(0.3, 1.0, 0.3, 1)
-	elif modifier < 0:
-		color = Color(1.0, 0.3, 0.3, 1)
-	badge.add_theme_color_override("font_color", color)
-
-
-func _update_rank_modifier_badge(card: Control, modifier: int) -> void:
-	var badge := card.get_node_or_null("RankModifierBadge") as Label
-	if modifier == 0:
-		if badge:
-			badge.visible = false
-		return
-	if not badge:
-		badge = Label.new()
-		badge.name = "RankModifierBadge"
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_scale_label(badge, BADGE_FONT)
-		badge.add_theme_color_override("font_outline_color", Color.BLACK)
-		badge.add_theme_constant_override("outline_size", 3)
-		badge.anchor_left = 0.05
-		badge.anchor_right = 0.5
-		badge.anchor_top = 0.04
-		badge.anchor_bottom = 0.16
-		card.add_child(badge)
-	badge.visible = true
-	var prefix := "+" if modifier > 0 else ""
-	badge.text = "%s%d" % [prefix, modifier]
-	badge.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3, 1) if modifier > 0 else Color(1.0, 0.3, 0.3, 1))
-
-
-func _update_total_cp_badge(card: Control, bonus: int) -> void:
-	# A battle card's "add … counter power to your total" (EBP05-022): blue
-	# like the monster's CP badge (a contribution to the total, not this
-	# card's counter power), in the band above the green ModifierBadge.
-	# Shown/hidden, never queue_free'd — see _update_modifier_badge for why.
-	var badge := card.get_node_or_null("TotalCPBadge") as Label
-	if bonus == 0:
-		if badge:
-			badge.visible = false
-		return
-	if not badge:
-		badge = Label.new()
-		badge.name = "TotalCPBadge"
-		# Centred and a size down: the label is wider than the stat badges.
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		badge.add_theme_color_override("font_outline_color", Color.BLACK)
-		badge.add_theme_constant_override("outline_size", 3)
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.anchor_left = 0.02
-		badge.anchor_right = 0.98
-		badge.anchor_top = 0.60
-		badge.anchor_bottom = 0.72
-		# Never wider than its anchors: the font shrinks to fit (the mobile
-		# opponent board's cards are ~43px wide), clipping is the last resort.
-		badge.clip_text = true
-		card.add_child(badge)
-		badge.set_meta(_META_TEXT_FIT_MAX, TOTAL_CP_FONT_SIZE)
-		_scale_label(badge, TOTAL_CP_FONT_SIZE)
-		card.resized.connect(_fit_total_cp_badge.bind(badge))
-	badge.visible = true
-	badge.text = tr("STR_PB_TOTAL_CP_BADGE").format({"N": "%+d" % bonus})
-	badge.add_theme_color_override("font_color", TOTAL_CP_COLOR if bonus > 0 else Color(1.0, 0.3, 0.3, 1))
-	_fit_total_cp_badge(badge)
-
-
-## TotalCPBadge font: the largest size up to its scaled size
-## (`_META_TEXT_FIT_MAX`: TOTAL_CP_FONT_SIZE at the board's drawn height,
-## `_apply_text_scale`) whose text
-## (and outline) fits the badge's anchored width (the card's, not the
-## label's own size, which a resize may not have laid out yet). Static: the
-## card's resized signal holds it, and a card can outlive the board that
-## badged it.
-static func _fit_total_cp_badge(badge: Label) -> void:
-	var card := badge.get_parent() as Control
-	if not badge.visible or card == null or card.size.x <= 0.0:
-		return
-	var available := card.size.x * (badge.anchor_right - badge.anchor_left) \
-			- badge.get_theme_constant("outline_size")
-	var fs := _fitting_font_size(badge, available,
-			badge.get_meta(_META_TEXT_FIT_MAX, TOTAL_CP_FONT_SIZE), TOTAL_CP_MIN_FONT_SIZE)
-	if fs != badge.get_theme_font_size("font_size"):
-		badge.add_theme_font_size_override("font_size", fs)
-
-
-func _update_monster_cp_badge(card: Control, modifier: int) -> void:
-	# Monster CP modifier badge — sits one band above the threat modifier so that
-	# a monster card with both CP and threat bonuses doesn't collide.
-	var badge := card.get_node_or_null("MonsterCPBadge") as Label
-	if modifier == 0:
-		if badge:
-			badge.visible = false
-		return
-	if not badge:
-		badge = Label.new()
-		badge.name = "MonsterCPBadge"
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_scale_label(badge, BADGE_FONT)
-		badge.add_theme_color_override("font_outline_color", Color.BLACK)
-		badge.add_theme_constant_override("outline_size", 3)
-		badge.anchor_left = 0.15
-		badge.anchor_right = 0.7
-		badge.anchor_top = 0.52
-		badge.anchor_bottom = 0.64
-		card.add_child(badge)
-	badge.visible = true
-	var prefix := "+" if modifier > 0 else ""
-	badge.text = "CP %s%d" % [prefix, modifier]
-	badge.add_theme_color_override("font_color", Color(0.3, 0.6, 1.0, 1) if modifier > 0 else Color(1.0, 0.3, 0.3, 1))
 
 
 func _add_border(control: Control) -> void:
@@ -2443,17 +2182,7 @@ func _apply_autofit(label: Label, min_size: int) -> void:
 	if available <= 0.0:
 		return
 	label.add_theme_font_size_override("font_size",
-			_fitting_font_size(label, available, _target_value_font_size, min_size))
-
-
-## The largest font size from max_size down to min_size at which `label`'s
-## text fits `available` px (min_size when none does).
-static func _fitting_font_size(label: Label, available: float, max_size: int, min_size: int) -> int:
-	var font := label.get_theme_font("font")
-	var fs := max_size
-	while fs > min_size and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > available:
-		fs -= 1
-	return fs
+			BoardTextScale.fitting_font_size(label, available, _target_value_font_size, min_size))
 
 
 # --- Card-back stack helpers ---

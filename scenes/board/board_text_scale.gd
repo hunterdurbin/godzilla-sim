@@ -58,3 +58,13 @@ static func title_choice(full_width: float, short_width: float, available: float
 	if short_width >= 0.0 and (short_width <= available or keep_short):
 		return Title.SHORT
 	return Title.NONE
+
+
+## The largest font size from `max_size` down to `min_size` at which
+## `label`'s text fits `available` px (`min_size` when none does).
+static func fitting_font_size(label: Label, available: float, max_size: int, min_size: int) -> int:
+	var font := label.get_theme_font("font")
+	var fs := max_size
+	while fs > min_size and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > available:
+		fs -= 1
+	return fs

@@ -6,6 +6,8 @@ extends GdUnitTestSuite
 ## floor, and a title too wide for its place switches to its short form
 ## (or hides, when it has none).
 
+const Cards := preload("res://tests/fixtures/cards.gd")
+const States := preload("res://tests/fixtures/states.gd")
 const REF := BoardTextScale.REFERENCE_HEIGHT
 
 
@@ -174,6 +176,27 @@ func test_the_isolated_banner_scales_with_the_board() -> void:
 	assert_int(_font(banner)).is_equal(14)
 	_draw_at(board, REF * 0.3)
 	assert_int(_font(banner)).is_equal(BoardTextScale.FLOOR)
+
+
+## CardBadges' labels are the board's to scale, the shrink-to-fit total too.
+func test_the_badges_on_its_cards_scale_with_the_board() -> void:
+	var board := _board()
+	_draw_at(board, REF)
+	var state := States.make_state({"p0": {"zone_cards": {2: Cards.battle(1, 1000, "A")}, "monster_zone": 1}})
+	board.sync_to_state(state.players[0])
+	var card: Control = board.zone_slots[2].get_card()
+	var marks := CardBadges.Marks.new()
+	marks.stack = 2
+	marks.total_bonus = 1000
+	board._card_badges.show(card, marks)
+	var stack: Label = card.get_node("StackBadge")
+	var total: Label = card.get_node("TotalCPBadge")
+	assert_int(_font(stack)).is_equal(14)
+	var fitted := _font(total)
+	_draw_at(board, REF * 1.5)
+	assert_int(_font(stack)).is_equal(21)
+	assert_int(int(total.get_meta(CardBadges.META_FIT_MAX))).is_equal(15)
+	assert_int(_font(total)).is_greater(fitted)
 
 
 func test_a_resize_that_changes_no_size_leaves_the_labels_alone() -> void:
