@@ -17,10 +17,6 @@ signal lesson_exit_requested
 signal lesson_restart_requested
 
 const CardScript := preload("res://scenes/cards/card.gd")
-## The moments of a hosted start that sound (play_start_sounds): the human
-## here is offered the first-player choice, the first player is decided, a
-## loaded save resumes.
-enum StartMoment { CHOICE_OFFERED, DECIDED, RESUMED }
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 
 ## Test/verify only: the match this board starts instead of
@@ -54,6 +50,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var reconnect: ReconnectController = $ReconnectController
 @onready var _router: EffectUIRouter = $GameSession/EffectUIRouter
 @onready var _ability_banner: ActiveAbilityBanner = $ActiveAbilityBanner
+## scenes/board/modules/README.md, `board_sfx.gd` row.
+@onready var board_sfx: BoardSfx = $BoardSfx
 ## scenes/board/modules/README.md, `hand_controller.gd` row.
 @onready var hand: HandController = $HandController
 ## scenes/board/modules/README.md, `action_offers.gd` row.
@@ -357,9 +355,8 @@ func _ready() -> void:
 		# If this is a reconnect (is_in_game was set before scene load), the host
 		# already sent state before this scene existed — request a fresh broadcast.
 		if NetworkManager.is_in_game:
-			_sync._rpc_request_resync.rpc_id(NetworkManager.host_peer_id)
-			RpcLogger.log_send("send_player_name", GameSettings.player_name.length())
-			_sync._rpc_send_player_name.rpc_id(NetworkManager.host_peer_id, GameSettings.player_name)
+			_sync.send_to_host(_sync._rpc_request_resync)
+			_sync.send_to_host(_sync._rpc_send_player_name, [GameSettings.player_name])
 
 	# Connect buttons
 	action_offers.setup()
@@ -501,7 +498,6 @@ func _on_first_player_decided(_first: int) -> void:
 	if _first_player.choosing:
 		_first_player.finish()
 	_apply_gradients_and_sync()
-	play_start_sounds(StartMoment.DECIDED)
 
 
 ## This board's part of the stats report (MatchHost's stats details): only a
@@ -526,40 +522,6 @@ func _on_end_shown() -> void:
 func _on_match_resumed() -> void:
 	turn_tracker.suppress_first_toast = true
 	_apply_gradients_and_sync()
-	play_start_sounds(StartMoment.RESUMED)
-
-
-## The start sounds, the one rule for every mode, played at each `moment`
-## of a hosted start:
-## - online: game_start once the first player is decided;
-## - Head-to-head with a bot: game_start as the human here is offered the
-##   choice, then game_setup as the first player is decided;
-## - All Together with a bot: game_start alone, as the drawn first player is
-##   decided (its one moment: game_setup would play on top of it);
-## - otherwise (hotseat, All Together without a bot): game_setup as the
-##   first player is decided;
-## - a resumed save: game_setup.
-func play_start_sounds(moment: StartMoment) -> void:
-	for sound_name in start_sounds(moment, session.table):
-		SfxManager.play(sound_name)
-
-
-## The sounds play_start_sounds plays at `moment` of a start at `table`.
-static func start_sounds(moment: StartMoment, table: TableView) -> Array[String]:
-	var sounds: Array[String] = []
-	if moment == StartMoment.RESUMED:
-		sounds.append("game_setup")
-		return sounds
-	if table.has_remote_seats():
-		if moment == StartMoment.DECIDED:
-			sounds.append("game_start")
-		return sounds
-	var with_bot := table.has_kind(TableView.SeatKind.BOT)
-	if with_bot and moment == StartMoment.CHOICE_OFFERED:
-		sounds.append("game_start")
-	elif moment == StartMoment.DECIDED:
-		sounds.append("game_start" if with_bot and not table.is_head_to_head() else "game_setup")
-	return sounds
 
 
 func _apply_gradients_and_sync() -> void:
