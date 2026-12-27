@@ -76,8 +76,11 @@ var _game_end_winner_id: int = -1
 var _game_end_reason_key: String = ""
 # Host: the replay of every match finished since the board opened
 # (gzip-compressed JSON, oldest first), held until the players are done
-# (hold_replay / hand_over_replays). A rematch's reset keeps them.
+# (hold_replay / hand_over_replays), each until the client confirms it. A
+# rematch's reset keeps them.
 var _held_replays: Array[PackedByteArray] = []
+# Host: the oldest held replay is out and its receipt has not come back.
+var _handing_over: bool = false
 
 # Client receive state
 var _client_state_version: int = 0 # Last received version (client only)
@@ -492,18 +495,47 @@ func has_held_replays() -> bool:
 	return not _held_replays.is_empty()
 
 
-## Host -> every peer: every held replay, oldest first, each once, then
-## _rpc_replays_sent. The client answers each replay with _rpc_replay_saved.
-## For when the match is really over, with no rematch to follow. With
-## nothing held only the closing message goes out, so a client waiting to
-## leave can. Returns how many replays went out.
-func hand_over_replays() -> int:
-	var count := _held_replays.size()
-	for compressed: PackedByteArray in _held_replays:
-		send_to_peers(_rpc_receive_replay, [compressed])
-	_held_replays.clear()
-	send_to_peers(_rpc_replays_sent)
-	return count
+## Host -> every peer: the held replays, oldest first and one at a time (a
+## relay connection buffers 1 MB and drops what does not fit): the next goes
+## out when the client has answered with _rpc_replay_saved (confirm_replay),
+## and _rpc_replays_sent after the last answer. For when the match is really
+## over, with no rematch to follow. With nothing held the closing message
+## goes out at once, so a client waiting to leave can. Nothing while a
+## handover is under way.
+func hand_over_replays() -> void:
+	if not _handing_over:
+		_send_next_replay()
+
+
+## The oldest held replay, or the closing message when none is left.
+func _send_next_replay() -> void:
+	_handing_over = has_held_replays()
+	if _handing_over:
+		send_to_peers(_rpc_receive_replay, [_held_replays[0]])
+	else:
+		send_to_peers(_rpc_replays_sent)
+
+
+## Host: the client saved the replay that is out: it is held no longer and
+## the next goes out. False, and nothing happens, when none is out.
+func confirm_replay() -> bool:
+	if not _handing_over:
+		return false
+	_held_replays.pop_front()
+	_send_next_replay()
+	return true
+
+
+## Host: the client is gone, so no receipt will come. What it has not
+## confirmed stays held, for a next handover should it return.
+func stop_handover() -> void:
+	_handing_over = false
+
+
+## Host: how many replays the handover under way still has to get across,
+## the one that is out included; 0 when none is under way.
+func replays_owed() -> int:
+	return _held_replays.size() if _handing_over else 0
 
 
 ## This screen's player asks for a rematch with a changed deck, `deck`
@@ -1428,7 +1460,8 @@ func _rpc_replays_sent() -> void:
 
 
 ## Client -> Host: the client has one more of the replays (one for each
-## _rpc_receive_replay); after the last the host may close the connection.
+## _rpc_receive_replay): the host sends the next, and after the last it may
+## close the connection.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_replay_saved() -> void:
 	RpcLogger.log_receive("replay_saved", 0)

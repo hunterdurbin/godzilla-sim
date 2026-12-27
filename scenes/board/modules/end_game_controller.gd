@@ -4,8 +4,8 @@ extends Node
 ## Game-end concern: the end panel, concede, rematch negotiation (request /
 ## deck change / execute / decline RPbodies), stats upload, and the
 ## replays' way to the client: the host holds each finished match's until
-## there is no rematch, then hands them all over; the client saves them, one
-## a frame, and confirms each.
+## there is no rematch, then hands them all over, one at a time: the client
+## saves and confirms each.
 ## Binds tm.game_ended on session_started (idempotent, rematch-safe) and
 ## forgets the finished match's end on match_reset.
 ##
@@ -44,8 +44,6 @@ var stats_uploaded: bool = false
 var _shown_result: Array = []
 ## This screen's player is leaving (lock_for_leaving): Rematch stays shut.
 var _leaving: bool = false
-## Host: how many replays went out that the client has not confirmed yet.
-var _receipts_due: int = 0
 ## Client: the replays that arrived and are not saved yet, oldest first.
 var _unsaved_replays: Array[PackedByteArray] = []
 ## Client: the host's closing message is in; it counts once they are saved.
@@ -540,7 +538,7 @@ func start_handover() -> bool:
 	if NetworkManager.is_host():
 		if _sync.has_held_replays():
 			_hand_over_replays()
-		return _receipts_due > 0
+		return _sync.replays_owed() > 0
 	return is_player_hosted_client() and not _replays_arrived
 
 
@@ -551,19 +549,20 @@ func is_player_hosted_client() -> bool:
 
 
 func _hand_over_replays() -> void:
+	if _sync.replays_owed() > 0:
+		return # under way
 	_session.match_host.close_rematch()
-	var count := _sync.hand_over_replays()
-	print("[Replay] Sent %d replay(s) to the client" % count)
-	_receipts_due += count
+	_sync.hand_over_replays()
+	print("[Replay] Sending %d replay(s) to the client" % _sync.replays_owed())
 
 
-## Host: the client has one more of the replays.
-func on_replay_saved() -> void:
-	if _receipts_due == 0:
+## Host: the client at `seat` has one more of the replays. Ignored when none
+## is out, or from a seat that is not played on another screen.
+func on_replay_saved(seat: int) -> void:
+	if _table.kind(seat) != TableView.SeatKind.REMOTE or not _sync.confirm_replay():
 		return
-	_receipts_due -= 1
 	handover_progressed.emit()
-	if _receipts_due == 0:
+	if _sync.replays_owed() == 0:
 		handover_finished.emit()
 
 
@@ -571,12 +570,12 @@ func on_replay_saved() -> void:
 ## it holds and stays until the client has them. How many it still lacks.
 func _replays_owed_at_quit() -> int:
 	if _table.has_remote_seats() and NetworkManager.is_host() and start_handover():
-		return _receipts_due
+		return _sync.replays_owed()
 	return 0
 
 
 func _on_player_disconnected(_peer_id: int) -> void:
-	_receipts_due = 0
+	_sync.stop_handover()
 	_save_arrived_replays()
 	handover_finished.emit()
 

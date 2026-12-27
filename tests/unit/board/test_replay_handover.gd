@@ -168,6 +168,8 @@ func test_the_clients_decline_sends_the_replay_then_the_closing_message() -> voi
 
 	_host.rematch_declined(1)
 
+	assert_array(_sync.names()).is_equal([REPLAY])
+	_end_game.on_replay_saved(1)
 	assert_array(_sync.names()).is_equal([REPLAY, ALL_SENT])
 	assert_bool(_parsed(_sync.sent[0]).has("snapshots")).is_true()
 
@@ -179,6 +181,8 @@ func test_every_match_of_the_run_is_sent_oldest_first() -> void:
 	_sync.sent.clear()
 
 	_host.rematch_declined(1)
+	_end_game.on_replay_saved(1)
+	_end_game.on_replay_saved(1)
 
 	assert_array(_sync.names()).is_equal([REPLAY, REPLAY, ALL_SENT])
 	assert_int(int(_parsed(_sync.sent[0])["winner_id"])).is_equal(0)
@@ -188,6 +192,7 @@ func test_every_match_of_the_run_is_sent_oldest_first() -> void:
 func test_a_mid_match_leave_ends_as_a_concession_and_gets_the_replay() -> void:
 	_host.concede(1)
 	_host.rematch_declined(1)
+	_end_game.on_replay_saved(1)
 
 	assert_array(_sync.names().slice(-3)).is_equal(["_rpc_receive_game_ended", REPLAY, ALL_SENT])
 	assert_str(str(_sync.sent[-3][2])).is_equal(GameLog.concede_reason_key(1))
@@ -223,7 +228,7 @@ func test_the_leaving_host_waits_until_the_client_has_the_replays() -> void:
 	assert_int(_sync.replays().size()).is_equal(1)
 	assert_int(_finished).is_equal(0)
 
-	_end_game.on_replay_saved()
+	_end_game.on_replay_saved(1)
 
 	assert_int(_finished).is_equal(1)
 	assert_bool(_end_game.start_handover()).is_false()
@@ -237,12 +242,12 @@ func test_the_leaving_host_waits_for_every_replay() -> void:
 	_end_match()
 	_end_game.start_handover()
 
-	_end_game.on_replay_saved()
+	_end_game.on_replay_saved(1)
 	assert_int(_progressed).is_equal(1)
 	assert_int(_finished).is_equal(0)
 
-	_end_game.on_replay_saved()
-	_end_game.on_replay_saved()
+	_end_game.on_replay_saved(1)
+	_end_game.on_replay_saved(1)
 	assert_int(_progressed).is_equal(2)
 	assert_int(_finished).is_equal(1)
 
@@ -254,7 +259,7 @@ func test_the_client_dropping_ends_the_hosts_wait() -> void:
 	NetworkManager.player_disconnected.emit(2)
 
 	assert_int(_finished).is_equal(1)
-	assert_int(_end_game._receipts_due).is_equal(0)
+	assert_int(_sync.replays_owed()).is_equal(0)
 
 
 ## Both press at once: the replays go out once, the crossing decline is
@@ -265,8 +270,11 @@ func test_both_leaving_at_once_sends_each_replay_once() -> void:
 	_host.rematch_declined(1)
 
 	assert_int(_sync.replays().size()).is_equal(1)
-	assert_str(_sync.names()[-1]).is_equal(ALL_SENT)
-	assert_int(_end_game._receipts_due).is_equal(1)
+	assert_array(_sync.names()).not_contains([ALL_SENT])
+	assert_int(_sync.replays_owed()).is_equal(1)
+
+	_end_game.on_replay_saved(1)
+	assert_int(_sync.names().count(ALL_SENT)).is_equal(1)
 
 
 func test_a_host_that_owes_nothing_leaves_at_once() -> void:
@@ -281,7 +289,7 @@ func test_a_host_that_owes_nothing_leaves_at_once() -> void:
 func test_the_host_leaves_at_once_when_the_client_already_has_them() -> void:
 	_end_match()
 	_host.rematch_declined(1)
-	_end_game.on_replay_saved()
+	_end_game.on_replay_saved(1)
 
 	assert_bool(_end_game.start_handover()).is_false()
 
@@ -295,12 +303,13 @@ func test_a_closing_host_sends_once_and_stays_until_the_receipt() -> void:
 
 	assert_int(_end_game._replays_owed_at_quit()).is_equal(2)
 	assert_int(_end_game._replays_owed_at_quit()).is_equal(2)
-	assert_array(_sync.names()).is_equal([REPLAY, REPLAY, ALL_SENT])
+	assert_array(_sync.names()).is_equal([REPLAY])
 
-	_end_game.on_replay_saved()
+	_end_game.on_replay_saved(1)
 	assert_int(_end_game._replays_owed_at_quit()).is_equal(1)
-	_end_game.on_replay_saved()
+	_end_game.on_replay_saved(1)
 	assert_int(_end_game._replays_owed_at_quit()).is_equal(0)
+	assert_array(_sync.names()).is_equal([REPLAY, REPLAY, ALL_SENT])
 
 
 func test_a_window_that_owes_nothing_closes_at_once() -> void:
@@ -309,6 +318,98 @@ func test_a_window_that_owes_nothing_closes_at_once() -> void:
 	_end_match()
 	NetworkManager.mode = NetworkManager.Mode.CLIENT
 	assert_int(_end_game._replays_owed_at_quit()).is_equal(0)
+
+
+# --- One at a time ---
+
+## Holds one byte array per size, as finished matches'.
+func _hold(sizes: Array[int]) -> void:
+	for i in sizes.size():
+		var bytes := PackedByteArray()
+		bytes.resize(sizes[i])
+		bytes[0] = i
+		_sync.hold_replay(bytes)
+
+
+## Which replay each send so far carried (_hold's numbering).
+func _sent_order() -> Array:
+	return _sync.replays().map(func(row: Array) -> int: return row[1][0])
+
+
+## Over 1 MB in all, more than the relay connection buffers: each goes out
+## once the one before is confirmed, and is held until its own receipt.
+func test_replays_go_out_one_at_a_time_oldest_first() -> void:
+	_hold([300_000, 300_000, 300_000, 300_000, 300_000])
+
+	_sync.hand_over_replays()
+
+	for i in range(5):
+		assert_array(_sent_order()).is_equal(range(i + 1))
+		assert_array(_sync.names()).not_contains([ALL_SENT])
+		assert_int(_sync.replays_owed()).is_equal(5 - i)
+		assert_bool(_sync.has_held_replays()).is_true()
+		assert_bool(_sync.confirm_replay()).is_true()
+	assert_array(_sync.names().slice(-2)).is_equal([REPLAY, ALL_SENT])
+	assert_bool(_sync.has_held_replays()).is_false()
+
+
+func test_a_handover_under_way_is_not_started_again() -> void:
+	_hold([10, 10])
+
+	_sync.hand_over_replays()
+	_sync.hand_over_replays()
+
+	assert_array(_sync.names()).is_equal([REPLAY])
+
+
+func test_with_nothing_held_the_closing_message_goes_at_once() -> void:
+	_sync.hand_over_replays()
+
+	assert_array(_sync.names()).is_equal([ALL_SENT])
+	assert_int(_sync.replays_owed()).is_equal(0)
+
+
+## Before a handover, after its last receipt, and from the host's own seat.
+func test_a_stray_receipt_does_nothing() -> void:
+	_hold([10, 10])
+	_end_game.on_replay_saved(1)
+	assert_array(_sync.names()).is_empty()
+	assert_bool(_sync.has_held_replays()).is_true()
+
+	_sync.hand_over_replays()
+	_end_game.on_replay_saved(0)
+	assert_array(_sync.names()).is_equal([REPLAY])
+
+	for i in range(4):
+		_end_game.on_replay_saved(1)
+	assert_array(_sync.names()).is_equal([REPLAY, REPLAY, ALL_SENT])
+	assert_int(_progressed).is_equal(2)
+	assert_int(_finished).is_equal(1)
+
+
+## Nothing waits for a client that dropped in the middle; what it has not
+## confirmed stays held, and goes to it if it comes back and leaves then.
+func test_a_drop_in_the_middle_ends_the_wait_and_keeps_the_rest() -> void:
+	_end_match()
+	_hold([10, 10])
+	_host.rematch_declined(1)
+	_end_game.on_replay_saved(1)
+
+	NetworkManager.opponent_connected = false
+	NetworkManager.player_disconnected.emit(2)
+	assert_int(_finished).is_equal(1)
+	assert_int(_sync.replays_owed()).is_equal(0)
+	assert_bool(_end_game.start_handover()).is_false()
+	assert_int(_end_game._replays_owed_at_quit()).is_equal(0)
+	assert_bool(_host.is_rematch_closed()).is_true()
+
+	NetworkManager.opponent_connected = true
+	_sync.sent.clear()
+	_host.rematch_declined(1)
+	assert_array(_sent_order()).is_equal([0])
+	_end_game.on_replay_saved(1)
+	_end_game.on_replay_saved(1)
+	assert_array(_sync.names()).is_equal([REPLAY, REPLAY, ALL_SENT])
 
 
 # --- After the replays went out ---

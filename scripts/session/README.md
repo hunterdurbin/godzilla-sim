@@ -161,9 +161,13 @@ MatchHost stays for the next start.
   (`EndGameController._hand_over_replays`). It closes the rematch first
   (`MatchHost.close_rematch`: no request counts, `reoffer_rematch` shows
   nothing, a resync adds the decline), and it ends with
-  `_rpc_replays_sent`. The client saves one replay a frame and answers each
-  with `_rpc_replay_saved`. The side that leaves (SystemMenuController,
-  mid-match too; a closing host window through `AppQuit.finish_first`) stays
+  `_rpc_replays_sent`. They go one at a time: the client saves each and
+  answers with `_rpc_replay_saved`, on which the host drops it and sends the
+  next (`confirm_replay`), so a long run never has more than one replay in
+  the relay connection's 1 MB buffers. If the client drops in between, what
+  it has not confirmed stays held (`stop_handover`). The side that leaves
+  (SystemMenuController, mid-match too; a closing host window through
+  `AppQuit.finish_first`) stays
   connected until the last one is across, or until none got across for
   `EndGameController.HANDOVER_STALL_S` (2 s); with nobody there, nothing
   held or on the dedicated server it leaves at once. Two RPCs, because no

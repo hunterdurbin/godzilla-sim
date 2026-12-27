@@ -164,7 +164,7 @@ func _leave_once(confirmed: bool) -> String:
 	_board.system_menu.on_main_menu_pressed()
 
 	if confirmed:
-		_board.end_game.on_replay_saved()
+		_board.end_game.on_replay_saved(1)
 		await _tick(5)
 		if not _on_main_menu():
 			return "the receipt did not lead to the main menu"
@@ -195,7 +195,7 @@ func _leave_while_replays_get_across() -> String:
 		await get_tree().create_timer(1.5).timeout
 		if _on_main_menu():
 			return "left after %d of 3 replays" % i
-		_board.end_game.on_replay_saved()
+		_board.end_game.on_replay_saved(1)
 	await _tick(5)
 	if not _on_main_menu():
 		return "the last receipt did not lead to the main menu"
@@ -216,7 +216,7 @@ func _leave_mid_match() -> String:
 			return "mid-match, %s does not say it is saving: '%s'" % [button.name, button.text]
 	if get_viewport().gui_get_focus_owner() != _board.btn_end_menu:
 		return "mid-match, the pad has no focus: %s" % str(get_viewport().gui_get_focus_owner())
-	_board.end_game.on_replay_saved()
+	_board.end_game.on_replay_saved(1)
 	await _tick(5)
 	if not _on_main_menu():
 		return "mid-match, the receipt did not lead to the main menu"
@@ -243,7 +243,7 @@ func _leave_from_the_mobile_menu() -> String:
 		return "the mobile menu does not say it is saving: '%s'" % item.text
 	if not _board.session.is_match_over():
 		return "leaving mid-match did not end the match"
-	_board.end_game.on_replay_saved()
+	_board.end_game.on_replay_saved(1)
 	await _tick(5)
 	if not _on_main_menu():
 		return "the receipt did not lead from the mobile menu to the main menu"
@@ -287,7 +287,7 @@ func _end_during_the_choice(ending: String) -> String:
 	if _choice_container() != null or _board._first_player.choosing or _board.action_prompt_panel.visible:
 		return "%s during the choice: the choice is still up" % ending
 	if ending == "this player leaving":
-		_board.end_game.on_replay_saved()
+		_board.end_game.on_replay_saved(1)
 		await _tick(5)
 		if not _on_main_menu():
 			return "leaving during the choice did not reach the main menu"
