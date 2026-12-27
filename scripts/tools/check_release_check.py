@@ -5,8 +5,11 @@ CI runs (no network).
 Usage: python3 scripts/tools/check_release_check.py
 """
 import sys
+from pathlib import Path
 
 import release_check as rc
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def ticket(number: int, body: str = "", *labels: str) -> dict:
@@ -58,7 +61,18 @@ CASES = [
     ("versions the updater can't read",
      [len(rc.version_problems(k, PROJECT.replace("0.2.0-unstable.1", v), "", set()))
       for v in ("0.2.0", "0.2.0-release.hotfix.1", "0.2.0-unstable", "0.2-release") for k in rc.KINDS], [1] * 8),
-    ("board code counts as online code", "scenes/board" in rc.ONLINE_PATHS, True),
+    ("the last Release: line counts",
+     [rc.unjudged(ticket(13, "Release: critical for stable, old.\nRelease: not critical, x.", *labels))
+      for labels in ([], ["critical:stable"])],
+     ["", "its Release: line and its labels disagree (critical:stable)"]),
+    ("older than the last release of its kind",
+     rc.version_problems("unstable", PROJECT, PRESETS, {"v0.2.0-unstable.9", "v0.2.0-unstable.10", "v0.3.0-release", "v-x"}),
+     ["version 0.2.0-unstable.1 is not newer than 0.2.0-unstable.10: nobody would be offered it"]),
+    ("newer hotfix", rc.version_problems("stable", *(t.replace("release", "release-hotfix.2") for t in RELEASE),
+                                         {"v0.2.0-release", "v0.2.0-release-hotfix.1", "v0.2.1-unstable.3"}), []),
+    ("a release after its hotfix is not newer",
+     len(rc.version_problems("stable", *RELEASE, {"v0.2.0-release-hotfix.1"})), 1),
+    ("every online path exists", [p for p in rc.ONLINE_PATHS if not (ROOT / p).is_dir()], []),
     ("versions differ", rc.version_problems("unstable", PROJECT, PRESETS + 'version/name="0.1.9"\n', set()),
      ["version 0.2.0-unstable.1 in project.godot, 0.1.9 in export_presets.cfg"]),
     ("last release skips other tags", rc.last_release(["archive/x", "sim-nightly", "v0.1.12-unstable.16", "v0.1.11"]),

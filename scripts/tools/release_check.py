@@ -8,9 +8,10 @@ For each kind this prints "ready" or "not ready" and what holds it back:
   - the open tickets nobody has judged: neither label, and no `Release:` line
     (tracks are exempt), or a line that disagrees with the label;
   - the `Tests` run of origin/main's last commit, unless it passed;
-  - a version that is already released, that differs between project.godot and
-    export_presets.cfg, that the in-game updater can't read, or that belongs
-    to the other kind.
+  - a version that is already released or older than the last release of its
+    kind, that differs between project.godot and
+    export_presets.cfg, that the in-game updater can't read, or that
+    belongs to the other kind.
 Then the steps by hand, which it can't check itself.
 
 Reads origin/main (fetched first), not the working tree. Changes nothing.
@@ -27,6 +28,7 @@ Self-test: check_release_check.py.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -46,8 +48,11 @@ VERSION_RE = re.compile(r'^(?:config/version|application/short_version|applicati
 FORMS = {"unstable": re.compile(r"\d+\.\d+\.\d+-unstable\.\d+"),
          "stable": re.compile(r"\d+\.\d+\.\d+-release(-hotfix\.\d+)?")}
 # A build that changes one of these needs the match on two machines. All of
-# the board: its ports, resync, concede and rematch are spread over it.
-ONLINE_PATHS = ("scripts/session", "scripts/server", "scripts/net", "scenes/lobby", "scenes/board")
+# the board (its ports, resync, concede and rematch are spread over it), the
+# menus (rejoining after a restart) and scripts/replay (GameSerializer: the
+# match state as it is sent).
+ONLINE_PATHS = ("scripts/session", "scripts/server", "scripts/net", "scripts/replay",
+                "scenes/lobby", "scenes/board", "scenes/menus")
 
 
 class ToolError(Exception):
@@ -77,10 +82,11 @@ def unjudged(issue: dict) -> str:
     critical = have & set(LABELS.values())
     if len(critical) > 1:
         return "has both critical labels"
-    line = RELEASE_LINE_RE.search(issue["body"] or "")
-    if line is None:
+    # The last one is the ticket's own: a line above it may be a quote.
+    lines = RELEASE_LINE_RE.findall(issue["body"] or "")
+    if not lines:
         return "" if critical else "not judged"
-    says = next((label for words, label in LINES.items() if line[1].lower().startswith(words)), None)
+    says = next((label for words, label in LINES.items() if lines[-1].lower().startswith(words)), None)
     if says is None:
         return "its Release: line is not one of the three forms"
     if {says} - {""} != critical:
@@ -106,6 +112,11 @@ def ci_problem(runs: list[dict]) -> str:
     return ""
 
 
+def order(version: str) -> list[int]:
+    """Sorts versions of one kind as UpdateChecker._is_newer does."""
+    return ([int(n) for n in re.findall(r"\d+", version)] + [0])[:4]
+
+
 def version_problems(kind: str, project: str, presets: str, tags: set[str]) -> list[str]:
     version = (VERSION_RE.findall(project) or [""])[0]
     if not version:
@@ -120,6 +131,11 @@ def version_problems(kind: str, project: str, presets: str, tags: set[str]) -> l
         out.append(f"version {version}: the in-game updater can't read it (docs/agents/releasing.md)")
     elif not FORMS[kind].fullmatch(version):
         out.append(f"version {version} is not a version for {kind}")
+    else:
+        released = [t[1:] for t in tags if t.startswith("v") and FORMS[kind].fullmatch(t[1:])]
+        newest = max(released, key=order, default="")
+        if newest and order(version) <= order(newest):
+            out.append(f"version {version} is not newer than {newest}: nobody would be offered it")
     return out
 
 
@@ -145,6 +161,8 @@ def main() -> int:
         return 2
     try:
         # Release tags only: `sim-nightly` moves, and fetching a moved tag fails.
+        # Any folder will do: git reads ONLINE_PATHS from the current one.
+        os.chdir(run("git", "rev-parse", "--show-toplevel").strip())
         run("git", "fetch", "--quiet", "--no-tags", "origin", "main", "refs/tags/v*:refs/tags/v*")
         sha = run("git", "rev-parse", "origin/main").strip()
         project = run("git", "show", f"{sha}:project.godot")
