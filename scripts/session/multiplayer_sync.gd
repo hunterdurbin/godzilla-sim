@@ -104,6 +104,7 @@ func _ready() -> void:
 	# (test_state_broadcast_fields: the match type is fixed at _ready).
 	if _session:
 		_session.match_reset.connect(_on_match_reset)
+		multiplayer.peer_connected.connect(_forget_resync_answers)
 
 
 # --- State broadcast (host) ---
@@ -362,10 +363,13 @@ func resync_client(peer_id: int) -> void:
 			host_board.resume_action_prompt(valid_actions)
 
 
-## Host: answer `peer_id`'s resync request: at once, or, when its last one was
-## answered less than RESYNC_ANSWER_INTERVAL_MS ago, as soon as that has
-## passed. Requests that come while one is held share its answer, which sends
-## the state of that moment, so none is lost.
+## Host: answer `peer_id`'s resync request: at once and in full
+## (resync_client), or, when its last one was answered less than
+## RESYNC_ANSWER_INTERVAL_MS ago, as soon as that has passed, with the state
+## alone. Requests that come while one is held share its answer. It needs no
+## more: the client was there for its last answer, which held its open prompt or
+## the result, and has been sent every one since. Sent again, a prompt would
+## open anew under a player who is already choosing.
 func _take_resync_request(peer_id: int) -> void:
 	var now := Time.get_ticks_msec()
 	var next: int = _resync_answers_ms.get(peer_id, now - RESYNC_ANSWER_INTERVAL_MS) + RESYNC_ANSWER_INTERVAL_MS
@@ -374,12 +378,21 @@ func _take_resync_request(peer_id: int) -> void:
 		resync_client(peer_id)
 	elif next <= now + RESYNC_ANSWER_INTERVAL_MS:
 		_resync_answers_ms[peer_id] = next
-		get_tree().create_timer((next - now) / 1000.0, true, false, true).timeout.connect(_answer_held_resync.bind(peer_id))
+		get_tree().create_timer((next - now) / 1000.0, true, false, true).timeout.connect(
+				_answer_held_resync.bind(peer_id, next))
 
 
-func _answer_held_resync(peer_id: int) -> void:
-	if net.peer_player_map.has(peer_id):
-		resync_client(peer_id)
+## The answer held until `due`; nothing when the client has left, or is back on
+## a new connection (_forget_resync_answers).
+func _answer_held_resync(peer_id: int, due: int) -> void:
+	if net.peer_player_map.has(peer_id) and _resync_answers_ms.get(peer_id, -1) == due:
+		force_full_broadcast(peer_id)
+
+
+## A new connection may reuse a peer id (relay: always the same one), and what
+## went out on the old one may be lost: its first request is answered in full.
+func _forget_resync_answers(peer_id: int) -> void:
+	_resync_answers_ms.erase(peer_id)
 
 
 ## Host: the recorded result, to `peer_id` alone, and the decline where no

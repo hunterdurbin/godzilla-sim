@@ -567,9 +567,10 @@ choice are not remote prompts.
   open the next one at once.
 - An answer's JSON may hold any value: `_parse`, `_index`, `_distinct_indices`
   and `_is_id_list` read it without a script error, and what they can't read
-  is refused, never taken as a skip. A skip or a decline is legal only where
-  the prompt offers one. A strategy target and a rank-up have none (5.15.1.2:
-  the countered player chooses a monster card).
+  is refused, never taken as a skip. A list's length is checked before its
+  entries, and a warning never quotes the whole answer. A skip or a decline is
+  legal only where the prompt offers one. A strategy target and a rank-up have
+  none (5.15.1.2: the countered player chooses a monster card).
 - An action is taken only while the engine awaits one, and is checked with
   `RulesEngine.validate_action`.
 - An answer names cards by instance id alone, and the engine maps the ids to
@@ -590,10 +591,14 @@ the host to the client and back, legal answers and others; a kind without a
 row fails.
 
 **Resync requests.** The host answers a client's `_rpc_request_resync` at once
-and then at most once per `RESYNC_ANSWER_INTERVAL_MS`: one that comes sooner is
-held until then, never dropped (`_take_resync_request`; a client asks after a
-reconnect, when its board has loaded, and at most every 2 s when a state does
-not apply).
+and in full (`resync_client`: the state, and the open prompt or the result),
+then at most once per `RESYNC_ANSWER_INTERVAL_MS`: one that comes sooner is held
+until then, never dropped, and gets the state alone (`_take_resync_request`).
+The client already has the rest: everything since its last answer went out on
+the same connection, and a prompt shown again would close the picks its player
+has made. A new connection starts afresh, also under the same peer id. A client
+asks after a reconnect, when its board has loaded (an app restart asks twice),
+and at most every 2 s when a state does not apply.
 
 ## The send port (`MatchCommands`)
 
