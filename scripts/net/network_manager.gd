@@ -543,7 +543,7 @@ func resume_online_session(room_code: String, token: String, p_format: String, p
 		var sync_node := get_node_or_null("/root/GameBoard/GameSession/MultiplayerSync")
 		if sync_node != null:
 			await get_tree().process_frame
-			sync_node._rpc_request_resync.rpc_id(host_peer_id)
+			sync_node.send_to_host(sync_node._rpc_request_resync)
 			break
 		if server_peer == null:
 			break
