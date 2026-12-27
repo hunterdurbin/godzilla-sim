@@ -8,7 +8,8 @@ extends CardEffect
 # Tested: Yes
 # Known issues: None
 # Edge cases:
-#   A chosen card must pass all play restrictions (e.g. EBP01-073 can be played if and only if the card requirement is met)
+#   A chosen card must pass all play restrictions (e.g. EBP01-073 can be played if and only if the card requirement is met;
+#   EBP04-067 only in zone 8, and it is not offered while zone 8 is not legal)
 # Rules: None
 # Interactions: Any rank battle card can be played from this effect.
 # Implementation notes: None

@@ -27,8 +27,9 @@ Status is one of `Open` (assumed, not asked yet), `Asked` or `Answered`.
   not play it at all?
 - **Assumed:** Yes to both. An effect can play it only in zone 8. When zone 8
   is not available, the effect can't play it.
-- **In the simulator:** not yet. Today only the Play action applies the limit
-  (hunterdurbin/godzilla-sim-issue-tracker#387).
+- **In the simulator:** as assumed. Every play applies the limit
+  (`EnterZone.rule_legal_zones`;
+  hunterdurbin/godzilla-sim-issue-tracker#387).
 
 Sources:
 - Japanese card text: 「これはエリア８にしか出現できない。」 It uses 出現, the
@@ -53,7 +54,7 @@ Sources:
 - **Assumed:** Nothing is played, and Godzilla Earth stays in the discard pile.
   It is still the highest rank there, so a lower card does not qualify. If
   another card shares that rank, that one is played.
-- **In the simulator:** not yet
+- **In the simulator:** as assumed
   (hunterdurbin/godzilla-sim-issue-tracker#387).
 - **Depends on:** EC-1.
 
@@ -76,8 +77,8 @@ Sources:
   stacked with it?
 - **Assumed:** It can only go to zone 8. When zone 8 is not available, it goes
   to the discard pile with its stack.
-- **In the simulator:** not yet. Today the release has no zone limit
-  (hunterdurbin/godzilla-sim-issue-tracker#387).
+- **In the simulator:** as assumed (`EnterZone.enter_stack`;
+  hunterdurbin/godzilla-sim-issue-tracker#387).
 - **Depends on:** EC-1.
 
 Sources:

@@ -23,6 +23,18 @@ extends CardEffect
 ##     instead" — ESD01-011/012, EBP03-041, ESC01-004) resolves immediately;
 ##     that card wasn't destroyed, so it doesn't count. Tokens (Crystals)
 ##     destroyed this way DO count.
+##   - EC-2 (comprehensive_rules/edge-cases.md, a question for a judge): the
+##     only highest-rank card is EBP04-067, which can only be played in zone 8,
+##     and zone 8 is not available. Assumed: nothing is played and it stays in
+##     the discard pile; it is still the highest rank there, so a lower card
+##     does not qualify. If another card shares that rank, only that one is
+##     offered. Rests on EC-1 (ebp04_067.gd) and Q269 (EBP02-055): "Q: If there
+##     is a mandatory effect to “play” a card and another effect that says it
+##     “cannot be played,” what happens? A: It cannot be played. In general,
+##     “cannot” takes priority." (it does not say whether another card is
+##     chosen instead), and rule 1.3.2: "If anything attempts to make a player
+##     do something they cannot perform, nothing happens." None of Q668–Q672,
+##     Q706 and Q707 below covers it.
 ## Rules: Automatic abilities triggered by the batch (revenge, ally /
 ##   opponent zone-card-destroyed, EBP04-067's leave link) enter standby and
 ##   resolve at the check timing after the whole effect — i.e. after the
@@ -127,10 +139,13 @@ func _play_highest_from_discard(ctx: EffectContext) -> void:
 			top_rank = maxi(top_rank, int(card.get("rank", 0)))
 	if top_rank < 0:
 		return
+	# The highest rank counts every battle card there; only one with a zone it
+	# may enter can be chosen (EC-2).
 	var found := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
-			return CardUtils.is_battle(card) and int(card.get("rank", 0)) == top_rank,
+			return CardUtils.is_battle(card) and int(card.get("rank", 0)) == top_rank \
+					and not ctx.effect_handler.legal_play_zones(ctx.owner.player_id, card).is_empty(),
 		tr("STR_EFF_ESD05_005_PLAY_PROMPT"),
 		false)
 	if found.is_empty():

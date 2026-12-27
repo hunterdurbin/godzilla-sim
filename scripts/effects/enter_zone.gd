@@ -66,12 +66,18 @@ enum MonsterSource {
 #     hunterdurbin/godzilla-sim-issue-tracker#211 row 13) — EBP02-055 "相手は…交戦カードを出現させる
 #     ことができない"; Q270: "この効果は【進化】などのカードの効果による出現も
 #     「できない」のですか？ A: はい、そうです。";
-#   - for the Play action only (by_effect = false), outside the card's
-#     required zones (an effect names its own zone).
+#   - outside the card's required zones (EBP04-067 "This card can only be
+#     played in zone 8."), whether the Play action or an effect plays it
+#     (hunterdurbin/godzilla-sim-issue-tracker#387). No ruling covers that
+#     card (EC-1, comprehensive_rules/edge-cases.md); the closest is Q215
+#     (EBP01-073): "Q: Even when played by another effect or swapped with a
+#     card in hand, must this card still meet its appearance conditions? A:
+#     Yes, it does.", with Q269 (EBP02-055): "In general, “cannot” takes
+#     priority."
 
 
 static func rule_legal_zones(q: EffectQueries, player: PlayerState,
-		card: Dictionary, by_effect: bool = true) -> Array[int]:
+		card: Dictionary) -> Array[int]:
 	## The zones (0-7) `card` may enter by rule. An empty `card` asks for
 	## "any card": the card's required zones are not applied. Every
 	## opponent's blocks apply (EffectQueries.view_opponents: at Head-to-head
@@ -83,7 +89,7 @@ static func rule_legal_zones(q: EffectQueries, player: PlayerState,
 			if zone_idx not in blocked:
 				blocked.append(zone_idx)
 	var required: Array[int] = []
-	if not by_effect and not card.is_empty():
+	if not card.is_empty():
 		required = q.get_card_required_play_zones(player.player_id, card)
 	var legal: Array[int] = []
 	for zone_idx in range(8):
@@ -98,10 +104,10 @@ static func rule_legal_zones(q: EffectQueries, player: PlayerState,
 
 
 static func is_rule_legal(q: EffectQueries, player: PlayerState,
-		card: Dictionary, zone_idx: int, by_effect: bool = true) -> bool:
+		card: Dictionary, zone_idx: int) -> bool:
 	## Whether `card` may enter `zone_idx` by rule (cost legality is
 	## RulesEngine's). Pure: reads state through `q`.
-	return zone_idx in rule_legal_zones(q, player, card, by_effect)
+	return zone_idx in rule_legal_zones(q, player, card)
 
 
 static func can_play_monster_on_top(player: PlayerState, q: EffectQueries = null) -> bool:
@@ -136,14 +142,33 @@ static func can_play_monster_on_top(player: PlayerState, q: EffectQueries = null
 	return q != null and not q.has_abilities(player.current_monster)
 
 
-func can_enter(player_id: int, card: Dictionary, zone_idx: int, by_effect: bool = true) -> bool:
+func can_enter(player_id: int, card: Dictionary, zone_idx: int) -> bool:
 	## `is_rule_legal` for `player_id` on the live state.
-	return is_rule_legal(queries, game_state.players[player_id], card, zone_idx, by_effect)
+	return is_rule_legal(queries, game_state.players[player_id], card, zone_idx)
 
 
-func legal_zones(player_id: int, card: Dictionary, by_effect: bool = true) -> Array[int]:
+func legal_zones(player_id: int, card: Dictionary) -> Array[int]:
 	## `rule_legal_zones` for `player_id` on the live state.
-	return rule_legal_zones(queries, game_state.players[player_id], card, by_effect)
+	return rule_legal_zones(queries, game_state.players[player_id], card)
+
+
+func can_be_played(player_id: int, card: Dictionary) -> bool:
+	## Whether an effect of `player_id`'s may play battle card `card` now: its
+	## own play condition holds (EffectQueries.can_card_be_played, EBP01-073;
+	## Q215) and at least one zone is rule-legal for it. Rank does not matter
+	## (Q780).
+	return queries.can_card_be_played(player_id, card) and not legal_zones(player_id, card).is_empty()
+
+
+func return_unplayed(player_id: int, card: Dictionary) -> void:
+	## `card` was not played: when a primitive had taken it out of the discard
+	## pile (CardMover.search_discard), it goes back there (on top), so a play
+	## that never happens loses no card. A card still in its area stays as it
+	## is. Forgets where the card was taken from (CardMover.take_origin).
+	## Fires, logs and flies nothing.
+	var from: Dictionary = h.mover.take_origin(card)
+	if LogPlace.area_of(from) == LogPlace.AREA_DISCARD:
+		game_state.players[player_id].add_to_discard(card)
 
 
 func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
@@ -168,11 +193,14 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	## (CardFlight.CAUSE_PLAY_BATTLE, from `source`'s area — a token from
 	## nowhere — to the zone), GameEvents.battle_card_played (the Play
 	## action).
-	## Returns false when the zone is rule-illegal for the source: nothing
-	## enters, the card stays in its area (a deck or Evolve card goes back
-	## on the deck bottom).
+	## Returns false when the zone is rule-illegal for the card: nothing
+	## enters, the card stays in its area (a discard card a search took out
+	## goes back on the pile, `return_unplayed`; a deck or Evolve card goes
+	## back on the deck bottom).
 	var player := game_state.players[player_id]
 	if by_effect and not can_enter(player_id, card, zone_idx):
+		if source == Source.DISCARD:
+			return_unplayed(player_id, card)
 		h.mover.take_origin(card)  # back where it was taken from: no flight
 		if (source == Source.DECK or source == Source.EVOLUTION) and not player.main_deck.has(card):
 			player.put_on_deck_bottom(card)
@@ -202,10 +230,10 @@ func enter_stack(player_id: int, stack: Array, zone_idx: int, strategy_idx: int 
 	## into `zone_idx`, keeping it stacked ("play each battle card underneath
 	## it, keeping them stacked", EBP05-058;
 	## hunterdurbin/godzilla-sim-issue-tracker#65 row 4). An effect play of
-	## the top card: rule legality applies (the monster's zone, a zone the
-	## opponent blocks — Q270: "Q: Does this effect also prevent cards from
-	## being played via effects such as 【Evolution】? A: Yes, it does."), rank
-	## does not; the zone's old stack is overloaded, unless the top card
+	## the top card: rule legality applies (the monster's zone, the top
+	## card's required zones, a zone the opponent blocks — Q270: "Q: Does this
+	## effect also prevent cards from being played via effects such as
+	## 【Evolution】? A: Yes, it does."), rank does not; the zone's old stack is overloaded, unless the top card
 	## stacks on play (Godzilla Jr. on Little Godzilla, as `enter`), when
 	## the whole stack goes on top of it; the top card's <Enter> and the
 	## "when played" watchers enter standby. The caller has taken the stack out of

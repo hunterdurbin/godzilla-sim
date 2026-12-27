@@ -375,7 +375,8 @@ func can_be_played(_ctx: EffectContext) -> bool:
 
 func get_required_play_zones(_ctx: EffectContext) -> Array[int]:
 	## Return a non-empty Array of allowed zone indices to restrict which zones this card
-	## can be placed in. Empty array = no restriction (any valid zone allowed).
+	## can be played in, by the Play action or by an effect (EnterZone.rule_legal_zones).
+	## Empty array = no restriction (any valid zone allowed).
 	return []
 
 

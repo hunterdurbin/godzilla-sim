@@ -14,13 +14,24 @@ extends CardEffect
 ##   Tokens are placed too. It normally leaves at your next start phase
 ##   (7.2.3), so the stacks come back then; a destroy, an EBP02-012
 ##   intercept or a move under a battle card releases them too.
+##   EC-3 (comprehensive_rules/edge-cases.md, a question for a judge): a
+##   released stack is topped by EBP04-067, which can only be played in zone 8.
+##   Assumed: it can only go to zone 8, and goes to the discard pile with its
+##   stack while zone 8 is not available. Rests on EC-1 (ebp04_067.gd): Q215
+##   (EBP01-073) "Q: Even when played by another effect or swapped with a card
+##   in hand, must this card still meet its appearance conditions? A: Yes, it
+##   does."; Q269 (EBP02-055) "In general, “cannot” takes priority."; Q270 and
+##   Q728, quoted below: a "cannot be played" effect stops plays by effects,
+##   and the release is a play. No ruling says where a stored card goes when it
+##   can't be played.
 ## Rules: Placing under a strategy card is neither a Move nor a Leave
 ##   (GLOSSARY: Place under a strategy card; hunterdurbin/godzilla-sim-issue-tracker#65
 ##   rows 2–4, 13, provisional): no leave / move ability triggers. The
-##   release plays each stack still stacked, with no rank or zone
-##   restriction; <Enter> fires; the owner chooses the zones. A stack that
-##   cannot be played goes to the discard pile — an opponent's lock stops
-##   effect plays too, Q270 (EBP02-055): "Q: Does this effect also prevent
+##   release plays each stack still stacked, with no rank restriction, in
+##   zones its top card may enter (its own zone limit included,
+##   hunterdurbin/godzilla-sim-issue-tracker#387); <Enter> fires; the owner
+##   chooses the zones. A stack that cannot be played goes to the discard
+##   pile — an opponent's lock stops effect plays too, Q270 (EBP02-055): "Q: Does this effect also prevent
 ##   cards from being played via effects such as 【Evolution】? A: Yes, it
 ##   does."
 ##   Official Q&A: Q728 "Q: When this card leaves the strategy zone and the
