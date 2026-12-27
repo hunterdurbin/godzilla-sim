@@ -114,9 +114,9 @@ func _check(board: Node, what: String) -> void:
 		"hand toggle": board.hand_toggle_button,
 		"sort": board.sort_hand_button,
 		"menu": board.mobile.menu_button(),
-		"CP tab": board.mobile.cp_toggle_button(),
-		"log tab": board.mobile.log_toggle_button(),
-		"turns tab": board.mobile.tracker_toggle_button(),
+		"CP tab": board.mobile.trays.cp_toggle_button(),
+		"log tab": board.mobile.trays.log_toggle_button(),
+		"turns tab": board.mobile.trays.tracker_toggle_button(),
 		"view toggle": board.mobile.view_toggle_button(),
 		"rematch pick": board.end_game.rematch_deck_select,
 	}

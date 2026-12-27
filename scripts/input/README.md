@@ -132,7 +132,7 @@ Related pieces elsewhere:
   buttons + hand stacks (`ap_*`), the corner utility column (`sys_*` — on
   mobile the runtime-built chrome instead: `sys_menu` "..." menu, `sys_cp` /
   `sys_log` / `sys_turns` tray toggles, `sys_view` board-view cycle, resolved
-  to MobileLayout's buttons), the
+  to MobileLayout's and MobileTrays' buttons), the
   log/chat panel (`log_panel`), tracker labels (`trk_<i>`), choice
   buttons (`choice_<i>`), pending-effect stack rows (`stack_<i>`, chained
   into `choice_0` while a choice is open) and the prompt-preview mini cards

@@ -153,12 +153,12 @@ func _ready() -> void:
 	assert(nav.snapshot().element == "sys_turns", "down from sys_menu did not reach sys_turns: %s" % nav.snapshot().element)
 	await _tap(&"pad_confirm")
 	await _tick(6) # tray tween
-	assert(mobile.is_tracker_tray_open(), "A on sys_turns did not open the tracker tray")
+	assert(mobile.trays.is_tracker_open(), "A on sys_turns did not open the tracker tray")
 	assert(nav.snapshot().element.begins_with("trk_"), "A on sys_turns did not enter the tracker: %s" % nav.snapshot().element)
 	await _shot("mobile_03_tracker_tray")
 	await _press_physical(JOY_BUTTON_B)
 	await _tick(6)
-	assert(not mobile.is_tracker_tray_open(), "B did not close the tracker tray")
+	assert(not mobile.trays.is_tracker_open(), "B did not close the tracker tray")
 	assert(nav.snapshot().element == "sys_turns", "B did not return the cursor to sys_turns: %s" % nav.snapshot().element)
 
 	# --- The opp discard pile: Up is the opp fan and Left the Sort button, not
@@ -199,24 +199,24 @@ func _ready() -> void:
 	# button and the ring follows it ---
 	await _tap(&"pad_confirm")
 	await _tick(6)
-	assert(mobile._mobile_cp_tray_open, "A on sys_cp did not open the CP tray")
+	assert(mobile.trays._cp_open, "A on sys_cp did not open the CP tray")
 	assert(nav.snapshot().element == "sys_cp", "CP toggle moved the cursor: %s" % nav.snapshot().element)
 	await _shot("mobile_04_cp_tray")
 	await _tap(&"pad_confirm")
 	await _tick(6)
-	assert(not mobile._mobile_cp_tray_open, "second A did not close the CP tray")
+	assert(not mobile.trays._cp_open, "second A did not close the CP tray")
 
 	# --- sys_log: A = the LB bumper path ---
 	await _tap(&"pad_nav_down")
 	assert(nav.snapshot().element == "sys_log", "down from sys_cp did not reach sys_log: %s" % nav.snapshot().element)
 	await _tap(&"pad_confirm")
 	await _tick(6)
-	assert(mobile.is_log_tray_open(), "A on sys_log did not open the log tray")
+	assert(mobile.trays.is_log_open(), "A on sys_log did not open the log tray")
 	assert(nav.snapshot().element == "log_panel", "A on sys_log did not enter the log: %s" % nav.snapshot().element)
 	await _shot("mobile_05_log_tray")
 	await _press_physical(JOY_BUTTON_B)
 	await _tick(6)
-	assert(not mobile.is_log_tray_open(), "B did not close the log tray")
+	assert(not mobile.trays.is_log_open(), "B did not close the log tray")
 	assert(nav.snapshot().element == "sys_log", "B did not return the cursor to sys_log: %s" % nav.snapshot().element)
 
 	# --- sys_view: A cycles the board view ---
@@ -258,7 +258,7 @@ func _exit_tree() -> void:
 ## The board's calls into MobileLayout outside the nav tour
 ## (hunterdurbin/godzilla-sim-issue-tracker#280 step 10): the phase label
 ## follows the turn tracker; hiding the action rows hides the FAB and locks
-## the action buttons; set_fab_visible itself leaves the enables alone.
+## the action buttons; MobileFab.set_shown itself leaves the enables alone.
 func _check_board_calls(board: Node, mobile: MobileLayout) -> void:
 	board.turn_tracker.apply_turn_tracker(1, CardEnums.GamePhase.COUNTER)
 	var want: String = tr("STR_GB_TURN_HEADER_FMT") \
@@ -270,33 +270,33 @@ func _check_board_calls(board: Node, mobile: MobileLayout) -> void:
 
 	board.selection.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
 	board.btn_confirm.disabled = false
-	mobile.set_fab_visible(false)
-	assert(not mobile.fab_main_button().visible and not board.btn_end_main.visible, "set_fab_visible(false) left the FAB showing")
+	mobile.fab.set_shown(false)
+	assert(not mobile.fab.main_button().visible and not board.btn_end_main.visible, "set_shown(false) left the FAB showing")
 	assert(not board.btn_gain_rage.disabled and not board.btn_confirm.disabled,
-		"set_fab_visible changed the buttons' enables")
-	mobile.set_fab_visible(true)
-	assert(mobile.fab_main_button().visible and board.btn_end_main.visible, "set_fab_visible(true) left the FAB hidden")
+		"set_shown changed the buttons' enables")
+	mobile.fab.set_shown(true)
+	assert(mobile.fab.main_button().visible and board.btn_end_main.visible, "set_shown(true) left the FAB hidden")
 
 	board.set_action_buttons_visible(false)
-	assert(not mobile.fab_main_button().visible, "hiding the action rows left the FAB showing")
+	assert(not mobile.fab.main_button().visible, "hiding the action rows left the FAB showing")
 	for btn: Button in [board.btn_gain_rage, board.btn_end_main, board.btn_confirm, board.btn_cancel]:
 		assert(btn.disabled, "hiding the action rows left %s enabled" % btn.name)
 	board.set_action_buttons_visible(true)
-	assert(mobile.fab_main_button().visible, "showing the action rows left the FAB hidden")
+	assert(mobile.fab.main_button().visible, "showing the action rows left the FAB hidden")
 	assert(board.btn_gain_rage.disabled, "showing the action rows re-offered without an offer")
 	board.selection.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
 	assert(not board.btn_gain_rage.disabled, "the next offer did not enable the valid action")
 
 
-## The floating chat bar tracks the on-screen keyboard (MobileLayout's
+## The floating chat bar tracks the on-screen keyboard (MobileChatBar's
 ## _process) only while it is open. Headless has no virtual keyboard, so the
 ## layout builds no bar: the calls are no-ops, then a minimal stand-in bar
 ## drives open / outside-press close.
 func _check_chat_bar_tracking(board: Node, mobile: MobileLayout) -> void:
-	assert(mobile._mobile_chat_bar == null, "a chat bar was built without a virtual keyboard")
-	assert(not mobile.is_processing(), "MobileLayout processes with no chat bar open")
+	assert(mobile.chat_bar._bar == null, "a chat bar was built without a virtual keyboard")
+	assert(not mobile.chat_bar.is_processing(), "MobileChatBar processes with no chat bar open")
 	board.log_chat.focus_chat()
-	assert(not mobile.is_processing(), "focus_chat with no bar started processing")
+	assert(not mobile.chat_bar.is_processing(), "focus_chat with no bar started processing")
 	var bar := PanelContainer.new()
 	bar.anchor_left = 0.0
 	bar.anchor_right = 1.0
@@ -309,19 +309,19 @@ func _check_chat_bar_tracking(board: Node, mobile: MobileLayout) -> void:
 	bar.add_child(field)
 	var count := Label.new()
 	bar.add_child(count)
-	mobile._mobile_chat_bar = bar
-	mobile._mobile_chat_input = field
-	mobile._mobile_chat_char_count = count
+	mobile.chat_bar._bar = bar
+	mobile.chat_bar._field = field
+	mobile.chat_bar._char_count = count
 	board.log_chat.focus_chat()
 	await _tick(2)
-	assert(bar.visible and mobile.is_processing(), "open_chat_bar did not open the bar and start tracking")
+	assert(bar.visible and mobile.chat_bar.is_processing(), "open did not open the bar and start tracking")
 	var outside := InputEventMouseButton.new()
 	outside.button_index = MOUSE_BUTTON_LEFT
 	outside.pressed = true
 	outside.global_position = Vector2(640, 100)
-	mobile.close_chat_bar_on_outside_press(outside)
-	assert(not bar.visible and not mobile.is_processing(), "an outside press did not close the bar and stop tracking")
-	mobile._mobile_chat_bar = null
-	mobile._mobile_chat_input = null
-	mobile._mobile_chat_char_count = null
+	mobile.chat_bar.close_on_outside_press(outside)
+	assert(not bar.visible and not mobile.chat_bar.is_processing(), "an outside press did not close the bar and stop tracking")
+	mobile.chat_bar._bar = null
+	mobile.chat_bar._field = null
+	mobile.chat_bar._char_count = null
 	bar.queue_free()

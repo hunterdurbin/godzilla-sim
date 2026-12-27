@@ -63,6 +63,7 @@ main() {
 		"LessonRunnerTeardownTest|LESSON RUNNER TEARDOWN: PASS|--verbose"
 		"LessonSelectPadNavTest|LESSON_SELECT_PAD_NAV_TEST_PASS|"
 		"MobileBotColumnTest|MOBILE_BOT_COLUMN_TEST_PASS|--quit-after 6000"
+		"MobileChromeTest|MOBILE_CHROME_TEST_PASS|--quit-after 6000"
 		"PadElementKindsTest|PAD_ELEMENT_KINDS_PASS|--quit-after 12000"
 		"PlayDragGateTest|PLAY_DRAG_GATE_PASS|--quit-after 6000"
 		"RematchPickerPadNavTest|REMATCH_PICKER_PAD_NAV_TEST_PASS|--quit-after 3000"

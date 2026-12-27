@@ -138,7 +138,7 @@ func ui_button(id: String) -> Control:
 		"ap_sort_hand": return _board.sort_hand_button
 		"ap_opp_hand_toggle": return _board.opponent_hand_toggle_button
 		"ap_opp_sort_hand": return _board.opponent_sort_hand_button
-		"ap_fab_main": return _board.mobile.fab_main_button()
+		"ap_fab_main": return _board.mobile.fab.main_button()
 		"sys_bug_report": return _board.btn_bug_report
 		"sys_concede": return _board.btn_concede
 		"sys_restart": return _board.system_menu.restart_lesson_button
@@ -148,11 +148,11 @@ func ui_button(id: String) -> Control:
 		"sys_export_log": return _board.btn_export_log
 		"sys_save": return _board.system_menu.save_game_button
 		"sys_bot_cards": return _board.hand.bot_cards_button
-		# Runtime-built mobile chrome (MobileLayout owns the buttons; null on desktop).
+		# Runtime-built mobile chrome (MobileLayout and its trays own the buttons; null on desktop).
 		"sys_menu": return _board.mobile.menu_button()
-		"sys_cp": return _board.mobile.cp_toggle_button()
-		"sys_log": return _board.mobile.log_toggle_button()
-		"sys_turns": return _board.mobile.tracker_toggle_button()
+		"sys_cp": return _board.mobile.trays.cp_toggle_button()
+		"sys_log": return _board.mobile.trays.log_toggle_button()
+		"sys_turns": return _board.mobile.trays.tracker_toggle_button()
 		"sys_view": return _board.mobile.view_toggle_button()
 	return null
 
@@ -324,7 +324,7 @@ func _element(target_name: String) -> Control:
 	if target_name == "ChoicePanel":
 		return _board.choice_panel.control()
 	if target_name == "ActionPanel":
-		return _board.mobile.fab_container() if _board.mobile.is_mobile_layout else _board.action_panel
+		return _board.mobile.fab.container() if _board.mobile.is_mobile_layout else _board.action_panel
 	var tracker := _tracker_node()
 	if tracker == null:
 		return null
@@ -389,15 +389,15 @@ func _reachable(control: Control) -> Control:
 	if control == null or not _board.mobile.is_mobile_layout:
 		return control
 	var mobile: MobileLayout = _board.mobile
-	if mobile.is_fab_action_button(control):
-		return control if mobile.fab_expanded() else mobile.fab_main_button()
+	if mobile.fab.is_action_button(control):
+		return control if mobile.fab.is_expanded() else mobile.fab.main_button()
 	# A closed tray slides off screen but stays visible: ask the tray.
 	var tracker := _tracker_node()
 	if tracker and (control == tracker or tracker.is_ancestor_of(control)):
-		return control if mobile.is_tracker_tray_open() else mobile.tracker_toggle_button()
+		return control if mobile.trays.is_tracker_open() else mobile.trays.tracker_toggle_button()
 	var log_panel: Control = _board.get_node_or_null("LogPanel")
 	if log_panel and (control == log_panel or log_panel.is_ancestor_of(control)):
-		return control if mobile.is_log_tray_open() else mobile.log_toggle_button()
+		return control if mobile.trays.is_log_open() else mobile.trays.log_toggle_button()
 	return control
 
 

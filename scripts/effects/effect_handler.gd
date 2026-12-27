@@ -797,11 +797,8 @@ func get_effective_threat_level(player_id: int) -> int:
 
 
 func can_card_be_played(player_id: int, card_data: Dictionary) -> bool:
-	return queries.can_card_be_played(player_id, card_data)
-
-
-func get_card_required_play_zones(player_id: int, card_data: Dictionary) -> Array[int]:
-	return queries.get_card_required_play_zones(player_id, card_data)
+	## Its own play condition holds and some zone is legal for it.
+	return enter_zone.can_be_played(player_id, card_data)
 
 
 func get_effective_field_rank(card_data: Dictionary, owner_player_id: int) -> int:

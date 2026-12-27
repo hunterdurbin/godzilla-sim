@@ -13,7 +13,7 @@ func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> voi
 	## (read while the card is still in the hand, as RulesEngine offered it).
 	var player := state.get_current_player()
 	var hand_card: Dictionary = player.hand[hand_index]
-	if not EnterZone.is_rule_legal(queries, player, hand_card, zone_index, false):
+	if not EnterZone.is_rule_legal(queries, player, hand_card, zone_index):
 		# The host refuses this in validate_action; a local submit is not
 		# validated (10.5.2.1.2, hunterdurbin/godzilla-sim-issue-tracker#381).
 		push_warning("[PlayActions] %s may not be played into zone index %d" % [hand_card.get("id", "?"), zone_index])

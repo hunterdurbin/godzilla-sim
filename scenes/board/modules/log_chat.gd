@@ -122,7 +122,7 @@ func scroll_log(lines: int) -> void:
 ## LB-focused log panel.
 func focus_chat() -> void:
 	if _board.mobile.is_mobile_layout:
-		_board.mobile.open_chat_bar()
+		_board.mobile.chat_bar.open()
 	elif _chat_input and _chat_input.is_visible_in_tree():
 		_chat_input.grab_focus()
 
@@ -230,4 +230,4 @@ func receive_chat(sender_player_id: int, text: String) -> void:
 	var token := {"type": "chat", "sender_id": sender_player_id, "text": filtered}
 	log_tokens.append(token)
 	_show(token)
-	_board.mobile.notify_chat_message()
+	_board.mobile.trays.notify_chat_message()

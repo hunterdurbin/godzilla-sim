@@ -4,11 +4,15 @@ extends GdUnitTestSuite
 ## (hunterdurbin/godzilla-sim-issue-tracker#351).
 
 
-class StubMobile extends RefCounted:
+class StubTrays extends RefCounted:
 	var notified := 0
 
 	func notify_chat_message() -> void:
 		notified += 1
+
+
+class StubMobile extends RefCounted:
+	var trays := StubTrays.new()
 
 
 class StubBoard extends Node:
@@ -53,7 +57,7 @@ func test_an_empty_line_is_ignored() -> void:
 		_received(text)
 
 		assert_array(_log_chat.log_tokens).is_empty()
-	assert_int(_board.mobile.notified).is_equal(0)
+	assert_int(_board.mobile.trays.notified).is_equal(0)
 
 
 ## The host's raw log lines are remote text too

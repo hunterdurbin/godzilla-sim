@@ -19,6 +19,13 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_threat", "weakens_opponent"]
 
 
+func bot_can_fulfill_on_invasion_observed(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## "If there are no monster cards under this card" is not checked: it is
+	## about the card in play, and the hint scores playing it.
+	return CardUtils.count_monsters_in_discard(owner.discard_pile) > 0 \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
 func can_be_played(ctx: EffectContext) -> bool:
 	# Cannot be played if 7 or fewer monster cards in discard pile (need 8+)
 	return CardUtils.count_monsters_in_discard(ctx.owner.discard_pile) > 7

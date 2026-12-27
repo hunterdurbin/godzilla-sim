@@ -466,7 +466,7 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
   seat's Shares, or its printed ones without engine numbers) serve both
   adapters.
 - **Readers.** GameBoard's `_sync_boards` and the client monster
-  gradients; LookController, LogOutline, MobileLayout's CP tray,
+  gradients; LookController, LogOutline, MobileTrays' CP tray,
   SelectionController (battle zones, restored buttons), HandPlays (what a
   hand card can do), PlayDrag (its targets), TurnTrackerModule,
   EndGameController's client stats, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,
