@@ -12,7 +12,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `remote_prompts.gd` | `RemotePrompts` — the host's one open remote prompt (GLOSSARY), owned by MultiplayerSync as `prompts`: opens, remembers, resends and clears it (§ Remote prompts) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
-| `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
+| `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, match end, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
 | `presentation_gate.gd` | `PresentationGate` — whether the board is a Quiet board (GLOSSARY): named busy sources (`set_busy`, `watch` a `busy_changed(busy)` signal; one gate per board, a watch is never undone), `is_busy()`, `busy_changed`, and `wait_change(tree, seconds)` (a signal at the next change or the timeout, made leak-safe: only its timer holds the wait). GameBoard `_ready` builds one from FlightQueue (`card_flights`) and TurnToast (`turn_toast`) and sets `GameSession.presentation_gate` before MatchHost.prepare; `setup_bots` (`_make_bot`) hands it to every bot, which waits on it before each answer, at most about 3 s (`BotPlayer._delay`; ADR 0012; hunterdurbin/godzilla-sim-issue-tracker#256). No board (headless server, unit tests, sims): no gate, never waits. A new one-off board effect with a duration watches in on GameBoard; the bot never changes for it |
 | `bot_match_setup.gd` | `BotMatchSetup` — MatchHost's bot-game setup before a build: the RNG seed (`NetworkManager.bot_seed`, a save's) and, at Head-to-head, the bot seat's random deck on a rematch (an All Together table's bots keep their picked decks); `apply_saved_settings` puts the menu's saved bot settings on NetworkManager |
 | `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, kept by the host only (not in the broadcast) |
@@ -108,7 +108,7 @@ end-to-end — run it after touching either port.
 
 `GameSession.match_host: MatchHost` runs a hosted match (ADR 0014,
 hunterdurbin/godzilla-sim-issue-tracker#275): a board creates it on a host
-with `GameSession.host_match(local_seats, claim_win_check)` (a client never does, and keeps
+with `GameSession.host_match(local_seats, claim_win_check, stats_details)` (a client never does, and keeps
 `match_host` null) and calls `start(config, loaded_save = {})`: `prepare()`
 then `begin()`, which a board that lays itself out around the built match
 calls apart (GameBoard: prepare in `_ready`, begin a frame later). It is RefCounted; `discard_match()` calls its
@@ -148,7 +148,21 @@ MatchHost stays for the next start.
   the seat in `net.peer_player_map`; none when it is disconnected, whose
   resync sends the open remote prompt again, § Remote prompts), LOCAL
   → the board's `LocalSeats` adapter, BOT / SCRIPTED → nobody.
-- **Game end.** Every host sends the end through
+- **Match end** (hunterdurbin/godzilla-sim-issue-tracker#365). On the
+  engine's `game_ended` MatchHost, once per match and in this order: closes an
+  open first-player choice; broadcasts the final state; closes the open remote
+  prompt; sends the result (with a remote seat); finishes and saves the
+  replay, where one is recorded, and holds the client's copy
+  (`ReplayRecorder.export_compressed`); reports the match to the stats; then
+  emits `match_ended`, on which GameBoard shows the end panel
+  (`EndGameController.on_match_ended`) and HeadlessBoard tells its room. The
+  report's `is_public` and `reporter` come from the board's `stats_details`
+  (`host_match`'s last argument, a `() -> Dictionary`; {} = not reported: any
+  GameBoard but a relay host's, a server or room without stats); the format
+  and the decks from the match's config. MatchHost never reads the network
+  mode. A LAN opponent's drop ends no match in the engine, so none of this
+  runs (`EndGameController.end_by_disconnect`).
+  Every host sends the result through
   `MultiplayerSync.send_game_ended`, which records it; a resync after game
   over re-sends that peer the recorded result instead of a prompt, so
   a client back after a claimed win sees the end panel
@@ -188,6 +202,7 @@ MatchHost stays for the next start.
   seed, the coin flip and first-player lines), `first_player_decided(seat)`
   (right before the first turn), `match_resumed` (a loaded save, right
   before it resumes),
+  `match_ended(winner_id, reason_key)` (the match end above is done),
   `rematch_deck_changed(seat, deck_name, monster, main)` (a deck that passed
   the match's format check, for the board to store), `rematch_asked(seat,
   deck_changed)` (a request that counts; GameBoard logs a remote player's),
@@ -215,8 +230,8 @@ MatchHost stays for the next start.
   here once the opponent is back.
 - **What stays on a board:** its local-seat UI, its log sink, and its own
   per-match wiring (on GameSession's `session_started`): the dedicated
-  server's game-end, stats, log and flight wiring and its stall watchdog
-  (fed by `match_changed`).
+  server's log and flight wiring and its stall watchdog (fed by
+  `match_changed`).
 - **Adapters:** the dedicated server's HeadlessBoard (no-op `LocalSeats`:
   it seats nobody) and GameBoard (`scenes/board/game_board_local_seats.gd`,
   `GameBoardLocalSeats`: FirstPlayerUI's choice or wait, the action
@@ -251,6 +266,8 @@ MatchHost stays for the next start.
   feed), the decline, the
   wiring order after `session_started`, teardown, restart, claim-win and
   the negotiation after it),
+  `test_match_end.gd` (the match end's steps per table, the replay, the
+  report), `tests/unit/server/test_headless_match_end.gd` (the room told last),
   `test_bot_match_setup.gd` (the bot seed and the rematch deck re-pick) and
   `tests/unit/server/test_headless_rematch_deck.gd` (the rematch deck
   check), with a recording MultiplayerSync (`SessionTree.new(self, false,
@@ -473,7 +490,7 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
   gradients; LookController, LogOutline, MobileTrays' CP tray,
   ActionOffers (battle zones, restored buttons), HandPlays (what a
   hand card can do), PlayDrag (its targets), TurnTrackerModule,
-  EndGameController's client stats, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,
+  EndGameController's end text, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,
   MatchHost and EffectUIRouter (the turn seat), AllTogetherLayout, and the
   harness (headless test client, online pilot).
 - **Tests.** `tests/unit/session/test_match_view.gd` is the adapter contract:
