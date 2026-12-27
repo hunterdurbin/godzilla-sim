@@ -164,7 +164,8 @@ func _on_game_ended(winner_id: int, reason_key: String) -> void:
 		room.on_match_ended(winner_id, reason_key)
 
 
-## Server-side stats report (the clients' upload paths are relay-only).
+## Server-side stats report (GameBoard's own, EndGameController.upload_stats,
+## is a relay host's only).
 ## Per-room context goes in via overrides — the singletons the uploader
 ## falls back to are per-process and would bleed across rooms.
 func _upload_stats(winner_id: int, reason_key: String) -> void:

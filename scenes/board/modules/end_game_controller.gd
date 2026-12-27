@@ -75,8 +75,8 @@ func _win_label() -> Label:
 
 
 ## A LAN game whose opponent dropped mid-match: no reconnect is possible, so
-## the match ends here (no engine game over) with the end panel saying so,
-## no Rematch, and the stats uploaded as a disconnect.
+## the match ends here (no engine game over) with the end panel saying so
+## and no Rematch. No stats: only a relay host uploads them (upload_stats).
 func end_by_disconnect() -> void:
 	game_ended_by_disconnect = true
 	_board.end_game_panel.visible = true
@@ -84,7 +84,6 @@ func end_by_disconnect() -> void:
 	if win_label:
 		win_label.text = tr("STR_GB_OPPONENT_DISCONNECTED")
 	withdraw_rematch()
-	upload_stats(_table.viewer(), "Opponent disconnected", true)
 
 
 func _ready() -> void:
@@ -524,48 +523,15 @@ func rpc_receive_replay(compressed: PackedByteArray) -> void:
 
 # --- Stats upload ---
 
-## Uploads the match result, once per match and only online: the host
-## reports every end, a client only one by disconnect.
+## Uploads the match result, once per match and only from a relay host (the
+## dedicated server uploads its own, HeadlessBoard).
 func upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
-	# Only upload for online games, and only once per match
-	if stats_uploaded:
-		return
-	if NetworkManager.mode != NetworkManager.Mode.ONLINE_HOST and NetworkManager.mode != NetworkManager.Mode.ONLINE_CLIENT:
-		return
-	# Host is primary reporter; client only reports on disconnect
-	if not is_disconnect and not NetworkManager.is_host():
+	if stats_uploaded or NetworkManager.mode != NetworkManager.Mode.ONLINE_HOST:
 		return
 	stats_uploaded = true
 
-	# Host uses turn_manager directly; client reconstructs from synced state
-	var gs: GameState
-	if _session.turn_manager:
-		gs = _session.turn_manager.game_state
-	else:
-		gs = GameState.new()
-		var view := _session.match
-		gs.players = view.players()
-		gs.current_player_id = view.current_seat()
-		gs.turn_number = view.turn_number()
-		gs.current_phase = view.phase()
-		gs.player_names = Array(GameLog.player_names) as Array[String]
-		# Restore the opponent's hand from the stats snapshot (a client is
-		# Head-to-head until hunterdurbin/godzilla-sim-issue-tracker#236).
-		var opponent_id: int = _table.head_to_head_opponent_seat()
-		if opponent_id >= 0 and not _session.client_stats_opponent_hand.is_empty():
-			gs.players[opponent_id].hand.assign(StateCodec.ids_to_cards(_session.client_stats_opponent_hand))
-		# Populate DecklistManager with synced decklist data
-		for i in range(2):
-			if _session.client_stats_decklists[i] != null and not DecklistManager.has_player_deck(i):
-				var dl: Dictionary = _session.client_stats_decklists[i]
-				DecklistManager._player_decks[i] = {
-					"deck_name": _session.client_stats_deck_names[i],
-					"monster_deck": dl.get("monster_deck", []),
-					"main_entries": dl.get("main_entries", []),
-				}
-
-	# Finalize the active player's think time (a client's clock holds the
-	# host's broadcast numbers, moved onto this process's tick base).
+	var gs: GameState = _session.turn_manager.game_state
+	# Finalize the active player's think time.
 	var clock: MatchClock = _session.match_clock
 	var now := Time.get_ticks_msec()
 	clock.close_turn(gs.current_player_id, now)

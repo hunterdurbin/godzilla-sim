@@ -163,11 +163,6 @@ func _do_broadcast() -> void:
 		_last_sent_versions[peer_id] = _state_version
 		sent_any = true
 
-		# The host's tick time, so the client can move the stats clock onto
-		# its own (MatchClock.read_wire). On the envelope, not the state: a
-		# per-send value would make every delta non-empty.
-		envelope["t"] = Time.get_ticks_msec()
-
 		var raw_bytes := var_to_bytes(envelope)
 		if raw_bytes.size() > 32768:
 			# Telemetry, not a fault — keep out of the warning channel.
@@ -282,14 +277,6 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 			pd["monster_deck_count"] = pd["monster_deck"].size()
 			pd.erase("monster_deck")
 		data["players"].append(pd)
-	# Stats data for client disconnect reporting
-	_session.match_clock.write_wire(data)
-	var cfg: SessionConfig = tm.session_config
-	if cfg:
-		for i in range(mini(seats, mini(cfg.deck_names.size(), cfg.decklists.size()))):
-			data["players"][i]["stats_deck_name"] = str(cfg.deck_names[i])
-			if cfg.decklists[i] != null:
-				data["players"][i]["stats_decklist"] = cfg.decklists[i]
 	# Include hash of shared game state for desync detection
 	data["state_hash"] = StateCodec.compute_state_hash(gs)
 	return data
@@ -830,16 +817,6 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	# phase, every seat's player state and display values.
 	var view := _session.client_match
 	view.apply_snapshot(data, _session.table.viewer())
-	for i in range(players_data.size()):
-		var pd: Dictionary = players_data[i]
-		# Store stats fields for disconnect reporting
-		if i < _session.client_stats_deck_names.size() and pd.has("stats_deck_name"):
-			_session.client_stats_deck_names[i] = str(pd["stats_deck_name"])
-		if i < _session.client_stats_decklists.size() and pd.has("stats_decklist"):
-			_session.client_stats_decklists[i] = pd["stats_decklist"]
-
-	# Stats timing from host, moved onto this client's clock
-	_session.match_clock.read_wire(data, Time.get_ticks_msec(), int(envelope.get("t", MatchClock.NO_SENDER_TIME)))
 
 	# Apply monster color gradient and send player name on first state receive
 	if not view.gradients_applied:
