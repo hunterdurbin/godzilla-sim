@@ -1,7 +1,7 @@
 extends GdUnitTestSuite
 
 ## Which sounds a hosted start plays, per mode and StartMoment
-## (GameBoard.start_sounds; hunterdurbin/godzilla-sim-issue-tracker#315).
+## (BoardSfx.start_sounds; hunterdurbin/godzilla-sim-issue-tracker#315).
 ## All Together with a bot has one moment: game_start alone, so game_setup
 ## does not play on top of it.
 
@@ -20,9 +20,9 @@ func _table(kinds: Array) -> TableView:
 
 func _assert_sounds(kinds: Array, offered: Array, decided: Array) -> void:
 	var table := _table(kinds)
-	assert_array(GameBoard.start_sounds(GameBoard.StartMoment.CHOICE_OFFERED, table)).is_equal(offered)
-	assert_array(GameBoard.start_sounds(GameBoard.StartMoment.DECIDED, table)).is_equal(decided)
-	assert_array(GameBoard.start_sounds(GameBoard.StartMoment.RESUMED, table)).is_equal(["game_setup"])
+	assert_array(BoardSfx.start_sounds(BoardSfx.StartMoment.CHOICE_OFFERED, table)).is_equal(offered)
+	assert_array(BoardSfx.start_sounds(BoardSfx.StartMoment.DECIDED, table)).is_equal(decided)
+	assert_array(BoardSfx.start_sounds(BoardSfx.StartMoment.RESUMED, table)).is_equal(["game_setup"])
 	# check_sfx_names.py does not see these names (they are not passed to play
 	# as literals): each must be one SfxManager loaded.
 	for sound_name: String in offered + decided + ["game_setup"]:
