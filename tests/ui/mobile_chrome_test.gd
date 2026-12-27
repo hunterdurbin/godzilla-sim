@@ -58,7 +58,8 @@ func _press_at(control: Control) -> void:
 
 ## A later sibling takes the press where two overlap, whatever their z: the
 ## Turns tab stays pressable over the open FAB grid's backdrop, the CP and
-## log tabs do not. No chat bar: headless has no virtual keyboard.
+## log tabs do not; the open "..." menu comes last, over all of them. No
+## chat bar: headless has no virtual keyboard.
 func _check_tree_order() -> void:
 	var chrome: Array[Node] = _mobile.get_children().filter(func(n: Node) -> bool: return n is Control)
 	var want: Array[Control] = [
@@ -69,11 +70,11 @@ func _check_tree_order() -> void:
 		_mobile.fab._backdrop,
 		_mobile.fab.container(),
 		_mobile.menu_button(),
-		_mobile._mobile_menu_backdrop,
-		_mobile._mobile_menu_panel,
 		_mobile._mobile_phase_label,
 		_mobile.get_node("MobileTrackerPanel"),
 		_mobile.trays.tracker_toggle_button(),
+		_mobile._mobile_menu_backdrop,
+		_mobile._mobile_menu_panel,
 	]
 	assert(chrome.size() == want.size(), "chrome pieces: %d, wanted %d" % [chrome.size(), want.size()])
 	for i in range(want.size()):
@@ -226,6 +227,8 @@ func _check_chat_field() -> void:
 func _check_late_safe_area() -> void:
 	_mobile.trays.set_log_open(true)
 	await _settle()
+	var prompt: Control = _board.action_prompt_panel
+	assert(prompt.offset_left == 20.0 and prompt.offset_bottom == -160.0, "the action prompt starts at %s" % prompt.get_rect())
 	_mobile.safe_area.left = 50.0
 	_mobile.safe_area.right = 30.0
 	_mobile.safe_area.top = 25.0
@@ -241,6 +244,7 @@ func _check_late_safe_area() -> void:
 			"the menu button did not move")
 	assert(_mobile._mobile_menu_panel.offset_top == 112.0, "the menu panel did not move")
 	assert(_mobile._mobile_phase_label.offset_right == -80.0, "the phase label did not move")
+	assert(prompt.offset_left == 54.0 and prompt.offset_bottom == -184.0, "the action prompt did not move")
 	_mobile.trays.set_log_open(false)
 	await _settle()
 	assert(_mobile.trays.log_toggle_button().offset_left == 50.0, "the closed log's tab is not clear of the inset")
