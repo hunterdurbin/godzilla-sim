@@ -70,8 +70,13 @@ signal role_changed(new_player_id: int)
 ## A manually-dropped PlayerBoard child takes priority — designer who
 ## wants WYSIWYG editing can keep an inspector-visible child and ignore
 ## this slot.
+##
+## `load`, never `preload`: PlayerBoard's script reaches this one through
+## BoardModule, so a preload closes a load cycle and, when player_board.gd
+## is the first of them loaded, PlayerBoard.tscn is cached without its
+## script (hunterdurbin/godzilla-sim-issue-tracker#380).
 @export_group("Auto-instantiation")
-@export var player_board_scene: PackedScene = preload("res://scenes/board/PlayerBoard.tscn")
+@export var player_board_scene: PackedScene = load("res://scenes/board/PlayerBoard.tscn")
 @export_group("")
 
 ## The PlayerBoard this seat instantiated (`_auto_instantiate_player_board`),
