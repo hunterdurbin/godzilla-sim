@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Self-test of release_check.py's verdicts, on made-up tickets, versions and
+CI runs (no network).
+
+Usage: python3 scripts/tools/check_release_check.py
+"""
+import sys
+
+import release_check as rc
+
+
+def ticket(number: int, body: str = "", *labels: str) -> dict:
+    return {"number": number, "title": f"t{number}", "body": body, "labels": [{"name": n} for n in labels]}
+
+
+ANY = ticket(1, "x\n\nRelease: critical for any build, it hangs.\n", "critical:unstable")
+STABLE = ticket(2, "Release: critical for stable, wrong result.", "critical:stable", "ready-for-agent")
+NOT = ticket(3, "Text\r\nRelease: not critical, test only.\r\n")
+TRACK = ticket(4, "", "track")
+PARKED = ticket(5, "Release: not critical, code tidy-up only.", "needs-triage")
+LABEL_ONLY = ticket(6, "", "critical:stable")
+
+PROJECT = 'config/name="x"\nconfig/version="0.2.0-unstable.1"\n'
+PRESETS = 'application/short_version="0.2.0-unstable.1"\nversion/name="0.2.0-unstable.1"\nversion/code=4\n'
+RELEASE = PROJECT.replace("unstable.1", "release"), PRESETS.replace("unstable.1", "release")
+
+
+CASES = [
+    ("only its own tickets hold back unstable",
+     rc.ticket_problems("unstable", [STABLE, NOT, ANY, TRACK, PARKED]), ["critical: #1 t1"]),
+    ("both levels hold back stable",
+     rc.ticket_problems("stable", [LABEL_ONLY, STABLE, NOT, ANY]),
+     ["critical: #1 t1", "critical: #2 t2", "critical: #6 t6"]),
+    ("judged and not critical holds back nothing", rc.ticket_problems("stable", [NOT, TRACK, PARKED]), []),
+    ("a ticket nobody judged holds back both",
+     [rc.ticket_problems(k, [ticket(7, "Release notes are missing", "ready-for-agent")]) for k in rc.KINDS],
+     [["not judged: #7 t7"]] * 2),
+    ("no body", rc.unjudged({**ticket(8), "body": None}), "not judged"),
+    ("line without its label", rc.unjudged(ticket(9, "Release: critical for stable, x.")),
+     "its Release: line and its labels disagree (no label)"),
+    ("label against its line", rc.unjudged(ticket(10, "Release: not critical, x.", "critical:stable")),
+     "its Release: line and its labels disagree (critical:stable)"),
+    ("another wording", rc.unjudged(ticket(11, "Release: maybe")), "its Release: line is not one of the three forms"),
+    ("both labels", rc.unjudged(ticket(12, "", "critical:stable", "critical:unstable")), "has both critical labels"),
+    ("CI passed", rc.ci_problem([{"status": "completed", "conclusion": "success"}]), ""),
+    ("CI cancelled", rc.ci_problem([{"status": "completed", "conclusion": "cancelled"}]),
+     "the Tests run of main's last commit: cancelled"),
+    ("CI running", bool(rc.ci_problem([{"status": "queued", "conclusion": ""}])), True),
+    ("no CI", bool(rc.ci_problem([])), True),
+    ("new version", rc.version_problems("unstable", PROJECT, PRESETS, {"v0.1.0-release"}), []),
+    ("new stable version", rc.version_problems("stable", *RELEASE, {"v0.2.0-unstable.1"}), []),
+    ("released version", rc.version_problems("unstable", PROJECT, PRESETS, {"v0.2.0-unstable.1"}),
+     ["version 0.2.0-unstable.1 is already released: raise it"]),
+    ("version of the other kind",
+     [rc.version_problems("stable", PROJECT, PRESETS, set()), rc.version_problems("unstable", *RELEASE, set())],
+     [["version 0.2.0-unstable.1 is not a version for stable"], ["version 0.2.0-release is not a version for unstable"]]),
+    ("versions differ", rc.version_problems("unstable", PROJECT, PRESETS + 'version/name="0.1.9"\n', set()),
+     ["version 0.2.0-unstable.1 in project.godot, 0.1.9 in export_presets.cfg"]),
+    ("last release skips other tags", rc.last_release(["archive/x", "sim-nightly", "v0.1.12-unstable.16", "v0.1.11"]),
+     "v0.1.12-unstable.16"),
+    ("two machines: stable always", len(rc.steps_by_hand("stable", "v1", False)), 2),
+    ("two machines: unstable when online code changed",
+     [len(rc.steps_by_hand("unstable", "v1", changed)) for changed in (False, True)], [1, 2]),
+]
+
+
+def main() -> int:
+    bad = [(what, got, want) for what, got, want in CASES if got != want]
+    for what, got, want in bad:
+        print(f"check_release_check: {what}: got {got!r}, want {want!r}")
+    if not bad:
+        print(f"release_check self-test: OK ({len(CASES)} cases)")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

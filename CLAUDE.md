@@ -139,6 +139,12 @@ checks a PR runs first: § Landing: main by default and § Playable gate.
 Default five-role vocabulary (needs-triage, needs-info, ready-for-agent,
 ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
 
+### Releases
+
+Every ticket is judged release-critical or not when it is opened; is `main`
+ready to ship: `scripts/tools/release_check.py`. Labels, rules and checklist:
+`docs/agents/releasing.md`.
+
 ### Domain docs
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.

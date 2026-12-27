@@ -1,0 +1,68 @@
+# Releasing: when a build can go out
+
+There are two kinds of release (`GLOSSARY.md` § Releases). A tag with
+`unstable` in it, e.g. `v0.1.13-unstable.1`, makes an **unstable build**; any
+other `v*` tag, e.g. `v0.1.13-release`, a **stable release**
+(`.github/workflows/release.yml`).
+
+**Are we ready?** `python3 scripts/tools/release_check.py [unstable|stable]`.
+
+## Release-critical tickets
+
+| Label | Holds back | `Release:` line |
+|---|---|---|
+| `critical:unstable` | every build, stable releases too | `Release: critical for any build, <why>.` |
+| `critical:stable` | the next stable release | `Release: critical for stable, <why>.` |
+| neither | nothing | `Release: not critical, <why>.` |
+
+A ticket has one of the two labels or neither, never both.
+
+**Critical for any build:** in normal play a player could meet
+
+- a crash, a hang, or a match that can't start or finish;
+- a deck, save or replay that was already saved being lost or damaged;
+- cheating or a security problem;
+- something that worked in the last build and now doesn't.
+
+**Critical for stable:** in normal play a player could meet
+
+- a card or rule that gives the wrong result;
+- a feature the game offers that doesn't work or shows wrong information (a
+  replay that is never saved counts here);
+- text that can't be read, or in the wrong language in a way that stops
+  someone playing.
+
+**Not critical:** weak bot play, a missing convenience, a small display
+problem the player can work around, code tidy-ups, test-only problems.
+
+Judge only what a player can reach in that kind of build. A part that isn't
+built yet doesn't count, nor does the dedicated server while
+`USE_DEDICATED_SERVER` is false. All Together is meant for unstable builds only
+until it is ready (hunterdurbin/godzilla-sim-issue-tracker#406 hides it in
+stable releases), so its tickets are not critical unless they affect
+Head-to-head.
+
+## Who decides
+
+- **Whoever opens a ticket judges it** then and there: the label, if any, and
+  the `Release:` line as the last line of the body. That holds for a ticket in
+  `needs-triage` too: whether to do it is a separate question.
+- An agent that finds a ticket judged too low raises it and says why in a
+  comment. **Only the user lowers one:** no agent removes a critical label from
+  an open ticket or replaces it with the weaker one.
+- The user may label any ticket they want in a certain release.
+- A track gets neither label nor line; its sub-issues do.
+- A problem noticed without a ticket is invisible to the check: open one.
+
+## Checklist
+
+1. `release_check.py` for that kind reports nothing but the version.
+2. Raise the version in a PR: `config/version` in `project.godot` and every
+   version field in `export_presets.cfg`. Only the version keeps different
+   builds from playing each other online.
+3. Play a short online match on two machines, including a reconnect and
+   rejoining after an app restart. Always for a stable release; for an unstable
+   build when online code changed since the last one (the script says so).
+4. Run `release_check.py` again on the merged version: ready.
+5. The user says go. Then tag `main`'s last commit `v<version>` and push the
+   tag: that builds and publishes the release.
