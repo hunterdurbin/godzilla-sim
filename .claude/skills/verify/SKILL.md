@@ -93,7 +93,13 @@ drain; `BOT_RES=<w>x<h>` sets the window. Done = `AT BOT FLIGHTS PASS`.
 board's looking (LookController): the discard pile, the monster deck, a
 zone's stack, the monster's zone with its monster stack, a strategy card
 with the stacks under it (EBP05-058), a right-click zoom, and a deck search
-parked on the minimize chip while a viewer opens; read its `RESULT` line.
+parked on the minimize chip while a viewer opens, and the hover preview;
+read its `RESULT` line.
+`scenarios/replay_looking.gd` does the same in the replay viewer, in a
+Head-to-head and an All Together replay: the hover preview over the log,
+left clicks that list a place (main deck included), right clicks that zoom
+its top card, a zoom over a list and Esc closing them in turn; read its
+`RESULT` line.
 `scenarios/board_layers.gd` (desktop, `SCENARIO_MOBILE=1`, and
 `SCENARIO_SEATS=4 SCENARIO_LOCAL=0`) checks the draw layers (BoardZ,
 hunterdurbin/godzilla-sim-issue-tracker#255): a Showcase over the

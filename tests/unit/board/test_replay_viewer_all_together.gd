@@ -149,15 +149,20 @@ func test_the_seat_picker_switches_board_hand_and_log_reader() -> void:
 func test_switching_seats_frees_the_old_boards_and_closes_what_was_open() -> void:
 	await _open(_at_replay())
 	var old_boards: Array[Control] = _viewer.player_boards.duplicate()
-	_viewer._show_card_preview(GameSerializer.id_to_card("%s_0_0" % _battle_id))
-	_viewer._show_gallery("Test", [GameSerializer.id_to_card("%s_0_0" % _battle_id)])
+	var card := GameSerializer.id_to_card("%s_0_0" % _battle_id)
+	old_boards[2].card_preview_requested.emit(card, 0, 0)
+	old_boards[2].discard_clicked.emit(2)
+	_viewer.card_list.zoom_request.call(card, 0)
+	assert_bool(_viewer.hover_preview.visible).is_true()
+	assert_bool(_viewer.card_list.visible).is_true()
+	assert_str(str(_viewer.card_zoom.zoomed_card_data().get("id", ""))).is_equal(str(card["id"]))
 	_viewer.watch_seat(1)
 	await get_tree().process_frame
 	for pboard in old_boards:
 		assert_bool(is_instance_valid(pboard)).is_false()
-	assert_bool(_viewer._preview_container.visible).is_false()
-	assert_bool(_viewer._gallery_overlay.visible).is_false()
-	assert_bool(_viewer._zoom_overlay.visible).is_false()
+	assert_bool(_viewer.hover_preview.visible).is_false()
+	assert_bool(_viewer.card_list.visible).is_false()
+	assert_bool(_viewer.card_zoom.visible).is_false()
 
 
 func test_a_long_name_is_cut_on_its_seat_button_and_whole_in_its_tooltip() -> void:
