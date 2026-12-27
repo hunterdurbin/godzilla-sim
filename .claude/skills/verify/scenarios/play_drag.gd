@@ -18,6 +18,9 @@ var _failed: Array[String] = []
 
 func run(v: Node) -> void:
 	_v = v
+	# A window that loses focus mid-drag never gets the release, so that run
+	# proves nothing: rerun it.
+	v.get_window().focus_exited.connect(func() -> void: v.note("window lost focus: rerun on a FAIL"))
 	v.ed.set_monster_zone(1, 5) # A rank-2 battle card is playable
 	var card_id: String = await _stage()
 	var pboard: Control = v.board.board_for(0)
@@ -48,6 +51,9 @@ func run(v: Node) -> void:
 	v.board.asks.cancel_key()
 	await v.wait(0.3)
 	_check(not v.board.asks.is_open(), "the zone prompt did not close")
+	# The engine offers the actions again after a real prompt; this one was
+	# asked beside it.
+	v.board.selection.restore_action_buttons()
 
 	await _drag(card_id, center, "legal", true)
 	_check(not _in_hand(card_id), "the legal drop did not play the card")

@@ -16,6 +16,9 @@ var _failed: Array[String] = []
 
 func run(v: Node) -> void:
 	_v = v
+	# A window that loses focus mid-drag never gets the release, so that run
+	# proves nothing: rerun it.
+	v.get_window().focus_exited.connect(func() -> void: v.note("window lost focus: rerun on a FAIL"))
 	var board: Node = v.board
 	NetworkManager.local_player_id = 0 # As the menus set it
 	for setting: String in board.turn_tracker.player_settings[0]:
