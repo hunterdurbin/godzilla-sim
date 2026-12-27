@@ -56,6 +56,18 @@ func after_test() -> void:
 	_queue.clear()
 
 
+## Stop the flights where they are: the queue's and the cards' tweens are
+## bound to nodes under `_root`, so no frame, however long, moves them on, while
+## the queue's deferred calls (take-offs, a hand's late claim) still run. For
+## what must be read before a card lands; `_release_flights` before `_drained`.
+func _hold_flights() -> void:
+	_root.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _release_flights() -> void:
+	_root.process_mode = Node.PROCESS_MODE_INHERIT
+
+
 func _state(hand_ids: Array, deck_size: int) -> PlayerState:
 	var hand: Array = []
 	for id: String in hand_ids:
@@ -82,6 +94,7 @@ func test_a_client_hides_cards_whose_state_applies_after_the_flight() -> void:
 	_seat0.sync_to_state(_state(["OLD"], 10))
 	await get_tree().process_frame
 
+	_hold_flights()
 	# Envelope order on a client: flights first, then the state.
 	_queue.enqueue_all([_draw(["NEW_1", "NEW_2"])] as Array[Dictionary])
 	_seat0.sync_to_state(_state(["OLD", "NEW_1", "NEW_2"], 8))
@@ -93,6 +106,7 @@ func test_a_client_hides_cards_whose_state_applies_after_the_flight() -> void:
 	assert_float(_shown("OLD")).is_equal(1.0)
 	assert_bool(PlayerBoardScriptRef.is_in_flight(_card("NEW_1"))).is_true()
 
+	_release_flights()
 	await _drained()
 	assert_float(_shown("NEW_1")).is_equal(1.0)
 	assert_float(_shown("NEW_2")).is_equal(1.0)
@@ -126,12 +140,14 @@ func test_the_deck_count_is_held_until_the_cards_take_off() -> void:
 func test_a_missing_first_card_does_not_strand_a_later_one() -> void:
 	_seat0.sync_to_state(_state([], 10))
 	await get_tree().process_frame
+	_hold_flights()
 	# "GONE" never reaches the hand; "HERE" does.
 	_queue.enqueue_all([_draw(["GONE", "HERE"])] as Array[Dictionary])
 	_seat0.sync_to_state(_state(["HERE"], 9))
 	await get_tree().process_frame
 	assert_float(_shown("HERE")).is_equal(0.0)
 
+	_release_flights()
 	await _drained()
 	assert_float(_shown("HERE")).is_equal(1.0)
 
@@ -166,9 +182,10 @@ func test_a_group_keeps_its_speed_when_the_setting_changes() -> void:
 ## hand (played, discarded) while its draw flight still waits in the queue is
 ## freed before it takes off; the queue must still drain.
 func test_a_hand_card_freed_before_its_take_off_does_not_stall_the_queue() -> void:
-	_queue.speed_override = 0.5 # a stagger many frames long
+	_queue.speed_override = 0.5
 	_seat0.sync_to_state(_state([], 10))
 	await get_tree().process_frame
+	_hold_flights() # N2's stagger never runs out: it has not taken off
 	_queue.enqueue_all([_draw(["N1", "N2"])] as Array[Dictionary])
 	_seat0.sync_to_state(_state(["N1", "N2"], 8))
 	await get_tree().process_frame
@@ -176,6 +193,7 @@ func test_a_hand_card_freed_before_its_take_off_does_not_stall_the_queue() -> vo
 
 	_seat0.sync_to_state(_state(["N1"], 8)) # N2 leaves the hand before it flies
 	await get_tree().process_frame
+	_release_flights()
 	await _drained()
 	assert_float(_shown("N1")).is_equal(1.0)
 	assert_int(_queue._flying.size()).is_equal(0)
