@@ -342,14 +342,12 @@ func on_rematch_pressed() -> void:
 	rematch_deck_select.set_disabled(true)
 
 	if rematch_deck_changed and not rematch_deck_name.is_empty():
-		# Send deck data so opponent/host can apply it
 		var data := DecklistManager.load_decklist(rematch_deck_name)
-		var payload := JSON.stringify({
+		_sync.send_rematch_with_deck({
 			"deck_name": rematch_deck_name,
 			"monster": data.get("monster", []),
 			"main": data.get("main", []),
 		})
-		_sync.send_to_peers(_sync._rpc_rematch_with_deck, [payload])
 	else:
 		_sync.send_to_peers(_sync._rpc_rematch_requested)
 
@@ -419,22 +417,11 @@ func rpc_rematch_requested() -> void:
 	note_opponent_rematch(false)
 
 
-## Host -> Client: the host's player, in seat `sender_pid`, asks for a
-## rematch with a changed deck ({deck_name, monster, main}).
-func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
+## Host -> Client: the host's player asks for a rematch with a changed deck,
+## which only the host needs: it builds the next match.
+func rpc_rematch_with_deck() -> void:
 	if not _rematch_open():
 		return
-	var deck_name: String = payload.get("deck_name", "")
-	var monster_entries: Array = payload.get("monster", [])
-	var main_entries: Array = payload.get("main", [])
-
-	# Validate the deck for the current format
-	var errors := FormatValidator.validate(NetworkManager.format, monster_entries, main_entries)
-	if not errors.is_empty():
-		push_warning("[Rematch] Opponent's deck is invalid for format '%s': %s" % [NetworkManager.format, str(errors)])
-		return
-
-	DecklistManager.set_player_deck_from_entries(sender_pid, deck_name, monster_entries, main_entries)
 	note_opponent_rematch(true)
 
 

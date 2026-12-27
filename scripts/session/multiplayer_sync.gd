@@ -534,6 +534,14 @@ func send_replay(compressed: PackedByteArray) -> void:
 	send_to_peers(_rpc_receive_replay, [compressed])
 
 
+## This screen's player asks for a rematch with a changed deck, `deck`
+## ({deck_name, monster, main}). The host builds the next match, so a client
+## sends it the deck; the host sends an empty object, which says only that
+## its deck changed.
+func send_rematch_with_deck(deck: Dictionary) -> void:
+	send_to_peers(_rpc_rematch_with_deck, ["{}" if net.is_host() else JSON.stringify(deck)])
+
+
 ## The RpcLogger size of an RPC's arguments: string lengths, byte-array
 ## sizes, 4 per number.
 static func _wire_size(args: Array) -> int:
@@ -668,16 +676,18 @@ func _rpc_rematch_requested() -> void:
 		host_board.rematch_requested(seat)
 
 
-## Peer -> Peer: payload {deck_name, monster, main}; anything else is dropped.
+## Peer -> Peer (send_rematch_with_deck). The host reads the payload
+## {deck_name, monster, main}, anything but a JSON object dropped; to a client
+## the RPC itself says the opponent's deck changed, and it reads no payload.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_rematch_with_deck(payload_json: String) -> void:
 	RpcLogger.log_receive("rematch_with_deck", payload_json.length())
+	if not net.is_host():
+		client_board.rematch_with_deck()
+		return
 	var payload: Variant = _json_dict(payload_json)
 	if payload == null:
 		push_warning("[Rematch] Dropped a rematch deck payload that isn't a JSON object")
-		return
-	if not net.is_host():
-		client_board.rematch_with_deck(payload)
 		return
 	var seat := _sender_seat()
 	if seat >= 0:

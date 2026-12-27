@@ -19,8 +19,8 @@ class RecordingClient extends ClientBoard:
 	func first_player_waiting() -> void:
 		calls.append(["first_player_waiting"])
 
-	func rematch_with_deck(payload: Dictionary) -> void:
-		calls.append(["rematch_with_deck", payload])
+	func rematch_with_deck() -> void:
+		calls.append(["rematch_with_deck"])
 
 	func rematch_executed() -> void:
 		calls.append(["rematch_executed"])
@@ -105,11 +105,13 @@ func test_malformed_action_context_is_dropped() -> void:
 	assert_array(_client.calls).is_empty()
 
 
-func test_client_rematch_payload_arrives_as_a_dictionary() -> void:
+## To a client the RPC says the opponent's deck changed, whatever it carries
+## (hunterdurbin/godzilla-sim-issue-tracker#376).
+func test_client_hears_of_a_rematch_deck_change_with_or_without_a_payload() -> void:
+	_sync._rpc_rematch_with_deck("{}")
 	_sync._rpc_rematch_with_deck('{"deck_name": "Mine", "main": []}')
-	_sync._rpc_rematch_with_deck("[1, 2]")
 
-	assert_array(_client.calls).contains_exactly([["rematch_with_deck", {"deck_name": "Mine", "main": []}]])
+	assert_array(_client.calls).contains_exactly([["rematch_with_deck"], ["rematch_with_deck"]])
 
 
 ## A client's only peer is its opponent; the seat the sender put in the RPC
