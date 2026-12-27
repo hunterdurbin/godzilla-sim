@@ -29,6 +29,13 @@ func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_
 			or opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
+func get_bot_choice(owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, effect_handler: EffectHandler = null) -> int:
+	# Destroy, when offered, over a Rage reduction that would take nothing.
+	if prompt != tr("STR_EFF_CHOOSE_EFFECT") or opponent_rage_reducible_now(owner, opponent, effect_handler):
+		return -1
+	return options.find(tr("STR_EFF_EBP03_046_CHOICE_A"))
+
+
 const ON_ENTER_ABILITIES := [{"awakening": 4}]
 func on_enter(ctx: EffectContext) -> void:
 	# Check for Star Falcon in zones

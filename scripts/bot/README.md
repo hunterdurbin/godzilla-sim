@@ -57,7 +57,8 @@ hint can ask the query its effect asks (EBP05-062 Gravity Beam:
 prevention, judged as the opponent's effect since no card code runs yet).
 Hints that read Rage for an opponent-Rage reduction resolving on the bot's
 own turn answer through `CardEffect.opponent_rage_reducible_now` (or
-`get_half_reducible_rage_by_opponent` for a halving), never `has_rage()`, and keep the card's own condition or
+`get_half_reducible_rage_by_opponent` for a halving), never `has_rage()`
+or `.rage > 0`, and keep the card's own condition or
 cost (EBP04-042's discard pile, EBP03-034's strategy card in hand); one that
 can resolve on the other turn reads the printed Rage (EBP03-060, the
 allowlist of `scripts/tools/check_bot_hint_rage_reads.py`). The scorer's
@@ -112,7 +113,9 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   underneath yet and a <Step 2> card left in the deck; EBP05-057 takes its
   Destoroyah mode when the best zone pick would destroy at most one card;
   EBP05-035 spends its under-cards only while `opponent_rage_reducible_now`
-  (the bot's EffectHandler, passed last, as for the handler hints above).
+  (the bot's EffectHandler, passed last, as for the handler hints above);
+  while it is false, EBP03-046 destroys a strategy card and EBP04-050 draws,
+  rather than take their Rage option.
 - `get_bot_zone_target(owner, opponent, card, target_player_id, valid_zones, prompt)`
   — the same for the card's own `select_zone_target` prompt
   (`BotPlayer.pick_zone_target`, live and in KAIJU rollouts; -1 leaves it
