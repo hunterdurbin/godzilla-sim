@@ -72,6 +72,7 @@ main() {
 		"ReplayViewerPadNavTest|REPLAY_VIEWER_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"StoppedAudioQuitTest|STOPPED AUDIO QUIT: PASS|--verbose"
 		"StrategyZoneChoiceTest|STRATEGY_ZONE_CHOICE_PASS|--quit-after 3000"
+		"TotalBreakdownHoverTest|TOTAL_BREAKDOWN_HOVER_PASS|--quit-after 6000"
 		"TurnTrackerQuitTest|TURN TRACKER QUIT: PASS|--verbose"
 	)
 	# A failure line: "<NAME>_FAIL..." or "<NAME> FAIL..." (every test's own form).
