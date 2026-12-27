@@ -7,9 +7,11 @@
 
 Asset locations (paths are built dynamically — keep in sync if assets move):
 
-- SFX: `SFX_DIR = "res://assets/sfx/"` + `sound_name + ".wav"`
-- Music: `MUSIC_PATH = "res://assets/music/background.wav"`
+- SFX: `SFX_DIR = "res://assets/audio/sfx/"` + `sound_name + ".wav"`
+- Music: `MUSIC_PATH = "res://assets/audio/music/background.wav"`
 
 Adding a sound: drop the `.wav` in the sfx dir, add its base name to
 `SOUND_NAMES` (+ optional `_VOLUME_DB` entry), call `SfxManager.play("name")`
-— typically from a GameEvents subscription, not from engine code.
+— typically from a GameEvents subscription, not from engine code. A name
+missing from `SOUND_NAMES` plays nothing, silently:
+`scripts/tools/check_sfx_names.py` fails on one passed as a literal.
