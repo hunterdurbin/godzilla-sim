@@ -43,17 +43,17 @@ static func finish_first(unfinished: Callable, max_ms: int) -> void:
 
 ## Quit [param tree] with [param code] once the audio playbacks are
 ## released (between MIN_WAIT_MS and MAX_WAIT_MS). A second call while the
-## first waits starts no second wait; the highest exit code wins. What
-## finish_first asked for comes before all of that.
+## first waits starts no second wait; the highest exit code wins. It waits
+## for what finish_first registered at the same time, with that one's own
+## limit.
 static func quit(tree: SceneTree, code: int = 0) -> void:
 	_exit_code = maxi(_exit_code, code)
 	if _quitting:
 		return
 	_quitting = true
-	if _is_unfinished():
-		await _finish(tree)
 	var pending := release_audio()
 	var start := Time.get_ticks_msec()
+	await _finish(tree) # the mixer drops the playbacks meanwhile
 	while true:
 		var elapsed := Time.get_ticks_msec() - start
 		if elapsed >= MAX_WAIT_MS:
@@ -80,6 +80,7 @@ static func _is_unfinished() -> bool:
 	return _unfinished.is_valid() and _unfinished.call()
 
 
+## Returns in the same frame when nothing is unfinished.
 static func _finish(tree: SceneTree) -> void:
 	var start := Time.get_ticks_msec()
 	while _is_unfinished() and Time.get_ticks_msec() - start < _unfinished_max_ms:

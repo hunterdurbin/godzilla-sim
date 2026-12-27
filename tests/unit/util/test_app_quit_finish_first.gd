@@ -38,6 +38,15 @@ func test_the_wait_ends_at_its_limit() -> void:
 	assert_int(Time.get_ticks_msec() - start).is_between(60, 1000)
 
 
+func test_nothing_unfinished_costs_no_frame() -> void:
+	AppQuit.finish_first(_busy_for(0), 5000)
+	var frame := Engine.get_process_frames()
+
+	await AppQuit._finish(get_tree())
+
+	assert_int(Engine.get_process_frames()).is_equal(frame)
+
+
 func test_nothing_registered_or_a_freed_owner_is_nothing_unfinished() -> void:
 	AppQuit.finish_first(Callable(), 0)
 	assert_bool(AppQuit._is_unfinished()).is_false()

@@ -177,6 +177,25 @@ func test_a_mid_match_leave_ends_as_a_concession_and_gets_the_replay() -> void:
 	assert_str(str(_sync.sent[-3][2])).is_equal(GameLog.concede_reason_key(1))
 
 
+## What the client saves from the host's bytes opens as a replay.
+func test_the_clients_saved_copy_loads() -> void:
+	_end_match()
+	_host.rematch_declined(1)
+	var bytes: PackedByteArray = _sync.replays()[0][1]
+	var stamp := ReplayData.local_datetime_string_from_unix(float(_parsed(_sync.replays()[0])["timestamp_unix"]))
+	var path := ReplayData.get_version_recent_dir(ReplayData._get_game_version()) \
+			+ "replay_%s.json" % stamp.replace(" ", "_").replace(":", "").replace("-", "")
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+
+	_end_game.rpc_receive_replay(bytes)
+
+	var saved := ReplayData.load_from_file(path)
+	DirAccess.remove_absolute(path)
+	assert_object(saved).is_not_null()
+	assert_int(saved.winner_id).is_equal(0)
+	assert_array(saved.snapshots).is_not_empty()
+
+
 # --- The host leaves first ---
 
 func test_the_leaving_host_waits_until_the_client_has_the_replays() -> void:
