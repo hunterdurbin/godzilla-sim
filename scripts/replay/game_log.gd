@@ -302,24 +302,10 @@ static func card_number(raw_id: String) -> String:
 	return _strip_card_id(raw_id)
 
 
-## A card's chip label: its name in the current locale (`CARD_<id>_NAME`),
-## else the English name from CardData, else the card number; long names
-## shortened. BBCode: an unknown card's number is remote text, escaped.
+## A card's chip label: its name as the UI shows it (CardNames.of), long
+## names shortened. BBCode: an unknown card's number is remote text, escaped.
 static func card_label(raw_id: String) -> String:
-	var number := _strip_card_id(raw_id)
-	var label := number
-	var card_data: Node = Engine.get_main_loop().root.get_node_or_null("CardData")
-	var raw_name := ""
-	if card_data:
-		var template: Dictionary = card_data.get_card_by_id(number)
-		if not template.is_empty():
-			raw_name = template.get("name", "")
-	var key := "CARD_%s_NAME" % number
-	var translated: String = TranslationServer.translate(key)
-	if translated != key:
-		label = translated
-	elif not raw_name.is_empty():
-		label = raw_name
+	var label := CardNames.of(raw_id)
 	if label.length() > 18:
 		label = label.left(15) + "..."
 	return escape_bbcode(label)

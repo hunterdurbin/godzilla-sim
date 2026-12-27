@@ -456,7 +456,7 @@ func _make_modifier_row(group: Dictionary, own_template: String) -> Control:
 	elif str(group["source"]) == own_template:
 		name_label.text = tr("STR_ZOOM_MOD_OWN_EFFECT")
 	else:
-		name_label.text = _tr_fallback("CARD_%s_NAME" % group["source"], str(group["source_name"]))
+		name_label.text = CardNames.of(str(group["source"]), str(group["source_name"]))
 	name_label.add_theme_font_size_override("font_size", 12)
 	name_label.add_theme_color_override("font_color",
 		NAME_COLOR_OPPONENT if group["opp"] else NAME_COLOR)
@@ -595,11 +595,6 @@ func _toggle_badges() -> void:
 	if is_instance_valid(_zoomed_card) and _zoomed_card.has_method("set_stat_badges_visible"):
 		_zoomed_card.set_stat_badges_visible(not _badges_hidden)
 	_badge_toggle_icon.texture = EYE_CLOSED_ICON if _badges_hidden else EYE_OPEN_ICON
-
-
-static func _tr_fallback(key: String, fallback: String) -> String:
-	var translated: String = TranslationServer.translate(key)
-	return fallback if translated == key else translated
 
 
 ## Board _input hook. Returns true when the event was consumed (the board

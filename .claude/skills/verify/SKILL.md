@@ -55,7 +55,12 @@ viewport stays 1280x720 — canvas_items stretch, keep aspect — so a 1280x800
 capture is the letterboxed 1280x720 content and 1920x1080 is 1.5x), and
 `SCENARIO_SEATS=3|4` seats an All Together table, every seat played at this
 screen (`GameBoard.session_config_override`; no menu offers the table yet).
-`SCENARIO_LOCAL=<seat>` draws that seat at the bottom.
+`SCENARIO_LOCAL=<seat>` draws that seat at the bottom and
+`SCENARIO_LOCALE=en|ja` runs the game in that language.
+`scenarios/card_names_locale.gd` (`SCENARIO_LOCALE=ja`, then `en`) checks
+that the pending effects, choice buttons, zone prompt and ability banner name
+cards in that language (hunterdurbin/godzilla-sim-issue-tracker#320); read
+its `RESULT` line.
 `scenarios/at_choose_opponent.gd` (`SCENARIO_SEATS=4`) drives the All
 Together choose-opponent prompt: a PICK_ANY pick across three opponents by
 mouse and by controller, a SINGLE pick and a counter tie.
