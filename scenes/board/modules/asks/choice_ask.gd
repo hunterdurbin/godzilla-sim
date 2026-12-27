@@ -29,23 +29,26 @@ var _prompt: String = ""
 var _card_ids: Array[String] = []
 ## Each option's board location (card_location_ref dict, {} for none).
 var _source_refs: Array = []
+## The cards the prompt names (base ids).
+var _named_ids: Array[String] = []
 var _shown := false
 
 
 func _init(player_id: int, option_texts: Array, prompt: String, card_ids: Array = [],
-		source_refs: Array = []) -> void:
+		source_refs: Array = [], named_ids: Array = []) -> void:
 	chooser = player_id
 	options.assign(option_texts)
 	_prompt = prompt
 	_card_ids.assign(card_ids)
 	_source_refs = source_refs.duplicate()
+	_named_ids.assign(named_ids)
 
 
 func render(ctx: AskContext) -> AskView:
 	ctx.disable_actions()
 	if not _shown:
 		_shown = true
-		ctx.show_choice_panel(_shown_options(), _prompt, _card_ids, _source_refs)
+		ctx.show_choice_panel(_shown_options(), _shown_prompt(), _card_ids, _source_refs)
 	var offered: Array[int] = []
 	for i in range(options.size()):
 		if ctx.allows(_answer(i, BoardIntent.PROBE)):
@@ -76,6 +79,14 @@ func stage(intent: BoardIntent, _ctx: AskContext) -> BoardAsk:
 
 func clear(ctx: AskContext) -> void:
 	ctx.hide_choice_panel()
+
+
+## The prompt as shown: the cards it names in the UI's language.
+func _shown_prompt() -> String:
+	var shown := _prompt
+	for card_id in _named_ids:
+		shown = CardNames.in_text(shown, card_id)
+	return shown
 
 
 ## The options as shown: each one's card named in the UI's language.

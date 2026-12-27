@@ -93,7 +93,7 @@ var ROWS := {
 	},
 	&"choice": {
 		"facts": {&"options": ["A", "B"], &"prompt": "P", &"card_ids": ["", RED_A],
-				&"source_refs": [{}, {"index": 2, "player_id": 1}]},
+				&"source_refs": [{}, {"index": 2, "player_id": 1}], &"named_ids": [RED_A]},
 		"legal": [["resolve_choice", [0], 0], ["resolve_choice", [1], 1]],
 		"refused": [[-1], [2]],
 	},
@@ -182,8 +182,9 @@ class RecordingPort extends ClientBoard:
 	func show_monster_rankup(monsters: Array[Dictionary], valid_indices: Array[int], prompt: String) -> void:
 		shown.append([&"monster_rankup", [monsters, valid_indices, prompt]])
 
-	func show_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
-		shown.append([&"choice", [options, prompt, card_ids, source_refs]])
+	func show_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary],
+			named_ids: Array[String]) -> void:
+		shown.append([&"choice", [options, prompt, card_ids, source_refs, named_ids]])
 
 	func show_hand_discard(count: int, source_id: String) -> void:
 		shown.append([&"hand_discard", [count, source_id]])

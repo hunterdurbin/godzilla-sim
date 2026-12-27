@@ -69,6 +69,13 @@
 === SD01-015 | 海神作戦 ===
 相手は自分の手札を２枚になるよう捨てる。
 
+# SD01-016 is not on the Japanese list. Name and text are those of the card that
+# replaces it, PR-004 (official erratum).
+# Source: https://godzilla-cardgame.com/cardlist/searchresults/?expansion=PR (PR-004)
+# Read: 2026-12-27
+=== SD01-016 | 放射熱線 ===
+あなたの怪獣カードと同じ縦列にいる相手の交戦カードをすべて<破壊>する。
+
 === Rage-GZ30 |  ===
 
 
