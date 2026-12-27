@@ -186,7 +186,7 @@ func test_remote_sends_each_engine_choice_answer_to_the_host() -> void:
 		["_rpc_confirmation_resolved"],
 		["_rpc_first_player_choice_resolved", 1],
 		["_rpc_choice_resolved", 1],
-		["_rpc_deck_search_resolved", '{"id":"C-1_0_0","name":"Card"}'],
+		["_rpc_deck_search_resolved", '{"id":"C-1_0_0"}'],
 		["_rpc_deck_arrange_resolved", '["C-1_0_0"]', '["C-2_0_1"]'],
 		["_rpc_card_select_resolved", '["C-1_0_0","C-2_0_1"]'],
 		["_rpc_monster_rankup_resolved", 2],
@@ -195,6 +195,20 @@ func test_remote_sends_each_engine_choice_answer_to_the_host() -> void:
 		["_rpc_zone_target_resolved", 4],
 		["_rpc_zones_target_resolved", "[5,6]"],
 		["_rpc_strategy_target_resolved", 0],
+	])
+
+
+## A skip and "don't evolve" name no card.
+func test_remote_sends_a_deck_search_skip_and_decline_as_they_are() -> void:
+	var sync: RecordingSync = auto_free(RecordingSync.new())
+	var commands := RemoteMatchCommands.new(sync)
+
+	commands.resolve_deck_search(1, {})
+	commands.resolve_deck_search(1, PlayerInput.DECLINED_SEARCH)
+
+	assert_array(sync.sent).contains_exactly([
+		["_rpc_deck_search_resolved", "{}"],
+		["_rpc_deck_search_resolved", '{"declined":true}'],
 	])
 
 

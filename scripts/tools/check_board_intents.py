@@ -26,8 +26,9 @@ Flags, in .gd files under scenes/, scripts/session/ and scripts/server/
                              step 13); a variable or computed argument is
                              flagged. A LIFECYCLE_SENDS entry no send uses
                              fails the check (stale).
-outside the two adapters. MultiplayerSync defines the RPCs and send_to_host
-and, on the host, decodes them into the engine calls, so it is exempt. The
+outside the two adapters. MultiplayerSync defines the RPCs and send_to_host,
+and its RemotePrompts makes the engine calls for the answers it takes on the
+host, so both are exempt. The
 bot, the engine and tests (tests/, .claude/) drive the engine or the wire
 directly and are not scanned.
 
@@ -74,6 +75,7 @@ ALLOWED = {
     "scripts/session/local_match_commands.gd",
     "scripts/session/remote_match_commands.gd",
     "scripts/session/multiplayer_sync.gd",
+    "scripts/session/remote_prompts.gd",
 }
 SUBMIT_RE = re.compile(r"(\w+\s*\.\s*\w+|\w*)\s*\.\s*submit_action\b")
 # The port is reached as `<x>session.commands` (GameSession.commands).
@@ -190,7 +192,7 @@ def self_test():
         ("scripts/session/effect_ui_router.gd", "func resolve_choice(index: int) -> void:"): False,
         ("scripts/session/local_match_commands.gd", "\t_session.player_input.resolve_choice(index)"): False,
         ("scripts/session/remote_match_commands.gd", "\t_sync.send_to_host(_sync._rpc_choice_resolved, [index])"): False,
-        ("scripts/session/multiplayer_sync.gd", "\t_session.turn_manager.submit_action(action, params)"): False,
+        ("scripts/session/remote_prompts.gd", "\t_sync._session.turn_manager.submit_action(judged[0], judged[1])"): False,
         (board, strip_comment("x()  # turn_manager.submit_action(a)")): False,
     }
     bad = [src for (path, src), expect in cases.items()

@@ -2,8 +2,9 @@ extends GdUnitTestSuite
 
 ## RemotePrompts (hunterdurbin/godzilla-sim-issue-tracker#363): the host's one
 ## open remote prompt. What each kind puts on the wire is pinned by
-## test_remote_prompt_messages; this suite covers what callers see of the
-## open prompt, and that every kind has a row there.
+## test_remote_prompt_messages, which answers it takes by
+## test_remote_prompt_answers; this suite covers what callers see of the
+## open prompt, and that every kind has a row in the first.
 
 const Messages := preload("res://tests/unit/session/test_remote_prompt_messages.gd")
 
@@ -60,15 +61,13 @@ func test_nothing_is_open_at_first() -> void:
 	assert_str(_prompts.describe()).is_equal("none")
 
 
-func test_an_open_prompt_is_readable_by_fact() -> void:
+func test_an_open_prompt_names_its_kind_and_seat() -> void:
 	_prompts.open(&"zone_target", 1, {&"target_player_id": 0, &"valid_zones": [2, 4], &"prompt": "STR_PICK",
 			&"allow_skip": false, &"card_id": "", &"source_id": ""})
 
 	assert_bool(_prompts.is_open()).is_true()
 	assert_str(String(_prompts.kind())).is_equal("zone_target")
 	assert_int(_prompts.seat()).is_equal(1)
-	assert_str(_prompts.sent(&"valid_zones")).is_equal("[2,4]")
-	assert_bool(_prompts.sent(&"allow_skip")).is_false()
 	assert_str(_prompts.describe()).contains("zone_target for seat 1")
 
 
