@@ -206,7 +206,7 @@ func _hand_unlock_count(card: Dictionary, player: PlayerState, opponent: PlayerS
 	## hand-play rank modifier (CardEffect.get_hand_play_rank_modifier, e.g.
 	## EBP05-023 Mothra Larva's -1 for red Godzilla / Rodan) brings them
 	## within reach. Cards already playable (a zone-specific reduction or a
-	## hosting zone included) do not count.
+	## hosting zone included) and cards no zone may take do not count.
 	if card.get("card_type") != CardEnums.CardType.BATTLE:
 		return 0
 	var triggers: Array = _bot._TriggerMap.TRIGGERS.get(card.get("effect_script", ""), [])
@@ -225,7 +225,8 @@ func _hand_unlock_count(card: Dictionary, player: PlayerState, opponent: PlayerS
 		if delta >= 0:
 			continue
 		var rank: int = int(other.get("rank", 99)) + q.get_play_rank_modifier(pid, other)
-		if rank + delta <= opponent.monster_zone and q.can_card_be_played(pid, other):
+		if rank + delta <= opponent.monster_zone and q.can_card_be_played(pid, other) \
+				and not EnterZone.rule_legal_zones(q, player, other, false).is_empty():
 			count += 1
 	return count
 

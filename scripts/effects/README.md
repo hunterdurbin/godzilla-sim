@@ -404,7 +404,10 @@ but that search still opens, with nothing to pick (JA 12.6.2
 "探した場合、山札をシャッフルする";
 hunterdurbin/godzilla-sim-issue-tracker#328, hunterdurbin/godzilla-sim-issue-tracker#341).
 Only the Play action also
-applies the card's required zones.
+applies the card's required zones (EBP04-067, zone 8 only): a battle card left
+with no legal zone is not listed as playable
+(`RulesEngine.get_playable_battle_cards`;
+hunterdurbin/godzilla-sim-issue-tracker#381).
 
 *Rules note — "Don't evolve" on an effect's evolve.* An effect that evolves
 one named target (The Legend of Infant Island ESD02-014, Yakusugi EBP03-075,
