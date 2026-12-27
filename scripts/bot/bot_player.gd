@@ -1448,7 +1448,7 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int]
 		player_input.resolve_hand_card_selection(bot_player_id, scripted)
 		return
 	if declines_hand_card(prompt, allow_skip):
-		player_input.resolve_hand_card_selection(bot_player_id, -1)
+		player_input.resolve_hand_card_selection(bot_player_id, pick_triggering_discard(valid_indices))
 		return
 	var player := game_state.players[bot_player_id]
 	# Protect combo pieces: recompute reserved indices fresh (hand may have changed
@@ -1477,15 +1477,19 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int]
 
 
 func declines_hand_card(prompt: String, allow_skip: bool) -> bool:
-	## Whether the bot skips a hand-card prompt: an optional one its own
-	## resolving ability does not want paid now
-	## (CardEffect.bot_wants_hand_card).
+	## Whether the bot won't pay a hand-card prompt for what it buys: an
+	## optional one its own resolving ability does not want paid now
+	## (CardEffect.bot_wants_hand_card). pick_triggering_discard then answers.
 	if not allow_skip:
 		return false
 	var card: Dictionary = _own_resolving_card()
 	var effect := effect_handler.get_effect(card) if not card.is_empty() else null
 	return effect != null and not effect.bot_wants_hand_card(
 			game_state.players[bot_player_id], primary_opponent(), card, prompt, effect_handler)
+
+
+func pick_triggering_discard(valid_indices: Array[int]) -> int:
+	return _selections.pick_triggering_discard(valid_indices)
 
 
 func _is_last_two_step_card(player: PlayerState, hand_idx: int) -> bool:

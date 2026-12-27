@@ -13,6 +13,9 @@ const States := preload("res://tests/fixtures/states.gd")
 const Boards := preload("res://tests/fixtures/bot_rage_boards.gd")
 
 const JET_JAGUAR_034 := "EBP03-034" # discard a strategy: opponent Rage -1
+const GODZILLA_042 := "EBP01-042" # discard any card: opponent Rage -1
+const MONSTER_X := "EBP03-067" # <Your Turn> discarded from hand with 2+ colors: play it
+const RODAN_046 := "EBP04-046" # discarded by the opponent's effect: play it
 ## Card id → the Rage its discard takes.
 const DISCARD_REDUCERS := {
 	"EBP01-042": 1, # Godzilla(2000): 5+ monsters in discard, any card
@@ -199,3 +202,129 @@ func test_declines_only_the_cards_own_optional_prompt() -> void:
 func test_declines_nothing_while_no_ability_resolves() -> void:
 	var bot := _bot_with(JET_JAGUAR_034, _open_opp(0))
 	assert_bool(bot.declines_hand_card(tr("STR_EFF_EBP03_034_PROMPT"), true)).is_false()
+
+
+# --- A discard that pays off by itself ----------------------------------------
+
+
+func _colored_battle(id: String, color: CardEnums.CardColor) -> Dictionary:
+	var card := Cards.battle(2, 2000, id)
+	card["colors"] = [color]
+	return card
+
+
+## `card_id` in play for a bot whose reduction takes nothing (opponent at 0
+## Rage), battle cards of `colors` colors in its zones and `hand` in hand.
+func _bot_holding(card_id: String, hand: Array[Dictionary], colors: int) -> BotPlayer:
+	var bot := _bot_with(card_id, _open_opp(0))
+	_me(bot).hand.assign(hand)
+	_me(bot).push_zone_card(6, _colored_battle("BLUE", CardEnums.CardColor.BLUE))
+	_me(bot).push_zone_card(7, _colored_battle("RED" if colors > 1 else "BLUE-2",
+			CardEnums.CardColor.RED if colors > 1 else CardEnums.CardColor.BLUE))
+	return bot
+
+
+func _hand_ids(bot: BotPlayer) -> Array:
+	return _me(bot).hand.map(func(card: Dictionary) -> String: return CardUtils.base_id(card))
+
+
+func _in_zones(bot: BotPlayer, card_id: String) -> bool:
+	return _me(bot).get_battle_cards_matching(
+			func(card: Dictionary) -> bool: return CardUtils.base_id(card) == card_id).size() > 0
+
+
+## The hand left once the <Enter> of `card_id` resolved, by the live bot and
+## in a rollout alike.
+func _assert_hand_after(card_id: String, hand: Array[Dictionary], colors: int, left: Array, own_turn: bool = true) -> void:
+	for live: bool in [true, false]:
+		var bot := _bot_holding(card_id, hand.duplicate(true), colors)
+		if not own_turn:
+			bot.game_state.current_player_id = 0
+		_answer(bot, live)
+		await _resolve_enter(bot)
+		assert_array(_hand_ids(bot)).override_failure_message("%s, %s: hand %s, not %s"
+				% [card_id, "live" if live else "rollout", _hand_ids(bot), left]).is_equal(left)
+		assert_bool(_in_zones(bot, MONSTER_X)).is_equal(
+				hand.any(func(c: Dictionary) -> bool: return CardUtils.base_id(c) == MONSTER_X) and MONSTER_X not in left)
+
+
+func test_discards_a_card_whose_own_discard_ability_triggers() -> void:
+	# EBP03-067: "<Your Turn> When this card is discarded from your hand, if
+	# there are 2 or more colors among battle cards in your zones, play this
+	# card".
+	await _assert_hand_after(GODZILLA_042, [Real.instance(MONSTER_X)], 2, [])
+
+
+func test_keeps_that_card_while_its_condition_does_not_hold() -> void:
+	await _assert_hand_after(GODZILLA_042, [Real.instance(MONSTER_X)], 1, [MONSTER_X])
+	# <Your Turn>: not on the opponent's.
+	await _assert_hand_after(GODZILLA_042, [Real.instance(MONSTER_X)], 2, [MONSTER_X], false)
+
+
+func test_discards_the_triggering_card_over_a_higher_valued_one() -> void:
+	var big := Cards.battle(8, 30000, "BIG")
+	await _assert_hand_after(GODZILLA_042, [big, Real.instance(MONSTER_X)], 2, ["BIG"])
+
+
+func test_keeps_a_card_that_triggers_only_on_the_opponents_effect() -> void:
+	await _assert_hand_after(GODZILLA_042, [Real.instance(RODAN_046)], 2, [RODAN_046])
+
+
+func test_offers_only_the_cards_the_prompt_accepts() -> void:
+	# A strategy card pays for these; Monster X is a battle card.
+	for card_id: String in [JET_JAGUAR_034, "ESD04-004"]:
+		await _assert_hand_after(card_id, [Real.instance(MONSTER_X), Cards.strategy(1, "STR")], 2, [MONSTER_X, "STR"])
+
+
+func test_the_usual_pick_stands_while_the_reduction_takes_rage() -> void:
+	var big := Cards.battle(8, 30000, "BIG")
+	for live: bool in [true, false]:
+		var bot := _bot_holding(GODZILLA_042, [big.duplicate(true), Real.instance(MONSTER_X)], 2)
+		_opp(bot).rage = 2
+		_answer(bot, live)
+		await _resolve_enter(bot)
+		assert_array(_hand_ids(bot)).is_equal([MONSTER_X])
+
+
+## A combo whose plan reserves the first card in hand.
+class ReservingCombo extends BotCombo:
+	func check(_player: PlayerState, _opponent: PlayerState, _bot: BotPlayer) -> Dictionary:
+		return {"combo_name": combo_name, "state": "full", "reserved_indices": [0]}
+
+
+func test_keeps_a_triggering_card_the_combo_plan_needs() -> void:
+	for live: bool in [true, false]:
+		var bot := _bot_holding(GODZILLA_042, [Real.instance(MONSTER_X), Cards.battle(1, 1000, "SPARE")], 2)
+		var combo := ReservingCombo.new()
+		combo.enabled = true
+		bot._combos.append(combo)
+		_answer(bot, live)
+		await _resolve_enter(bot)
+		assert_array(_hand_ids(bot)).is_equal([MONSTER_X, "SPARE"])
+
+
+func test_keeps_a_triggering_card_that_is_the_last_two_step_one() -> void:
+	for live: bool in [true, false]:
+		var two_step := Real.instance(MONSTER_X)
+		two_step["invasion_icon"] = 2
+		var bot := _bot_holding(GODZILLA_042, [two_step], 2)
+		# The bot guards that card only while it runs combos; this one is off.
+		bot._combos.append(ReservingCombo.new())
+		_answer(bot, live)
+		await _resolve_enter(bot)
+		assert_array(_hand_ids(bot)).is_equal([MONSTER_X])
+
+
+func test_a_rollout_records_the_triggering_card() -> void:
+	var bot := _bot_holding(GODZILLA_042, [Cards.battle(1, 1000, "SPARE"), Real.instance(MONSTER_X)], 2)
+	var input := _answer_in_rollout(bot)
+	await _resolve_enter(bot)
+	assert_array(input.decision_log.slice(0, 1)).is_equal([{"m": "hand_card", "v": 1}])
+
+
+func test_asking_what_a_discard_triggers_changes_nothing() -> void:
+	var bot := _bot_holding(GODZILLA_042, [Real.instance(MONSTER_X)], 2)
+	var hash_before := StateCodec.compute_state_hash(bot.game_state)
+	assert_bool(bot.effect_handler.queries.triggers_on_discard_from_hand(1, _me(bot).hand[0], 1)).is_true()
+	assert_int(StateCodec.compute_state_hash(bot.game_state)).is_equal(hash_before)
+	assert_bool(bot.effect_handler.check_timing.has_pending()).is_false()
