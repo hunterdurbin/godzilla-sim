@@ -26,12 +26,14 @@ func get_bot_tags() -> Array[String]:
 func on_enter(ctx: EffectContext) -> void:
 	var options: Array[String] = []
 	var option_ids: Array[int] = []
+	var facts: Array[Dictionary] = []
 
 	# Option 0: Destroy 1 rank 5 or lower (if targets exist)
 	var has_r5_targets: bool = not ctx.effect_handler.get_zones_in_rank_range(ctx.opponent.player_id, -1, 5).is_empty()
 	if has_r5_targets:
 		options.append(tr("STR_EFF_EBP02_038_CHOICE_A"))
 		option_ids.append(0)
+		facts.append({"destroys": 1, "max_rank": 5})
 
 	# Option 1: Destroy zone 8 card (requires 10+ monster cards in discard)
 	var monster_count: int = CardUtils.count_monsters_in_discard(ctx.owner.discard_pile)
@@ -40,6 +42,7 @@ func on_enter(ctx: EffectContext) -> void:
 		if not opp_z8.is_empty():
 			options.append(tr("STR_EFF_EBP02_038_CHOICE_B"))
 			option_ids.append(1)
+			facts.append({"destroys": 1, "in_zone": 7})
 
 	if options.is_empty():
 		return
@@ -49,7 +52,7 @@ func on_enter(ctx: EffectContext) -> void:
 		chosen_id = option_ids[0]
 	else:
 		var chosen_idx: int = await ctx.effect_handler.select_choice(
-			ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_ONE"))
+			ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_ONE"), [], -1, facts)
 		if chosen_idx < 0 or chosen_idx >= option_ids.size():
 			chosen_id = option_ids[0]
 		else:
