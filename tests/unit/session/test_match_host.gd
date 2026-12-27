@@ -215,8 +215,8 @@ func test_the_action_context_goes_to_the_turn_seat_by_kind() -> void:
 	var rows := _sent_to(1, "_rpc_receive_action_context")
 	assert_array(rows).has_size(1)
 	assert_str(rows[0][2]).is_equal(JSON.stringify(actions))
-	assert_str(_sync._pending_interaction.get("method", "")).is_equal("action_context")
-	assert_int(_sync._pending_interaction.get("player", -1)).is_equal(1)
+	assert_str(String(_sync.prompts.kind())).is_equal("action_context")
+	assert_int(_sync.prompts.seat()).is_equal(1)
 	assert_array(_seats.calls).is_empty()
 
 	_route_at(LOCAL)
@@ -247,7 +247,7 @@ func test_the_step_confirmation_goes_to_the_turn_seat_by_kind() -> void:
 	_route_at(REMOTE)
 	pin.confirmation_requested.emit(_session.match.current_seat(), "STR_DRAW", "auto_draw")
 	assert_array(_sent_to(1, "_rpc_confirmation_requested")).is_equal([[1, "_rpc_confirmation_requested", "STR_DRAW", "auto_draw"]])
-	assert_str(_sync._pending_interaction.get("method", "")).is_equal("confirmation")
+	assert_str(String(_sync.prompts.kind())).is_equal("confirmation")
 	assert_array(_seats.calls).is_empty()
 
 	_route_at(LOCAL)
@@ -516,7 +516,7 @@ func test_restart_tells_the_clients_and_flips_again_on_a_fresh_match() -> void:
 	_host.first_player_chosen(chooser, 0)
 	var old_tm := _session.turn_manager
 	_session.match_clock.turn_started(0, 1000)
-	_sync._pending_interaction = {"method": "confirmation", "args": [], "player": 0}
+	_sync.prompts.open(&"confirmation", 0, {&"prompt": "STR_DRAW", &"setting": "auto_draw"})
 	_sync.sent.clear()
 	_logs.clear()
 
@@ -525,7 +525,7 @@ func test_restart_tells_the_clients_and_flips_again_on_a_fresh_match() -> void:
 	assert_object(old_tm.action_handler).is_null() # torn down (#281)
 	assert_object(_session.turn_manager).is_not_same(old_tm)
 	assert_int(_session.first_player_id).is_equal(0)
-	assert_dict(_sync._pending_interaction).is_empty()
+	assert_bool(_sync.prompts.is_open()).is_false()
 	assert_str(_sync.methods()[0]).is_equal("_rpc_execute_rematch")
 	assert_bool(_logs.any(func(t: Dictionary) -> bool: return t.get("type") == "coin_flip_won")).is_true()
 	assert_array(_decided).is_equal([0])
