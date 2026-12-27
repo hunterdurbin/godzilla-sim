@@ -330,7 +330,7 @@ func _ready() -> void:
 		host.first_player_decided.connect(_on_first_player_decided)
 		host.match_resumed.connect(_on_match_resumed)
 		host.rematch_asked.connect(end_game.on_rematch_asked)
-		host.rematch_declined_by.connect(end_game.show_rematch_declined.unbind(1))
+		host.rematch_declined_by.connect(end_game.on_opponent_declined.unbind(1))
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
 		host.rematch_agreed.connect(execute_rematch)
 		session.session_started.connect(_connect_match_signals)
@@ -393,6 +393,7 @@ func _ready() -> void:
 	system_menu.setup()
 
 	end_game.setup_rematch_deck_select()
+	end_game.end_shown.connect(_on_end_shown)
 
 	# Every board's slot and pile clicks go to BoardInputRouter (`setup`).
 
@@ -414,7 +415,8 @@ func _ready() -> void:
 	_leave_dialog.confirmed.connect(system_menu.on_main_menu_pressed)
 	add_child(_leave_dialog)
 	GamepadHelper.register_modal(_leave_dialog)
-	GamepadHelper.register_modal(end_game_panel, func() -> Control: return btn_rematch)
+	GamepadHelper.register_modal(end_game_panel, func() -> Control:
+		return btn_rematch if btn_rematch.visible else btn_end_menu)
 
 	# Card hover preview panel (right side of screen)
 	look.build_preview_panel()
@@ -498,6 +500,15 @@ func _on_first_player_decided(_first: int) -> void:
 		_first_player.finish()
 	_apply_gradients_and_sync()
 	play_start_sounds(StartMoment.DECIDED)
+
+
+## The match is over on this screen (EndGameController.end_shown): a
+## first-player choice still open goes, here and in MatchHost.
+func _on_end_shown() -> void:
+	if _first_player.choosing:
+		_first_player.finish()
+	if session.match_host:
+		session.match_host.call_off_start()
 
 
 ## A loaded save resumes at its saved boundary: no first-turn toast, the
@@ -842,7 +853,7 @@ func _input(event: InputEvent) -> void:
 			mobile.fab.collapse_instant()
 		elif input_router.cancel_key():
 			pass # Board rungs: prompt skip / refusal, cancel the staged action
-		elif not GamepadHelper.is_using_gamepad():
+		elif not GamepadHelper.is_using_gamepad() and not system_menu.is_leaving():
 			# Controller has no path to the leave dialog (it can't be pad-navigated);
 			# pad users leave via the on-screen Main Menu button instead.
 			_leave_dialog.popup_centered()

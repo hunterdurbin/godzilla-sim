@@ -137,18 +137,43 @@ MatchHost stays for the next start.
   Together the drawn one (AT-4.2.1;
   hunterdurbin/godzilla-sim-issue-tracker#269), Head-to-head with a remote
   seat the coin flip (its winner chooses), with a bot the human here
-  chooses, otherwise (hotseat) seat 0.
+  chooses, otherwise (hotseat) seat 0. A match that ends before that
+  choice (a player leaves) closes it: `call_off_start()`, on every game end
+  and, for an end the engine does not know of, from the board. A late answer
+  is dropped, a match over before `begin()` does not begin, and with no
+  `has_first_player()` no stats are reported (the report names the starting
+  player).
 - **Seat routing.** Each seat-addressed event goes by `table.kind(seat)`:
   REMOTE → `MultiplayerSync.send_to_seat(seat, _rpc_X, args)` (every peer of
   the seat in `net.peer_player_map`; none when it is disconnected, whose
   resync sends the open remote prompt again, § Remote prompts), LOCAL
   → the board's `LocalSeats` adapter, BOT / SCRIPTED → nobody.
 - **Game end.** Every host sends the end through
-  `MultiplayerSync.send_game_ended` (a GameBoard host its replay through
-  `send_replay`), which records what went out; a resync after game over
-  re-sends that peer the recorded result and replay instead of a prompt, so
+  `MultiplayerSync.send_game_ended`, which records it; a resync after game
+  over re-sends that peer the recorded result instead of a prompt, so
   a client back after a claimed win sees the end panel
   (hunterdurbin/godzilla-sim-issue-tracker#297).
+- **The client's replays** (hunterdurbin/godzilla-sim-issue-tracker#378). A
+  GameBoard host holds each finished match's replay
+  (`MultiplayerSync.hold_replay`; a rematch's reset keeps them) and sends
+  them all, oldest first, once there is no rematch: the client declined, or
+  the host's player leaves or closes the window
+  (`EndGameController._hand_over_replays`). It closes the rematch first
+  (`MatchHost.close_rematch`: no request counts, `reoffer_rematch` shows
+  nothing, a resync adds the decline), and it ends with
+  `_rpc_replays_sent`. They go one at a time: the client saves each and
+  answers with `_rpc_replay_saved`, on which the host drops it and sends the
+  next (`confirm_replay`), so a long run never has more than one replay in
+  the relay connection's 1 MB buffers. If the client drops in between, what
+  it has not confirmed stays held (`stop_handover`). The side that leaves
+  (SystemMenuController, mid-match too; a closing host window through
+  `AppQuit.finish_first`) stays
+  connected until the last one is across, or until none got across for
+  `EndGameController.HANDOVER_STALL_S` (2 s); with nobody there, nothing
+  held or on the dedicated server it leaves at once. Two RPCs, because no
+  transport says it for both sides: ENet's disconnect-when-sent helps only a
+  LAN host, not the relay, and a leaving client has to hear that nothing
+  more is coming.
 
   | Event | REMOTE RPC | `LocalSeats` call |
   |---|---|---|
@@ -631,9 +656,9 @@ for that reveal auto-dismiss). Other sends
 (prompts and lifecycle — chat, concede, rematch, resync) go through
 MultiplayerSync's `send_to_host` / `send_to_peers` / `send_to_peer` (each
 logs the send to RpcLogger), or still call `_sync._rpc_X.rpc(...)` directly
-in a few places; the game end and the replay go through `send_game_ended`
-and `send_replay` (recorded for a resync after game over, whose re-send to
-the one returning peer is `send_to_peer`). Adapters are unit-tested in
+in a few places; the game end goes through `send_game_ended` (recorded for a resync after
+game over, whose re-send to the one returning peer is `send_to_peer`) and the
+replays through `hold_replay` and `hand_over_replays`. Adapters are unit-tested in
 `tests/unit/session/test_match_commands.gd`.
 
 ## Conventions

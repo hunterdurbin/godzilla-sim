@@ -192,7 +192,9 @@ Pass contract: both pilots print `[Pilot <role>] PASS (matches=R+1 ...)`
 within `$TIMEOUT_S` (900), each logs R `rematch executing` lines, the
 first-player choices add up to R+1 with both sides choosing (2+ games),
 every changed rematch deck is what its seat starts the next match with on
-the host, the host leaks at most `$LEAK_MAX` instances besides suspended
+the host, the client saved every match's replay after the last rematch and
+the side that left first (the client, or the host with `LEAVER=host`) did not
+leave because nothing came for 2 s (hunterdurbin/godzilla-sim-issue-tracker#378), the host leaks at most `$LEAK_MAX` instances besides suspended
 coroutines at exit, no log has `DESYNC` (the client's
 state-hash check against every host broadcast) or `SCRIPT ERROR`, and the
 runner ends `LISTEN PASS`; anything else is `LISTEN FAIL`. Like every
@@ -218,7 +220,7 @@ verify skill's `leak_check.sh` shares (rematches on one board, no network:
 | File | Role |
 |---|---|
 | `HeadlessTestClient.tscn` / `headless_test_client.gd` | Headless client; flags: `--port=N --create\|--join [--play] [--seed=N] [--codefile=F] [--rematch[=N]]` (`--rematch=N` plays N rematches — N+1 full games; both clients must pass it) |
-| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog, claim-win, claim-win-return and not-drawing drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin\|claimwin-return\|nodraw] [--shots=DIR] [--listen]` (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
+| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog, claim-win, claim-win-return and not-drawing drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin\|claimwin-return\|nodraw] [--shots=DIR] [--listen] [--creator-leaves]` (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
 | `stub_client_board.gd` | Headless stand-in for GameBoard — its inner `Port` is the harness's `ClientBoard` adapter (prompts and lifecycle events become signals for the driver). **Port changes must be mirrored here** (with `scenes/board/` and `scripts/server/headless_board.gd`). |
 | `RealClientSmoke.tscn` / `real_client_smoke.gd` | Smoke test driving the real client scene flow |
 | `BranchRpcSpike.tscn` / `branch_rpc_spike.gd` + `spike_sync.gd` | RPC branching spike (historical repro scene) |

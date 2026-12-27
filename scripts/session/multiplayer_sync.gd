@@ -8,7 +8,7 @@ extends Node
 ##
 ## Owns outright: state broadcast (debounced, versioned, delta+gzip encoded
 ## via StateCodec), client-side receive/apply, resync (the open remote prompt
-## again, `prompts`; after game over the match's end and replay), action
+## again, `prompts`; after game over the match's result), action
 ## submission (sent by RemoteMatchCommands via send_to_host),
 ## the host-side *_resolved bodies (thin parse -> player_input.resolve_*
 ## calls), and the host's log / sound broadcast buffers. Every other RPC is
@@ -68,14 +68,19 @@ var _state_version: int = 0 # Incremented on each broadcast (host only)
 var _broadcast_pending: bool = false # Debounce flag for frame-based coalescing
 var _last_sent_states: Dictionary = {} # Host: peer_id -> last serialized state sent
 var _last_sent_versions: Dictionary = {} # Host: peer_id -> version of that peer's last state
-# Host: the finished match's end as it went out (send_game_ended /
-# send_replay), re-sent to a client that resyncs after game over
-# (resync_client). _game_ended is false while the match is live; an empty
-# _game_end_replay means no replay went out.
+# Host: the finished match's result as it went out (send_game_ended),
+# re-sent to a client that resyncs after game over (resync_client).
+# _game_ended is false while the match is live.
 var _game_ended: bool = false
 var _game_end_winner_id: int = -1
 var _game_end_reason_key: String = ""
-var _game_end_replay: PackedByteArray = PackedByteArray()
+# Host: the replay of every match finished since the board opened
+# (gzip-compressed JSON, oldest first), held until the players are done
+# (hold_replay / hand_over_replays), each until the client confirms it. A
+# rematch's reset keeps them.
+var _held_replays: Array[PackedByteArray] = []
+# Host: the oldest held replay is out and its receipt has not come back.
+var _handing_over: bool = false
 
 # Client receive state
 var _client_state_version: int = 0 # Last received version (client only)
@@ -305,7 +310,6 @@ func reset_for_rematch() -> void:
 	_game_ended = false
 	_game_end_winner_id = -1
 	_game_end_reason_key = ""
-	_game_end_replay = PackedByteArray()
 
 
 ## Client: reset the delta stream so the next broadcast must be a full state
@@ -332,10 +336,11 @@ func force_full_broadcast(peer_id: int = 0) -> void:
 ## Host: full-state resync for a (re)connected client, sending the open
 ## remote prompt again if the host was waiting on that client's input, otherwise
 ## re-prompting whoever's turn it is. After game over it re-sends that
-## client the match's end and replay instead, as they first went out
-## (send_game_ended / send_replay): a client that was away when the match
-## ended (the opponent claimed the win) would otherwise be left on a frozen
-## board (hunterdurbin/godzilla-sim-issue-tracker#297).
+## client the match's result instead, as it first went out
+## (send_game_ended): a client that was away when the match ended (the
+## opponent claimed the win) would otherwise be left on a frozen board
+## (hunterdurbin/godzilla-sim-issue-tracker#297). Never a replay: those go
+## out once there is no rematch (hand_over_replays).
 func resync_client(peer_id: int) -> void:
 	force_full_broadcast(peer_id)
 	if _session.is_match_over():
@@ -350,14 +355,14 @@ func resync_client(peer_id: int) -> void:
 			host_board.resume_action_prompt(valid_actions)
 
 
-## Host: the recorded match end, to `peer_id` alone: the result, then the
-## replay where one went out. Nothing when no end was sent.
+## Host: the recorded result, to `peer_id` alone, and the decline where no
+## rematch can follow any more. Nothing when no end was sent.
 func _resend_game_end(peer_id: int) -> void:
 	if not _game_ended or peer_id <= 0:
 		return
 	send_to_peer(peer_id, _rpc_receive_game_ended, [_game_end_winner_id, _game_end_reason_key])
-	if not _game_end_replay.is_empty():
-		send_to_peer(peer_id, _rpc_receive_replay, [_game_end_replay])
+	if _session.match_host and _session.match_host.is_rematch_closed():
+		send_to_peer(peer_id, _rpc_rematch_declined)
 
 
 ## Parse a JSON int-array prompt argument back to real ints. JSON numbers
@@ -480,11 +485,57 @@ func send_game_ended(winner_id: int, reason_key: String) -> void:
 	send_to_peers(_rpc_receive_game_ended, [winner_id, reason_key])
 
 
-## Host -> every peer: the finished match's replay (gzip-compressed JSON),
-## after send_game_ended. Recorded with the result for a later resync.
-func send_replay(compressed: PackedByteArray) -> void:
-	_game_end_replay = compressed
-	send_to_peers(_rpc_receive_replay, [compressed])
+## Host: keep a finished match's replay (gzip-compressed JSON) for the
+## client until hand_over_replays.
+func hold_replay(compressed: PackedByteArray) -> void:
+	_held_replays.append(compressed)
+
+
+func has_held_replays() -> bool:
+	return not _held_replays.is_empty()
+
+
+## Host -> every peer: the held replays, oldest first and one at a time (a
+## relay connection buffers 1 MB and drops what does not fit): the next goes
+## out when the client has answered with _rpc_replay_saved (confirm_replay),
+## and _rpc_replays_sent after the last answer. For when the match is really
+## over, with no rematch to follow. With nothing held the closing message
+## goes out at once, so a client waiting to leave can. Nothing while a
+## handover is under way.
+func hand_over_replays() -> void:
+	if not _handing_over:
+		_send_next_replay()
+
+
+## The oldest held replay, or the closing message when none is left.
+func _send_next_replay() -> void:
+	_handing_over = has_held_replays()
+	if _handing_over:
+		send_to_peers(_rpc_receive_replay, [_held_replays[0]])
+	else:
+		send_to_peers(_rpc_replays_sent)
+
+
+## Host: the client saved the replay that is out: it is held no longer and
+## the next goes out. False, and nothing happens, when none is out.
+func confirm_replay() -> bool:
+	if not _handing_over:
+		return false
+	_held_replays.pop_front()
+	_send_next_replay()
+	return true
+
+
+## Host: the client is gone, so no receipt will come. What it has not
+## confirmed stays held, for a next handover should it return.
+func stop_handover() -> void:
+	_handing_over = false
+
+
+## Host: how many replays the handover under way still has to get across,
+## the one that is out included; 0 when none is under way.
+func replays_owed() -> int:
+	return _held_replays.size() if _handing_over else 0
 
 
 ## This screen's player asks for a rematch with a changed deck, `deck`
@@ -1396,3 +1447,26 @@ func _rpc_receive_replay(compressed: PackedByteArray) -> void:
 	if not _from_authority(&"_rpc_receive_replay"):
 		return
 	client_board.replay_received(compressed)
+
+
+## Host -> Client: every replay the host held has gone out (ordered after
+## them), so the client may leave.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_replays_sent() -> void:
+	RpcLogger.log_receive("replays_sent", 0)
+	if not _from_authority(&"_rpc_replays_sent"):
+		return
+	client_board.replays_sent()
+
+
+## Client -> Host: the client has one more of the replays (one for each
+## _rpc_receive_replay): the host sends the next, and after the last it may
+## close the connection.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_replay_saved() -> void:
+	RpcLogger.log_receive("replay_saved", 0)
+	if not net.is_host():
+		return
+	var seat := _sender_seat()
+	if seat >= 0:
+		host_board.replay_saved(seat)
