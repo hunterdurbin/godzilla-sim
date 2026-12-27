@@ -52,6 +52,14 @@ func _fake_saves(count: int) -> Array[Dictionary]:
 	return entries
 
 
+func _show_replay_list(entries: Array[Dictionary]) -> void:
+	_extras._show_saved_matches(SavedMatchKind.replays(), entries, _extras._launch_replay)
+
+
+func _show_save_list(entries: Array[Dictionary]) -> void:
+	_extras._show_saved_matches(SavedMatchKind.saves(), entries, _extras._load_save)
+
+
 func _last_popup() -> PopupPanel:
 	var popup: PopupPanel = null
 	for child in _extras.get_children():
@@ -81,7 +89,7 @@ func _press_pad_cancel(popup: PopupPanel) -> void:
 
 
 func test_replay_list_is_meshed_modal_and_pad_closable() -> void:
-	_extras._show_replay_list(_fake_replays(3))
+	_show_replay_list(_fake_replays(3))
 	var popup := _last_popup()
 	assert_bool(popup.has_meta(MODAL_META)) \
 		.override_failure_message("replay list is not a registered modal").is_true()
@@ -92,16 +100,17 @@ func test_replay_list_is_meshed_modal_and_pad_closable() -> void:
 
 
 func test_replay_list_rows_stay_meshed_after_repopulate() -> void:
-	_extras._show_replay_list(_fake_replays(3))
-	var popup := _last_popup()
+	_show_replay_list(_fake_replays(3))
+	var popup: SavedMatchList = _last_popup()
 	# Filter-style repopulate frees every row and builds fresh ones.
-	_extras._populate_replay_list(_fake_replays(2))
+	popup._entries = _fake_replays(2)
+	popup._show_rows()
 	await await_idle_frame()
 	_assert_buttons_meshed(popup)
 
 
 func test_save_list_is_meshed_modal_and_pad_closable() -> void:
-	_extras._show_save_list(_fake_saves(2))
+	_show_save_list(_fake_saves(2))
 	var popup := _last_popup()
 	assert_bool(popup.has_meta(MODAL_META)).is_true()
 	_assert_buttons_meshed(popup)
@@ -111,7 +120,8 @@ func test_save_list_is_meshed_modal_and_pad_closable() -> void:
 
 func test_confirm_dialog_pad_close_does_not_confirm() -> void:
 	var confirmed := [false]
-	_extras._show_confirm("really?", func(): confirmed[0] = true)
+	_show_replay_list(_fake_replays(1))
+	(_last_popup() as SavedMatchList)._confirm("really?", func(): confirmed[0] = true)
 	var popup := _last_popup()
 	_assert_buttons_meshed(popup)
 	_press_pad_cancel(popup)
@@ -122,7 +132,8 @@ func test_confirm_dialog_pad_close_does_not_confirm() -> void:
 
 
 func test_label_dialog_line_edit_is_meshed() -> void:
-	_extras._show_label_dialog("user://fake_replay_0.zst", "")
+	_show_replay_list(_fake_replays(1))
+	(_last_popup() as SavedMatchList)._ask_label("user://fake_replay_0.zst", "")
 	var popup := _last_popup()
 	var line_edit: LineEdit = popup.find_children("*", "LineEdit", true, false)[0]
 	assert_bool(GamepadHelper.has_focus_neighbors(line_edit)) \
@@ -166,7 +177,7 @@ func test_game_log_list_is_meshed_and_pad_close_frees_it() -> void:
 func test_open_folder_prompts_nested_confirm_without_closing_list() -> void:
 	var opened: Array = []
 	ExternalConfirm._shell_open = func(target: String) -> void: opened.append(target)
-	_extras._show_replay_list(_fake_replays(1))
+	_show_replay_list(_fake_replays(1))
 	var popup := _last_popup()
 	var open_folder_btn: Button = null
 	for control: Button in popup.find_children("*", "Button", true, false):
