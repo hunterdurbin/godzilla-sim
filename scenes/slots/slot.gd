@@ -41,7 +41,7 @@ var held_card: Control = null
 var is_highlighted: bool = false
 var is_selected: bool = false  # Multi-select prompts: chosen zones outline red
 var is_occupied: bool = false
-var has_monster_marker: bool = false
+var has_monster_marker: bool = false  # Read by GamepadBoardNav; not drawn
 var in_selection_mode: bool = false  # When true, allows highlighting even if occupied
 var _is_hovered: bool = false
 var _content_rect: Rect2 = Rect2()
@@ -269,9 +269,7 @@ func _update_visual_state() -> void:
 	background.size = _content_rect.size
 
 	var target_color: Color
-	if has_monster_marker:
-		target_color = Color(0.8, 0.5, 0.1, 0.4)  # Orange for monster position
-	elif is_selected and _is_hovered:
+	if is_selected and _is_hovered:
 		target_color = selected_color  # Full red on hover
 	elif is_selected:
 		target_color = Color(selected_color.r, selected_color.g, selected_color.b, selected_color.a * 0.75)
@@ -305,10 +303,7 @@ func _update_visual_state() -> void:
 		# Center label within the content rect
 		lbl.position = _content_rect.position
 		lbl.size = _content_rect.size
-		if has_monster_marker and not is_occupied:
-			lbl.text = "MONSTER"
-			lbl.visible = true
-		elif zone_number > 0 and not is_occupied:
+		if zone_number > 0 and not is_occupied:
 			lbl.text = "Z%d" % zone_number
 			lbl.visible = true
 		else:
