@@ -4,8 +4,8 @@ extends Node
 ## buttons MobileLayout builds have nav ids now:
 ##   - RIGHT edge column: sys_menu ("...") over sys_turns over the pill stack
 ##     (cancel/confirm/end main, traversed through while hidden) over the FAB;
-##   - LEFT edge column: opponent hand stack over sys_cp over sys_log over
-##     sys_view over the local hand stack;
+##   - LEFT edge column: opponent hand stack over sys_save over sys_cp over
+##     sys_log over sys_view over the local hand stack;
 ##   - A on sys_log / sys_turns takes the BUMPER path (tray slides in, the
 ##     cursor enters it, B returns to the toggle);
 ##   - A on sys_cp toggles the CP tray (cursor stays, ring follows the slide);
@@ -177,8 +177,10 @@ func _ready() -> void:
 		await _tap(&"pad_nav_left")
 	assert(nav.snapshot().element in ["ap_opp_sort_hand", "ap_opp_hand_toggle"],
 		"left walk did not reach the opp hand stack: %s" % nav.snapshot().element)
+	await _tap(&"pad_nav_down") # no bot-cards toggle at a hotseat table
+	assert(nav.snapshot().element == "sys_save", "down from the opp stack did not reach sys_save: %s" % nav.snapshot().element)
 	await _tap(&"pad_nav_down")
-	assert(nav.snapshot().element == "sys_cp", "down from the opp stack did not reach sys_cp: %s" % nav.snapshot().element)
+	assert(nav.snapshot().element == "sys_cp", "down from sys_save did not reach sys_cp: %s" % nav.snapshot().element)
 
 	# --- sys_cp: A toggles the CP tray; the cursor stays on the (sliding)
 	# button and the ring follows it ---

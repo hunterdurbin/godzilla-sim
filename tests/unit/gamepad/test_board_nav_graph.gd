@@ -358,16 +358,21 @@ func test_mobile_build_is_closed() -> void:
 
 
 func test_mobile_left_chrome_column_chains_vertically() -> void:
-	# Opp stack -> CP -> Log -> view toggle -> hand stack, and back up.
+	# Opp stack -> bot-cards toggle -> Save -> CP -> Log -> view toggle ->
+	# hand stack, and back up (absent nodes are traversed through).
 	var map := _build(3, true, 0, 0, 0, "", 0, 3)
-	assert_that(map["ap_opp_hand_toggle"]["down"]).is_equal(["sys_cp"])
-	assert_that(map["ap_opp_sort_hand"]["down"]).is_equal(["sys_cp"])
+	assert_that(map["ap_opp_hand_toggle"]["down"]).is_equal(["sys_bot_cards"])
+	assert_that(map["ap_opp_sort_hand"]["down"]).is_equal(["sys_bot_cards"])
+	assert_that(map["sys_bot_cards"]["down"]).is_equal(["sys_save"])
+	assert_that(map["sys_save"]["down"]).is_equal(["sys_cp"])
 	assert_that(map["sys_cp"]["down"]).is_equal(["sys_log"])
 	assert_that(map["sys_log"]["down"]).is_equal(["sys_view"])
 	assert_that(map["sys_view"]["down"]).is_equal(["ap_hand_toggle", "ap_sort_hand"])
 	assert_that(map["sys_view"]["up"]).is_equal(["sys_log"])
 	assert_that(map["sys_log"]["up"]).is_equal(["sys_cp"])
-	assert_that(map["sys_cp"]["up"]).is_equal(["ap_opp_hand_toggle"])
+	assert_that(map["sys_cp"]["up"]).is_equal(["sys_save"])
+	assert_that(map["sys_save"]["up"]).is_equal(["sys_bot_cards"])
+	assert_that(map["sys_bot_cards"]["up"]).is_equal(["ap_opp_hand_toggle"])
 
 
 func test_mobile_right_chrome_column_chains_vertically() -> void:
@@ -421,12 +426,6 @@ func test_desktop_save_button_is_stitched_above_log_panel() -> void:
 	# the route the cursor actually walks.
 	assert_that(map["top_discard"]["up"]).is_equal(["sys_save"])
 	assert_that(map["top_discard"]["left"]).contains(["sys_save"])
-
-
-func test_mobile_build_has_no_save_button_node() -> void:
-	var map := _build(3, true)
-	assert_bool(map.has("sys_save")).is_false()
-	assert_that(map["top_discard"]["left"]).not_contains(["sys_save"])
 
 
 func test_no_zone_jail_keeps_free_browse_zone_edges() -> void:
