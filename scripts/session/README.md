@@ -48,6 +48,9 @@ dropped) and calls a port with typed arguments:
   sender's **seat**, resolved from `net.peer_player_map` (a seatless sender
   is dropped). Dropped on a client. Peer→peer RPCs (chat, rematch requested
   / with deck / declined) go to whichever port matches the receiving side.
+  A rematch deck goes only to the host, which builds the next match
+  (`send_rematch_with_deck`): a client's port hears that the opponent's deck
+  changed, with no payload (hunterdurbin/godzilla-sim-issue-tracker#376).
   Chat never trusts the seat in its RPC argument: the host uses the seat
   map, a client attributes it to its opponent.
 
@@ -362,7 +365,7 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   - `head_to_head_opponent_seat(seat = viewer())`: the one opponent at a
     Head-to-head table, -1 at All Together (no one opponent). What only
     Head-to-head has asks it: the opponent hand and its buttons, the mobile
-    layout's other board, a client's one peer (chat, rematch deck), the
+    layout's other board, a client's one peer (chat), the
     pad's opponent-hand row. It was GameBoard's
     (`-1 if all_together_layout.active else 1 - <the viewer>`) and the
     `1 - x` idioms; `opponents_of(seat)[0]` would silently pick one opponent
