@@ -851,7 +851,7 @@ func _trace_drags(golden: Array[String]) -> bool:
 	_policy.refuse_kind = -1
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-008 source=drag")
 	var refused_card: Control = _hand_card(battle_id)
-	if refused_card == null or _sel._drag_card != null:
+	if refused_card == null or _board.play_drag.current != null:
 		_fail("a refused drag pickup started a play drag")
 		return false
 	var any_zone: Slot = own_board.zone_slots[0]
@@ -863,10 +863,10 @@ func _trace_drags(golden: Array[String]) -> bool:
 	# --- Battle card onto a zone ---
 	from = await _drag_press(battle_id)
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-008 source=drag")
-	if _sel._drag_card == null or _sel._drag_valid_zones.is_empty():
+	if _board.play_drag.current == null or _board.play_drag.current.zones.is_empty():
 		_fail("dragging the battle card found no zone to drop on")
 		return false
-	var zone: int = _sel._drag_valid_zones[_sel._drag_valid_zones.size() - 1]
+	var zone: int = _board.play_drag.current.zones[_board.play_drag.current.zones.size() - 1]
 	await _drag_drop(from, own_board.zone_slots[zone])
 	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=drag" % zone)
 	if not await _until_awaiting_action() or _hand_logical(battle_id) >= 0:
@@ -878,7 +878,7 @@ func _trace_drags(golden: Array[String]) -> bool:
 	var monster_id: String = await _stage("ESD01-001")
 	from = await _drag_press(monster_id)
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-001 source=drag")
-	if _sel._drag_action != CardEnums.ActionType.PLAY_MONSTER:
+	if _board.play_drag.current.action != CardEnums.ActionType.PLAY_MONSTER:
 		_fail("dragging the monster card offered no monster play")
 		return false
 	await _drag_drop(from, own_board.zone_slots[me.monster_zone - 1])

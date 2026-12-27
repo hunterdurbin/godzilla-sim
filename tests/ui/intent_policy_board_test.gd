@@ -145,7 +145,7 @@ func _check_offers(card_id: String, other_id: String) -> bool:
 func _check_drags(card_id: String, other_id: String) -> bool:
 	var from: Vector2 = await _drag_press(other_id)
 	_expected.append("PICK_HAND_CARD card=%s source=drag" % other_id)
-	if _sel._drag_card != null:
+	if _board.play_drag.current != null:
 		_fail("a refused drag pickup started a play drag")
 		return false
 	if _board.hand_for(0).dragged_card != _hand_card(other_id):
@@ -176,15 +176,15 @@ func _check_drags(card_id: String, other_id: String) -> bool:
 		return false
 
 	from = await _drag_press(card_id)
-	if _sel._drag_card == null:
+	if _board.play_drag.current == null:
 		_fail("the allowed drag pickup did not start a drag")
 		return false
-	if _sel._drag_valid_zones.size() < 2 or ZONE_2 not in _sel._drag_valid_zones:
-		_fail("fixture: the card needs Zone 2 and another valid zone, has %s" % [_sel._drag_valid_zones])
+	if _board.play_drag.current.zones.size() < 2 or ZONE_2 not in _board.play_drag.current.zones:
+		_fail("fixture: the card needs Zone 2 and another valid zone, has %s" % [_board.play_drag.current.zones])
 		return false
 	if not _only_zone_lit("the drag"):
 		return false
-	var other_zone := _other_valid_zone(_sel._drag_valid_zones)
+	var other_zone := _other_valid_zone(_board.play_drag.current.zones)
 	await _drag_drop(from, _board.board_for(0).zone_slots[other_zone])
 	_expected.append("PLAY action=PLAY_BATTLE card=%s zone=%d source=drag" % [card_id, other_zone])
 	if _hand_visual(card_id) < 0 or not await _until_awaiting_action():
