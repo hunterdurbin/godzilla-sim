@@ -13,8 +13,11 @@ const _HANDLER_FULFILL_METHODS: Array[StringName] = [
 	&"bot_can_fulfill_on_phase_start",
 ]
 
+## Cards whose ability the bot plays ahead of its other waiting ones, in this
+## order: Destroy All Monsters, Oxygen Destroyer.
+const RESOLVES_FIRST: Array[String] = ["EBP01-076", "EBP01-077"]
+
 var _bot_ref: WeakRef
-static var _destroy_count_re := RegEx.create_from_string("destroy (\\d+)")  # _destroy_count_in
 var _bot: BotPlayer:
 	get:
 		return _bot_ref.get_ref()
@@ -502,7 +505,10 @@ func _rankup_score(monster: Dictionary, player: PlayerState, opponent: PlayerSta
 
 
 func _score_choice_options(options: Array[String], prompt: String = "") -> int:
-	## Score each choice option based on keywords and game state, return best index.
+	## The index of the option the bot takes. Decided by the resolving card's
+	## own answer, else by what the options do (EffectHandler.
+	## choice_option_facts) and the game state. The option texts are
+	## translated: they are only handed to the card's hint.
 	var player := _bot.game_state.players[_bot.bot_player_id]
 	var opponent := _bot.primary_opponent()
 
@@ -512,106 +518,89 @@ func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 	if declared >= 0:
 		return declared
 
-	# Zone selection pattern: "Zone N: CardName" — pick highest CP zone
-	if options.size() > 0 and options[0].begins_with("Zone "):
-		return _bot._pick_zone_choice(options, opponent)
+	var facts: Array[Dictionary] = []
+	if _bot.effect_handler != null:
+		facts = _bot.effect_handler.choice_option_facts
+	if facts.is_empty():
+		return _choice_without_facts()
+	if facts[0].has("evolves_zone"):
+		return _bot._pick_evolve_choice(facts, opponent)
 
-	var best_idx: int = options.size() - 1  # Default: last option
+	var best_idx: int = facts.size() - 1  # Default: last option
 	var best_score: int = -1
-
-	for i in range(options.size()):
-		var opt: String = options[i].to_lower()
-		var score: int = 0
-
-		# Self-destruction is a cost, not a payoff — only worth it if the
-		# rest of the option text scores enough benefit to offset it.
-		var is_self_destroy: bool = "destroy this card" in opt
-
-		# Destruction — more valuable when opponent has lots of cards on field
-		if "destroy" in opt and not is_self_destroy:
-			var opp_zone_count: int = 0
-			for z in range(8):
-				if opponent.zone_has_battle_card(z):
-					opp_zone_count += 1
-			score += 20 + opp_zone_count * 3
-
-			# Prefer higher rank thresholds (more targets)
-			for rank in [8, 7, 6, 5, 4, 3]:
-				if "rank %d" % rank in opt:
-					score += rank * 2
-					break
-
-			# Prefer destroying more cards: "destroy N" of any N (an up-to
-			# count prompt's "Destroy 5" … "Destroy 0", EffectHandler.
-			# choose_up_to_count) — not the bot's own cards ("in your zones").
-			var own_cards: bool = "your" in opt and "opponent" not in opt
-			if not own_cards:
-				var destroy_count: int = _destroy_count_in(opt)
-				if "destroy all" in opt:
-					score += 30
-				elif destroy_count > 0:
-					score += destroy_count * 5
-
-			# Zone 8 destruction is high priority when near winning
-			if "zone 8" in opt and player.monster_zone >= 6:
-				score += 25
-
-		# Hand disruption — better when opponent has many cards
-		if "discard" in opt and "opponent" in opt:
-			score += 15 + opponent.hand.size() * 2
-			# "discard to N" — lower N is stronger
-			for n in [1, 2, 3, 4]:
-				if "to %d" % n in opt:
-					score += (5 - n) * 5
-					break
-
-		# Rage increase for bot — good when behind on threat
-		if "increase rage" in opt or "rage by" in opt:
-			if "opponent" not in opt and "reduce" not in opt:
-				score += 15
-				if _bot.is_ahead_on_cp():
-					score += 10  # Already ahead on CP, rage builds threat
-
-		# Rage reduction for opponent — good when opponent has high rage,
-		# worthless when they have none
-		if "reduce" in opt and ("opponent" in opt or "each" in opt) and "rage" in opt:
-			if opponent.rage > 0:
-				score += 10 + opponent.rage * 3
-
-		# Strategy destruction
-		if "destroy" in opt and "strategy" in opt:
-			var has_strategies := false
-			for sz in opponent.strategy_zones:
-				if not sz.is_empty():
-					has_strategies = true
-					break
-			if has_strategies:
-				score += 25
-
-		# Mill self — useful if deck has plays_from_discard synergy
-		if "your deck" in opt and "discard" in opt:
-			score += 5  # Low priority unless synergy-driven
-
-		# Return monster — generally good
-		if "return" in opt and "monster" in opt:
-			score += 20
-			if "any monster" in opt:
-				score += 10  # Broader target = better
-
-		if is_self_destroy:
-			score -= 15
-
+	for i in range(facts.size()):
+		var score := _score_option_facts(facts[i], player, opponent)
 		if score > best_score:
 			best_score = score
 			best_idx = i
-
 	return best_idx
 
 
-func _destroy_count_in(opt: String) -> int:
-	## The N of the first "destroy N" in a lower-cased option, or -1.
-	var m := _destroy_count_re.search(opt)
-	return int(m.get_string(1)) if m != null else -1
+func _score_option_facts(facts: Dictionary, player: PlayerState, opponent: PlayerState) -> int:
+	## What an option doing `facts` (EffectHandler.CHOICE_FACT_KEYS) is worth
+	## to the bot on this board; {} is worth 0.
+	var score: int = facts.get("count", 0)
+
+	# Destruction — more valuable when opponent has lots of cards on field,
+	# with a higher rank cap (more targets) and for more cards
+	var destroys: int = facts.get("destroys", 0)
+	var destroys_strategies: int = facts.get("destroys_strategies", 0)
+	var destroys_all: bool = facts.get("destroys_all", false)
+	if destroys > 0 or destroys_strategies > 0 or destroys_all:
+		score += 20 + opponent.get_battle_card_zone_indices().size() * 3
+		score += int(facts.get("max_rank", 0)) * 2
+		score += 30 if destroys_all else (destroys + destroys_strategies) * 5
+		# Zone 8 destruction is high priority when near winning
+		if facts.get("in_zone", -1) == 7 and player.monster_zone >= 6:
+			score += 25
+		if destroys_strategies > 0 and opponent.has_any_strategy_in_play():
+			score += 25
+
+	# Hand disruption — better when opponent has many cards, and the fewer
+	# they keep
+	if facts.has("opponent_discards_to"):
+		score += 15 + opponent.hand.size() * 2
+		score += maxi(0, 5 - int(facts["opponent_discards_to"])) * 5
+
+	# Rage increase for bot: already ahead on CP, rage builds threat
+	if facts.has("gains_rage"):
+		score += 15
+		if _bot.is_ahead_on_cp():
+			score += 10
+
+	# Rage reduction for opponent — good when opponent has high rage,
+	# worthless when they have none
+	if facts.has("reduces_opponent_rage") and opponent.rage > 0:
+		score += 10 + opponent.rage * 3
+
+	# Mill self — low priority unless synergy-driven
+	if facts.has("mills_own_deck"):
+		score += 5
+
+	# Return monster — generally good; a broader target is better
+	if facts.has("returns_monster"):
+		score += 20
+		if facts.has("any_rank"):
+			score += 10
+
+	# Self-destruction is a cost, not a payoff — only worth it if the rest
+	# of the option scores enough benefit to offset it.
+	if facts.has("destroys_self"):
+		score -= 15
+	return score
+
+
+func _choice_without_facts() -> int:
+	## The option of a prompt without facts: the first, except that among
+	## its waiting abilities (CheckTiming._choose_entry, which sends each
+	## option's card id) the bot plays RESOLVES_FIRST's cards first.
+	if _bot.effect_handler == null:
+		return 0
+	for id in RESOLVES_FIRST:
+		var idx := _bot.effect_handler.choice_card_ids.find(id)
+		if idx >= 0:
+			return idx
+	return 0
 
 
 func _declared_choice(options: Array[String], prompt: String, player: PlayerState, opponent: PlayerState) -> int:

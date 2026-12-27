@@ -31,7 +31,8 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var selected := await ctx.effect_handler.select_choice(
 		ctx.owner.player_id,
 		[tr("STR_EFF_EBP04_064_CHOICE"), tr("STR_EFF_BTN_SKIP")],
-		tr("STR_EFF_EBP04_064_PROMPT"))
+		tr("STR_EFF_EBP04_064_PROMPT"), [], -1,
+		[{"destroys_self": true, "reduces_opponent_rage": 3}, {}])
 	if selected != 0:
 		return
 
