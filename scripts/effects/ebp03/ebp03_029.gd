@@ -27,16 +27,19 @@ func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState
 
 func get_bot_choice(owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, effect_handler: EffectHandler = null) -> int:
 	# While the Rage reduction would take nothing from the opponent: destroy
-	# all battle cards, or, with more of them than the opponent and 3+ cards
-	# in their hand, discard to 2
+	# all battle cards unless we have more of them; else discard to 2 if the
+	# opponent has cards to lose and loses at least as many as we do; else
+	# the Rage option, which costs us only our own Rage. The hands are read
+	# after the invasion cost is paid
 	# (hunterdurbin/godzilla-sim-issue-tracker#309).
 	if prompt != tr("STR_EFF_CHOOSE_ONE") or opponent_rage_reducible_now(owner, opponent, effect_handler):
 		return -1
-	var has_more_battle_cards: bool = owner.get_battle_card_zone_indices().size() \
-			> opponent.get_battle_card_zone_indices().size()
-	if has_more_battle_cards and opponent.hand.size() >= 3:
+	if opponent.get_battle_card_zone_indices().size() >= owner.get_battle_card_zone_indices().size():
+		return options.find(tr("STR_EFF_EBP03_029_CHOICE_A"))
+	var opponent_loses: int = opponent.hand.size() - 2
+	if opponent_loses >= 1 and opponent_loses >= owner.hand.size() - 2:
 		return options.find(tr("STR_EFF_EBP03_029_CHOICE_B"))
-	return options.find(tr("STR_EFF_EBP03_029_CHOICE_A"))
+	return options.find(tr("STR_EFF_EBP03_029_CHOICE_C"))
 
 
 func get_effect_categories() -> Array[CardEnums.EffectCategory]:

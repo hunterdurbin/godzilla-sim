@@ -425,20 +425,28 @@ func test_050_leaves_the_choice_to_the_scorer_while_the_rage_can_drop() -> void:
 	assert_int(await _answer_050(Boards.floor_opp(4))).is_equal(1)
 
 
-## The bot's answer to EBP03-029's choose-one with `own` and `theirs` battle
-## cards in the zones and `opponent_hand` cards in the opponent's hand.
-func _answer_029(opponent_opts: Dictionary, own: int, theirs: int, opponent_hand: int) -> int:
+## The bot's EBP03-029 with `own` and `theirs` battle cards in the zones and
+## `own_hand` and `opponent_hand` cards in the hands.
+func _bot_029(opponent_opts: Dictionary, own: int, theirs: int, own_hand: int, opponent_hand: int) -> BotPlayer:
 	var opts := opponent_opts.duplicate()
 	opts["zone_cards"] = _battle_zones(theirs, "THEIRS")
-	var hand: Array[Dictionary] = []
-	for i in range(opponent_hand):
-		hand.append(Cards.battle(1, 1000, "OPP-HAND-%d" % i))
-	opts["hand"] = hand
-	var bot := Boards.make_bot({"current_monster": Real.instance(DRAGON_KING_029), "monster_zone": 2,
-		"zone_cards": _battle_zones(own, "OWN")}, opts)
+	opts["hand"] = _battle_hand(opponent_hand, "OPP-HAND")
+	return Boards.make_bot({"current_monster": Real.instance(DRAGON_KING_029), "monster_zone": 2,
+		"zone_cards": _battle_zones(own, "OWN"), "hand": _battle_hand(own_hand, "OWN-HAND")}, opts)
+
+
+func _answer_029(opponent_opts: Dictionary, own: int, theirs: int, own_hand: int, opponent_hand: int) -> int:
 	var options: Array[String] = [tr("STR_EFF_EBP03_029_CHOICE_A"), tr("STR_EFF_EBP03_029_CHOICE_B"),
 		tr("STR_EFF_EBP03_029_CHOICE_C")]
-	return await _answer_choice(bot, DRAGON_KING_029, options, tr("STR_EFF_CHOOSE_ONE"))
+	return await _answer_choice(_bot_029(opponent_opts, own, theirs, own_hand, opponent_hand),
+		DRAGON_KING_029, options, tr("STR_EFF_CHOOSE_ONE"))
+
+
+func _battle_hand(count: int, id: String) -> Array[Dictionary]:
+	var hand: Array[Dictionary] = []
+	for i in range(count):
+		hand.append(Cards.battle(1, 1000, "%s-%d" % [id, i]))
+	return hand
 
 
 ## `count` battle cards from zone 8 down, clear of the monsters in zones 2–4.
@@ -449,24 +457,70 @@ func _battle_zones(count: int, id: String) -> Dictionary:
 	return zones
 
 
-func test_029_destroys_all_while_the_opponents_rage_cannot_drop() -> void:
+## Opponents whose Rage a reduction of the bot's cannot lower.
+func _held_opponents() -> Array[Dictionary]:
+	return [Boards.guard_opp(TEMPTING_RAGE), Boards.floor_opp(3), _open_opp(0)]
+
+
+func _assert_029_answers(own: int, theirs: int, own_hand: int, opponent_hand: int, expected: int) -> void:
+	for held: Dictionary in _held_opponents():
+		assert_int(await _answer_029(held, own, theirs, own_hand, opponent_hand)).override_failure_message(
+				"battle cards %d to %d, hands %d to %d, Rage %d" % [own, theirs, own_hand, opponent_hand, held["rage"]]
+				).is_equal(expected)
+
+
+func test_029_destroys_all_when_not_ahead_on_battle_cards() -> void:
 	# "choose one: <Destroy> all battle cards of both players. / Each player
 	# discards cards until they have 2 cards remaining in their hand. / Reduce
 	# each player's monster card's <Rage> by 2."
-	for held: Dictionary in [Boards.guard_opp(TEMPTING_RAGE), Boards.floor_opp(3), _open_opp(0)]:
-		assert_int(await _answer_029(held, 1, 2, 5)).is_equal(0)
-		assert_int(await _answer_029(held, 2, 2, 5)).is_equal(0)
-		assert_int(await _answer_029(held, 2, 1, 2)).is_equal(0)
+	await _assert_029_answers(1, 2, 0, 5, 0)
+	await _assert_029_answers(2, 2, 0, 5, 0)
 
 
-func test_029_discards_to_two_when_ahead_on_battle_cards_against_a_hand_of_three() -> void:
-	for held: Dictionary in [Boards.guard_opp(TEMPTING_RAGE), Boards.floor_opp(3), _open_opp(0)]:
-		assert_int(await _answer_029(held, 2, 1, 3)).is_equal(1)
+func test_029_discards_to_two_when_the_opponent_loses_at_least_as_many_cards() -> void:
+	await _assert_029_answers(2, 1, 0, 3, 1)
+	await _assert_029_answers(2, 1, 3, 3, 1)
+	await _assert_029_answers(2, 1, 5, 6, 1)
+
+
+func test_029_reduces_rage_rather_than_lose_more_than_the_opponent() -> void:
+	# Ahead on battle cards, and nothing for the opponent to discard.
+	await _assert_029_answers(4, 0, 0, 2, 2)
+	# Ahead on battle cards, and more to discard than the opponent.
+	await _assert_029_answers(2, 1, 8, 3, 2)
+	await _assert_029_answers(2, 1, 4, 3, 2)
 
 
 func test_029_leaves_the_choice_to_the_scorer_while_the_rage_can_drop() -> void:
-	assert_int(await _answer_029(_open_opp(TEMPTING_RAGE), 2, 1, 3)).is_equal(2)
-	assert_int(await _answer_029(_open_opp(1), 2, 1, 3)).is_equal(0)
+	assert_int(await _answer_029(_open_opp(TEMPTING_RAGE), 2, 1, 0, 3)).is_equal(2)
+	assert_int(await _answer_029(_open_opp(1), 2, 1, 0, 3)).is_equal(0)
+
+
+## Answers the bot's choices as the bot, everything else by default.
+class BotChoiceInput extends ScriptedPlayerInput:
+	var bot: BotPlayer
+	var picks: Array[int] = []
+
+	func choose_option(_player_id: int, options: Array[String], prompt: String) -> int:
+		picks.append(bot._score_choice_options(options, prompt))
+		return picks[-1]
+
+
+func test_029_counts_the_hands_after_the_invasion_cost_is_paid() -> void:
+	# 4 cards to the opponent's 3; paying the cost leaves 3 to 3.
+	var bot := _bot_029(_open_opp(0), 2, 1, 4, 3)
+	for i in range(7):
+		_me(bot).monster_stack.append(Cards.monster(1, 4000, [], "UNDER-%d" % i))
+	var input := BotChoiceInput.new()
+	var session := States.make_session(bot.game_state, input)
+	bot.effect_handler = session["effect_handler"]
+	input.bot = bot
+	await session["action_handler"].execute(CardEnums.ActionType.INVADE, {"hand_index": 0}, bot.game_state)
+	await bot.effect_handler.check_timing.resolve()
+	assert_array(input.picks).is_equal([1])
+	assert_int(_me(bot).hand.size()).is_equal(2)
+	assert_int(_opp(bot).hand.size()).is_equal(2)
+	input.bot = null
 
 
 # --- EBP05-035 Super X3: counter-phase -3 ------------------------------------
