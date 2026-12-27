@@ -9,6 +9,8 @@ extends Node
 ## the board starts: the same deals every run) [--seats=<n>] (an All Together
 ## table of n seats, all played at this screen; GameBoard.session_config_override)
 ## [--local=<seat>] (the seat drawn at the bottom; NetworkManager.local_player_id).
+## [--locale=<en|ja>] (the game's language, over the one settings.cfg holds;
+## the run fails when the game is not in it before or after the scenario).
 ## Prints "[Scenario] ..."
 ## lines; "[Scenario] DONE" is the completion marker.
 ## Settings a scenario changes stay in memory: nothing saves during the run
@@ -54,6 +56,7 @@ var shots_dir: String = ""
 var _scenario_path: String = ""
 var _causes: Dictionary[String, bool] = {}
 var _seats: int = 2
+var _locale: String = "" # the language asked for ("" for none)
 
 
 func _ready() -> void:
@@ -61,6 +64,9 @@ func _ready() -> void:
 	_scenario_path = args.get("scenario", "")
 	shots_dir = args.get("shots", "")
 	SettingsOverride.enter_memory_only()
+	_locale = args.get("locale", "")
+	if not _locale.is_empty():
+		GameSettings.set_locale(_locale) # before the board: it builds text once
 	if args.has("mobile"):
 		GameSettings.use_mobile_layout = true
 	if args.has("seed"):
@@ -129,11 +135,28 @@ func _run() -> void:
 		print("[Scenario] FAIL scenario has no run(v)")
 		AppQuit.quit(get_tree())
 		return
+	if not _in_asked_locale():
+		AppQuit.quit(get_tree())
+		return
 	note("turn=%d current=%d phase=%s" % [gs.turn_number, gs.current_player_id, gs.current_phase])
 	await scenario.call("run", self)
 	_write_causes()
-	note("DONE")
+	if _in_asked_locale():
+		note("DONE")
 	AppQuit.quit(get_tree())
+
+
+## Whether the game is in the language asked for; prints the FAIL line when
+## it is not, or has no translation loaded for it (it would show English).
+func _in_asked_locale() -> bool:
+	if _locale.is_empty():
+		return true
+	var active := TranslationServer.get_locale()
+	if active == _locale and _locale in TranslationServer.get_loaded_locales():
+		return true
+	note("FAIL asked for locale %s, the game is in %s (loaded: %s)" % [
+		_locale, active, ", ".join(TranslationServer.get_loaded_locales())])
+	return false
 
 
 func _write_causes() -> void:

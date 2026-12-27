@@ -23,7 +23,8 @@
 #   screen, the fallback deck where none is chosen (verify only: no menu
 #   offers the table until hunterdurbin/godzilla-sim-issue-tracker#234).
 # SCENARIO_LOCAL=<seat> draws that seat at the bottom (your board).
-# SCENARIO_LOCALE=<en|ja> runs the game in that language (nothing saved).
+# SCENARIO_LOCALE=<en|ja> runs the game in that language, whatever language
+#   settings.cfg holds (in memory only); a run not in it fails.
 set -u
 
 GODOT="${1:-${GODOT_BIN:-godot}}"
@@ -46,9 +47,10 @@ source tests/settings_guard.sh && settings_guard_begin "$GODOT" || exit 1
 mkdir -p "$SHOTS"
 LOG="$(mktemp "${TMPDIR:-/tmp}/scenario_log.XXXXXX")"
 
-tests/headful_launch.sh "$GODOT" --path . ${SCENARIO_RES:+--resolution "$SCENARIO_RES"} ${SCENARIO_LOCALE:+--language "$SCENARIO_LOCALE"} res://.claude/skills/verify/scenario_driver.tscn \
+tests/headful_launch.sh "$GODOT" --path . ${SCENARIO_RES:+--resolution "$SCENARIO_RES"} res://.claude/skills/verify/scenario_driver.tscn \
 	-- --scenario="$SCENARIO" --shots="$SHOTS" ${SCENARIO_MOBILE:+--mobile} ${SCENARIO_BOT:+--bot} \
-	${SCENARIO_SEED:+--seed="$SCENARIO_SEED"} ${SCENARIO_SEATS:+--seats="$SCENARIO_SEATS"} ${SCENARIO_LOCAL:+--local="$SCENARIO_LOCAL"} > "$LOG" 2>&1 &
+	${SCENARIO_SEED:+--seed="$SCENARIO_SEED"} ${SCENARIO_SEATS:+--seats="$SCENARIO_SEATS"} ${SCENARIO_LOCAL:+--local="$SCENARIO_LOCAL"} \
+	${SCENARIO_LOCALE:+--locale="$SCENARIO_LOCALE"} > "$LOG" 2>&1 &
 PID=$!
 
 STATUS=""
