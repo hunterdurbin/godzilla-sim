@@ -54,7 +54,9 @@ func test_a_refused_deck_starts_nothing_and_both_hear_it() -> void:
 func test_malformed_decks_are_refused() -> void:
 	_room.set_deck(CONNS[0], Decks.legal())
 	for payload: Dictionary in [{}, {"monster": 3, "main": "x"}, {"monster": [1], "main": [null]},
-			Decks.with_quantity("4"), Decks.with_quantity(1.5)]:
+			Decks.with_quantity("4"), Decks.with_quantity(1.5),
+			Decks.with_entries("main", DeckCheck.MAX_ENTRIES + 1, 1),
+			Decks.with_entries("main", 2, DeckCheck.MAX_QUANTITY)]:
 		_room.set_deck(CONNS[1], payload)
 
 		assert_array(_starts()).is_empty()

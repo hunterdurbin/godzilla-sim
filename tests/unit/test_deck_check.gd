@@ -7,6 +7,9 @@ extends GdUnitTestSuite
 const Decks := preload("res://tests/fixtures/deck_payloads.gd")
 const DecklistManagerScript := preload("res://scripts/cards/decklist_manager.gd")
 const FORMATS: Array[String] = ["", "unrestricted"]
+## THIRDS entries of THIRD cards each are exactly MAX_QUANTITY cards.
+const THIRDS := 3
+const THIRD := 333
 
 
 func test_a_legal_deck_passes_with_its_entries() -> void:
@@ -77,6 +80,46 @@ func test_a_count_that_is_no_whole_number_is_unreadable() -> void:
 
 		assert_int(check.state).override_failure_message(str(quantity)).is_equal(DeckCheck.State.UNREADABLE)
 		assert_array(check.main).is_empty()
+
+
+## A deck has at most MAX_ENTRIES entries and MAX_QUANTITY cards per section
+## to be read.
+func test_a_section_is_read_up_to_its_limits() -> void:
+	assert_int(THIRDS * THIRD).is_equal(DeckCheck.MAX_QUANTITY)
+	for section: String in ["monster", "main"]:
+		for size: Array in [[DeckCheck.MAX_ENTRIES, 1], [1, DeckCheck.MAX_QUANTITY], [DeckCheck.MAX_ENTRIES, 0],
+				[THIRDS, THIRD], [THIRDS, -THIRD]]:
+			var check := DeckCheck.check("", Decks.with_entries(section, size[0], size[1]))
+
+			assert_int(check.state).override_failure_message("%s %s" % [section, size]) \
+					.is_equal(DeckCheck.State.NOT_LEGAL)
+			assert_array(check.errors).is_not_empty()
+
+
+func test_a_section_past_its_limits_is_unreadable() -> void:
+	for section: String in ["monster", "main"]:
+		for size: Array in [[DeckCheck.MAX_ENTRIES + 1, 1], [DeckCheck.MAX_ENTRIES + 1, 0],
+				[THIRDS, THIRD + 1], [THIRDS, -THIRD - 1]]:
+			var check := DeckCheck.check("", Decks.with_entries(section, size[0], size[1]))
+
+			assert_int(check.state).override_failure_message("%s %s" % [section, size]) \
+					.is_equal(DeckCheck.State.UNREADABLE)
+			assert_array(check.monster + check.main + check.errors).is_empty()
+
+
+## The signs of the counts don't offset each other in the total.
+func test_the_total_counts_every_entry_whatever_its_sign() -> void:
+	assert_int(DeckCheck.check("", Decks.split(DeckCheck.MAX_QUANTITY, -1)).state).is_equal(DeckCheck.State.UNREADABLE)
+
+
+## A saved deck still being built says what is wrong with it, up to one entry
+## per card.
+func test_an_unfinished_or_oversized_deck_keeps_its_exact_reason() -> void:
+	for size: int in [0, 1, 49, 51, 60, 120]:
+		var check := DeckCheck.check("", Decks.with_entries("main", size, 1))
+
+		assert_int(check.state).is_equal(DeckCheck.State.NOT_LEGAL)
+		assert_array(check.errors).contains([Loc.t(DeckValidator.ERR_MAIN_COUNT) % size])
 
 
 func test_malformed_decks_are_unreadable() -> void:

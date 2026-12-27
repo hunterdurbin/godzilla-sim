@@ -35,6 +35,18 @@ static func split(more: int, less: int) -> Dictionary:
 	return payload
 
 
+## legal() with `section` ("monster" / "main") replaced by `count` entries of
+## its first card, `quantity` copies each.
+static func with_entries(section: String, count: int, quantity: int) -> Dictionary:
+	var payload := legal()
+	var id: String = payload[section][0]["card_number"]
+	var entries: Array = []
+	for i in count:
+		entries.append({"card_number": id, "quantity": quantity})
+	payload[section] = entries
+	return payload
+
+
 ## What the other machine reads: JSON turns every number into a float.
 static func over_the_wire(payload: Dictionary) -> Dictionary:
 	return JSON.parse_string(JSON.stringify(payload))

@@ -15,8 +15,9 @@ extends RefCounted
 ## UNREADABLE: not a decklist at all.
 enum State { NONE, LEGAL, NOT_LEGAL, UNREADABLE }
 
-## The largest count read from an entry (either sign); past it the deck is
-## UNREADABLE. Far above any deck's size, and small enough to sum.
+## A deck has at most MAX_ENTRIES entries and MAX_QUANTITY cards (counts of
+## either sign added up) per section to be read; past either it is UNREADABLE.
+const MAX_ENTRIES := 300
 const MAX_QUANTITY := 999
 
 var state: State = State.UNREADABLE
@@ -70,11 +71,12 @@ func to_payload() -> Dictionary:
 
 
 ## The entries of one section with whole-number counts (JSON sends 4 as 4.0),
-## or null when it isn't a list of {card_number, quantity}.
+## or null when it isn't a list of {card_number, quantity} within the limits.
 static func _read_entries(section: Variant) -> Variant:
-	if not section is Array:
+	if not section is Array or section.size() > MAX_ENTRIES:
 		return null
 	var entries: Array = []
+	var cards := 0
 	for entry: Variant in section:
 		if not entry is Dictionary or not entry.get("card_number") is String:
 			return null
@@ -83,6 +85,9 @@ static func _read_entries(section: Variant) -> Variant:
 			return null
 		# A NaN fails both comparisons.
 		if not (quantity >= -MAX_QUANTITY and quantity <= MAX_QUANTITY) or quantity != floorf(quantity):
+			return null
+		cards += absi(int(quantity))
+		if cards > MAX_QUANTITY:
 			return null
 		entries.append({"card_number": entry["card_number"], "quantity": int(quantity)})
 	return entries

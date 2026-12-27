@@ -80,7 +80,9 @@ func test_a_malformed_or_miscounted_deck_is_refused() -> void:
 	_host.concede(0)
 
 	for payload: Dictionary in [{}, {"monster": 3, "main": "x"}, {"monster": [1], "main": [null]},
-			Decks.with_quantity("4"), Decks.with_quantity(0), Decks.split(10, -6)]:
+			Decks.with_quantity("4"), Decks.with_quantity(0), Decks.split(10, -6),
+			Decks.with_entries("main", DeckCheck.MAX_ENTRIES + 1, 1),
+			Decks.with_entries("main", 2, DeckCheck.MAX_QUANTITY)]:
 		_host.rematch_with_deck(1, payload)
 
 	assert_array(_deck_changes).is_empty()
