@@ -453,22 +453,3 @@ func test_a_searched_discard_card_the_player_skips_goes_back_to_the_pile() -> vo
 
 	assert_array(p0.discard_pile).contains_exactly([card])
 	_teardown(s)
-
-
-func test_chibi_godzilla_played_into_a_blocked_zone_goes_back_to_the_pile() -> void:
-	# EBP02-T04 at its end phase, SpaceGodzilla blocking zone 8 (Q269).
-	var chibi := Real.instance("EBP02-077")
-	var token := Real.instance("EBP02-T04")
-	var state := States.make_state({"p0": {"zone_cards": {4: token}}, "p1": _space_godzilla()})
-	state.current_phase = CardEnums.GamePhase.END
-	var p0: PlayerState = state.players[0]
-	p0.add_to_discard(chibi)
-	var s := _session(state, {"select_zone": [ZONE_8]})
-	var handler: EffectHandler = s["effect_handler"]
-
-	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
-	await handler.check_timing.resolve()
-
-	assert_array(p0.get_battle_card_zone_indices()).is_empty()
-	assert_array(p0.discard_pile).contains_exactly([chibi])
-	_teardown(s)

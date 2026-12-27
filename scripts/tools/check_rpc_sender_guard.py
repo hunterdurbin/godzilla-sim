@@ -18,7 +18,7 @@ one of three kinds:
   only, RpcSenderGuard; also drops the RPC on the host);
 - host-side (client -> host): its first statement, after any
   `RpcLogger.log_receive(...)`, is `if not net.is_host()...: return`, and
-  it resolves the sender's seat (`_sender_seat()` or `_pending_matches(`);
+  it resolves the sender's seat (`_sender_seat()`);
 - peer-to-peer: named in PEER_TO_PEER with the reason its client side is
   open; its host side must still resolve `_sender_seat()`.
 
@@ -73,7 +73,7 @@ SYNC_GUARD_RE = re.compile(r'^if not (_from_authority)\(&?"(\w+)"\)\s*:\s*return
 OTHER_GUARD_RE = re.compile(r'^if not (?:NetworkManager\.)?(from_host_only|from_authority)\(&?"(\w+)"\)\s*:\s*return$')
 HOST_GATE_RE = re.compile(r"^if not net\.is_host\(\)[^:]*:\s*return$")
 EXEMPT_GATE_RE = re.compile(r"^if not NetworkManager\.is_host\(\)\s*:\s*return$")
-SEAT_RE = re.compile(r"\b_sender_seat\(\)|\b_pending_matches\(")
+SEAT_RE = re.compile(r"\b_sender_seat\(\)")
 
 
 def body_statements(chunk):
@@ -128,7 +128,7 @@ def sync_violations(text):
         elif HOST_GATE_RE.match(first):
             if not SEAT_RE.search(code):
                 found.append((name, "host-side handler never resolves the sender's seat "
-                               "(_sender_seat() / _pending_matches()"))
+                               "(_sender_seat())"))
         else:
             found.append((name, "no sender check: start with "
                           '`if not _from_authority(&"%s"): return` (host -> client), '
@@ -199,7 +199,7 @@ def self_test():
         head + 'func _rpc_h() -> void:\n\tRpcLogger.log_receive("h", 0)\n'
         '\tif not net.is_host():\n\t\treturn\n\tvar seat := _sender_seat()\n': 0,
         head + 'func _rpc_h() -> void:\n\tif not net.is_host() or not _session.turn_manager:\n'
-        '\t\treturn\n\tif not _pending_matches("h"):\n\t\treturn\n': 0,
+        '\t\treturn\n\tprompts.answer(&"h", _sender_seat(), [])\n': 0,
         # host-side, sender never resolved; a mention in a comment or the
         # bare sender id is not a seat check
         head + 'func _rpc_h() -> void:\n\tif not net.is_host():\n\t\treturn\n\tdo_it()\n': 1,

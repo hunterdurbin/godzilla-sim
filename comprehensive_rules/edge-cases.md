@@ -46,17 +46,22 @@ Sources:
 ## EC-2: Engineered Future when the highest-rank card can't be played
 
 - **Status:** Open
-- **Cards:** ESD05-005 Engineered Future, EBP04-067 Godzilla Earth (rank 7)
+- **Cards:** ESD05-005 Engineered Future, with EBP04-067 Godzilla Earth or
+  EBP01-073 Godzilla Against Mechagodzilla (both rank 7)
 - **Ask:** Engineered Future says "play 1 battle card with the highest rank from
   your discard pile." Godzilla Earth is the only card with the highest rank
   there, and zone 8 is not available. Do I play nothing, or the card with the
-  next highest rank?
-- **Assumed:** Nothing is played, and Godzilla Earth stays in the discard pile.
+  next highest rank? The same for Godzilla Against Mechagodzilla ("This card
+  cannot be played if you have 7 or fewer monster cards in your discard pile.")
+  with 7 or fewer monster cards there.
+- **Assumed:** Nothing is played, and the card stays in the discard pile.
   It is still the highest rank there, so a lower card does not qualify. If
   another card shares that rank, that one is played.
 - **In the simulator:** as assumed
-  (hunterdurbin/godzilla-sim-issue-tracker#387).
-- **Depends on:** EC-1.
+  (hunterdurbin/godzilla-sim-issue-tracker#387,
+  hunterdurbin/godzilla-sim-issue-tracker#393).
+- **Depends on:** EC-1, for Godzilla Earth. Q215, quoted there, settles that
+  Godzilla Against Mechagodzilla can't be played.
 
 Sources:
 - Q269, quoted in EC-1: a mandatory "play" loses to "cannot be played". It does
@@ -66,20 +71,23 @@ Sources:
 - Q668–Q672, Q706 and Q707 are about Engineered Future. None covers a
   highest-rank card that can't be played.
 
-## EC-3: Crystal Prison releases Godzilla Earth while Zone 8 is not available
+## EC-3: Crystal Prison releases a card that can't be played
 
 - **Status:** Open
-- **Cards:** EBP05-058 Crystal Prison, EBP04-067 Godzilla Earth, stored after
-  its rank was reduced to 4 or lower
+- **Cards:** EBP05-058 Crystal Prison, with EBP04-067 Godzilla Earth or
+  EBP01-073 Godzilla Against Mechagodzilla, stored after its rank was reduced
+  to 4 or lower
 - **Ask:** Crystal Prison leaves play and says to "play each battle card
   underneath it, keeping them stacked", in zones I choose. Must Godzilla Earth
   go to zone 8? If zone 8 is not available, what happens to it and the cards
-  stacked with it?
-- **Assumed:** It can only go to zone 8. When zone 8 is not available, it goes
-  to the discard pile with its stack.
+  stacked with it? And what happens to Godzilla Against Mechagodzilla while I
+  have 7 or fewer monster cards in my discard pile?
+- **Assumed:** Godzilla Earth can only go to zone 8. A card that can't be
+  played goes to the discard pile with its stack.
 - **In the simulator:** as assumed (`EnterZone.enter_stack`;
-  hunterdurbin/godzilla-sim-issue-tracker#387).
-- **Depends on:** EC-1.
+  hunterdurbin/godzilla-sim-issue-tracker#387,
+  hunterdurbin/godzilla-sim-issue-tracker#393).
+- **Depends on:** EC-1, for Godzilla Earth.
 
 Sources:
 - Q215 and Q269, quoted in EC-1.
@@ -91,3 +99,29 @@ Sources:
   stacked cards? A: No, you may not." It calls the release a play.
 - No ruling says where a stored card goes when it can't be played. The discard
   pile is our assumption.
+
+## EC-4: Multi-purpose Fighting System-3 reveals a red/blue battle card
+
+- **Status:** Open
+- **Cards:** EBP03-011 Multi-purpose Fighting System-3, with a battle card that
+  is both red and blue (none exists yet)
+- **Ask:** The card says "Add up to 1 red battle card and up to 1 blue battle
+  card among them to your hand." If a red/blue battle card is among them, can I
+  add it as the red card and another blue card as well, or as the blue card and
+  another red card as well? Can I add two red/blue cards, one as each?
+- **Assumed:** Yes to all. A red/blue card is added as either the red card or
+  the blue one, whichever I choose, and uses up only that one. The order I pick
+  in does not matter. I never add more than 2 cards, 2 cards that are only red,
+  or 2 that are only blue.
+- **In the simulator:** as assumed (`PickLimits`;
+  hunterdurbin/godzilla-sim-issue-tracker#364).
+
+Sources:
+- Japanese card text: 「その中の赤と青の交戦カードをそれぞれ１枚手札に加え、残りを
+  捨て札にする。」 It asks for one of each (それぞれ), and does not mention a card
+  of both colors.
+- Q395, and Q396 with the same text, which is linked to EBP03-011: "Q: How are
+  cards with multiple colors treated in terms of color? A: It has both colors.
+  For example, a “Red/Blue” card is treated as both Red and Blue." Japanese:
+  「「その両方の色」を持っています。 例えば「赤青」であれば、「赤」としても「青」としても扱われます。」
+  They do not say whether such a card uses up one of the two picks or both.

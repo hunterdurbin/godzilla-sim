@@ -560,11 +560,12 @@ func shuffle_hand_into_deck(player_id: int) -> int:
 	return cards.size()
 
 
-func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1, pool_filter: Callable = Callable()) -> Array[Dictionary]:
+func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1) -> Array[Dictionary]:
 	## Ask a player to select between min_count and max_count cards from the matching pool.
 	## If max_count == -1, it defaults to min_count (exact count required).
-	## pool_filter is an optional Callable(card: Dictionary, selection: Array[Dictionary]) -> bool
-	## that dynamically disables pool cards based on the current selection.
+	## The resolving card's PICK_COLOR_LIMITS const (PickLimits) limits the picks
+	## further ("up to 1 red and up to 1 blue"): the overlay offers by it, and
+	## the host judges a remote player's answer by it.
 	## Player may skip (returns empty array) or must select within the count range to confirm.
 	## Returns the selected cards, or empty array if skipped.
 	## The caller is responsible for removing selected cards from their source.
@@ -573,7 +574,6 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	if matching.size() < min_count:
 		return []
 
-	h._card_select_pool_filter = pool_filter
 	_highlight_active_effect()
 	# Not redundant: SignalPlayerInput's override is a coroutine.
 	@warning_ignore("redundant_await")
@@ -581,7 +581,6 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	_unhighlight_active_effect()
 	if min_count == 0 and result.is_empty() and not matching.is_empty():
 		h.log_scope.note_declined()
-	h._card_select_pool_filter = Callable()
 	return _take_picks(matching.duplicate(), result)
 
 
@@ -855,7 +854,8 @@ func perform_evolution(player_id: int, zone_idx: int) -> bool:
 	## シャッフルもしないということはできますか？ A: はい、できます。"). An
 	## effect's "evolve" offers it too (Q234/Q457 "Since 【Evolution】 itself is
 	## optional, …" / "【進化】そのものが任意なので、…").
-	## A card whose required zones leave out this one is not offered.
+	## A card that may not be played into this zone is not offered: its own
+	## play condition is not met, or its required zones leave this one out.
 	## For a zone it can't be played into (the monster's zone, a zone the
 	## opponent blocks — EnterZone) the search offers nothing to pick
 	## (_search_for_blocked_evolve); false whatever the answer.
@@ -952,7 +952,8 @@ func legal_play_zones(player_id: int, card: Dictionary, near_zone: int = -1) -> 
 	## The zones an effect may play `card` into for `player_id`: not the zone
 	## holding its master's invading monster (5.11.1.1), nor a zone the
 	## opponent blocks (EBP02-055), nor one outside the card's required zones
-	## (EBP04-067) — EnterZone owns the rule for every source.
+	## (EBP04-067), and none while the card's own play condition is not met
+	## (EBP01-073, Q215) — EnterZone owns the rule for every source.
 	## near_zone >= 0 keeps only the zones adjacent to it ("in a zone adjacent
 	## to this card"). An empty `card` asks for any card.
 	var zones := enter_zone.legal_zones(player_id, card)
@@ -1497,7 +1498,8 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 	## its zone (select_zone), each stack into a different zone if possible
 	## (5.11.1.3; `_zones_to_avoid` keeps the only zone a waiting stack has
 	## left for it). A stack with no zone it may enter (the monster's zone,
-	## outside the top card's required zones — EBP04-067, EC-3 in
+	## outside the top card's required zones — EBP04-067 — or any while the top
+	## card's own play condition is not met — EBP01-073; both EC-3 in
 	## comprehensive_rules/edge-cases.md — or an opponent's lock — Q270 on
 	## EBP02-055: "Q: Does this effect also prevent cards from being played via
 	## effects such as 【Evolution】? A: Yes, it does.") goes to the discard pile, tokens removed from

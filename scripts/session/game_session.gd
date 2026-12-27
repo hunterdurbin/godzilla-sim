@@ -305,11 +305,14 @@ func compute_hand_power_mods(player: PlayerState) -> Array:
 ## The host's match flow (MatchHost, ADR 0014) for a board whose seats this
 ## session hosts, with `local_seats` its adapter for the seats played at this
 ## screen and `claim_win_check` its answer to "may this seat claim the win
-## now" (`(seat: int) -> bool`, asked only while the match is live). Call once, on a host only (a client has none: `match_host` stays
-## null); the MatchHost lives as long as the session and runs each match it
-## starts.
-func host_match(local_seats: LocalSeats, claim_win_check: Callable) -> MatchHost:
-	match_host = MatchHost.new(self, get_node("MultiplayerSync"), local_seats, claim_win_check)
+## now" (`(seat: int) -> bool`, asked only while the match is live), and
+## `stats_details` its part of the stats report (`() -> Dictionary`,
+## MatchHost._stats_details; none given: no match is reported). Call once, on a
+## host only (a client has none: `match_host` stays null); the MatchHost lives
+## as long as the session and runs each match it starts.
+func host_match(local_seats: LocalSeats, claim_win_check: Callable,
+		stats_details: Callable = Callable()) -> MatchHost:
+	match_host = MatchHost.new(self, get_node("MultiplayerSync"), local_seats, claim_win_check, stats_details)
 	return match_host
 
 

@@ -306,6 +306,13 @@ func _active_summary() -> Dictionary:
 	return _remote_banner
 
 
+## The limits on what a card select prompt shown now lets its player pick: the
+## resolving card's (PickLimits), found by the ability banner's card id on the
+## host and on a client alike.
+func pick_limits() -> Dictionary:
+	return PickLimits.of(_active_summary().get("card_id", "")) if session else {}
+
+
 ## Client peers: store the banner data for the incoming prompt (set via the
 ## ability-banner RPC just before the prompt RPC).
 func set_remote_banner(card_id: String, label: String) -> void:

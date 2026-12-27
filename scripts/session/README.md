@@ -9,10 +9,10 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 |---|---|
 | `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bots`, `presentation_gate`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it |
 | `multiplayer_sync.gd` | **The match's `@rpc` surface (all 49 match RPCs; connection/lobby RPCs live on NetworkManager and the lobbies, under the same `RpcSenderGuard`).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
-| `remote_prompts.gd` | `RemotePrompts` — the host's one open remote prompt (GLOSSARY), owned by MultiplayerSync as `prompts`: opens, remembers, resends and clears it (§ Remote prompts) |
+| `remote_prompts.gd` | `RemotePrompts` — the host's one open remote prompt (GLOSSARY), owned by MultiplayerSync as `prompts`: opens, remembers, resends and clears it, judges the answers and decodes it on the client (§ Remote prompts) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
-| `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
+| `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, match end, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
 | `presentation_gate.gd` | `PresentationGate` — whether the board is a Quiet board (GLOSSARY): named busy sources (`set_busy`, `watch` a `busy_changed(busy)` signal; one gate per board, a watch is never undone), `is_busy()`, `busy_changed`, and `wait_change(tree, seconds)` (a signal at the next change or the timeout, made leak-safe: only its timer holds the wait). GameBoard `_ready` builds one from FlightQueue (`card_flights`) and TurnToast (`turn_toast`) and sets `GameSession.presentation_gate` before MatchHost.prepare; `setup_bots` (`_make_bot`) hands it to every bot, which waits on it before each answer, at most about 3 s (`BotPlayer._delay`; ADR 0012; hunterdurbin/godzilla-sim-issue-tracker#256). No board (headless server, unit tests, sims): no gate, never waits. A new one-off board effect with a duration watches in on GameBoard; the bot never changes for it |
 | `bot_match_setup.gd` | `BotMatchSetup` — MatchHost's bot-game setup before a build: the RNG seed (`NetworkManager.bot_seed`, a save's) and, at Head-to-head, the bot seat's random deck on a rematch (an All Together table's bots keep their picked decks); `apply_saved_settings` puts the menu's saved bot settings on NetworkManager |
 | `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, kept by the host only (not in the broadcast) |
@@ -36,7 +36,8 @@ row 30, hunterdurbin/godzilla-sim-issue-tracker#44). MultiplayerSync gates
 each RPC by direction with `net.is_host()` (a NetContext, so it answers per
 room on the dedicated server), decodes the JSON wire arguments (ints
 restored, card ids → display cards, payloads that aren't the right shape
-dropped) and calls a port with typed arguments:
+dropped) and calls a port with typed arguments. A remote prompt's RPCs hand
+that to `RemotePrompts` (§ Remote prompts):
 
 - **`MultiplayerSync.client_board: ClientBoard`** — what a client receives:
   the prompt RPCs (`_rpc_*_requested`, `_rpc_cards_revealed_shown`), effect
@@ -65,7 +66,8 @@ client RPC (the `client_board` ones above, the ability banner) only through
 server) or as a direct call (sender 0, no RPC: tests); anything else is
 dropped with one `[RpcGuard] Rejected RPC ...` warning per sender and
 RPC. On the host it drops the RPC silently, as the old gate did. The
-host side keeps its seat checks (`_sender_seat()`, `_pending_matches`), and
+host side keeps its seat check (`_sender_seat()`; an answer's is compared
+with the open prompt's in `RemotePrompts.answer`), and
 the four peer-to-peer RPCs (chat, rematch requested / with deck / declined)
 stay open on a client: they are the opponent's own.
 The rule itself is `RpcSenderGuard` (`scripts/net/rpc_sender_guard.gd`),
@@ -108,7 +110,7 @@ end-to-end — run it after touching either port.
 
 `GameSession.match_host: MatchHost` runs a hosted match (ADR 0014,
 hunterdurbin/godzilla-sim-issue-tracker#275): a board creates it on a host
-with `GameSession.host_match(local_seats, claim_win_check)` (a client never does, and keeps
+with `GameSession.host_match(local_seats, claim_win_check, stats_details)` (a client never does, and keeps
 `match_host` null) and calls `start(config, loaded_save = {})`: `prepare()`
 then `begin()`, which a board that lays itself out around the built match
 calls apart (GameBoard: prepare in `_ready`, begin a frame later). It is RefCounted; `discard_match()` calls its
@@ -148,7 +150,21 @@ MatchHost stays for the next start.
   the seat in `net.peer_player_map`; none when it is disconnected, whose
   resync sends the open remote prompt again, § Remote prompts), LOCAL
   → the board's `LocalSeats` adapter, BOT / SCRIPTED → nobody.
-- **Game end.** Every host sends the end through
+- **Match end** (hunterdurbin/godzilla-sim-issue-tracker#365). On the
+  engine's `game_ended` MatchHost, once per match and in this order: closes an
+  open first-player choice; broadcasts the final state; closes the open remote
+  prompt; sends the result (with a remote seat); finishes and saves the
+  replay, where one is recorded, and holds the client's copy
+  (`ReplayRecorder.export_compressed`); reports the match to the stats; then
+  emits `match_ended`, on which GameBoard shows the end panel
+  (`EndGameController.on_match_ended`) and HeadlessBoard tells its room. The
+  report's `is_public` and `reporter` come from the board's `stats_details`
+  (`host_match`'s last argument, a `() -> Dictionary`; {} = not reported: any
+  GameBoard but a relay host's, a server or room without stats); the format
+  and the decks from the match's config. MatchHost never reads the network
+  mode. A LAN opponent's drop ends no match in the engine, so none of this
+  runs (`EndGameController.end_by_disconnect`).
+  Every host sends the result through
   `MultiplayerSync.send_game_ended`, which records it; a resync after game
   over re-sends that peer the recorded result instead of a prompt, so
   a client back after a claimed win sees the end panel
@@ -188,6 +204,7 @@ MatchHost stays for the next start.
   seed, the coin flip and first-player lines), `first_player_decided(seat)`
   (right before the first turn), `match_resumed` (a loaded save, right
   before it resumes),
+  `match_ended(winner_id, reason_key)` (the match end above is done),
   `rematch_deck_changed(seat, deck_name, monster, main)` (a deck that passed
   the match's format check, for the board to store), `rematch_asked(seat,
   deck_changed)` (a request that counts; GameBoard logs a remote player's),
@@ -215,8 +232,8 @@ MatchHost stays for the next start.
   here once the opponent is back.
 - **What stays on a board:** its local-seat UI, its log sink, and its own
   per-match wiring (on GameSession's `session_started`): the dedicated
-  server's game-end, stats, log and flight wiring and its stall watchdog
-  (fed by `match_changed`).
+  server's log and flight wiring and its stall watchdog (fed by
+  `match_changed`).
 - **Adapters:** the dedicated server's HeadlessBoard (no-op `LocalSeats`:
   it seats nobody) and GameBoard (`scenes/board/game_board_local_seats.gd`,
   `GameBoardLocalSeats`: FirstPlayerUI's choice or wait, the action
@@ -251,6 +268,8 @@ MatchHost stays for the next start.
   feed), the decline, the
   wiring order after `session_started`, teardown, restart, claim-win and
   the negotiation after it),
+  `test_match_end.gd` (the match end's steps per table, the replay, the
+  report), `tests/unit/server/test_headless_match_end.gd` (the room told last),
   `test_bot_match_setup.gd` (the bot seed and the rematch deck re-pick) and
   `tests/unit/server/test_headless_rematch_deck.gd` (the rematch deck
   check), with a recording MultiplayerSync (`SessionTree.new(self, false,
@@ -473,7 +492,7 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
   gradients; LookController, LogOutline, MobileTrays' CP tray,
   ActionOffers (battle zones, restored buttons), HandPlays (what a
   hand card can do), PlayDrag (its targets), TurnTrackerModule,
-  EndGameController's client stats, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,
+  EndGameController's end text, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,
   MatchHost and EffectUIRouter (the turn seat), AllTogetherLayout, and the
   harness (headless test client, online pilot).
 - **Tests.** `tests/unit/session/test_match_view.gd` is the adapter contract:
@@ -555,22 +574,48 @@ choice are not remote prompts.
   (`resync_client`); a prompt opened while its player was away goes out then.
 - `clear()` once it is answered, the match ended (dedicated server) or the
   session reset. `is_open()`, `kind()`, `seat()` and `describe()` read it.
-- `sent(fact)` is a fact as the client received it, by name: what the
-  `_rpc_*_resolved` handlers in MultiplayerSync check an answer against, so
-  no handler knows the argument order.
-- An action (`_rpc_submit_action`) answers the action context: the host takes
-  it only while that prompt is open for the sender's seat and the engine
-  awaits an action. An answer that is refused leaves the open prompt as it was;
-  an accepted one clears it before the engine goes on, which can open the
-  next prompt at once.
-- An answer names cards by instance id; the handler passes only the ids on
-  (`_id_picks`) and the engine maps them to its own cards
-  (`CardMover._take_picks`). `deck_search` still sends its whole card, of
-  which the engine reads the id.
+- `answer(kind, from_seat, args)` takes what an answer RPC brought
+  (`_rpc_<kind>_resolved`, `_rpc_submit_action`;
+  hunterdurbin/godzilla-sim-issue-tracker#364). It must answer the open
+  prompt, from the seat that was asked, and the kind's own rule
+  (`_judge_<…>`) must find it legal, checked against the host's copy of what it
+  asked. Refused, it warns ("Rejected …") and leaves the open prompt as it
+  was; accepted, the prompt is cleared before the engine goes on, which can
+  open the next one at once.
+- An answer's JSON may hold any value: `_parse`, `_index`, `_distinct_indices`
+  and `_is_id_list` read it without a script error, and what they can't read
+  is refused, never taken as a skip. A list's length is checked before its
+  entries, and a warning never quotes the whole answer. A skip or a decline is
+  legal only where the prompt offers one. A strategy target and a rank-up have
+  none (5.15.1.2: the countered player chooses a monster card).
+- An action is taken only while the engine awaits one, and is checked with
+  `RulesEngine.validate_action`.
+- An answer names cards by instance id alone, and the engine maps the ids to
+  its own cards (`CardMover._take_picks`, `search_deck`, …).
+- A card select also keeps the resolving card's own limits (`PickLimits`,
+  `PICK_COLOR_LIMITS` in the card's script), found by the ability banner's
+  card id: the overlay offers by the same rule on every screen
+  (`EffectUIRouter.pick_limits`).
+- `receive(kind, args)`, on a client: the prompt RPC's arguments become typed
+  facts and go to the ClientBoard's `show_<kind>` (the action context also to
+  the client's MatchView). One of the wrong shape is dropped with a warning.
 
-A new kind: its RPC, a `_define` line, and a row in
+A new kind: its RPCs (thin: the sender check, then `prompts.receive` /
+`prompts.answer`), a `_define` line with its judge, and a row in
 `tests/unit/session/test_remote_prompt_messages.gd`, which pins every kind's
-messages; a kind without a row fails there or in `test_remote_prompts.gd`.
+messages, and in `test_remote_prompt_answers.gd`, which plays every kind from
+the host to the client and back, legal answers and others; a kind without a
+row fails.
+
+**Resync requests.** The host answers a client's `_rpc_request_resync` at once
+and in full (`resync_client`: the state, and the open prompt or the result),
+then at most once per `RESYNC_ANSWER_INTERVAL_MS`: one that comes sooner is held
+until then, never dropped, and gets the state alone (`_take_resync_request`).
+The client already has the rest: everything since its last answer went out on
+the same connection, and a prompt shown again would close the picks its player
+has made. A new connection starts afresh, also under the same peer id. A client
+asks after a reconnect, when its board has loaded (an app restart asks twice),
+and at most every 2 s when a state does not apply.
 
 ## The send port (`MatchCommands`)
 

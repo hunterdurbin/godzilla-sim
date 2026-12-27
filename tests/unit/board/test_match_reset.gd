@@ -100,7 +100,6 @@ func test_end_game_controller_forgets_the_finished_match() -> void:
 	end_game.game_ended_by_disconnect = true
 	end_game.rematch_deck_changed = true
 	end_game.rematch_deck_name = "Blue Mech"
-	end_game.stats_uploaded = true
 
 	_session.reset_match()
 
@@ -112,7 +111,6 @@ func test_end_game_controller_forgets_the_finished_match() -> void:
 	assert_bool(deck_select.disabled).is_false()
 	assert_bool(end_game.rematch_deck_changed).is_false()
 	assert_str(end_game.rematch_deck_name).is_empty()
-	assert_bool(end_game.stats_uploaded).is_false()
 
 
 func test_reconnect_controller_restarts_its_disconnect_clock() -> void:

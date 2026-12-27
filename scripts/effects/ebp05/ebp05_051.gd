@@ -9,7 +9,10 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: The play is mandatory; the owner picks a legal zone. The rank
 ##   is the card's printed rank (it is in the discard pile). An empty deck
-##   sends nothing. No legal zone → the card stays in the discard pile.
+##   sends nothing. No legal zone → the card stays in the discard pile; so
+##   does EBP01-073 with 7 or fewer monster cards there. Q215 (EBP01-073): "Q:
+##   Even when played by another effect or swapped with a card in hand, must
+##   this card still meet its appearance conditions? A: Yes, it does."
 ## Rules: Q780 "Q: When playing a battle card via a card effect, can it be
 ##   played regardless of the zone where the opponent’s monster is? A: Yes,
 ##   you may play it. For example, when playing a card via a strategy card, as

@@ -7,8 +7,9 @@ extends RefCounted
 ## Boundary snapshots are captured synchronously when a sub-phase starts,
 ## before any effects modify state. Only boundary snapshots allow "Play From Here".
 ##
-## Runs on the host side only. In multiplayer, the host sends the finished
-## replay to the client via RPC at game end so both players get a full copy.
+## Runs on the host side only. In multiplayer, the host sends the client its
+## copy (export_compressed) once there is no rematch, so both players get a
+## full one.
 ##
 ## It takes log tokens before start(): MatchHost creates it before it builds
 ## the match (GameSession.open_replay_recorder), so the seed line it
@@ -135,6 +136,14 @@ func finish(winner_id: int, reason: String, first_player_id: int) -> ReplayData:
 	_replay.total_turns = _game_state.turn_number
 	_replay.player_names = _game_state.player_names.duplicate()
 	return _replay
+
+
+## The finished replay as the client receives it: gzip-compressed JSON of
+## ReplayData.to_dict(); empty when there is none (never started).
+func export_compressed() -> PackedByteArray:
+	if _replay == null:
+		return PackedByteArray()
+	return JSON.stringify(_replay.to_dict()).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
 
 
 ## Save the finished replay; "" when there is none (never started).

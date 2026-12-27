@@ -11,6 +11,8 @@ extends RefCounted
 ## Pass `sync` to stand a recording MultiplayerSync subclass in for the real
 ## one.
 ##
+## A match that ends here writes no replay file (`NoFileRecorder`).
+##
 ## The suite owns the board: free it (or auto_free it) when the test ends.
 ##
 ##   const SessionTree := preload("res://tests/fixtures/session_tree.gd")
@@ -27,6 +29,21 @@ class StubBoard extends Node:
 	pass
 
 
+## Records the match but keeps no file of it; `saves` counts the saves.
+class NoFileRecorder extends ReplayRecorder:
+	var saves: int = 0
+
+	func save() -> String:
+		saves += 1
+		return ""
+
+
+class NoFileSession extends GameSession:
+	func open_replay_recorder() -> ReplayRecorder:
+		replay_recorder = NoFileRecorder.new()
+		return replay_recorder
+
+
 var board: Node
 var session: GameSession
 ## Null unless built `with_router`.
@@ -37,7 +54,7 @@ func _init(parent: Node, with_router: bool = false, board_script: GDScript = nul
 		sync: MultiplayerSync = null) -> void:
 	board = board_script.new() if board_script else StubBoard.new()
 	board.name = "GameBoard"
-	session = GameSession.new()
+	session = NoFileSession.new()
 	session.name = "GameSession"
 	if sync == null:
 		sync = MultiplayerSync.new()
