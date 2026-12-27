@@ -823,7 +823,7 @@ func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cos
 	return false
 
 
-func bot_invasion_cost_pays_off(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary) -> bool:
+func bot_can_fulfill_with_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary) -> bool:
 	## On the invading monster's effect: false when an invasion paid with
 	## `_cost_card`, the cost the bot settled on, would not fire the ability
 	## bot_can_fulfill_on_when_invading answered for, e.g. EBP01-007 with an

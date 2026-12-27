@@ -80,7 +80,7 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   they invade for it (`BotInvasion.has_invasion_payoff`, config
   `invade_for_payoff`, off on EASY), paying with the cost the monster
   prefers. The hint is asked before the cost is picked;
-  `bot_invasion_cost_pays_off(owner, opponent, cost_card)` then judges the
+  `bot_can_fulfill_with_invasion_cost(owner, opponent, cost_card)` then judges the
   picked one (EBP01-007: does an invasion of that many zones crush an own
   battle card), and the bot holds when it answers `false`. The default `bot_can_fulfill_*` is `true`, so a <When Invading>
   monster whose hint is not narrowed reads as a payoff on every turn.

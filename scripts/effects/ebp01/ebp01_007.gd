@@ -33,7 +33,7 @@ func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState,
 			and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
-func bot_invasion_cost_pays_off(owner: PlayerState, _opponent: PlayerState, cost_card: Dictionary) -> bool:
+func bot_can_fulfill_with_invasion_cost(owner: PlayerState, _opponent: PlayerState, cost_card: Dictionary) -> bool:
 	return _invasion_crushes_own_battle_card(owner, cost_card.get("invasion_icon", 0))
 
 

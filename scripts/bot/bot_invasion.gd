@@ -150,7 +150,7 @@ func _payoff_fires_with(player: PlayerState, opponent: PlayerState, inv_idx: int
 	## `inv_idx` is the cost: the hint was asked before a cost was picked.
 	var effect := _bot.effect_handler.get_effect(player.current_monster)
 	return effect.bot_wants_invasion(player, opponent) \
-			or effect.bot_invasion_cost_pays_off(player, opponent, player.hand[inv_idx])
+			or effect.bot_can_fulfill_with_invasion_cost(player, opponent, player.hand[inv_idx])
 
 
 func _find_payoff_invade_card(player: PlayerState, exclude: Array, monsters_in_hand: int) -> int:
