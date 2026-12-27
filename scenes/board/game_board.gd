@@ -246,7 +246,7 @@ func set_action_buttons_visible(vis: bool) -> void:
 	action_panel.get_node("Row2").visible = vis
 	if not vis:
 		selection.disable_action_buttons()
-	mobile.set_fab_visible(vis)
+	mobile.fab.set_shown(vis)
 
 
 func _ready() -> void:
@@ -554,7 +554,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		# Before _ready the fields are unset; _ready positions the hands itself.
 		if mobile and mobile.is_mobile_layout:
-			mobile.apply_safe_area_insets()
+			mobile.safe_area.apply()
 		if layout:
 			layout.position_hands.call_deferred()
 
@@ -802,7 +802,7 @@ func _input(event: InputEvent) -> void:
 		if not chat_input.get_global_rect().has_point(event.global_position):
 			chat_input.release_focus()
 
-	mobile.close_chat_bar_on_outside_press(event)
+	mobile.chat_bar.close_on_outside_press(event)
 
 	# Card zoom: pinch/pan/magnify/dismiss (LookController, the overlay's)
 	if look.handle_input(event):
@@ -838,8 +838,8 @@ func _input(event: InputEvent) -> void:
 			pass # A viewer's close (refused during a mandatory rank-up)
 		elif look.has_minimized():
 			look.restore_minimized()
-		elif mobile.is_mobile_layout and mobile.fab_expanded():
-			mobile.collapse_fab_instant()
+		elif mobile.is_mobile_layout and mobile.fab.is_expanded():
+			mobile.fab.collapse_instant()
 		elif input_router.cancel_key():
 			pass # Board rungs: prompt skip / refusal, cancel the staged action
 		elif not GamepadHelper.is_using_gamepad():
@@ -888,7 +888,7 @@ func _sync_boards() -> void:
 			continue
 		player_boards[seat].sync_to_display(displays[seat])
 	if mobile.is_mobile_layout:
-		mobile.sync_cp_tray(displays)
+		mobile.trays.sync_cp(displays)
 	layout.position_hands.call_deferred()
 
 
