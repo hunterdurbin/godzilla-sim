@@ -241,8 +241,12 @@ func _on_prompt(kind: String, args: Array) -> void:
 				sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify(matching[rng.randi() % matching.size()]))
 		"deck_arrange":
 			# Keep everything in the given order, discard nothing.
-			var cards: Array[Dictionary] = args[0]
-			sync_node._rpc_deck_arrange_resolved.rpc_id(1, JSON.stringify(cards), "[]")
+			var ids := StateCodec.cards_to_ids(args[0])
+			if malicious: # each refused, the prompt still open for the real answer
+				sync_node._rpc_deck_arrange_resolved.rpc_id(1, "not json", "[]")
+				sync_node._rpc_deck_arrange_resolved.rpc_id(1, JSON.stringify(args[0]), "[]")
+				sync_node._rpc_deck_arrange_resolved.rpc_id(1, JSON.stringify(ids), JSON.stringify(ids))
+			sync_node._rpc_deck_arrange_resolved.rpc_id(1, JSON.stringify(ids), "[]")
 		"card_select":
 			var matching: Array[Dictionary] = args[0]
 			var min_count: int = args[3]

@@ -187,7 +187,7 @@ func test_remote_sends_each_engine_choice_answer_to_the_host() -> void:
 		["_rpc_first_player_choice_resolved", 1],
 		["_rpc_choice_resolved", 1],
 		["_rpc_deck_search_resolved", '{"id":"C-1_0_0","name":"Card"}'],
-		["_rpc_deck_arrange_resolved", '[{"id":"C-1_0_0","name":"Card"}]', '[{"id":"C-2_0_1"}]'],
+		["_rpc_deck_arrange_resolved", '["C-1_0_0"]', '["C-2_0_1"]'],
 		["_rpc_card_select_resolved", '["C-1_0_0","C-2_0_1"]'],
 		["_rpc_monster_rankup_resolved", 2],
 		["_rpc_hand_discard_resolved", "[0,3]"],

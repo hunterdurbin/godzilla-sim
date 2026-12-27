@@ -28,6 +28,8 @@ const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 const REPLAY_VIEWER_SEAT := 0
 const ACTIVE_COLOR := Color(0.9, 0.7, 0.1, 1)
 const INACTIVE_COLOR := Color(0.7, 0.7, 0.7, 1)
+## Room between the hover preview's card and the log panel's edge.
+const PREVIEW_MARGIN := 12.0
 
 var _replay: ReplayData
 var _snapshot_index: int = 0
@@ -95,24 +97,13 @@ var _player_states: Array = []  # Array of PlayerState
 
 const PHASE_KEYS := ["STR_RV_PHASE_START", "STR_RV_PHASE_MAIN", "STR_RV_PHASE_COUNTER", "STR_RV_PHASE_END"]
 
-# Card preview (hover)
-var _preview_container: Control
-var _preview_bg: Panel
-var _preview_card: Control
-
-# Card zoom overlay (right-click)
-var _zoom_overlay: ColorRect
-var _zoom_container: CenterContainer
-var _zoom_shown_frame: int = 0
-
-# Gallery overlay (discard, deck, monster deck, zone stack)
-var _gallery_overlay: ColorRect
-var _gallery_title: Label
-var _gallery_grid: GridContainer
-var _gallery_stacked_toggle: CheckButton
-var _gallery_scroll: ScrollContainer
-var _gallery_close_btn: Button
-var _gallery_cards: Array[Dictionary] = []
+## The board's looking overlays, mounted here
+## (hunterdurbin/godzilla-sim-issue-tracker#360 rows 21-24): one card list for
+## every place (zone, strategy card, piles), the card zoom over it, and the
+## hover preview over the log.
+@onready var card_list: CardGridViewerUI = $CardListOverlay
+@onready var card_zoom: CardZoomOverlayUI = $CardZoomOverlay
+var hover_preview: HoverPreview
 
 # Controller support
 var _pad_hint_row: OverlayHintRow
@@ -128,8 +119,9 @@ func _ready() -> void:
 
 	GamepadHelper.push_focus_context(self, _default_pad_focus)
 	GamepadHelper.gamepad_detected.connect(_wire_pad_mesh)
-	GamepadHelper.context_stack_changed.connect(_on_context_stack_changed)
+	GamepadHelper.context_stack_changed.connect(_refresh_pad_hints)
 	get_viewport().gui_focus_changed.connect(_on_gui_focus_changed)
+	_setup_looking()
 
 	if not _replay or _replay.snapshots.is_empty():
 		turn_label.text = tr("STR_RV_NO_REPLAY_DATA")
@@ -180,10 +172,6 @@ func _ready() -> void:
 	log_view.card_unhovered.connect(_hide_card_preview)
 	_build_log_outline()
 
-	# Build overlay UIs
-	_build_preview_container()
-	_build_zoom_overlay()
-	_build_gallery_overlay()
 
 	# Version mismatch warning
 	var current_version: String = ProjectSettings.get_setting("application/config/version", "")
@@ -196,7 +184,7 @@ func _ready() -> void:
 	# Set player names for log display (an All Together clash told apart)
 	GameLog.player_names = _names.duplicate()
 
-	# Controller hint row — above both overlays (zoom z=200), ctx-driven.
+	# Controller hint row, hidden while an overlay (with its own) is open.
 	_build_pad_hint_row()
 
 	# Render first snapshot (meshes the pad focus graph at its end)
@@ -224,8 +212,8 @@ func watch_seat(seat: int) -> void:
 	_flights.clear()
 	# Whatever was hovered or opened belonged to the old perspective.
 	_hide_card_preview()
-	_hide_card_zoom()
-	_hide_gallery()
+	card_zoom.hide_zoom()
+	card_list.try_close()
 	_seat = seat
 	_build_boards()
 	_build_hand_places()
@@ -348,8 +336,8 @@ func _exit_tree() -> void:
 	GamepadHelper.pop_focus_context(self)
 	if GamepadHelper.gamepad_detected.is_connected(_wire_pad_mesh):
 		GamepadHelper.gamepad_detected.disconnect(_wire_pad_mesh)
-	if GamepadHelper.context_stack_changed.is_connected(_on_context_stack_changed):
-		GamepadHelper.context_stack_changed.disconnect(_on_context_stack_changed)
+	if GamepadHelper.context_stack_changed.is_connected(_refresh_pad_hints):
+		GamepadHelper.context_stack_changed.disconnect(_refresh_pad_hints)
 	if get_viewport().gui_focus_changed.is_connected(_on_gui_focus_changed):
 		get_viewport().gui_focus_changed.disconnect(_on_gui_focus_changed)
 
@@ -364,7 +352,8 @@ func _connect_board_signals(board: Control) -> void:
 	board.card_preview_requested.connect(_show_card_preview)
 	board.card_preview_cleared.connect(_hide_card_preview)
 	board.zone_slot_clicked.connect(_on_zone_clicked)
-	board.zone_slot_right_clicked.connect(_on_zone_clicked)
+	board.zone_slot_right_clicked.connect(_on_zone_right_clicked)
+	board.strategy_slot_clicked.connect(_on_strategy_clicked)
 	board.strategy_slot_right_clicked.connect(_on_strategy_right_clicked)
 	board.discard_clicked.connect(_on_discard_clicked)
 	board.deck_clicked.connect(_on_deck_clicked)
@@ -553,430 +542,123 @@ func _on_hand_card_hover_ended(_card: Control) -> void:
 	_hide_card_preview()
 
 
-# --- Card preview (hover) ---
+# --- Looking ---
 
-func _build_preview_container() -> void:
-	_preview_container = Control.new()
-	_preview_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_preview_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview_container.z_index = BoardZ.REPLAY_PREVIEW
-	_preview_container.visible = false
-	log_panel.add_child(_preview_container)
-
-	_preview_bg = Panel.new()
-	_preview_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg_style := StyleBoxFlat.new()
-	bg_style.bg_color = Color(0.0, 0.0, 0.0, 0.6)
-	bg_style.corner_radius_top_left = 8
-	bg_style.corner_radius_top_right = 8
-	bg_style.corner_radius_bottom_left = 8
-	bg_style.corner_radius_bottom_right = 8
-	_preview_bg.add_theme_stylebox_override("panel", bg_style)
-	_preview_container.add_child(_preview_bg)
-
-	_preview_card = card_scene.instantiate()
-	_preview_card.drag_enabled = false
-	_preview_card.hover_scale = 1.0
-	_preview_card.hover_lift = 0.0
-	_preview_container.add_child(_preview_card)
-	_set_mouse_filter_ignore_recursive(_preview_card)
+func _setup_looking() -> void:
+	hover_preview = HoverPreview.new(card_scene)
+	hover_preview.area = _preview_area
+	hover_preview.z_index = BoardZ.REPLAY_PREVIEW
+	add_child(hover_preview)
+	card_list.zoom_request = _show_card_zoom
+	card_zoom.on_hidden = _on_card_zoom_hidden
+	# Focus context only: nothing focusable inside, so focus stays on the
+	# card behind the dim and handle_input swallows the pad's moves.
+	GamepadHelper.register_modal(card_zoom, func() -> Control: return null)
 
 
+## The hover preview's place, upright or sideways: over the log.
+func _preview_area(_sideways: bool) -> Rect2:
+	var rect := log_panel.get_global_rect().grow(-PREVIEW_MARGIN)
+	rect.position -= global_position
+	return rect
+
+
+## Badges stay hidden: a replay knows only printed values
+## (hunterdurbin/godzilla-sim-issue-tracker#359).
 func _show_card_preview(data: Dictionary, _play_cost_modifier: int = 0, _power_preview: int = 0) -> void:
-	if data.is_empty():
-		return
-	_preview_card.set_card_data_dict(data)
-	var is_strategy: bool = data.get("card_type", -1) == CardEnums.CardType.STRATEGY
-	if is_strategy:
-		_show_strategy_preview()
-	else:
-		_show_normal_preview()
-
-
-func _show_normal_preview() -> void:
-	# Center the card within the log panel area
-	var container_size := _preview_container.size
-	var card_ratio := 5.0 / 7.0
-	var margin := 12.0
-	var card_w := container_size.x - margin * 2
-	var card_h := card_w / card_ratio
-	if card_h > container_size.y - margin * 2:
-		card_h = container_size.y - margin * 2
-		card_w = card_h * card_ratio
-	var card_pos := Vector2(
-		(container_size.x - card_w) / 2.0,
-		(container_size.y - card_h) / 2.0
-	)
-	var padding := 6.0
-	_preview_bg.position = card_pos - Vector2(padding, padding)
-	_preview_bg.size = Vector2(card_w, card_h) + Vector2(padding * 2, padding * 2)
-	_preview_card.size = Vector2(card_w, card_h)
-	_preview_card.position = card_pos
-	_preview_card.pivot_offset = Vector2(card_w, card_h) / 2.0
-	_preview_card.scale = Vector2.ONE
-	_preview_card.rotation = 0.0
-	_preview_container.visible = true
-
-
-func _show_strategy_preview() -> void:
-	# Center the rotated strategy card within the log panel area
-	var container_size := _preview_container.size
-	var card_ratio := 5.0 / 7.0
-	var margin := 12.0
-	# Rotated -90: visual_w = card_h, visual_h = card_w
-	var visual_w := container_size.x - margin * 2
-	var card_h := visual_w  # un-rotated height = visual width
-	var card_w := card_h * card_ratio  # un-rotated width
-	var visual_h := card_w
-	if visual_h > container_size.y - margin * 2:
-		visual_h = container_size.y - margin * 2
-		card_w = visual_h
-		card_h = card_w / card_ratio
-		visual_w = card_h
-	var card_pos := Vector2(
-		(container_size.x - visual_w) / 2.0,
-		(container_size.y - visual_h) / 2.0
-	)
-	_preview_card.size = Vector2(card_w, card_h)
-	_preview_card.pivot_offset = Vector2(card_w, card_h) / 2.0
-	_preview_card.rotation = -PI / 2.0
-	_preview_card.scale = Vector2.ONE
-	_preview_card.position = card_pos + Vector2((visual_w - card_w) / 2.0, (visual_h - card_h) / 2.0)
-	var padding := 6.0
-	_preview_bg.position = card_pos - Vector2(padding, padding)
-	_preview_bg.size = Vector2(visual_w, visual_h) + Vector2(padding * 2, padding * 2)
-	_preview_container.visible = true
+	hover_preview.show_card(data)
 
 
 func _hide_card_preview() -> void:
-	if _preview_container:
-		_preview_container.visible = false
+	hover_preview.hide()
 
 
-# --- Card zoom overlay (right-click) ---
-
-func _build_zoom_overlay() -> void:
-	_zoom_overlay = ColorRect.new()
-	_zoom_overlay.color = Color(0, 0, 0, 0.7)
-	_zoom_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_zoom_overlay.z_index = BoardZ.CARD_ZOOM
-	_zoom_overlay.visible = false
-	_zoom_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(_zoom_overlay)
-
-	_zoom_container = CenterContainer.new()
-	_zoom_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_zoom_container.mouse_filter = Control.MOUSE_FILTER_PASS
-	_zoom_overlay.add_child(_zoom_container)
-
-	# Focus context only — nothing focusable inside; focus stays on the
-	# control behind the dim, so _input swallows the pad twins while visible.
-	GamepadHelper.register_modal(_zoom_overlay, func() -> Control: return null)
+## No modifier entries, so the zoom's modifier panel stays hidden
+## (hunterdurbin/godzilla-sim-issue-tracker#359).
+func _show_card_zoom(card_data: Dictionary, _play_cost_modifier: int = 0) -> void:
+	if not card_data.is_empty():
+		card_zoom.show_card(card_data)
 
 
-func _show_card_zoom(card_data: Dictionary) -> void:
-	for child in _zoom_container.get_children():
-		child.queue_free()
-
-	var card: Control = card_scene.instantiate()
-	card.set_card_data_dict(card_data)
-	card.is_selectable = false
-	card.drag_enabled = false
-	card.hover_scale = 1.0
-	card.hover_lift = 0.0
-	card.mouse_filter = Control.MOUSE_FILTER_PASS
-
-	var is_strategy: bool = card_data.get("card_type") == CardEnums.CardType.STRATEGY
-	if is_strategy:
-		var portrait_size := Vector2(405, 567)
-		var wrapper := Control.new()
-		wrapper.custom_minimum_size = Vector2(portrait_size.y, portrait_size.x)  # 567x405
-		wrapper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_zoom_container.add_child(wrapper)
-		card.custom_minimum_size = Vector2.ZERO
-		card.size = portrait_size
-		card.pivot_offset = portrait_size / 2.0
-		card.rotation = deg_to_rad(-90)
-		card.position = Vector2(
-			(wrapper.custom_minimum_size.x - portrait_size.x) / 2.0,
-			(wrapper.custom_minimum_size.y - portrait_size.y) / 2.0
-		)
-		wrapper.add_child(card)
-	else:
-		card.custom_minimum_size = Vector2(405, 567)
-		_zoom_container.add_child(card)
-
-	_zoom_overlay.visible = true
-	_zoom_shown_frame = Engine.get_process_frames()
+## As on the board: no press held before the zoom fires after it.
+func _on_card_zoom_hidden() -> void:
+	for pboard in player_boards:
+		for slot in (pboard as PlayerBoardScript).zone_slots:
+			slot.reset_input_state()
 
 
-func _hide_card_zoom() -> void:
-	_zoom_overlay.visible = false
-	for child in _zoom_container.get_children():
-		child.queue_free()
+# --- Board signal handlers: a left click lists a place, a right click zooms
+# its top card, as on the board (row 22) ---
 
-
-# --- Gallery overlay (discard, deck, monster deck, zone stack) ---
-
-func _build_gallery_overlay() -> void:
-	_gallery_overlay = ColorRect.new()
-	_gallery_overlay.color = Color(0, 0, 0, 0.6)
-	_gallery_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_gallery_overlay.z_index = BoardZ.PROMPT_OVERLAY
-	_gallery_overlay.visible = false
-	_gallery_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	_gallery_overlay.gui_input.connect(_on_gallery_overlay_input)
-	add_child(_gallery_overlay)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_PASS
-	_gallery_overlay.add_child(center)
-
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(700, 0)
-	# Set max height to 75% viewport via anchors on the center container
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.12, 0.12, 0.15, 0.95)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	panel.add_theme_stylebox_override("panel", style)
-	center.add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(vbox)
-
-	# Title row with stacked toggle
-	var title_row := HBoxContainer.new()
-	vbox.add_child(title_row)
-
-	_gallery_title = Label.new()
-	_gallery_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_gallery_title.add_theme_font_size_override("font_size", 18)
-	_gallery_title.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
-	title_row.add_child(_gallery_title)
-
-	_gallery_stacked_toggle = CheckButton.new()
-	_gallery_stacked_toggle.text = tr("STR_RV_STACKED")
-	_gallery_stacked_toggle.add_theme_font_size_override("font_size", 13)
-	_gallery_stacked_toggle.toggled.connect(_on_gallery_stacked_toggled)
-	title_row.add_child(_gallery_stacked_toggle)
-
-	# Scrollable grid
-	_gallery_scroll = ScrollContainer.new()
-	_gallery_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_gallery_scroll.custom_minimum_size = Vector2(0, 400)
-	vbox.add_child(_gallery_scroll)
-
-	_gallery_grid = GridContainer.new()
-	_gallery_grid.columns = 4
-	_gallery_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_gallery_grid.add_theme_constant_override("h_separation", 8)
-	_gallery_grid.add_theme_constant_override("v_separation", 8)
-	_gallery_scroll.add_child(_gallery_grid)
-
-	# Close button
-	_gallery_close_btn = Button.new()
-	_gallery_close_btn.text = tr("STR_RV_CLOSE")
-	_gallery_close_btn.custom_minimum_size = Vector2(100, 36)
-	_gallery_close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_gallery_close_btn.pressed.connect(_hide_gallery)
-	vbox.add_child(_gallery_close_btn)
-
-	# Chrome joins the pad mesh but must not show mouse focus rings.
-	GamepadHelper.make_pad_focusable(_gallery_stacked_toggle)
-	GamepadHelper.make_pad_focusable(_gallery_close_btn)
-	GamepadHelper.register_modal(_gallery_overlay, _gallery_pad_provider)
-
-
-func _show_gallery(title: String, cards: Array, show_stacked: bool = true) -> void:
-	_gallery_cards.clear()
-	for c in cards:
-		_gallery_cards.append(c)
-	_gallery_title.text = tr("STR_RV_GALLERY_TITLE_FMT") % [title, cards.size()]
-	_gallery_stacked_toggle.visible = show_stacked
-	_gallery_stacked_toggle.set_pressed_no_signal(false)
-	_gallery_overlay.visible = true
-	_refresh_gallery_grid()
-
-
-func _hide_gallery() -> void:
-	_gallery_overlay.visible = false
-	for child in _gallery_grid.get_children():
-		child.queue_free()
-	_gallery_cards.clear()
-
-
-func _refresh_gallery_grid() -> void:
-	# The cards are freed on every refresh — capture the pad spot first.
-	var pad_idx := OverlayGridUtil.focused_index(_gallery_grid)
-	for child in _gallery_grid.get_children():
-		child.queue_free()
-
-	if _gallery_cards.is_empty():
-		var empty_label := Label.new()
-		empty_label.text = tr("STR_RV_NO_CARDS")
-		empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_gallery_grid.add_child(empty_label)
-		_wire_gallery_pad()
-		return
-
-	var stacked := _gallery_stacked_toggle.button_pressed
-	if stacked:
-		var groups := _group_cards(_gallery_cards)
-		for group in groups:
-			var card: Control = card_scene.instantiate()
-			card.set_card_data_dict(group["card_data"])
-			card.is_selectable = false
-			card.drag_enabled = false
-			_set_gallery_hover(card)
-			card.card_right_clicked.connect(_on_gallery_card_right_clicked)
-			_gallery_grid.add_child(card)
-			_add_count_badge(card, group["count"])
-	else:
-		for card_data in _gallery_cards:
-			var card: Control = card_scene.instantiate()
-			card.set_card_data_dict(card_data)
-			card.is_selectable = false
-			card.drag_enabled = false
-			_set_gallery_hover(card)
-			card.card_right_clicked.connect(_on_gallery_card_right_clicked)
-			_gallery_grid.add_child(card)
-
-	_wire_gallery_pad()
-	if pad_idx >= 0:
-		OverlayGridUtil.focus_index(_gallery_grid, pad_idx, _gallery_close_btn)
-
-
-func _on_gallery_overlay_input(event: InputEvent) -> void:
-	# Clicks on the dark area outside the panel dismiss the gallery
-	if event is InputEventMouseButton and event.pressed:
-		_hide_gallery()
-		get_viewport().set_input_as_handled()
-
-
-func _on_gallery_stacked_toggled(_value: bool) -> void:
-	_refresh_gallery_grid()
-
-
-func _on_gallery_card_right_clicked(card: Control) -> void:
-	if "card_data" in card and not card.card_data.is_empty():
-		_show_card_zoom(card.card_data)
-
-
-func _set_gallery_hover(card: Control) -> void:
-	card.hover_scale = 1.05
-	card.hover_lift = 0.0
-	card.gui_input.connect(_on_gallery_card_input.bind(card))
-
-
-func _on_gallery_card_input(event: InputEvent, card: Control) -> void:
-	if not (event is InputEventMouseButton and event.pressed):
-		return
-	if event.button_index == MOUSE_BUTTON_RIGHT:
-		if "card_data" in card and not card.card_data.is_empty():
-			_show_card_zoom(card.card_data)
-
-
-func _group_cards(cards: Array[Dictionary]) -> Array[Dictionary]:
-	var groups: Dictionary = {}
-	var order: Array[String] = []
-	for card_data in cards:
-		var tid := _get_card_template_id(card_data)
-		if groups.has(tid):
-			groups[tid]["count"] += 1
-		else:
-			groups[tid] = {"card_data": card_data, "count": 1}
-			order.append(tid)
-	var result: Array[Dictionary] = []
-	for tid in order:
-		result.append(groups[tid])
-	return result
-
-
-func _get_card_template_id(card_data: Dictionary) -> String:
-	var id: String = card_data.get("id", "")
-	var parts := id.split("_")
-	return parts[0] if not parts.is_empty() else id
-
-
-func _add_count_badge(card: Control, count: int) -> void:
-	if count <= 1:
-		return
-	var badge := Label.new()
-	badge.text = "x%d" % count
-	badge.add_theme_font_size_override("font_size", 16)
-	badge.add_theme_color_override("font_color", Color.YELLOW)
-	badge.add_theme_color_override("font_outline_color", Color.BLACK)
-	badge.add_theme_constant_override("outline_size", 4)
-	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	badge.offset_left = -40
-	badge.offset_right = -4
-	badge.offset_top = 10
-	card.add_child(badge)
-
-
-# --- Board signal handlers ---
-
-## A zone's left or right click.
 func _on_zone_clicked(zone_num: int, pid: int) -> void:
-	_look_at(pid, BoardIntent.PLACE_ZONE, zone_num - 1, "STR_RV_ZONE_STACK_TITLE_FMT")
+	_list_place(pid, BoardIntent.PLACE_ZONE, zone_num - 1,
+			tr("STR_RV_ZONE_STACK_TITLE_FMT") % [_player_name(pid), zone_num])
+
+
+func _on_zone_right_clicked(zone_num: int, pid: int) -> void:
+	_zoom_place(pid, BoardIntent.PLACE_ZONE, zone_num - 1)
+
+
+func _on_strategy_clicked(strategy_idx: int, pid: int) -> void:
+	_list_place(pid, BoardIntent.PLACE_STRATEGY, strategy_idx,
+			tr("STR_RV_STRATEGY_STACK_TITLE_FMT") % [_player_name(pid), strategy_idx + 1])
 
 
 func _on_strategy_right_clicked(strategy_idx: int, pid: int) -> void:
-	_look_at(pid, BoardIntent.PLACE_STRATEGY, strategy_idx, "STR_RV_STRATEGY_STACK_TITLE_FMT")
-
-
-## Shows the cards at `place` as the live board does
-## (LookController.place_content): a card with others under it opens the
-## gallery, titled `title_key` (player name, 1-based index); a single card
-## zooms.
-func _look_at(pid: int, place: StringName, index: int, title_key: String) -> void:
-	if pid >= _player_states.size():
-		return
-	var content := LookController.place_content(_player_states[pid], place, index)
-	if content == null:
-		return
-	if content.cards.size() == 1:
-		_show_card_zoom(content.cards[0])
-		return
-	var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-	_show_gallery(tr(title_key) % [pname, index + 1], content.cards, false)
+	_zoom_place(pid, BoardIntent.PLACE_STRATEGY, strategy_idx)
 
 
 func _on_discard_clicked(pid: int) -> void:
-	if pid < _player_states.size():
-		var state: PlayerState = _player_states[pid]
-		var cards: Array[Dictionary] = state.discard_pile.duplicate(true)
-		cards.reverse()
-		var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-		_show_gallery(tr("STR_RV_DISCARD_TITLE_FMT") % pname, cards)
-
-
-func _on_deck_clicked(pid: int) -> void:
-	if pid < _player_states.size():
-		var state: PlayerState = _player_states[pid]
-		var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-		_show_gallery(tr("STR_RV_MAIN_DECK_TITLE_FMT") % pname, state.main_deck.duplicate(true))
+	_list_place(pid, BoardIntent.PLACE_DISCARD, -1, tr("STR_RV_DISCARD_TITLE_FMT") % _player_name(pid))
 
 
 func _on_monster_deck_clicked(pid: int) -> void:
+	_list_place(pid, BoardIntent.PLACE_MONSTER_DECK, -1,
+			tr("STR_RV_MONSTER_DECK_TITLE_FMT") % _player_name(pid))
+
+
+## The main deck is the replay's own: the live board never shows it, so
+## PlaceContent has no such place.
+func _on_deck_clicked(pid: int) -> void:
 	if pid < _player_states.size():
 		var state: PlayerState = _player_states[pid]
-		var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-		_show_gallery(tr("STR_RV_MONSTER_DECK_TITLE_FMT") % pname, state.monster_deck.duplicate(true))
+		_show_card_list(state.main_deck.duplicate(true),
+				tr("STR_RV_MAIN_DECK_TITLE_FMT") % _player_name(pid), true)
+
+
+## List the cards at `place` (PlaceContent, as the board does) under the
+## replay's own `title`, which names the player; an empty zone or strategy
+## slot lists nothing.
+func _list_place(pid: int, place: StringName, index: int, title: String) -> void:
+	var content := _place_content(pid, place, index)
+	if content != null:
+		_show_card_list(content.cards, title,
+				place in [BoardIntent.PLACE_DISCARD, BoardIntent.PLACE_MONSTER_DECK])
+
+
+func _zoom_place(pid: int, place: StringName, index: int) -> void:
+	var content := _place_content(pid, place, index)
+	if content != null:
+		_show_card_zoom(content.cards[0])
+
+
+func _place_content(pid: int, place: StringName, index: int) -> PlaceContent:
+	return PlaceContent.of(_player_states[pid], place, index) if pid < _player_states.size() else null
+
+
+func _show_card_list(cards: Array, title: String, offers_stacked: bool) -> void:
+	card_list.show_cards(cards, tr("STR_RV_GALLERY_TITLE_FMT") % [title, cards.size()], offers_stacked)
+
+
+func _player_name(pid: int) -> String:
+	return _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
 
 
 # --- Log hover ---
 
 func _build_log_outline() -> void:
-	## Above the boards and hand panels, below the zoom / gallery overlays
-	## built after it; ignores the mouse.
+	## Above the boards and hand panels, below the card list and the zoom
+	## (BoardZ); ignores the mouse.
 	_log_outline = log_outline_scene.instantiate() as LogOutlineOverlay
 	# Under a hover (BoardZ.REPLAY_LOG_OUTLINE): the scene's LOG_OUTLINE is the board's.
 	_log_outline.z_index = BoardZ.REPLAY_LOG_OUTLINE
@@ -1023,40 +705,22 @@ func _on_log_card_hovered(card_id: String) -> void:
 # --- Input handling (Escape dismissal) ---
 
 func _input(event: InputEvent) -> void:
-	# Zoom overlay: any click, pad B, or Escape dismisses (gui_input can't
-	# reach the overlay because card's internal children consume mouse events)
-	if _zoom_overlay and _zoom_overlay.visible:
-		if GamepadHelper.is_cancel_press(event):
-			# Act on the LEADING pad_cancel; the mirrored twins are swallowed
-			# so they can't fall through to the gallery/back handlers below.
-			if not GamepadHelper.is_swallowed_cancel(event):
-				GamepadHelper.swallow_cancel_twins()
-				_hide_card_zoom()
-			get_viewport().set_input_as_handled()
-			return
-		# The control behind the dim (hand/gallery card) still holds real
-		# focus: swallow the injected pad twins so the mirrored ui_* can't
-		# crawl its mesh under the zoom (card_zoom_overlay does the same).
-		if event is InputEventAction and event.pressed and event.action in [
-				&"pad_nav_up", &"pad_nav_down", &"pad_nav_left", &"pad_nav_right",
-				&"ui_up", &"ui_down", &"ui_left", &"ui_right",
-				&"ui_accept", &"pad_confirm", &"pad_inspect", &"pad_end_main"]:
-			get_viewport().set_input_as_handled()
-			return
-		if event is InputEventMouseButton and event.pressed:
-			if (Engine.get_process_frames() - _zoom_shown_frame) > 2:
-				_hide_card_zoom()
-				get_viewport().set_input_as_handled()
-			return
-
-	# Gallery overlay: pad B / Escape dismisses
-	if _gallery_overlay and _gallery_overlay.visible:
-		if GamepadHelper.is_cancel_press(event):
-			if not GamepadHelper.is_swallowed_cancel(event):
-				GamepadHelper.swallow_cancel_twins()
-				_hide_gallery()
-			get_viewport().set_input_as_handled()
-			return
+	# B / Esc closes the zoom, then the card list. Act on the LEADING press;
+	# its mirrored twins are swallowed so they can't fall through to the list
+	# or the exit below.
+	if (card_zoom.visible or card_list.visible) and GamepadHelper.is_cancel_press(event):
+		if not GamepadHelper.is_swallowed_cancel(event):
+			GamepadHelper.swallow_cancel_twins()
+			if card_zoom.visible:
+				card_zoom.hide_zoom()
+			else:
+				card_list.try_close()
+		get_viewport().set_input_as_handled()
+		return
+	# The zoom's pinch / pan / magnify / badge toggle / click to close.
+	if card_zoom.handle_input(event):
+		get_viewport().set_input_as_handled()
+		return
 
 	# Keyboard shortcuts for navigation
 	if not _replay or _replay.snapshots.is_empty():
@@ -1141,10 +805,6 @@ func _wire_pad_mesh() -> void:
 		{"row": [speed_slider] as Array[Control]},
 		{"row": [turn_slider] as Array[Control]},
 	])
-	# A gallery opened with the mouse must become walkable after a mid-session
-	# flip to pad (gamepad_detected routes here).
-	if _gallery_overlay != null and _gallery_overlay.visible:
-		_wire_gallery_pad()
 
 
 func _hand_cards(grid: HBoxContainer) -> Array[Control]:
@@ -1182,28 +842,6 @@ func _restore_hand_focus(captured: Dictionary) -> void:
 	).call_deferred()
 
 
-func _gallery_pad_provider() -> Control:
-	var cards := OverlayGridUtil.grid_cards(_gallery_grid)
-	if not cards.is_empty():
-		return cards[0]
-	return _gallery_close_btn
-
-
-func _wire_gallery_pad() -> void:
-	if not GamepadHelper.is_using_gamepad():
-		return
-	OverlayGridUtil.wire_overlay_focus(_gallery_grid,
-			[_gallery_stacked_toggle] as Array[Control],
-			[_gallery_close_btn] as Array[Control])
-	for card in OverlayGridUtil.grid_cards(_gallery_grid):
-		if not card.focus_entered.is_connected(_on_gallery_card_focus_entered):
-			card.focus_entered.connect(_on_gallery_card_focus_entered.bind(card))
-
-
-func _on_gallery_card_focus_entered(card: Control) -> void:
-	_gallery_scroll.ensure_control_visible(card)
-
-
 func _build_pad_hint_row() -> void:
 	_pad_hint_row = OverlayHintRow.new()
 	_pad_hint_row.z_index = BoardZ.PAD_HINT_ROW
@@ -1220,29 +858,15 @@ func _on_gui_focus_changed(_control: Control) -> void:
 	_refresh_pad_hints()
 
 
-func _on_context_stack_changed() -> void:
-	# The zoom/gallery contexts are ours (the row floats above them and
-	# describes them); any other modal on top hides the row until it closes.
-	if _pad_hint_row == null:
-		return
-	if not GamepadHelper.is_top_context(self) and _overlay_ctx().is_empty():
-		_pad_hint_row.visible = false
-	else:
-		_refresh_pad_hints()
-
-
-func _overlay_ctx() -> String:
-	if _zoom_overlay != null and _zoom_overlay.visible:
-		return "zoom"
-	if _gallery_overlay != null and _gallery_overlay.visible:
-		return "gallery"
-	return ""
-
-
+## The bare screen's hints; none while an overlay is open (it shows its own)
+## or another modal is on top.
 func _refresh_pad_hints() -> void:
 	if _pad_hint_row == null:
 		return
-	var ctx := {"overlay": _overlay_ctx(), "area": "chrome"}
+	if not GamepadHelper.is_top_context(self):
+		_pad_hint_row.set_hints([])
+		return
+	var ctx := {"area": "chrome"}
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	if focus_owner != null:
 		if focus_owner.get_parent() == p1_hand_grid \
@@ -1257,15 +881,6 @@ func _refresh_pad_hints() -> void:
 			hint["action2"] = h["action2"]
 		hints.append(hint)
 	_pad_hint_row.set_hints(hints)
-
-
-# --- Helpers ---
-
-func _set_mouse_filter_ignore_recursive(node: Control) -> void:
-	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in node.get_children():
-		if child is Control:
-			_set_mouse_filter_ignore_recursive(child)
 
 
 # --- Navigation ---
