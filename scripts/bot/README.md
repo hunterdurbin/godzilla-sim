@@ -121,8 +121,8 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   while it is false, EBP03-046 destroys a strategy card, EBP04-050 draws
   and EBP04-064 skips, rather than take their Rage option, and EBP03-029
   destroys all battle cards when the bot has no more of them than the
-  opponent, else discards to 2 when the opponent loses at least 1 card and
-  no fewer than the bot, else takes its Rage option.
+  opponent, else discards to 2 when the bot loses no more cards than the
+  opponent (none at all included), else takes its Rage option.
 - `get_bot_zone_target(owner, opponent, card, target_player_id, valid_zones, prompt)`
   — the same for the card's own `select_zone_target` prompt
   (`BotPlayer.pick_zone_target`, live and in KAIJU rollouts; -1 leaves it

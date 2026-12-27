@@ -488,10 +488,16 @@ func test_029_discards_to_two_when_the_opponent_loses_at_least_as_many_cards() -
 	await _assert_029_answers(2, 1, 5, 6, 1)
 
 
+func test_029_discards_to_two_when_it_costs_the_bot_nothing() -> void:
+	# Ahead on battle cards, and nothing in the bot's hand to discard.
+	await _assert_029_answers(4, 0, 0, 2, 1)
+	await _assert_029_answers(4, 0, 2, 2, 1)
+	await _assert_029_answers(4, 0, 2, 0, 1)
+
+
 func test_029_reduces_rage_rather_than_lose_more_than_the_opponent() -> void:
-	# Ahead on battle cards, and nothing for the opponent to discard.
-	await _assert_029_answers(4, 0, 0, 2, 2)
 	# Ahead on battle cards, and more to discard than the opponent.
+	await _assert_029_answers(4, 0, 3, 2, 2)
 	await _assert_029_answers(2, 1, 8, 3, 2)
 	await _assert_029_answers(2, 1, 4, 3, 2)
 
@@ -535,10 +541,10 @@ func test_029_counts_the_hands_after_the_invasion_cost_is_paid() -> void:
 
 
 func test_029_scores_the_effects_own_options_only_while_the_rage_can_drop() -> void:
-	# Ahead 2 to 1 against a hand of 2: held Rage takes the Rage option, which
+	# Ahead 2 to 1 with nobody to discard: held Rage takes the discard, which
 	# the scorer would value below destroying all; Rage that can drop is the
 	# scorer's (1 Rage: destroy all; much Rage: the Rage option).
-	assert_array(await _invade_029(_bot_029(_open_opp(0), 2, 1, 1, 2))).is_equal([2])
+	assert_array(await _invade_029(_bot_029(_open_opp(0), 2, 1, 1, 2))).is_equal([1])
 	assert_array(await _invade_029(_bot_029(_open_opp(1), 2, 1, 1, 2))).is_equal([0])
 	assert_array(await _invade_029(_bot_029(_open_opp(TEMPTING_RAGE), 2, 1, 1, 2))).is_equal([2])
 
