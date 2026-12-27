@@ -66,6 +66,7 @@ class StubBoard extends Control:
 	var sort_hand_button := Button.new()
 	var effect_stack := StubStack.new()
 	var look := StubLook.new()
+	var card_previews := CardPreviews.new()
 	var input_router := SpyRouter.new()
 	var highlights := SpyHighlights.new()
 	var log_chat := SpyLogChat.new()
@@ -86,15 +87,15 @@ class StubBoard extends Control:
 
 
 var _board: StubBoard
-var _panel: SelectionController
+var _panel: ChoicePanel
 
 
 func before_test() -> void:
 	var tree := SessionTree.new(self, false, StubBoard)
 	_board = tree.board as StubBoard
-	_panel = SelectionController.new()
+	_board.add_child(_board.card_previews)
+	_panel = ChoicePanel.new()
 	_board.add_child(_panel)
-	_panel.action_prompt_panel = _board.action_prompt_panel
 
 
 func after_test() -> void:
@@ -102,29 +103,29 @@ func after_test() -> void:
 
 
 func _open(card_ids: Array[String] = ["", ""], source_refs: Array = []) -> void:
-	_panel.open_choice_panel(["one", "two"] as Array[String], "Pick", card_ids, source_refs)
+	_panel.open(["one", "two"] as Array[String], "Pick", card_ids, source_refs)
 
 
 ## The panel on screen, null for none.
 func _shown() -> Control:
-	return _panel.choice_panel()
+	return _panel.control()
 
 
 func _buttons() -> Array[Button]:
-	return _panel.choice_panel().buttons
+	return _panel.buttons
 
 
 ## The ids of the prompt previews.
 func _previewed() -> Array[String]:
 	var ids: Array[String] = []
-	for i in range(_panel.prompt_preview_count()):
-		ids.append(str(_panel.prompt_preview_control(i).card_data["id"]))
+	for i in range(_board.card_previews.stop_count()):
+		ids.append(str(_board.card_previews.stop(i).card_data["id"]))
 	return ids
 
 
 ## The card of the pending-effect preview standing alone, "" for none.
 func _pending() -> String:
-	for child in _panel.get_children():
+	for child in _board.card_previews.get_children():
 		if child.has_meta("stack_hover_box") and not child.is_queued_for_deletion():
 			return str(child.get_child(0).card_data["id"])
 	return ""
@@ -142,7 +143,7 @@ func test_opening_hides_the_action_buttons_and_dims_the_log() -> void:
 func test_closing_brings_the_board_back() -> void:
 	_open([CARD_A, CARD_B])
 	_board.action_prompt_panel.visible = true
-	_panel.close_choice_panel()
+	_panel.close()
 
 	assert_object(_shown()).is_null()
 	assert_array(_previewed()).is_empty()
@@ -156,7 +157,7 @@ func test_closing_brings_the_board_back() -> void:
 func test_closing_with_none_up_does_nothing() -> void:
 	_board.action_prompt_panel.visible = true
 	_board.action_buttons_shown = false
-	_panel.close_choice_panel()
+	_panel.close()
 
 	assert_bool(_board.action_prompt_panel.visible).is_true()
 	assert_bool(_board.action_buttons_shown).is_false()
@@ -167,7 +168,7 @@ func test_closing_with_none_up_does_nothing() -> void:
 ## clean: one panel on the board, its own options enabled.
 func test_a_choice_opened_in_the_same_frame_replaces_the_last() -> void:
 	_open()
-	_panel.offer_choice_options([] as Array[int])
+	_panel.offer([] as Array[int])
 	var first := _shown()
 	_open()
 	assert_object(_shown()).is_not_same(first)
@@ -180,9 +181,9 @@ func test_a_choice_opened_in_the_same_frame_replaces_the_last() -> void:
 
 
 func test_offering_enables_only_the_offered_options() -> void:
-	_panel.offer_choice_options([0] as Array[int]) # none up: nothing
+	_panel.offer([0] as Array[int]) # none up: nothing
 	_open()
-	_panel.offer_choice_options([1] as Array[int])
+	_panel.offer([1] as Array[int])
 	assert_array(_buttons().map(func(b: Button) -> bool: return b.disabled)).is_equal([true, false])
 
 
@@ -225,10 +226,10 @@ func test_the_first_option_with_a_card_is_previewed_and_hover_retargets_it() -> 
 	assert_array(_previewed()).is_equal([CARD_A])
 
 	_open([CARD_A, CARD_B])
-	var card := _panel.prompt_preview_control(0)
+	var card := _board.card_previews.stop(0)
 	_buttons()[1].mouse_entered.emit()
 	assert_array(_previewed()).is_equal([CARD_B])
-	assert_object(_panel.prompt_preview_control(0)).is_same(card)
+	assert_object(_board.card_previews.stop(0)).is_same(card)
 
 
 func test_text_only_options_preview_nothing() -> void:
@@ -247,5 +248,5 @@ func test_a_pending_effects_option_uses_the_pending_preview() -> void:
 	_buttons()[1].mouse_entered.emit()
 	assert_str(_pending()).is_equal(CARD_B)
 
-	_panel.close_choice_panel()
+	_panel.close()
 	assert_str(_pending()).is_equal(CARD_B) # it stays until it leaves the stack

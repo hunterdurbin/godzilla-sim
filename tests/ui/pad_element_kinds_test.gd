@@ -498,7 +498,7 @@ func _run_head_to_head() -> void:
 	await _tick(4)
 	await _record("choice", ["choice_0", "choice_1", "stack_0", "hint_0", "hand_1", "opp_hand_0", "bot_z5"])
 	await _record_tracker("choice")
-	var second: Button = _board.selection.choice_panel().buttons[1]
+	var second: Button = _board.choice_panel.buttons[1]
 	second.disabled = true
 	await _record("choice, option refused", ["choice_1"])
 	second.disabled = false
