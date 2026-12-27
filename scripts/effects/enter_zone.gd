@@ -149,9 +149,10 @@ func legal_zones(player_id: int, card: Dictionary, by_effect: bool = true) -> Ar
 func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 		by_effect: bool = true, stack_on_top: bool = false) -> bool:
 	## `card` enters `zone_idx` of `player_id`'s field from `source`.
-	## by_effect: false only for the main-phase Play action, whose legality
-	##   RulesEngine decided when it offered the action (cost + rule), and
-	##   whose caller already took the card out of the hand to pay its cost.
+	## by_effect: false only for the main-phase Play action, whose caller
+	##   (PlayActions.play_battle_card) refused a rule-illegal zone and then
+	##   took the card out of the hand to pay its cost; RulesEngine checked
+	##   the rank when it offered the action.
 	## stack_on_top: "play it on top of" (Source.DECK): keep the old stack.
 	## Where the card must be: HAND / DISCARD — still in that area, or
 	## already taken out by the caller; DECK — already taken out; TOKEN /
