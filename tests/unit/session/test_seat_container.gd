@@ -127,3 +127,24 @@ func test_a_role_change_reaches_a_board_placed_by_hand() -> void:
 	assert_int(seat.player_board.viewer_seat).is_equal(0)
 	seat.swap()
 	assert_int(seat.player_board.viewer_seat).is_equal(1)
+
+
+func test_an_explicit_seat_keeps_the_mirroring_of_a_board_placed_by_hand() -> void:
+	var top := _seat()
+	top.role = SeatContainer.Role.PLAYER_1
+	var mirrored := _board_by_hand()
+	mirrored.is_mirrored = true
+	top.add_child(mirrored)
+	await _enter(top)
+	assert_bool(mirrored.is_mirrored).is_true()
+	assert_int(mirrored.player_id).is_equal(1)
+	assert_int(mirrored.viewer_seat).is_equal(0) # the bottom side's player
+
+	var bottom := _seat()
+	bottom.role = SeatContainer.Role.PLAYER_0
+	var plain := _board_by_hand()
+	bottom.add_child(plain)
+	await _enter(bottom)
+	assert_bool(plain.is_mirrored).is_false()
+	assert_int(plain.player_id).is_equal(0)
+	assert_int(plain.viewer_seat).is_equal(0)

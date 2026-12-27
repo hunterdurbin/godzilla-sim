@@ -6,7 +6,8 @@ extends Control
 ## DeckCountLabel, DiscardCountLabel, ...) auto-resolve their player_id
 ## from this seat's `role` instead of needing per-module inspector
 ## configuration, and follow a role change. Its PlayerBoard is given the
-## seat's values as it enters the tree; a later role change moves only the
+## seat's values as it enters the tree (one placed by hand under PLAYER_0 or
+## PLAYER_1 keeps its own `is_mirrored`); a later role change moves only the
 ## board's `viewer_seat`, not its `player_id` or `is_mirrored`.
 ##
 ## Seat is a UI concept only — the engine and multiplayer sync still
@@ -96,7 +97,7 @@ func _enter_tree() -> void:
 	var placed := BoardModule.find_player_boards(self)
 	if placed.is_empty():
 		return
-	_seat_board(placed[0])
+	_seat_board(placed[0], true)
 	if player_board == null:
 		player_board = placed[0]
 
@@ -119,7 +120,7 @@ func _auto_instantiate_player_board() -> void:
 		return
 	var pb: Node = (load(player_board_scene) as PackedScene).instantiate()
 	# Before add_child: the board's _ready runs the moment it enters the tree.
-	_seat_board(pb)
+	_seat_board(pb, false)
 	if pb is Control:
 		var c := pb as Control
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -129,13 +130,16 @@ func _auto_instantiate_player_board() -> void:
 
 ## Give `pb`, not yet ready, the seat-derived `player_id`, `is_mirrored` and
 ## `viewer_seat` (and `auto_bind`, for a scene that has it), and keep it as
-## the board a role change reaches.
-func _seat_board(pb: Node) -> void:
+## the board a role change reaches. LOCAL and OPPONENT name a side of the
+## screen, so they decide the mirroring; PLAYER_0 and PLAYER_1 name a player
+## only, so a board placed by hand (`placed`) keeps the side it was given.
+func _seat_board(pb: Node, placed: bool) -> void:
 	if "auto_bind" in pb:
 		pb.auto_bind = true
 	if "player_id" in pb:
 		pb.player_id = get_player_id()
-	if "is_mirrored" in pb:
+	var names_a_side := role == Role.LOCAL or role == Role.OPPONENT
+	if "is_mirrored" in pb and (names_a_side or not placed):
 		pb.is_mirrored = (role == Role.OPPONENT)
 	if "viewer_seat" in pb:
 		pb.viewer_seat = _viewer_seat_for(pb)
