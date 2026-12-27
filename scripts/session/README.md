@@ -488,7 +488,7 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
   `MatchView.shown_shares(shares, player, threat)` / `shown_total` (the
   seat's Shares, or its printed ones without engine numbers) serve both
   adapters.
-- **Readers.** GameBoard's `_sync_boards` and the client monster
+- **Readers.** GameBoard's `sync_seat_boards` and the client monster
   gradients; LookController, LogOutline, MobileTrays' CP tray,
   ActionOffers (battle zones, restored buttons), HandPlays (what a
   hand card can do), PlayDrag (its targets), TurnTrackerModule,

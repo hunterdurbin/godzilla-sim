@@ -135,7 +135,7 @@ func _ready() -> void:
 	# only valid zones act on confirm ---
 	# Valid zones Z2/Z4/Z6 on player 0's (bottom) board.
 	var valid: Array[int] = [1, 3, 5]
-	board._router.open_board_ask("zones_target", 0, [0, valid, 3, false, "pick zones", "ESD01-016", {}])
+	board.effect_router.open_board_ask("zones_target", 0, [0, valid, 3, false, "pick zones", "ESD01-016", {}])
 	await _tick(2)
 	assert(nav.snapshot().mode == "zones_target", "module missed selection context: %s" % nav.snapshot().mode)
 	assert(nav._zone_jail_side() == "", "zone prompt sealed the graph")
@@ -274,7 +274,7 @@ func _ready() -> void:
 
 	# --- Prompt teardown never strands the cursor on a freed hint card ---
 	var valid_one: Array[int] = [1]
-	board._router.open_board_ask("zones_target", 0, [0, valid_one, 1, true, "pick", "ESD01-016", {}])
+	board.effect_router.open_board_ask("zones_target", 0, [0, valid_one, 1, true, "pick", "ESD01-016", {}])
 	await _tick(3)
 	nav.place_cursor("bot_monster_deck")
 	await _tick(1)
@@ -1060,7 +1060,7 @@ func _ready() -> void:
 	for seat in range(board.player_boards.size()):
 		assert(board.player_boards[seat].monster_card == null and board.player_hands[seat].get_card_count() == 0,
 			"rematch kept seat %d's cards" % seat)
-	assert(not board._first_player.choosing and not board.action_pending, "rematch kept a pending flow")
+	assert(not board.first_player.choosing and not board.action_pending, "rematch kept a pending flow")
 	await _tick(10) # the new match starts
 	assert(nav.snapshot().active, "module wedged after the rematch")
 

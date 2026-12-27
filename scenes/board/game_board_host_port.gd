@@ -53,7 +53,7 @@ func receive_chat(sender_player_id: int, text: String) -> void:
 
 
 func player_names_changed() -> void:
-	_board._on_player_names_updated()
+	_board.refresh_player_names()
 
 
 func resume_action_prompt(valid_actions: Array) -> void:

@@ -625,7 +625,7 @@ func _ladder() -> void:
 
 	# 3. First-player (coin flip) choice
 	var fp_container: Node = board.action_panel.get_node_or_null("FirstPlayerContainer")
-	if fp_container != null and board._first_player.choosing:
+	if fp_container != null and board.first_player.choosing:
 		var buttons: Array = []
 		for child in fp_container.get_children():
 			if child is Button:

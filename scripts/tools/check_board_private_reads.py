@@ -11,10 +11,9 @@ scenes/board/modules/README.md § Adding a module). A `_board._x` read
 couples the caller to the board's internals and hides the dependency:
 renaming `_x` breaks it only at runtime (`_board` is often an untyped Node).
 
-Scope: every .gd under scenes/ and scripts/ but GameBoard itself and its
-friends, the scripts that are the board's own private parts
-(scenes/board/game_board.gd, game_board_client_port.gd,
-game_board_host_port.gd, game_board_local_seats.gd). The receiver is
+Scope: every .gd under scenes/ and scripts/ but GameBoard itself
+(scenes/board/game_board.gd). Its port adapters and LocalSeats adapter are
+scanned like any other caller. The receiver is
 `_board` or `board`, a whole name (not `local_board._x`, not `x.board._y`).
 Counted, as `<file>: <receiver>._<name>` keys (one allowlist line per
 occurrence, gd_ratchet.py):
@@ -43,12 +42,12 @@ import sys
 from gd_ratchet import ROOT, Hits, private_reads, run
 
 SCAN_DIRS = ("scenes", "scripts")
-FRIENDS = {
-    "scenes/board/game_board.gd",
+BOARD = "scenes/board/game_board.gd"
+ADAPTERS = (
     "scenes/board/game_board_client_port.gd",
     "scenes/board/game_board_host_port.gd",
     "scenes/board/game_board_local_seats.gd",
-}
+)
 ALLOWLIST = os.path.join(ROOT, "scripts", "tools", "board_private_reads_allowlist.txt")
 RECEIVER = "_?board"
 
@@ -59,7 +58,7 @@ def gd_files():
             for f in sorted(files):
                 if f.endswith(".gd"):
                     path = os.path.relpath(os.path.join(dirpath, f), ROOT)
-                    if path not in FRIENDS:
+                    if path != BOARD:
                         yield path
 
 
@@ -90,7 +89,7 @@ def self_test():
         "\tboard._resolve_translated_text": ["board._resolve_translated_text"],
         # A cast, a line continuation, a member named by string.
         "\t(_board as GameBoard)._sync.flush_broadcast()": ["_board._sync"],
-        "\tvar s = (board as GameBoard)._first_player": ["board._first_player"],
+        "\tvar s = (board as GameBoard)._leave_dialog": ["board._leave_dialog"],
         "\tvar x := _board \\\n\t\t\t._sync": ["_board._sync"],
         "\t_board.get(\"_action_pending\")": ["_board._action_pending"],
         "\t_board.set(&\"_action_pending\", false)": ["_board._action_pending"],
@@ -116,6 +115,11 @@ def self_test():
         "\tget_parent()._x()": [],
     }
     ok = True
+    scanned = set(gd_files())
+    for path in ADAPTERS:
+        if path not in scanned:
+            print("SELF-TEST adapter not scanned: %s" % path)
+            ok = False
     for src, want in cases.items():
         got = ["%s.%s" % (recv, name) for _line, recv, name in reads(src)]
         if got != want:
@@ -129,7 +133,7 @@ def main():
         return 1
     return run(
         sys.argv, find_reads(), ALLOWLIST,
-        header="Private GameBoard members read through the board outside GameBoard and its friends (hunterdurbin/godzilla-sim-issue-tracker#280).",
+        header="Private GameBoard members read through the board outside GameBoard (hunterdurbin/godzilla-sim-issue-tracker#280).",
         name="check_board_private_reads.py",
         new_label="NEW board._<private> read",
         hint="Make the member public on GameBoard (or on the module that owns it), or reach the "

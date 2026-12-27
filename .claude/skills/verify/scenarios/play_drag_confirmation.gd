@@ -75,8 +75,8 @@ func _until_draw_step() -> bool:
 			if _v.gs.current_player_id == 0 and _v.board.btn_confirm.text.begins_with(DRAW):
 				return true
 			_v.board.btn_confirm.pressed.emit()
-		elif _v.board._first_player.choosing:
-			_v.board._first_player._on_chosen(true)
+		elif _v.board.first_player.choosing:
+			_v.board.first_player._on_chosen(true)
 		await _v.wait(0.1)
 	return false
 
