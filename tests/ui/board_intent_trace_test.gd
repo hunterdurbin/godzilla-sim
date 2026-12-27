@@ -277,7 +277,7 @@ func _ready() -> void:
 	if not GamepadHelper.is_using_gamepad():
 		_fail("joypad press did not enter gamepad mode")
 		return
-	_nav._enter_element("hand_%d" % _hand_visual(battle_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(battle_id))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
@@ -289,7 +289,7 @@ func _ready() -> void:
 		_fail("A on the battle card did not open zone selection")
 		return
 	var zone: int = _asks().view.offered[0]
-	_nav._enter_element("bot_z%d" % (zone + 1))
+	_nav.place_cursor("bot_z%d" % (zone + 1))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=pad" % zone)
@@ -505,7 +505,7 @@ func _ready() -> void:
 	if _asks().is_open(EndMainConfirmStage.KIND):
 		_fail("B did not back out of the pass confirmation")
 		return
-	_nav._enter_element("ap_end_main")
+	_nav.place_cursor("ap_end_main")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("BEGIN_END_MAIN seat=0 source=end_main_button")
@@ -549,7 +549,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 
 	# --- LT on a hovered monster card: Gain Rage with it ---
 	var rage_id: String = await _stage("ESD01-004")
-	_nav._enter_element("hand_%d" % _hand_visual(rage_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(rage_id))
 	await _tick(1)
 	await _tap(&"pad_play_card_rage")
 	golden.append("BEGIN_ACTION seat=0 action=GAIN_RAGE source=pad")
@@ -564,7 +564,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 	# opens (no BEGIN_ACTION, no CANCEL) ---
 	await _stage("ESD01-004")
 	var unrage_id: String = await _stage("ESD01-008")
-	_nav._enter_element("hand_%d" % _hand_visual(unrage_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(unrage_id))
 	await _tick(1)
 	await _tap(&"pad_play_card_rage")
 	if _asks().is_open() or _board.btn_gain_rage.disabled:
@@ -583,14 +583,14 @@ func _trace_pad(golden: Array[String]) -> bool:
 		return false
 
 	# --- A on an action button, then A on Cancel ---
-	_nav._enter_element("ap_play_battle")
+	_nav.place_cursor("ap_play_battle")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=action_button")
 	if not _asks().is_open(CardPickStage.KIND):
 		_fail("pad A on Play Battle did not open card selection")
 		return false
-	_nav._enter_element("ap_cancel")
+	_nav.place_cursor("ap_cancel")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("CANCEL seat=0 source=cancel_button")
@@ -606,10 +606,10 @@ func _trace_pad(golden: Array[String]) -> bool:
 		zone_answer[0] = await _tm.player_input.select_zone(0, 1, valid_zones, "trace: pad zone", false)
 	zone_ask.call()
 	await _tick(3)
-	_nav._enter_element("%s_z2" % top)
+	_nav.place_cursor("%s_z2" % top)
 	await _tick(1)
 	await _tap(&"pad_confirm")
-	_nav._enter_element("%s_z3" % top)
+	_nav.place_cursor("%s_z3" % top)
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("PICK_ZONE seat=0 zone=2 board=1 prompt=zone_target source=zone_slot")
@@ -628,7 +628,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 	zones_ask.call()
 	await _tick(3)
 	for zone_num: int in [1, 4]:
-		_nav._enter_element("%s_z%d" % [top, zone_num])
+		_nav.place_cursor("%s_z%d" % [top, zone_num])
 		await _tick(1)
 		await _tap(&"pad_confirm")
 	golden.append("TOGGLE_PICK seat=0 zone=0 board=1 prompt=zones_target source=zone_slot")
@@ -647,7 +647,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 		strat_answer[0] = await _tm.player_input.select_strategy(0, 1, strat_valid, "trace: pad strategy")
 	strat_ask.call()
 	await _tick(3)
-	_nav._enter_element("%s_strategy_1" % top)
+	_nav.place_cursor("%s_strategy_1" % top)
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("PICK_STRATEGY seat=0 board=1 strategy=1 prompt=strategy_target source=strategy_slot")
@@ -664,7 +664,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 		choice_answer[0] = await _tm.player_input.choose_option(0, options, "trace: pad choose")
 	choice_ask.call()
 	await _tick(3)
-	_nav._enter_element("choice_1")
+	_nav.place_cursor("choice_1")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("ANSWER seat=0 prompt=choice value=1 source=choice_button")
@@ -680,7 +680,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 		twin_answer[0] = await _tm.player_input.choose_option(0, options, "trace: pad twin")
 	twin_ask.call()
 	await _tick(3)
-	_nav._enter_element("choice_0")
+	_nav.place_cursor("choice_0")
 	await _tick(1)
 	var twin := BoardIntent.answer(0, &"choice", &"ui_accept")
 	twin.value = 0
@@ -702,7 +702,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 		pick_answer[0] = await _tm.player_input.select_hand_card(0, pick_valid, "trace: pad pick", false)
 	pick_ask.call()
 	await _tick(3)
-	_nav._enter_element("hand_%d" % _hand_visual(pick_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(pick_id))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-009 prompt=hand_card_selection source=hand_card")

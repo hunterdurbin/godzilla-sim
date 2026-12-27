@@ -198,7 +198,7 @@ func _check_drags(card_id: String, other_id: String) -> bool:
 ## click on another valid zone are refused and the step stays open.
 func _check_zone_step(card_id: String, other_id: String) -> bool:
 	await _press_joy(JOY_BUTTON_DPAD_DOWN) # Enter gamepad mode
-	_nav._enter_element("hand_%d" % _hand_visual(other_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(other_id))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(2)
@@ -207,7 +207,7 @@ func _check_zone_step(card_id: String, other_id: String) -> bool:
 		_fail("pad A on a refused card opened a step")
 		return false
 
-	_nav._enter_element("hand_%d" % _hand_visual(card_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(card_id))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
@@ -227,7 +227,7 @@ func _check_zone_step(card_id: String, other_id: String) -> bool:
 		return false
 
 	var other_zone := _other_valid_zone(_sel.battle_zones(0, card_id))
-	_nav._enter_element("bot_z%d" % (other_zone + 1))
+	_nav.place_cursor("bot_z%d" % (other_zone + 1))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	_expected.append("PLAY action=PLAY_BATTLE card=%s zone=%d source=pad" % [card_id, other_zone])

@@ -131,7 +131,7 @@ func run(v: Node) -> void:
 	# Pad: wake the cursor, walk onto the totals.
 	var nav: Node = v.board.nav
 	await _pad(v, JOY_BUTTON_A)
-	nav._enter_element("bot_z7")
+	nav.place_cursor("bot_z7")
 	await v.wait(0.2)
 	await _pad(v, JOY_BUTTON_DPAD_UP)
 	await v.wait(0.6)
