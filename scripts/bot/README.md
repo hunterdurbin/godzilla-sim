@@ -135,12 +135,15 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   The default, `true`, picks a card whenever one is valid. EBP01-042,
   EBP02-042, EBP03-034 and ESD04-004 answer `false` while their Rage
   reduction would take nothing (`opponent_rage_reducible_now`). On `false`
-  the bot declines, unless a valid card's own ability would trigger on the
-  discard (`EffectQueries.triggers_on_discard_from_hand`, the engine's gate;
-  EBP03-067 Monster X): it discards that one
+  the bot declines, unless a valid card would play itself into an empty zone
+  (EBP03-067 Monster X): it discards that one
   (`BotSelections.pick_triggering_discard`), never a combo-reserved card or
-  the last 2-step one. `on_hand_card_discarded` watchers don't count: that
-  they trigger doesn't say they do something (EBP03-015's Rage -1).
+  the last 2-step one. That takes the `plays_from_discard` tag, the engine's
+  gate (`EffectQueries.triggers_on_discard_from_hand`) and an empty zone among
+  `legal_play_zones`; any other payoff of a discard, `on_hand_card_discarded`
+  watchers included, counts as none. When a card asks for the zone to play
+  itself into, the bot takes an empty one if there is one
+  (`BotZonePicker.prefer_empty_for_self_play`).
 
 Card-play and rank-up scoring share one activation check
 (`BotScoring._unfulfilled_trigger_penalty`, config `use_activation_check`):

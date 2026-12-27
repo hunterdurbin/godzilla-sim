@@ -897,8 +897,8 @@ func bot_wants_hand_card(_owner: PlayerState, _opponent: PlayerState, _card: Dic
 	## (`select_hand_card` with allow_skip; `_card` and `_effect_handler` as
 	## in get_bot_choice), e.g. EBP03-034's "You may discard 1 strategy card".
 	## Answer only the card's own prompt (match `_prompt`). true: the bot
-	## picks as usual. false: it declines, unless a card it may discard has
-	## an ability of its own that the discard triggers
+	## picks as usual. false: it declines, unless a card it may discard would
+	## play itself into an empty zone
 	## (BotSelections.pick_triggering_discard) — so not for `take_hand_card`
 	## or `choose_hand_card`, which discard nothing.
 	return true

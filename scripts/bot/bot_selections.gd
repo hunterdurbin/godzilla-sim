@@ -16,14 +16,12 @@ func _init(bot) -> void:
 
 func pick_triggering_discard(valid_indices: Array[int]) -> int:
 	## The answer to an optional discard the bot won't pay for
-	## (BotPlayer.declines_hand_card): the best-valued card whose own ability
-	## triggers when the bot's effect discards it now (EBP03-067 Monster X
-	## plays itself), or -1 to decline. Never a card the combo plan reserves
-	## or the last 2-step invasion card.
+	## (BotPlayer.declines_hand_card): the best-valued card the bot gains by
+	## discarding (_plays_itself_when_discarded), or -1 to decline. Never a
+	## card the combo plan reserves or the last 2-step invasion card.
 	var player := _bot.game_state.players[_bot.bot_player_id]
 	var candidates: Array[int] = valid_indices.filter(func(idx: int) -> bool:
-		return _bot.effect_handler.queries.triggers_on_discard_from_hand(
-				_bot.bot_player_id, player.hand[idx], _bot.bot_player_id))
+		return _plays_itself_when_discarded(player, player.hand[idx]))
 	if candidates.is_empty():
 		return -1
 	_bot._active_combo_plan = {} # Recompute: the hand may have changed
@@ -38,6 +36,19 @@ func pick_triggering_discard(valid_indices: Array[int]) -> int:
 			best_idx = idx
 			best_val = val
 	return best_idx
+
+
+func _plays_itself_when_discarded(player: PlayerState, card: Dictionary) -> bool:
+	## Whether the bot's own effect discarding hand card `card` now gets it
+	## into an empty zone (EBP03-067 Monster X): its discard ability triggers,
+	## it is one that plays from the discard pile ("plays_from_discard"), and
+	## a zone it may enter is empty. With none the card would be lost, or
+	## overload one of the bot's own. Any other payoff counts as no gain.
+	var handler: EffectHandler = _bot.effect_handler
+	var effect := handler.get_effect(card)
+	return effect != null and "plays_from_discard" in effect.get_bot_tags() \
+			and handler.queries.triggers_on_discard_from_hand(player.player_id, card, player.player_id) \
+			and handler.legal_play_zones(player.player_id, card).any(player.is_zone_empty)
 
 
 func _pick_discard_indices(player: PlayerState, count: int) -> Array[int]:

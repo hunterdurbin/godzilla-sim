@@ -16,6 +16,7 @@ const JET_JAGUAR_034 := "EBP03-034" # discard a strategy: opponent Rage -1
 const GODZILLA_042 := "EBP01-042" # discard any card: opponent Rage -1
 const MONSTER_X := "EBP03-067" # <Your Turn> discarded from hand with 2+ colors: play it
 const RODAN_046 := "EBP04-046" # discarded by the opponent's effect: play it
+const BIOLLANTE_066 := "EBP01-066" # discarded by the opponent's effect: Rage +2
 ## Card id → the Rage its discard takes.
 const DISCARD_REDUCERS := {
 	"EBP01-042": 1, # Godzilla(2000): 5+ monsters in discard, any card
@@ -61,8 +62,8 @@ func _bot_with(card_id: String, opponent_opts: Dictionary) -> BotPlayer:
 
 
 func _card_in_play(bot: BotPlayer) -> Dictionary:
-	var battle := _me(bot).get_zone_top_card(4)
-	return _me(bot).current_monster if battle.is_empty() else battle
+	var monster := _me(bot).current_monster
+	return monster if CardUtils.base_id(monster) in DISCARD_REDUCERS else _me(bot).get_zone_top_card(4)
 
 
 ## Rebuilds the bot's engine over `input`: the effect modules keep the input
@@ -80,6 +81,7 @@ func _answer_live(bot: BotPlayer) -> void:
 	bot.player_input = input
 	_ask_through(bot, input)
 	input.hand_card_selection_requested.connect(bot._on_hand_card_selection_requested)
+	input.zone_target_requested.connect(bot._on_zone_target_requested)
 
 
 ## Prompts answered as in a KAIJU rollout.
@@ -268,6 +270,89 @@ func test_discards_the_triggering_card_over_a_higher_valued_one() -> void:
 
 func test_keeps_a_card_that_triggers_only_on_the_opponents_effect() -> void:
 	await _assert_hand_after(GODZILLA_042, [Real.instance(RODAN_046)], 2, [RODAN_046])
+
+
+func test_keeps_a_strategy_card_that_gains_rage_only_on_the_opponents_effect() -> void:
+	for card_id: String in DISCARD_REDUCERS:
+		if card_id == "EBP02-042": # takes King Ghidorah / Megalon cards only
+			continue
+		await _assert_hand_after(card_id, [Real.instance(BIOLLANTE_066)], 2, [BIOLLANTE_066])
+
+
+## Every zone of the bot's but its monster's and `open` (0-7) holds a battle card.
+func _fill_zones(bot: BotPlayer, open: Array[int] = []) -> void:
+	for z in range(8):
+		if z not in open and z != _me(bot).monster_zone - 1 and _me(bot).is_zone_empty(z):
+			_me(bot).push_zone_card(z, Cards.battle(1, 1000, "FILL-%d" % z))
+
+
+func _zone_ids(bot: BotPlayer) -> Array:
+	return range(8).map(func(z: int) -> String: return CardUtils.base_id(_me(bot).get_zone_top_card(z)))
+
+
+func test_keeps_a_card_that_would_overload_one_of_its_own() -> void:
+	# Every legal zone is occupied: the mandatory play costs a card in play.
+	for live: bool in [true, false]:
+		var bot := _bot_holding(GODZILLA_042, [Real.instance(MONSTER_X)], 2)
+		_fill_zones(bot)
+		var zones_before := _zone_ids(bot)
+		_answer(bot, live)
+		await _resolve_enter(bot)
+		assert_array(_hand_ids(bot)).is_equal([MONSTER_X])
+		assert_array(_zone_ids(bot)).is_equal(zones_before)
+
+
+## Opponent monster: the bot cannot play battle cards in `zones` (EBP02-055
+## style).
+class BlocksZones extends CardEffect:
+	var zones: Array[int] = []
+
+	func get_blocked_opponent_zones(_ctx: EffectContext) -> Array[int]:
+		return zones
+
+
+func _block(bot: BotPlayer, zones: Array[int]) -> void:
+	var blocker := Cards.monster(1)
+	blocker["effect_script"] = "test://blocks_zones"
+	var effect := BlocksZones.new()
+	effect.zones = zones
+	bot.effect_handler.registry.register_for_test("test://blocks_zones", effect, ["get_blocked_opponent_zones"])
+	_opp(bot).current_monster = blocker
+
+
+func test_keeps_a_card_that_no_zone_can_take() -> void:
+	# Q269 (EBP02-055): a card that cannot be played stays in the discard pile.
+	for live: bool in [true, false]:
+		var bot := _bot_holding(GODZILLA_042, [Real.instance(MONSTER_X)], 2)
+		_answer(bot, live)
+		_block(bot, [0, 1, 2, 3, 4, 5, 6, 7])
+		await _resolve_enter(bot)
+		assert_array(_hand_ids(bot)).is_equal([MONSTER_X])
+
+
+func test_an_empty_zone_the_card_may_not_enter_does_not_count() -> void:
+	for live: bool in [true, false]:
+		var bot := _bot_holding(GODZILLA_042, [Real.instance(MONSTER_X)], 2)
+		_fill_zones(bot, [2])
+		_answer(bot, live)
+		_block(bot, [2])
+		await _resolve_enter(bot)
+		assert_array(_hand_ids(bot)).is_equal([MONSTER_X])
+
+
+func test_the_card_goes_to_the_one_empty_zone() -> void:
+	for live: bool in [true, false]:
+		for open in range(8):
+			if open in [1, 6, 7]: # the bot's monster zone; the two colors
+				continue
+			var bot := _bot_holding(GODZILLA_042, [Real.instance(MONSTER_X)], 2)
+			_fill_zones(bot, [open])
+			var want := _zone_ids(bot)
+			want[open] = MONSTER_X
+			_answer(bot, live)
+			await _resolve_enter(bot)
+			assert_array(_zone_ids(bot)).override_failure_message("zone %d empty, %s: %s"
+					% [open + 1, "live" if live else "rollout", _zone_ids(bot)]).is_equal(want)
 
 
 func test_offers_only_the_cards_the_prompt_accepts() -> void:
