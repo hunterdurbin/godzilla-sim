@@ -5,20 +5,11 @@ extends RefCounted
 ## covers it headlessly (same pattern as DeckBuilderPadHints).
 
 
-## ctx: {"overlay": "zoom"|"gallery"|"", "area": "card"|"slider"|"chrome"} —
-## an open overlay wins over the focus area (the hint row floats above both
-## overlays, so it must describe the topmost surface).
+## ctx: {"area": "card"|"slider"|"chrome"}, where the pad focus is. An open
+## overlay shows its own hints, so this has none for it.
 ## Returns [{action, text_key, action2?}]; the caller tr()s text_key into the
 ## pre-translated "text" OverlayHintRow.set_hints expects.
 static func compute(ctx: Dictionary) -> Array[Dictionary]:
-	match String(ctx.get("overlay", "")):
-		"zoom":
-			return [{"action": &"pad_cancel", "text_key": "STR_GB_HINT_CLOSE"}]
-		"gallery":
-			return [
-				{"action": &"pad_inspect", "text_key": "STR_GB_HINT_INSPECT"},
-				{"action": &"pad_cancel", "text_key": "STR_GB_HINT_CLOSE"},
-			]
 	var hints: Array[Dictionary] = []
 	match String(ctx.get("area", "chrome")):
 		"card":
