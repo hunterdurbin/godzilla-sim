@@ -10,6 +10,7 @@ extends GdUnitTestSuite
 
 
 const SessionTree := preload("res://tests/fixtures/session_tree.gd")
+const Decks := preload("res://tests/fixtures/deck_payloads.gd")
 
 var _tree: SessionTree
 var _session: GameSession
@@ -73,6 +74,32 @@ func test_an_illegal_deck_is_rejected_and_marks_no_want() -> void:
 	assert_int(_agreed).is_equal(0)
 
 
+## The same check as before a first match (DeckCheck;
+## hunterdurbin/godzilla-sim-issue-tracker#383).
+func test_a_malformed_or_miscounted_deck_is_refused() -> void:
+	_host.concede(0)
+
+	for payload: Dictionary in [{}, {"monster": 3, "main": "x"}, {"monster": [1], "main": [null]},
+			Decks.with_quantity("4"), Decks.with_quantity(0), Decks.split(10, -6)]:
+		_host.rematch_with_deck(1, payload)
+
+	assert_array(_deck_changes).is_empty()
+	_host.rematch_requested(0)
+	assert_int(_agreed).is_equal(0)
+
+
+## The deck as JSON sends it (4.0 for 4) reaches the board in whole numbers.
+func test_a_deck_from_the_wire_is_taken_in_whole_numbers() -> void:
+	_host.concede(0)
+	var taken: Array = []
+	_host.rematch_deck_changed.connect(func(_seat: int, _deck_name: String, _monster: Array, main: Array) -> void:
+		taken.append_array(main))
+
+	_host.rematch_with_deck(1, Decks.over_the_wire(_legal_deck_payload()))
+
+	assert_array(taken).is_equal(_legal_deck_payload()["main"])
+
+
 func test_a_decline_resets_the_negotiation() -> void:
 	_host.concede(0)
 	_host.rematch_requested(1)
@@ -101,14 +128,6 @@ func test_request_without_a_turn_manager_changes_nothing() -> void:
 	assert_int(_agreed).is_equal(0)
 
 
-## A legal deck (a 50-card sim deck), as the rematch RPC carries it.
+## A legal deck, as the rematch RPC carries it.
 func _legal_deck_payload() -> Dictionary:
-	var payload := {"deck_name": "Blue Mech", "monster": [], "main": []}
-	var section := ""
-	for line in FileAccess.get_file_as_string("res://tests/sim/decks/blue_mech_03.deck").split("\n"):
-		line = line.strip_edges()
-		if line.begins_with("["):
-			section = "monster" if line == "[monster deck]" else "main"
-		elif not line.is_empty():
-			payload[section].append({"card_number": line.get_slice(" ", 1), "quantity": int(line.get_slice(" ", 0))})
-	return payload
+	return Decks.legal("Blue Mech")
