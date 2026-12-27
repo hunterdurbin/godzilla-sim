@@ -746,6 +746,7 @@ func _rpc_submit_action(action_type: int, params_json: String) -> void:
 	if not params_json.is_empty():
 		var parsed: Variant = JSON.parse_string(params_json)
 		if not parsed is Dictionary:
+			push_warning("[Sync] Rejected action %d: its params aren't a JSON object" % action_type)
 			return
 		params = parsed
 		# JSON parses ints as floats — convert known fields

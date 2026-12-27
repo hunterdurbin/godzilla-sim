@@ -110,7 +110,7 @@ func _submit(action: CardEnums.ActionType, params: Dictionary = {}) -> void:
 	_sync._rpc_submit_action(action, JSON.stringify(params) if not params.is_empty() else "")
 
 
-func _submit_refused(action: CardEnums.ActionType, warning: Variant, params: Dictionary = {}) -> void:
+func _submit_refused(action: CardEnums.ActionType, warning: String, params: Dictionary = {}) -> void:
 	assert_error(func() -> void: _submit(action, params)).is_push_warning(warning)
 
 
@@ -219,11 +219,23 @@ func test_another_seats_action_is_refused() -> void:
 
 
 func test_an_invalid_action_keeps_the_action_prompt() -> void:
-	_submit_refused(PLAY_BATTLE, any(), {"hand_index": 99, "zone_index": 42})
+	_submit_refused(PLAY_BATTLE,
+			"[Sync] Rejected invalid action %d from player 0 (params={\"hand_index\":99,\"zone_index\":42})" % PLAY_BATTLE,
+			{"hand_index": 99, "zone_index": 42})
 	assert_str(_kind()).is_equal("action_context")
 
 	_submit(PASS)
 	assert_str(_kind()).is_equal("confirmation")
+
+
+func test_an_action_whose_params_are_no_json_object_keeps_the_action_prompt() -> void:
+	assert_error(func() -> void: _sync._rpc_submit_action(GAIN_RAGE, "[0]")) \
+			.is_push_warning("[Sync] Rejected action %d: its params aren't a JSON object" % GAIN_RAGE)
+	assert_str(_kind()).is_equal("action_context")
+
+	_submit(GAIN_RAGE, {"hand_index": 0})
+	assert_str(_kind()).is_equal("action_context")
+	assert_int(_tm.flow_state).is_equal(AWAITING)
 
 
 ## A resync while the engine resolves the last action offers the actions
@@ -231,7 +243,7 @@ func test_an_invalid_action_keeps_the_action_prompt() -> void:
 func test_an_action_the_engine_does_not_await_yet_keeps_the_action_prompt() -> void:
 	_tm.flow_state = TurnManager.FlowState.PROCESSING_ACTION
 
-	_submit_refused(PASS, any())
+	_submit_refused(PASS, "[Sync] Rejected action %d: the engine awaits none" % PASS)
 	assert_str(_kind()).is_equal("action_context")
 
 	_tm.flow_state = AWAITING
