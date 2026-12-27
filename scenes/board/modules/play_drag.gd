@@ -8,7 +8,7 @@ extends Node
 ## light, the snap preview over them, and the PLAY a drop makes. That PLAY is
 ## the one a click makes (ADR 0009), submitted through BoardInputRouter, and
 ## a drag starts, and plays, only while a click could play the card
-## (`SelectionController.awaits_action`). The hand fan's reorder, which goes
+## (`ActionOffers.awaits_action`). The hand fan's reorder, which goes
 ## on under every drag, is CardManager's.
 ##
 ## What the card can do comes from HandPlays, as the hand hints' does. The
@@ -75,7 +75,7 @@ func _on_match_reset() -> void:
 ## with no action and no prompt, source `drag`), or null when the board
 ## offers no drag play now — the card then only reorders the fan.
 func pickup_intent(hand: CardManager, card: Control) -> BoardIntent:
-	if not _board.selection.awaits_action():
+	if not _board.action_offers.awaits_action():
 		return null
 	var seat := _match.current_seat()
 	var card_data: Dictionary = card.card_data if "card_data" in card else {}
@@ -107,7 +107,7 @@ func begin(pickup: BoardIntent) -> void:
 		pboard.highlight_rage_zone(true)
 	if current.offers_invade:
 		pboard.highlight_discard_zone(true)
-	_board.selection.collapse_hand_for_placement(_match.current_seat())
+	_board.action_offers.collapse_hand_for_placement(_match.current_seat())
 
 
 ## The snap preview, once a frame (GameBoard._process, which skips it under
@@ -144,7 +144,7 @@ func drop(card: Control, drop_position: Vector2) -> void:
 		if play.zone >= 0 or play.action == CardEnums.ActionType.PLAY_MONSTER:
 			card.is_locked_in_zone = true
 	current = null
-	_board.selection.restore_hands()
+	_board.action_offers.restore_hands()
 	if play and not _board.input_router.submit(play):
 		# Refused: the hand fan takes the card back.
 		pboard.hand_manager.drop_handled = false
@@ -157,7 +157,7 @@ func drop(card: Control, drop_position: Vector2) -> void:
 ## zone; null for none, once the card has left the turn seat's hand, or
 ## once the board awaits no action (locked since the pickup).
 func _play_at(point: Vector2) -> BoardIntent:
-	if current == null or not _board.selection.awaits_action() \
+	if current == null or not _board.action_offers.awaits_action() \
 			or HandPlays.hand_index(_match, current.card_id()) < 0:
 		return null
 	var pboard := _turn_board()

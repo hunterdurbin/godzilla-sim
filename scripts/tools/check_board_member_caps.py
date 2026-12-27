@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""SelectionController and the board modules split out of it or of MobileLayout
+r"""ActionOffers and the board modules split out of it or of MobileLayout
 touch few GameBoard members.
 
 Moving code out of a module without cutting its dependence on the board only
@@ -28,7 +28,7 @@ Refused, since each would reach board members the count cannot see:
     MobileLayout`) or `find_parent(`, `_layout.get_parent()`, or another
     object's `_board` (`x._board`).
 Deliberate gap: a board widget got through another module's public member
-(`_board.selection.btn_confirm`) counts only that module; review catches it.
+(`_board.action_offers.btn_confirm`) counts only that module; review catches it.
 
 Built-in pattern self-test.
 
@@ -44,7 +44,7 @@ from gd_ratchet import ROOT, blank_strings_and_comments, indexed_statements
 CAPS = {
     "scenes/board/modules/play_drag.gd": 5,
     "scenes/board/modules/card_previews.gd": 5,
-    "scenes/board/modules/selection_controller.gd": 25,
+    "scenes/board/modules/action_offers.gd": 25,
     "scenes/board/modules/mobile_chat_bar.gd": 2,
     "scenes/board/modules/mobile_fab.gd": 9,
     "scenes/board/modules/mobile_safe_area.gd": 1,

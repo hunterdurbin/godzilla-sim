@@ -47,7 +47,7 @@ func _init(player_id: int, begun: CardEnums.ActionType, hand_indices: Array) -> 
 ## Whether picking `card_id` for `action` gets through the policy: its
 ## PICK_HAND_CARD and, when the pick plays at once, the PLAY it makes. The
 ## board's hovered-card play hints and the pad's play ask it too
-## (SelectionController).
+## (ActionOffers).
 static func offers_pick(ctx: AskContext, player_id: int, card_id: String,
 		picked_for: CardEnums.ActionType) -> bool:
 	if not ctx.allows(_pick(player_id, card_id, picked_for, BoardIntent.PROBE)):

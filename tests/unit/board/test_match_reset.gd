@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 ## (hunterdurbin/godzilla-sim-issue-tracker#276): the reset is
 ## `session.reset_match()`, emitted here on a stub GameBoard holding the
 ## session (SessionTree, with this suite's StubBoard), with the module under
-## test as its child. SelectionController and
+## test as its child. ActionOffers and
 ## TurnTrackerModule need the real board's nodes: GamepadBoardNavTest's
 ## rematch leg checks them, with every module, on the real GameBoard.
 

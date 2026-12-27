@@ -6,7 +6,7 @@ extends Node
 ## "+" bottom right that fans out the five play buttons over a dimmed board,
 ## with End Main, Confirm and Cancel as pills above it. The buttons are the
 ## board's own, moved here from the desktop action panel: their enables stay
-## SelectionController's and BoardAsks', and a press goes through
+## ActionOffers' and BoardAsks', and a press goes through
 ## BoardInputRouter as on desktop.
 ##
 ## Built by MobileLayout, which its controls sit under (`_layout.add_child`:

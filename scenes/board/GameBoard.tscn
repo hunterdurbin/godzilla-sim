@@ -20,7 +20,7 @@
 [ext_resource type="PackedScene" path="res://scenes/board/overlays/ZoneStackViewOverlay.tscn" id="18_zso"]
 [ext_resource type="PackedScene" path="res://scenes/board/overlays/CardZoomOverlay.tscn" id="19_czo"]
 [ext_resource type="Script" uid="uid://lbmxyv1flokw" path="res://scenes/board/modules/hand_controller.gd" id="20_hc"]
-[ext_resource type="Script" uid="uid://r7kjd0dv8qgh" path="res://scenes/board/modules/selection_controller.gd" id="21_sc"]
+[ext_resource type="Script" uid="uid://r7kjd0dv8qgh" path="res://scenes/board/modules/action_offers.gd" id="21_sc"]
 [ext_resource type="Script" uid="uid://bmy1ysedr4lmp" path="res://scenes/board/modules/mobile_layout.gd" id="22_ml"]
 [ext_resource type="Script" uid="uid://d047hsehjghwy" path="res://scenes/board/modules/mobile_safe_area.gd" id="m_mobilesafearea"]
 [ext_resource type="Script" uid="uid://bi3qa4sm3llse" path="res://scenes/board/modules/mobile_fab.gd" id="m_mobilefab"]
@@ -110,7 +110,7 @@ script = ExtResource("20_hc")
 [node name="BoardInputRouter" type="Node" parent="." unique_id=1782204417]
 script = ExtResource("m_boardinputrouter")
 
-[node name="SelectionController" type="Node" parent="." unique_id=1459441535]
+[node name="ActionOffers" type="Node" parent="." unique_id=1459441535]
 script = ExtResource("21_sc")
 
 [node name="PlayDrag" type="Node" parent="." unique_id=1367036701]

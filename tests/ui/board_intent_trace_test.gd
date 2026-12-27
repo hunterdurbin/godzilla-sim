@@ -85,7 +85,7 @@ class RecordingPolicy extends IntentPolicy:
 
 const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 var _board: Node
-var _sel: SelectionController
+var _offers: ActionOffers
 var _nav: GamepadBoardNav
 var _tm: TurnManager
 var _ed: BoardEditor
@@ -194,7 +194,7 @@ func _ready() -> void:
 	get_tree().root.add_child(_board)
 	await _tick(30)
 	_tm = _board.session.turn_manager
-	_sel = _board.get_node("SelectionController")
+	_offers = _board.get_node("ActionOffers")
 	_nav = _board.get_node("GamepadBoardNav")
 	_ed = BoardEditor.new(_tm)
 	var router: BoardInputRouter = _board.get_node_or_null("BoardInputRouter")
@@ -490,7 +490,7 @@ func _ready() -> void:
 
 	# --- Pass confirmation: End Main, Esc backs out; pad A on End Main,
 	# then Confirm passes ---
-	_board.selection.update_action_buttons(_tm.rules_engine.get_valid_actions(_tm.game_state))
+	_board.action_offers.update_action_buttons(_tm.rules_engine.get_valid_actions(_tm.game_state))
 	_board.turn_tracker.player_settings[0]["confirm_main_phase_pass"] = true
 	await _tick(2)
 	_board.btn_end_main.pressed.emit()

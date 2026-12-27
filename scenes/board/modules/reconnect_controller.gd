@@ -178,7 +178,7 @@ func _build_overlay() -> void:
 ## Locks the action buttons; after a normal game end, also hides Rematch and
 ## its deck select (no one left to rematch). True when the game was over.
 func _lock_board() -> bool:
-	_board.selection.disable_action_buttons()
+	_board.action_offers.disable_action_buttons()
 	if not _board.end_game_panel.visible:
 		return false
 	_board.end_game.withdraw_rematch()

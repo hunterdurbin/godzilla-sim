@@ -81,7 +81,7 @@ func test_deck_discard_monster_deck_options() -> void:
 # --- Arming slots so EMPTY slots emit clicks while placing ---
 # Slot only emits slot_clicked when it holds a card or in_selection_mode is
 # set (slot.gd _on_gui_input) — the editor must arm slots like the
-# SelectionController does, or placing onto empty zones silently no-ops.
+# ActionOffers does, or placing onto empty zones silently no-ops.
 
 const SLOT_SCENE := preload("res://scenes/slots/Slot.tscn")
 
