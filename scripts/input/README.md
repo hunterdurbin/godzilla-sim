@@ -70,8 +70,10 @@ Related pieces elsewhere:
   PopupPanel sub-views (replay/save/log lists, hosting lobby, confirm/label/
   player-choice dialogs) are pad-navigable: each popup passes a provider to
   `register_modal` (lists land on the first row's info button, confirms on
-  Cancel), `_wire_list_pad` re-meshes the dynamic rows after every rebuild
-  (with (row, col) pad-cursor restore and scroll follow-focus), and
+  Cancel), `PadRowList` (`scenes/menus/pad_row_list.gd`) re-meshes the rows
+  of every list after each rebuild (with (row, col) pad-cursor restore and
+  scroll follow-focus), `SavedMatchList` wires the replay and save lists and
+  their dialogs with it, and
   `GamepadHelper.wire_pad_close` gives every popup the leading-pad_cancel
   B-close — with real teardown where Cancel has one (hosting lobby
   disconnects, log list frees). Regression test:

@@ -6,7 +6,7 @@
 | `MainMenu.tscn` | Hub: deck pickers + Solo v Self / Solo v Bot / All Together / LAN / Online / Deck Builder / Tutorial / Extras / Options |
 | `AllTogetherSetup.tscn` | Local All Together table: you + 2–3 bots in the order added, a deck and difficulty per bot, the format → GameBoard (`LocalTableSetup` on `NetworkManager.local_table`; hidden on mobile) |
 | `Options.tscn` | Settings UI over `GameSettings` (locale change reloads via LoadingScreen) |
-| `Extras.tscn` | Replays, saves, artwork download, links → ReplayViewer |
+| `Extras.tscn` | Watch replays (→ ReplayViewer), load a save (→ GameBoard), host a save online, read game logs |
 
 ## Screen flow (via `NetworkManager.change_scene`)
 
@@ -23,6 +23,21 @@ LoadingScreen ─→ MainMenu ─┬─ solo/bot ────────→ sce
 ```
 
 Deck pickers embed `scenes/deck_builder/DeckSelect.tscn`.
+
+## Extras lists
+
+The replay, save and online save lists are one popup, `SavedMatchList`.
+`extras.gd` tells it what to list (a `SavedMatchKind`) and what choosing a
+row does (a Callable), and opens it in `_show_saved_matches`.
+
+| File | Role |
+|---|---|
+| `saved_match_kind.gd` | `SavedMatchKind`: titles, which entries get a row, the count and row text, and the `Store` of file operations. `replays()`, `saves()`, `saves_to_host()` (no store: chosen from, not managed; leaves All Together saves out). Pure: tested in `tests/unit/menus/test_saved_match_kind.gd` |
+| `saved_match_list.gd` | `SavedMatchList`: the popup, filters, favorites, labels, delete and their dialogs. `new(kind, choose)`, `open(entries)`, signal `emptied` |
+| `pad_row_list.gd` | `PadRowList`: a popup's scrolling rows with their pad mesh, landing and cursor restore. `new(toolbar, cancel, landing_column)`, `set_rows(rows)`, `landing()`. The game log list uses it too |
+
+To add a list of saved matches, add a `SavedMatchKind` constructor; a
+difference between lists is data there, not a branch in the popup.
 
 ## Gamepad
 
