@@ -55,8 +55,8 @@ class RecordingHost extends HostBoard:
 	func receive_chat(sender_player_id: int, text: String) -> void:
 		calls.append(["chat", sender_player_id, text])
 
-	func replays_received(sender_player_id: int) -> void:
-		calls.append(["replays_received", sender_player_id])
+	func replay_saved(sender_player_id: int) -> void:
+		calls.append(["replay_saved", sender_player_id])
 
 
 ## A sync whose RPC sender is set by the test (no SceneMultiplayer here).
@@ -221,15 +221,15 @@ func test_claim_win_asks_the_host_board_by_seat_and_ends_the_game() -> void:
 	session.turn_manager.teardown()
 
 
-## The client's receipt for the replays reaches the host with its seat; a
+## The client's receipt for a replay reaches the host with its seat; a
 ## seatless sender's, or one that lands on a client, is dropped
 ## (hunterdurbin/godzilla-sim-issue-tracker#378).
 func test_the_replay_receipt_reaches_the_host_with_the_senders_seat() -> void:
-	_sync._rpc_replays_received()
+	_sync._rpc_replay_saved()
 	_as_host()
-	_sync._rpc_replays_received()
+	_sync._rpc_replay_saved()
 	_sync.sender_peer = 99
-	_sync._rpc_replays_received()
+	_sync._rpc_replay_saved()
 
-	assert_array(_host.calls).contains_exactly([["replays_received", CLIENT_SEAT]])
+	assert_array(_host.calls).contains_exactly([["replay_saved", CLIENT_SEAT]])
 	assert_array(_client.calls).is_empty()

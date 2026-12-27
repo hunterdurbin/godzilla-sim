@@ -493,7 +493,7 @@ func has_held_replays() -> bool:
 
 
 ## Host -> every peer: every held replay, oldest first, each once, then
-## _rpc_replays_sent, which the client answers with _rpc_replays_received.
+## _rpc_replays_sent. The client answers each replay with _rpc_replay_saved.
 ## For when the match is really over, with no rematch to follow. With
 ## nothing held only the closing message goes out, so a client waiting to
 ## leave can. Returns how many replays went out.
@@ -1427,13 +1427,13 @@ func _rpc_replays_sent() -> void:
 	client_board.replays_sent()
 
 
-## Client -> Host: the client has the replays, so the host may close the
-## connection.
+## Client -> Host: the client has one more of the replays (one for each
+## _rpc_receive_replay); after the last the host may close the connection.
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_replays_received() -> void:
-	RpcLogger.log_receive("replays_received", 0)
+func _rpc_replay_saved() -> void:
+	RpcLogger.log_receive("replay_saved", 0)
 	if not net.is_host():
 		return
 	var seat := _sender_seat()
 	if seat >= 0:
-		host_board.replays_received(seat)
+		host_board.replay_saved(seat)

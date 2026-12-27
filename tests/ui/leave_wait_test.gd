@@ -4,10 +4,13 @@ extends Node
 ## (hunterdurbin/godzilla-sim-issue-tracker#378): a LAN host whose client is
 ## a bare ENet peer that never confirms. While the replay is on its way the
 ## button is disabled and says so, keeps the pad's focus, and a second press,
-## Escape and pad B are harmless; the receipt, or the cap when none comes,
+## Escape and pad B are harmless; the receipt, or 2 s without one,
 ## leads to the main menu.
 ## After the match on the desktop layout (no receipt, then a receipt), then
-## mid-match on both layouts.
+## mid-match on both layouts. Three replays confirmed 1.5 s apart keep the
+## wait going. Then a match that ends before the first player
+## is chosen (the client concedes, the client drops, this player leaves): the
+## choice goes from the board and a late press starts nothing.
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> LeaveWaitTest
@@ -69,10 +72,17 @@ func _ready() -> void:
 		if error.is_empty():
 			error = await _leave_once(confirmed)
 	if error.is_empty():
+		error = await _leave_while_replays_get_across()
+	if error.is_empty():
 		error = await _leave_mid_match()
 	GameSettings.use_mobile_layout = true
 	if error.is_empty():
 		error = await _leave_from_the_mobile_menu()
+	for mobile: bool in [false, true]:
+		GameSettings.use_mobile_layout = mobile
+		for ending: String in ["the client conceding", "the client dropping", "this player leaving"]:
+			if error.is_empty():
+				error = await _end_during_the_choice(ending)
 	SettingsOverride.restore(settings)
 
 	if error.is_empty():
@@ -83,8 +93,9 @@ func _ready() -> void:
 		AppQuit.quit(get_tree(), 1)
 
 
-## A LAN host's GameBoard with a client that reads and never answers.
-func _open_board() -> String:
+## A LAN host's GameBoard with a client that reads and never answers, past
+## the coin flip unless `at_the_choice`.
+func _open_board(at_the_choice: bool = false) -> String:
 	if get_tree().current_scene != null:
 		get_tree().current_scene.free()
 	if NetworkManager.host_game(PORT) != OK:
@@ -104,6 +115,8 @@ func _open_board() -> String:
 	get_tree().root.add_child(_board)
 	get_tree().current_scene = _board
 	await _tick(20)
+	if at_the_choice:
+		return ""
 	# Past the coin flip, whoever won it.
 	var host: MatchHost = _board.session.match_host
 	host.first_player_chosen(host.chooser(), 0)
@@ -151,7 +164,7 @@ func _leave_once(confirmed: bool) -> String:
 	_board.system_menu.on_main_menu_pressed()
 
 	if confirmed:
-		_board.end_game.on_replays_received()
+		_board.end_game.on_replay_saved()
 		await _tick(5)
 		if not _on_main_menu():
 			return "the receipt did not lead to the main menu"
@@ -161,7 +174,31 @@ func _leave_once(confirmed: bool) -> String:
 				return "no receipt, and still waiting after 4 s"
 			await _tick(1)
 		if Time.get_ticks_msec() - start < 1900:
-			return "left before the cap without a receipt"
+			return "left within 2 s without a receipt"
+	_close_client()
+	return ""
+
+
+## Three replays, one confirmed every 1.5 s: the wait outlasts 2 s as long as
+## they get across, and ends with the last.
+func _leave_while_replays_get_across() -> String:
+	var error := await _open_board()
+	if not error.is_empty():
+		return error
+	_board.end_game.concede(1)
+	await _tick(5)
+	var sync: MultiplayerSync = _board.session.get_node("MultiplayerSync")
+	for i in range(2):
+		sync.hold_replay(PackedByteArray([0]))
+	_board.system_menu.on_main_menu_pressed()
+	for i in range(3):
+		await get_tree().create_timer(1.5).timeout
+		if _on_main_menu():
+			return "left after %d of 3 replays" % i
+		_board.end_game.on_replay_saved()
+	await _tick(5)
+	if not _on_main_menu():
+		return "the last receipt did not lead to the main menu"
 	_close_client()
 	return ""
 
@@ -179,7 +216,7 @@ func _leave_mid_match() -> String:
 			return "mid-match, %s does not say it is saving: '%s'" % [button.name, button.text]
 	if get_viewport().gui_get_focus_owner() != _board.btn_end_menu:
 		return "mid-match, the pad has no focus: %s" % str(get_viewport().gui_get_focus_owner())
-	_board.end_game.on_replays_received()
+	_board.end_game.on_replay_saved()
 	await _tick(5)
 	if not _on_main_menu():
 		return "mid-match, the receipt did not lead to the main menu"
@@ -206,9 +243,61 @@ func _leave_from_the_mobile_menu() -> String:
 		return "the mobile menu does not say it is saving: '%s'" % item.text
 	if not _board.session.is_match_over():
 		return "leaving mid-match did not end the match"
-	_board.end_game.on_replays_received()
+	_board.end_game.on_replay_saved()
 	await _tick(5)
 	if not _on_main_menu():
 		return "the receipt did not lead from the mobile menu to the main menu"
 	_close_client()
 	return ""
+
+
+## The match ends while this player chooses who goes first.
+func _end_during_the_choice(ending: String) -> String:
+	var error := await _open_board(true)
+	if not error.is_empty():
+		return error
+	var host: MatchHost = _board.session.match_host
+	if host.chooser() != 0: # the client won the flip: offer it here instead
+		_board._first_player.finish()
+		await _tick(2)
+		host._chooser = 0
+		_board._first_player.start_choice(0)
+		await _tick(2)
+	var go_first: Button = _choice_container().get_child(0)
+	var decided: Array[int] = []
+	host.first_player_decided.connect(func(seat: int) -> void: decided.append(seat))
+	match ending:
+		"the client conceding":
+			host.concede(1)
+		"the client dropping":
+			_close_client()
+			var tries := 0
+			while not _board.end_game_panel.visible:
+				tries += 1
+				if tries > 600:
+					return "the drop never showed"
+				await _tick(1)
+		"this player leaving":
+			_board.system_menu.on_main_menu_pressed()
+	if is_instance_valid(go_first):
+		go_first.pressed.emit()
+	await _tick(5)
+	if not decided.is_empty() or host.chooser() >= 0:
+		return "%s during the choice: a press still starts the match" % ending
+	if _choice_container() != null or _board._first_player.choosing or _board.action_prompt_panel.visible:
+		return "%s during the choice: the choice is still up" % ending
+	if ending == "this player leaving":
+		_board.end_game.on_replay_saved()
+		await _tick(5)
+		if not _on_main_menu():
+			return "leaving during the choice did not reach the main menu"
+	if _client != null:
+		_close_client()
+	NetworkManager.disconnect_game() # the drop and the concession left it open
+	return ""
+
+
+## The go first / go second buttons, or null.
+func _choice_container() -> Node:
+	var container := _board.action_panel.get_node_or_null("FirstPlayerContainer")
+	return container if container != null else _board.get_node_or_null("FirstPlayerContainer")

@@ -10,7 +10,7 @@ const SessionTree := preload("res://tests/fixtures/session_tree.gd")
 const ClaimWin := preload("res://tests/unit/board/test_claim_win_rematch.gd")
 const REPLAY := "_rpc_receive_replay"
 const ALL_SENT := "_rpc_replays_sent"
-const RECEIVED := "_rpc_replays_received"
+const SAVED := "_rpc_replay_saved"
 
 
 ## Everything this peer sends, in order, as [method, args...].
@@ -56,6 +56,7 @@ var _host: MatchHost
 var _end_game: EndGameController
 var _reconnect: ReconnectController
 var _finished: int = 0
+var _progressed: int = 0
 var _saved_mode: NetworkManager.Mode
 var _saved_connected: bool
 
@@ -64,6 +65,7 @@ func before_test() -> void:
 	_saved_mode = NetworkManager.mode
 	_saved_connected = NetworkManager.opponent_connected
 	_finished = 0
+	_progressed = 0
 	_sync = WireSync.new()
 	var tree := SessionTree.new(self, false, HandoverBoard, _sync)
 	_board = tree.board
@@ -77,6 +79,7 @@ func before_test() -> void:
 	_end_game.rematch_deck_select = ClaimWin.StubDeckSelect.new()
 	_board.add_child(_end_game.rematch_deck_select)
 	_end_game.handover_finished.connect(func() -> void: _finished += 1)
+	_end_game.handover_progressed.connect(func() -> void: _progressed += 1)
 	_reconnect = ReconnectController.new()
 	_board.add_child(_reconnect)
 	_board.reconnect = _reconnect
@@ -134,6 +137,19 @@ func test_a_resync_after_the_end_sends_the_result_and_no_replay() -> void:
 	assert_array(_sync.names()).is_equal(["_rpc_receive_game_ended"])
 
 
+## A client back after the match ended at the coin flip gets the result, which
+## closes its choice, and no new offer.
+func test_a_resync_after_an_end_during_the_choice_sends_the_result_alone() -> void:
+	_host.begin()
+	_end_match()
+	_sync.sent.clear()
+
+	_sync.resync_client(2)
+
+	assert_int(_host.chooser()).is_equal(-1)
+	assert_array(_sync.names()).is_equal(["_rpc_receive_game_ended"])
+
+
 func test_a_rematch_sends_no_replay() -> void:
 	_end_match()
 	_host.rematch_requested(0)
@@ -188,6 +204,7 @@ func test_the_clients_saved_copy_loads() -> void:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 
 	_end_game.rpc_receive_replay(bytes)
+	_end_game._process(0.0)
 
 	var saved := ReplayData.load_from_file(path)
 	DirAccess.remove_absolute(path)
@@ -206,10 +223,28 @@ func test_the_leaving_host_waits_until_the_client_has_the_replays() -> void:
 	assert_int(_sync.replays().size()).is_equal(1)
 	assert_int(_finished).is_equal(0)
 
-	_end_game.on_replays_received()
+	_end_game.on_replay_saved()
 
 	assert_int(_finished).is_equal(1)
-	assert_bool(_end_game._receipt_due).is_false()
+	assert_bool(_end_game.start_handover()).is_false()
+
+
+## Each confirmation says the client is still there; the last one ends the
+## wait, and one too many does nothing.
+func test_the_leaving_host_waits_for_every_replay() -> void:
+	_end_match()
+	_next_match()
+	_end_match()
+	_end_game.start_handover()
+
+	_end_game.on_replay_saved()
+	assert_int(_progressed).is_equal(1)
+	assert_int(_finished).is_equal(0)
+
+	_end_game.on_replay_saved()
+	_end_game.on_replay_saved()
+	assert_int(_progressed).is_equal(2)
+	assert_int(_finished).is_equal(1)
 
 
 func test_the_client_dropping_ends_the_hosts_wait() -> void:
@@ -219,7 +254,7 @@ func test_the_client_dropping_ends_the_hosts_wait() -> void:
 	NetworkManager.player_disconnected.emit(2)
 
 	assert_int(_finished).is_equal(1)
-	assert_bool(_end_game._receipt_due).is_false()
+	assert_int(_end_game._receipts_due).is_equal(0)
 
 
 ## Both press at once: the replays go out once, the crossing decline is
@@ -231,7 +266,7 @@ func test_both_leaving_at_once_sends_each_replay_once() -> void:
 
 	assert_int(_sync.replays().size()).is_equal(1)
 	assert_str(_sync.names()[-1]).is_equal(ALL_SENT)
-	assert_bool(_end_game._receipt_due).is_true()
+	assert_int(_end_game._receipts_due).is_equal(1)
 
 
 func test_a_host_that_owes_nothing_leaves_at_once() -> void:
@@ -246,7 +281,7 @@ func test_a_host_that_owes_nothing_leaves_at_once() -> void:
 func test_the_host_leaves_at_once_when_the_client_already_has_them() -> void:
 	_end_match()
 	_host.rematch_declined(1)
-	_end_game.on_replays_received()
+	_end_game.on_replay_saved()
 
 	assert_bool(_end_game.start_handover()).is_false()
 
@@ -254,22 +289,26 @@ func test_the_host_leaves_at_once_when_the_client_already_has_them() -> void:
 ## AppQuit asks this every frame before it quits: the first ask sends.
 func test_a_closing_host_sends_once_and_stays_until_the_receipt() -> void:
 	_end_match()
+	_next_match()
+	_end_match()
 	_sync.sent.clear()
 
-	assert_bool(_end_game._is_owing_at_quit()).is_true()
-	assert_bool(_end_game._is_owing_at_quit()).is_true()
-	assert_array(_sync.names()).is_equal([REPLAY, ALL_SENT])
+	assert_int(_end_game._replays_owed_at_quit()).is_equal(2)
+	assert_int(_end_game._replays_owed_at_quit()).is_equal(2)
+	assert_array(_sync.names()).is_equal([REPLAY, REPLAY, ALL_SENT])
 
-	_end_game.on_replays_received()
-	assert_bool(_end_game._is_owing_at_quit()).is_false()
+	_end_game.on_replay_saved()
+	assert_int(_end_game._replays_owed_at_quit()).is_equal(1)
+	_end_game.on_replay_saved()
+	assert_int(_end_game._replays_owed_at_quit()).is_equal(0)
 
 
 func test_a_window_that_owes_nothing_closes_at_once() -> void:
-	assert_bool(_end_game._is_owing_at_quit()).is_false()
+	assert_int(_end_game._replays_owed_at_quit()).is_equal(0)
 
 	_end_match()
 	NetworkManager.mode = NetworkManager.Mode.CLIENT
-	assert_bool(_end_game._is_owing_at_quit()).is_false()
+	assert_int(_end_game._replays_owed_at_quit()).is_equal(0)
 
 
 # --- After the replays went out ---
@@ -324,18 +363,77 @@ func _as_client(mode: NetworkManager.Mode) -> void:
 	_sync.sent.clear()
 
 
-func test_a_leaving_client_waits_for_the_closing_message_and_confirms_it() -> void:
+func test_a_leaving_client_waits_for_the_closing_message() -> void:
 	for mode: NetworkManager.Mode in [NetworkManager.Mode.CLIENT, NetworkManager.Mode.ONLINE_CLIENT]:
 		_as_client(mode)
 		_finished = 0
-		_end_game._replays_arrived = false
+		_end_game._on_match_reset()
 
 		assert_bool(_end_game.start_handover()).is_true()
 		_end_game.rpc_replays_sent()
 
-		assert_array(_sync.names()).is_equal([RECEIVED])
 		assert_int(_finished).is_equal(1)
 		assert_bool(_end_game.start_handover()).is_false()
+
+
+## The client's saves, counted instead of written.
+class SavingEndGame extends ClaimWin.CountingEndGame:
+	var saved: Array[PackedByteArray] = []
+
+	func _save_replay(compressed: PackedByteArray) -> void:
+		saved.append(compressed)
+
+
+## A leaving client's module with two replays and the closing message in.
+func _receive_two() -> SavingEndGame:
+	_as_client(NetworkManager.Mode.CLIENT)
+	var client := SavingEndGame.new()
+	_board.add_child(client)
+	client.set_process(false) # each frame is driven here
+	client.handover_finished.connect(func() -> void: _finished += 1)
+	client.handover_progressed.connect(func() -> void: _progressed += 1)
+	client.rpc_receive_replay(PackedByteArray([1]))
+	client.rpc_receive_replay(PackedByteArray([2]))
+	client.rpc_replays_sent()
+	return client
+
+
+## One save a frame, each confirmed as it is done, so the host hears between
+## two saves; the wait ends with the last.
+func test_the_client_saves_one_replay_a_frame_and_confirms_each() -> void:
+	var client := _receive_two()
+	assert_int(_progressed).is_equal(2)
+	assert_bool(client.start_handover()).is_true()
+
+	client._process(0.0)
+	assert_array(client.saved).is_equal([PackedByteArray([1])])
+	assert_array(_sync.names()).is_equal([SAVED])
+	assert_int(_finished).is_equal(0)
+
+	client._process(0.0)
+	assert_array(client.saved).is_equal([PackedByteArray([1]), PackedByteArray([2])])
+	assert_array(_sync.names()).is_equal([SAVED, SAVED])
+	assert_int(_finished).is_equal(1)
+	assert_bool(client.start_handover()).is_false()
+
+
+func test_what_arrived_is_saved_when_the_host_is_gone() -> void:
+	var client := _receive_two()
+	NetworkManager.opponent_connected = false
+
+	NetworkManager.player_disconnected.emit(1)
+
+	assert_int(client.saved.size()).is_equal(2)
+	assert_array(_sync.names()).is_empty()
+
+
+func test_what_arrived_is_saved_when_the_board_goes() -> void:
+	var client := _receive_two()
+
+	_board.remove_child(client)
+
+	assert_int(client.saved.size()).is_equal(2)
+	client.free()
 
 
 func test_a_dedicated_servers_client_leaves_at_once() -> void:

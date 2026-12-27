@@ -137,7 +137,12 @@ MatchHost stays for the next start.
   Together the drawn one (AT-4.2.1;
   hunterdurbin/godzilla-sim-issue-tracker#269), Head-to-head with a remote
   seat the coin flip (its winner chooses), with a bot the human here
-  chooses, otherwise (hotseat) seat 0.
+  chooses, otherwise (hotseat) seat 0. A match that ends before that
+  choice (a player leaves) closes it: `call_off_start()`, on every game end
+  and, for an end the engine does not know of, from the board. A late answer
+  is dropped, a match over before `begin()` does not begin, and with no
+  `has_first_player()` no stats are reported (the report names the starting
+  player).
 - **Seat routing.** Each seat-addressed event goes by `table.kind(seat)`:
   REMOTE → `MultiplayerSync.send_to_seat(seat, _rpc_X, args)` (every peer of
   the seat in `net.peer_player_map`; none when it is disconnected, whose
@@ -156,9 +161,11 @@ MatchHost stays for the next start.
   (`EndGameController._hand_over_replays`). It closes the rematch first
   (`MatchHost.close_rematch`: no request counts, `reoffer_rematch` shows
   nothing, a resync adds the decline), and it ends with
-  `_rpc_replays_sent`, which the client answers with
-  `_rpc_replays_received`. The side that leaves (SystemMenuController, mid-match
-  too) stays connected until that message or 2 s; with nobody there, nothing
+  `_rpc_replays_sent`. The client saves one replay a frame and answers each
+  with `_rpc_replay_saved`. The side that leaves (SystemMenuController,
+  mid-match too; a closing host window through `AppQuit.finish_first`) stays
+  connected until the last one is across, or until none got across for
+  `EndGameController.HANDOVER_STALL_S` (2 s); with nobody there, nothing
   held or on the dedicated server it leaves at once. Two RPCs, because no
   transport says it for both sides: ENet's disconnect-when-sent helps only a
   LAN host, not the relay, and a leaving client has to hear that nothing

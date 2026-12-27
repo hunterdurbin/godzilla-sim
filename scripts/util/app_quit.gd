@@ -18,7 +18,7 @@ const MAX_WAIT_MS := 1000
 static var _quitting: bool = false
 static var _exit_code: int = 0
 static var _unfinished: Callable
-static var _unfinished_max_ms: int = 0
+static var _unfinished_stall_ms: int = 0
 
 
 ## Whether a quit has started: SfxManager and MusicManager start no new
@@ -28,13 +28,14 @@ static func is_quitting() -> bool:
 
 
 ## Something to finish before any quit (a last send reaching its peer):
-## a quit first asks [param unfinished] () -> bool, every frame, until it says
-## false, for at most [param max_ms]. The first call may start the work; a
-## false one costs the quit nothing. One at a time, the latest; it ends with
-## the object it belongs to.
-static func finish_first(unfinished: Callable, max_ms: int) -> void:
+## a quit first asks [param unfinished] () -> int, how much is left, every
+## frame until it says 0, and gives up once that number has not changed for
+## [param stall_ms]. The first call may start the work; a 0 there costs the
+## quit nothing. One at a time, the latest; it ends with the object it
+## belongs to.
+static func finish_first(unfinished: Callable, stall_ms: int) -> void:
 	_unfinished = unfinished
-	_unfinished_max_ms = max_ms
+	_unfinished_stall_ms = stall_ms
 
 
 ## Quit [param tree] with [param code] once the audio playbacks are
@@ -81,15 +82,20 @@ static func release_audio() -> Array[WeakRef]:
 	return released
 
 
-static func _is_unfinished() -> bool:
-	return _unfinished.is_valid() and _unfinished.call()
+static func _unfinished_count() -> int:
+	return _unfinished.call() if _unfinished.is_valid() else 0
 
 
 ## Returns in the same frame when nothing is unfinished.
 static func _finish(tree: SceneTree) -> void:
-	var start := Time.get_ticks_msec()
-	while _is_unfinished() and Time.get_ticks_msec() - start < _unfinished_max_ms:
+	var left := _unfinished_count()
+	var moved_ms := Time.get_ticks_msec()
+	while left > 0 and Time.get_ticks_msec() - moved_ms < _unfinished_stall_ms:
 		await tree.process_frame
+		var now_left := _unfinished_count()
+		if now_left != left:
+			left = now_left
+			moved_ms = Time.get_ticks_msec()
 
 
 static func _alive_count(refs: Array[WeakRef]) -> int:

@@ -4,7 +4,8 @@ extends Node
 ## Game-end concern: the end panel, concede, rematch negotiation (request /
 ## deck change / execute / decline RPbodies), stats upload, and the
 ## replays' way to the client: the host holds each finished match's until
-## there is no rematch, then hands them all over; the client saves them.
+## there is no rematch, then hands them all over; the client saves them, one
+## a frame, and confirms each.
 ## Binds tm.game_ended on session_started (idempotent, rematch-safe) and
 ## forgets the finished match's end on match_reset.
 ##
@@ -16,6 +17,11 @@ extends Node
 ## What start_handover said to wait for is over: the client has the replays
 ## (or, on the client, they are all here), or the other player is gone.
 signal handover_finished
+## One more replay is across (on the client: arrived, or saved): the other
+## side is still there, so whoever waits goes on waiting.
+signal handover_progressed
+## The end panel is up: the match is over on this screen, however it ended.
+signal end_shown
 
 var _board: Node
 var _table: TableView
@@ -38,14 +44,19 @@ var stats_uploaded: bool = false
 var _shown_result: Array = []
 ## This screen's player is leaving (lock_for_leaving): Rematch stays shut.
 var _leaving: bool = false
-## Host: replays went out and the client has not confirmed them yet.
-var _receipt_due: bool = false
+## Host: how many replays went out that the client has not confirmed yet.
+var _receipts_due: int = 0
+## Client: the replays that arrived and are not saved yet, oldest first.
+var _unsaved_replays: Array[PackedByteArray] = []
+## Client: the host's closing message is in; it counts once they are saved.
+var _all_sent: bool = false
 ## Client: the host has sent every replay it held since the last match.
 var _replays_arrived: bool = false
 
-## The longest a leaving player or a closing window waits for the replays'
-## handover: past it, the other side has stopped answering.
-const HANDOVER_WAIT_S := 2.0
+## How long a leaving player or a closing window waits for the next replay
+## to get across: past it, the other side has stopped answering. The whole
+## handover may take longer.
+const HANDOVER_STALL_S := 2.0
 
 const REASON_DISCONNECT := TurnManager.REASON_OPPONENT_DISCONNECTED
 
@@ -102,6 +113,7 @@ func end_by_disconnect() -> void:
 	if win_label:
 		win_label.text = tr("STR_GB_OPPONENT_DISCONNECTED")
 	withdraw_rematch()
+	end_shown.emit()
 
 
 func _ready() -> void:
@@ -116,7 +128,16 @@ func _ready() -> void:
 	_session.session_started.connect(_bind_session)
 	_session.match_reset.connect(_on_match_reset)
 	NetworkManager.player_disconnected.connect(_on_player_disconnected)
-	AppQuit.finish_first(_is_owing_at_quit, int(HANDOVER_WAIT_S * 1000.0))
+	AppQuit.finish_first(_replays_owed_at_quit, int(HANDOVER_STALL_S * 1000.0))
+
+
+## The board goes: what arrived is saved.
+func _exit_tree() -> void:
+	_save_arrived_replays()
+
+
+func _process(_delta: float) -> void:
+	_save_next_replay()
 
 
 ## The next match starts: the end panel goes, and with it the finished
@@ -134,6 +155,7 @@ func _on_match_reset() -> void:
 	stats_uploaded = false
 	_shown_result = []
 	_replays_arrived = false
+	_all_sent = false
 
 
 func _bind_session() -> void:
@@ -166,6 +188,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 	if win_label:
 		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
+	end_shown.emit()
 	_board.selection.disable_action_buttons()
 	if _table.has_remote_seats() and NetworkManager.is_host():
 		# Flush any buffered logs before game end
@@ -514,7 +537,7 @@ func start_handover() -> bool:
 	if NetworkManager.is_host():
 		if _sync.has_held_replays():
 			_hand_over_replays()
-		return _receipt_due
+		return _receipts_due > 0
 	return is_player_hosted_client() and not _replays_arrived
 
 
@@ -528,35 +551,71 @@ func _hand_over_replays() -> void:
 	_session.match_host.close_rematch()
 	var count := _sync.hand_over_replays()
 	print("[Replay] Sent %d replay(s) to the client" % count)
-	if count > 0:
-		_receipt_due = true
+	_receipts_due += count
 
 
-## Host: the client has the replays.
-func on_replays_received() -> void:
-	_receipt_due = false
-	handover_finished.emit()
+## Host: the client has one more of the replays.
+func on_replay_saved() -> void:
+	if _receipts_due == 0:
+		return
+	_receipts_due -= 1
+	handover_progressed.emit()
+	if _receipts_due == 0:
+		handover_finished.emit()
 
 
 ## AppQuit's finish_first: a host whose window closes hands over the replays
-## it holds and stays until the client has them. False when nothing is owed.
-func _is_owing_at_quit() -> bool:
-	return _table.has_remote_seats() and NetworkManager.is_host() and start_handover()
+## it holds and stays until the client has them. How many it still lacks.
+func _replays_owed_at_quit() -> int:
+	if _table.has_remote_seats() and NetworkManager.is_host() and start_handover():
+		return _receipts_due
+	return 0
 
 
 func _on_player_disconnected(_peer_id: int) -> void:
-	_receipt_due = false
+	_receipts_due = 0
+	_save_arrived_replays()
 	handover_finished.emit()
 
 
 # --- Client-side game end + replay receive ---
 
-## Host -> Client: every held replay has arrived (and is saved): say so, and
-## let a player waiting to leave go.
+## Host -> Client: every held replay has arrived. Once the last is saved, a
+## player waiting to leave may go.
 func rpc_replays_sent() -> void:
-	_replays_arrived = true
-	_sync.send_to_host(_sync._rpc_replays_received)
-	handover_finished.emit()
+	_all_sent = true
+	_finish_receiving()
+
+
+func _finish_receiving() -> void:
+	if _all_sent and _unsaved_replays.is_empty() and not _replays_arrived:
+		_replays_arrived = true
+		handover_finished.emit()
+
+
+## Host -> Client: a finished match's replay, saved from _process: one a
+## frame, so that between two saves the connection is served and each
+## confirmation goes out.
+func rpc_receive_replay(compressed: PackedByteArray) -> void:
+	_unsaved_replays.append(compressed)
+	handover_progressed.emit()
+
+
+## Saves the oldest unsaved replay, if any, and tells the host (one that
+## cannot be read too: the host has nothing better to send).
+func _save_next_replay() -> void:
+	if _unsaved_replays.is_empty():
+		return
+	_save_replay(_unsaved_replays.pop_front())
+	if NetworkManager.opponent_connected:
+		_sync.send_to_host(_sync._rpc_replay_saved)
+	handover_progressed.emit()
+	_finish_receiving()
+
+
+func _save_arrived_replays() -> void:
+	while not _unsaved_replays.is_empty():
+		_save_next_replay()
 
 
 ## Host -> Client: the match ended. A repeat of the result the end panel
@@ -581,6 +640,7 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 	if win_label:
 		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
+	end_shown.emit()
 	_board.selection.disable_action_buttons()
 	RpcLogger.print_summary()
 
@@ -594,7 +654,7 @@ func _clear_prompt_previews() -> void:
 	_board.selection.clear_stack_hover_preview()
 
 
-func rpc_receive_replay(compressed: PackedByteArray) -> void:
+func _save_replay(compressed: PackedByteArray) -> void:
 	var json_bytes := compressed.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
 	if json_bytes.is_empty():
 		push_warning("[Replay] Failed to decompress replay data")
@@ -629,6 +689,8 @@ func rpc_receive_replay(compressed: PackedByteArray) -> void:
 func upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
 	if stats_uploaded or NetworkManager.mode != NetworkManager.Mode.ONLINE_HOST:
 		return
+	if not _session.match_host.has_first_player():
+		return # the report names the starting player, and nobody started
 	stats_uploaded = true
 
 	var gs: GameState = _session.turn_manager.game_state

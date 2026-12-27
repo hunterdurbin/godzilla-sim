@@ -68,7 +68,7 @@ signal rematch_declined_by(seat: int)
 ## prepare_restart() and begin() a frame later).
 signal rematch_agreed
 ## Resumes the first-player wait: the chosen seat, or -1 when the match was
-## discarded mid-wait.
+## over or discarded mid-wait.
 signal _first_player_answered(seat: int)
 
 var _session: GameSession
@@ -89,6 +89,11 @@ var _rematch_wants: Dictionary[int, bool] = {}
 ## No rematch follows the finished match (close_rematch), until a next match
 ## is prepared.
 var _rematch_closed: bool = false
+## The prepared match is over before its first turn (call_off_start), until a
+## next match is prepared.
+var _start_called_off: bool = false
+## The running match has a first player: decided here, or a save's.
+var _has_first_player: bool = false
 ## The prepared match was loaded from a save: begin() resumes it.
 var _resuming: bool = false
 ## Matches prepared so far (a rematch is every one after the first).
@@ -130,6 +135,8 @@ func start(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void:
 func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void:
 	_resuming = not loaded_save.is_empty()
 	_rematch_closed = false
+	_start_called_off = false
+	_has_first_player = _resuming
 	var rematch := _matches_prepared > 0
 	# The replay is this screen's record of its player's match: a server
 	# watches from no seat, and a lesson keeps none
@@ -171,9 +178,10 @@ func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void
 ## - Head-to-head with a remote seat: the coin flip, whose winner chooses;
 ## - Head-to-head with a bot: the human at this screen chooses;
 ## - otherwise (hotseat): seat 0 goes first.
+## Nothing for a match that is already over (a player left as it was built).
 func begin() -> void:
 	var tm := _session.turn_manager
-	if tm == null:
+	if tm == null or _start_called_off:
 		return
 	if _resuming:
 		_resuming = false
@@ -210,6 +218,7 @@ func _bind(tm: TurnManager) -> void:
 	tm.phase_ended.connect(_on_match_changed.unbind(1))
 	tm.sub_phase_changed.connect(_on_match_changed.unbind(1))
 	tm.awaiting_player_action.connect(_route_action_context)
+	tm.game_ended.connect(call_off_start.unbind(2))
 	tm.turn_started.connect(_on_turn_started)
 	tm.events.play_cancelled.connect(_route_play_cancelled)
 	if tm.player_input is SignalPlayerInput:
@@ -239,7 +248,7 @@ func _offer_first_player_choice(chooser_seat: int) -> void:
 
 	var first: int = await _first_player_answered
 	if serial != _match_serial or first < 0:
-		return # the match was discarded while the chooser thought
+		return # the match was over or discarded while the chooser thought
 	if online:
 		_sync.send_to_peers(_sync._rpc_cleanup_first_player)
 		log_message.emit(GameLog.first_player_chose(first, true))
@@ -249,6 +258,7 @@ func _offer_first_player_choice(chooser_seat: int) -> void:
 ## `first` takes the first turn: recorded, announced, then the engine starts.
 func _decide_first_player(first: int) -> void:
 	_session.first_player_id = first
+	_has_first_player = true
 	first_player_decided.emit(first)
 	_session.turn_manager.start_game(first)
 
@@ -272,6 +282,23 @@ func first_player_chosen(sender_seat: int, chosen_seat: int) -> void:
 		return
 	_chooser = -1
 	_first_player_answered.emit(chosen_seat)
+
+
+## The match is over: an open first-player choice closes with nobody chosen,
+## a late answer is dropped, and a match that has not begun never does. Run
+## on every game end; the board calls it for an end the engine does not know
+## of (a LAN opponent dropped).
+func call_off_start() -> void:
+	_start_called_off = true
+	if _chooser >= 0:
+		_chooser = -1
+		_first_player_answered.emit(-1)
+
+
+## Whether the running match has a first player: false for one that ended
+## before the choice was made, whose GameSession.first_player_id says nothing.
+func has_first_player() -> bool:
+	return _has_first_player
 
 
 # --- Changes ---

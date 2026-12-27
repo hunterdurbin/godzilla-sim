@@ -194,7 +194,7 @@ first-player choices add up to R+1 with both sides choosing (2+ games),
 every changed rematch deck is what its seat starts the next match with on
 the host, the client saved every match's replay after the last rematch and
 the side that left first (the client, or the host with `LEAVER=host`) did not
-wait out its 2 s cap (hunterdurbin/godzilla-sim-issue-tracker#378), the host leaks at most `$LEAK_MAX` instances besides suspended
+leave because nothing came for 2 s (hunterdurbin/godzilla-sim-issue-tracker#378), the host leaks at most `$LEAK_MAX` instances besides suspended
 coroutines at exit, no log has `DESYNC` (the client's
 state-hash check against every host broadcast) or `SCRIPT ERROR`, and the
 runner ends `LISTEN PASS`; anything else is `LISTEN FAIL`. Like every

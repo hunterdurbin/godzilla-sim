@@ -389,6 +389,7 @@ func _ready() -> void:
 	system_menu.setup()
 
 	end_game.setup_rematch_deck_select()
+	end_game.end_shown.connect(_on_end_shown)
 
 	# Every board's slot and pile clicks go to BoardInputRouter (`setup`).
 
@@ -495,6 +496,15 @@ func _on_first_player_decided(_first: int) -> void:
 		_first_player.finish()
 	_apply_gradients_and_sync()
 	play_start_sounds(StartMoment.DECIDED)
+
+
+## The match is over on this screen (EndGameController.end_shown): a
+## first-player choice still open goes, here and in MatchHost.
+func _on_end_shown() -> void:
+	if _first_player.choosing:
+		_first_player.finish()
+	if session.match_host:
+		session.match_host.call_off_start()
 
 
 ## A loaded save resumes at its saved boundary: no first-turn toast, the

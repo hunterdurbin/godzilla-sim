@@ -19,7 +19,7 @@ func _received(data: Dictionary, file_name: String) -> String:
 	_paths.append(path)
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var end_game: EndGameController = auto_free(EndGameController.new())
-	end_game.rpc_receive_replay(JSON.stringify(data).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	end_game._save_replay(JSON.stringify(data).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	return path
 
 

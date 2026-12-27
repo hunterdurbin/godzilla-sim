@@ -22,7 +22,7 @@ Flags, in .gd files under scenes/, scripts/session/ and scripts/server/
                              argument is literally `_sync._rpc_<name>` with
                              `_rpc_<name>` in LIFECYCLE_SENDS (the board
                              modules' concede, resync, name, claim-win and
-                             replay-receipt sends; hunterdurbin/godzilla-sim-issue-tracker#280
+                             replay-saved sends; hunterdurbin/godzilla-sim-issue-tracker#280
                              step 13); a variable or computed argument is
                              flagged. A LIFECYCLE_SENDS entry no send uses
                              fails the check (stale).
@@ -83,7 +83,7 @@ RPC_RE = re.compile(r"\b(_rpc_submit_action|_rpc_\w+_resolved)\b")
 # The client -> host sends that are not game actions or answers, allowed
 # through send_to_host outside the adapters (see the docstring).
 LIFECYCLE_SENDS = {"_rpc_concede", "_rpc_request_resync", "_rpc_send_player_name", "_rpc_claim_win",
-                   "_rpc_replays_received"}
+                   "_rpc_replay_saved"}
 SEND_HOST_RE = re.compile(r"\bsend_to_host\s*\(\s*([^,)]*)")
 LIFECYCLE_ARG_RE = re.compile(r"_sync\s*\.\s*(_rpc_\w+)")
 ROUTER = "scenes/board/modules/board_input_router.gd"

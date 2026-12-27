@@ -43,8 +43,8 @@ func rematch_declined(_sender_player_id: int) -> void:
 	pass
 
 
-## The client has the replays the host handed over.
-func replays_received(_sender_player_id: int) -> void:
+## The client has one more of the replays the host handed over.
+func replay_saved(_sender_player_id: int) -> void:
 	pass
 
 

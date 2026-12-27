@@ -16,7 +16,9 @@ var _sync: MultiplayerSync
 ## does nothing.
 var _leaving: bool = false
 var _leave_started_ms: int = 0
-var _leave_timer: Timer
+## While the leave waits: when the handover last moved on, in ticks; -1 when
+## nothing is waited for.
+var _handover_moved_ms: int = -1
 ## The buttons that leave the match: they say what the wait is for.
 var _leave_buttons: Array[Button] = []
 
@@ -268,8 +270,8 @@ func is_leaving() -> bool:
 ## the main menu (a lobby-bot game to PublicLobby). In a match hosted by a
 ## player, a mid-match exit concedes, any exit declines the rematch, and
 ## leaving waits until the client has its replays
-## (EndGameController.start_handover), at most
-## EndGameController.HANDOVER_WAIT_S. A press while leaving does nothing.
+## (EndGameController.start_handover), or until none got across for
+## EndGameController.HANDOVER_STALL_S. A press while leaving does nothing.
 func on_main_menu_pressed() -> void:
 	if _leaving:
 		return
@@ -315,19 +317,27 @@ func _wait_for_handover() -> void:
 	# Deferred: it can come from inside an RPC, and leaving closes the
 	# connection that is delivering it.
 	_board.end_game.handover_finished.connect(_finish_waiting, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
-	_leave_timer = Timer.new()
-	_leave_timer.one_shot = true
-	_leave_timer.timeout.connect(_finish_waiting)
-	add_child(_leave_timer)
-	_leave_timer.start(EndGameController.HANDOVER_WAIT_S)
+	_board.end_game.handover_progressed.connect(_note_progress)
+	_note_progress()
 
 
-## The handover is done, or took too long: leave, once.
+func _note_progress() -> void:
+	_handover_moved_ms = Time.get_ticks_msec()
+
+
+## The clock, not a Timer: a frame that saves a big replay is long, and a
+## Timer would count it after the progress it made.
+func _process(_delta: float) -> void:
+	if _handover_moved_ms >= 0 and Time.get_ticks_msec() - _handover_moved_ms >= int(EndGameController.HANDOVER_STALL_S * 1000.0):
+		_finish_waiting()
+
+
+## The handover is done, or stopped moving: leave, once.
 func _finish_waiting() -> void:
-	if _leave_timer == null:
+	if _handover_moved_ms < 0:
 		return
-	_leave_timer.queue_free()
-	_leave_timer = null
+	_handover_moved_ms = -1
+	_board.end_game.handover_progressed.disconnect(_note_progress)
 	print("[Replay] Left after waiting %d ms" % (Time.get_ticks_msec() - _leave_started_ms))
 	_leave()
 

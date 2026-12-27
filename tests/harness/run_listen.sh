@@ -12,8 +12,8 @@
 #              both rematch-with-deck directions.
 # LEAVER=host: the host presses Main Menu first after the last match
 #   (default: the client). Either way the client must end with every match's
-#   replay, saved after the last rematch, and the leaver must not have waited
-#   out its cap.
+#   replay, saved after the last rematch, and the leaver must not have left
+#   because nothing came for 2 s.
 # Port: $PORT if set (a UDP port: ENet), else the first free one from 12091.
 # Logs: $LOGDIR if set, else a fresh /tmp/godzilla_listen.XXXXXX. Only the
 # processes this run starts are killed (tests/harness/lib.sh).
