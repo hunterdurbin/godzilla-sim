@@ -15,24 +15,45 @@ func _session(state: GameState) -> Dictionary:
 	return session
 
 
-# --- EBP01-045: Meganula — enter in opp monster column w/ 2+ battle cards:
-# --- reduce opponent rage 1 ---
+# --- EBP01-045: Meganula — enter in opp monster column w/ 2+ other battle
+# --- cards: reduce opponent rage 1 ---
 
 
-func test_ebp01_045_enter_reduces_rage_in_monster_column_with_2_battle_cards() -> void:
+## Meganula in zone 3 (idx 2), which faces opponent zones 3/8, with the
+## opponent's monster at 3 and `others` beside it. Returns their Rage after
+## its <Enter>.
+func _meganula_enter_rage(others: Array[Dictionary]) -> int:
 	var card := Real.instance("EBP01-045")
-	# Zone 3 (idx 2) faces opponent zones 3/8 — opponent monster at 3 matches.
+	var zones := {2: card}
+	for i in range(others.size()):
+		zones[4 + i] = others[i]
 	var state := States.make_state({
-		"p0": {"zone_cards": {2: card, 4: Cards.battle(1, 2000, "B2")}},
+		"p0": {"zone_cards": zones},
 		"p1": {"monster_zone": 3, "rage": 2},
 	})
 	var s := _session(state)
 	var handler: EffectHandler = s["effect_handler"]
-
 	handler.dispatcher.trigger_enter(0, card)
 	await handler.check_timing.resolve()
+	return state.players[1].rage
 
-	assert_int(state.players[1].rage).is_equal(1)
+
+func test_ebp01_045_enter_silent_with_1_other_battle_card() -> void:
+	var rage: int = await _meganula_enter_rage([Cards.battle(1, 2000, "B2")])
+	assert_int(rage).is_equal(2)
+
+
+func test_ebp01_045_enter_reduces_rage_with_2_other_battle_cards() -> void:
+	var rage: int = await _meganula_enter_rage(
+			[Cards.battle(1, 2000, "B2"), Cards.battle(1, 2000, "B3")])
+	assert_int(rage).is_equal(1)
+
+
+func test_ebp01_045_second_meganula_counts_as_another_battle_card() -> void:
+	# Q173: a card with the same name is another card.
+	var rage: int = await _meganula_enter_rage(
+			[Real.instance("EBP01-045", 1), Cards.battle(1, 2000, "B2")])
+	assert_int(rage).is_equal(1)
 
 
 func test_ebp01_045_silent_outside_column_or_with_single_battle_card() -> void:
