@@ -27,7 +27,7 @@ extends Node
 ##   4. Automated-seat prompts are skipped (GameSession.is_automated_seat:
 ##      the bot answers via its own listeners, a lesson's scripted seat via
 ##      the lesson script);
-##      remote-player prompts are RPC'd to the right peer via MultiplayerSync.
+##      remote-player prompts are opened through MultiplayerSync's RemotePrompts.
 ##
 ## The board prompts (choice, hand discard, hand card, zone(s), strategy)
 ## are BoardAsks asks on a GameBoard (hunterdurbin/godzilla-sim-issue-tracker#259),
@@ -103,10 +103,6 @@ var card_zoom_request: Callable = Callable()
 ## Pre-RPC hook — flush the buffered state broadcast so the remote peer has
 ## fresh state before the prompt shows.
 var on_pre_remote_dispatch: Callable = Callable()
-
-## Records the in-flight prompt for reconnect/resync replay.
-## Signature: (method: String, args: Array, player_id: int) -> void
-var on_pending_interaction: Callable = Callable()
 
 ## Optional translator for prompt text (defaults to TranslationServer).
 var translate_prompt: Callable = Callable()
@@ -296,34 +292,18 @@ func _is_remote_seat(player_id: int) -> bool:
 	return bind_all_prompts or (is_multiplayer and player_id != _viewer())
 
 
-func _send_to_remote(player_id: int, method: String, args: Array, dispatcher: Callable) -> void:
-	if on_pending_interaction.is_valid():
-		on_pending_interaction.call(method, args, player_id)
-	for peer_id in net.peer_player_map:
-		if net.peer_player_map[peer_id] == player_id:
-			if on_pre_remote_dispatch.is_valid():
-				on_pre_remote_dispatch.call()
-			if method in _GALLERY_KEYS:
-				var summary := _active_summary()
-				multiplayer_sync._rpc_ability_banner.rpc_id(peer_id, summary.get("card_id", ""), summary.get("label", ""))
-			dispatcher.call(peer_id)
-			return
+## Open `kind` for the remote seat `player_id` (RemotePrompts, which sends it
+## again on a resync), with fresh state first when its client is connected.
+func _send_to_remote(player_id: int, kind: StringName, facts: Dictionary) -> void:
+	if on_pre_remote_dispatch.is_valid() and net.peer_player_map.values().has(player_id):
+		on_pre_remote_dispatch.call()
+	multiplayer_sync.prompts.open(kind, player_id, facts, _active_summary())
 
 
 func _active_summary() -> Dictionary:
 	if session.effect_handler:
 		return session.effect_handler.check_timing.get_active_effect_summary()
 	return _remote_banner
-
-
-## Reconnect support: re-send the ability banner ahead of a replayed prompt
-## so the client's gallery modal comes back with its "which ability" header.
-## No-op for prompt methods that don't carry the banner.
-func resend_banner(method: String, peer_id: int) -> void:
-	if method not in _GALLERY_KEYS:
-		return
-	var summary := _active_summary()
-	multiplayer_sync._rpc_ability_banner.rpc_id(peer_id, summary.get("card_id", ""), summary.get("label", ""))
 
 
 ## Client peers: store the banner data for the incoming prompt (set via the
@@ -367,11 +347,9 @@ func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array
 	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != _viewer():
-		var matching_json := JSON.stringify(StateCodec.cards_to_ids(matching))
-		var all_json := JSON.stringify(StateCodec.cards_to_ids(all_cards))
-		_send_to_remote(player_id, "deck_search", [matching_json, all_json, prompt, allow_skip, decline], func(peer):
-			RpcLogger.log_send("deck_search_requested", matching_json.length() + all_json.length() + prompt.length())
-			multiplayer_sync._rpc_deck_search_requested.rpc_id(peer, matching_json, all_json, prompt, allow_skip, decline))
+		_send_to_remote(player_id, &"deck_search", {
+			&"matching": matching, &"all_cards": all_cards, &"prompt": prompt,
+			&"allow_skip": allow_skip, &"decline": decline})
 		return
 	show_deck_search(matching, all_cards, prompt, allow_skip, decline, player_id)
 
@@ -380,10 +358,7 @@ func _on_deck_arrange_requested(player_id: int, cards: Array, prompt: String) ->
 	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != _viewer():
-		var cards_json := JSON.stringify(StateCodec.cards_to_ids(cards))
-		_send_to_remote(player_id, "deck_arrange", [cards_json, prompt], func(peer):
-			RpcLogger.log_send("deck_arrange_requested", cards_json.length() + prompt.length())
-			multiplayer_sync._rpc_deck_arrange_requested.rpc_id(peer, cards_json, prompt))
+		_send_to_remote(player_id, &"deck_arrange", {&"cards": cards, &"prompt": prompt})
 		return
 	show_deck_arrange(cards, prompt, player_id)
 
@@ -392,11 +367,9 @@ func _on_card_select_requested(player_id: int, matching: Array, all_cards: Array
 	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != _viewer():
-		var matching_json := JSON.stringify(StateCodec.cards_to_ids(matching))
-		var all_json := JSON.stringify(StateCodec.cards_to_ids(all_cards))
-		_send_to_remote(player_id, "card_select", [matching_json, all_json, prompt, min_count, max_count], func(peer):
-			RpcLogger.log_send("card_select_requested", matching_json.length() + all_json.length() + prompt.length())
-			multiplayer_sync._rpc_card_select_requested.rpc_id(peer, matching_json, all_json, prompt, min_count, max_count))
+		_send_to_remote(player_id, &"card_select", {
+			&"matching": matching, &"all_cards": all_cards, &"prompt": prompt,
+			&"min_count": min_count, &"max_count": max_count})
 		return
 	show_card_select(matching, all_cards, prompt, min_count, max_count, player_id)
 
@@ -445,11 +418,8 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices
 	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != _viewer():
-		var monsters_json := JSON.stringify(StateCodec.cards_to_ids(monsters))
-		var indices_json := JSON.stringify(valid_indices)
-		_send_to_remote(player_id, "monster_rankup", [monsters_json, indices_json, prompt], func(peer):
-			RpcLogger.log_send("monster_rankup_requested", monsters_json.length() + indices_json.length() + prompt.length())
-			multiplayer_sync._rpc_monster_rankup_requested.rpc_id(peer, monsters_json, indices_json, prompt))
+		_send_to_remote(player_id, &"monster_rankup", {
+			&"monsters": monsters, &"valid_indices": valid_indices, &"prompt": prompt})
 		return
 	show_monster_rankup(monsters, valid_indices, prompt, player_id)
 
@@ -473,12 +443,8 @@ func _on_choice_requested(player_id: int, options: Array, prompt: String) -> voi
 		card_ids = session.effect_handler.choice_card_ids
 		source_refs = session.effect_handler.choice_source_refs
 	if _is_remote_seat(player_id):
-		var options_json := JSON.stringify(options)
-		var card_ids_json := JSON.stringify(card_ids)
-		var source_refs_json := JSON.stringify(source_refs)
-		_send_to_remote(player_id, "choice", [options_json, prompt, card_ids_json, source_refs_json], func(peer):
-			RpcLogger.log_send("choice_requested", options_json.length() + prompt.length())
-			multiplayer_sync._rpc_choice_requested.rpc_id(peer, options_json, prompt, card_ids_json, source_refs_json))
+		_send_to_remote(player_id, &"choice", {
+			&"options": options, &"prompt": prompt, &"card_ids": card_ids, &"source_refs": source_refs})
 		return
 	open_board_ask("choice", player_id, [options, prompt, card_ids, source_refs])
 
@@ -492,9 +458,7 @@ func _on_hand_discard_requested(player_id: int, count: int) -> void:
 		return
 	var source_id: String = _active_summary().get("card_id", "")
 	if _is_remote_seat(player_id):
-		_send_to_remote(player_id, "hand_discard", [count, source_id], func(peer):
-			RpcLogger.log_send("hand_discard_requested", 4)
-			multiplayer_sync._rpc_hand_discard_requested.rpc_id(peer, count, source_id))
+		_send_to_remote(player_id, &"hand_discard", {&"count": count, &"source_id": source_id})
 		return
 	open_board_ask("hand_discard", player_id, [count, source_id])
 
@@ -508,10 +472,9 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array, pro
 		return
 	var source_id: String = _active_summary().get("card_id", "")
 	if _is_remote_seat(player_id):
-		var indices_json := JSON.stringify(valid_indices)
-		_send_to_remote(player_id, "hand_card_selection", [indices_json, prompt, allow_skip, source_id], func(peer):
-			RpcLogger.log_send("hand_card_selection_requested", indices_json.length() + prompt.length() + 1)
-			multiplayer_sync._rpc_hand_card_selection_requested.rpc_id(peer, indices_json, prompt, allow_skip, source_id))
+		_send_to_remote(player_id, &"hand_card_selection", {
+			&"valid_indices": valid_indices, &"prompt": prompt,
+			&"allow_skip": allow_skip, &"source_id": source_id})
 		return
 	open_board_ask("hand_card_selection", player_id, [valid_indices, prompt, allow_skip, source_id])
 
@@ -529,10 +492,9 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 		card_id = session.effect_handler.zone_target_card_id
 	var source_id: String = _active_summary().get("card_id", "")
 	if _is_remote_seat(player_id):
-		var zones_json := JSON.stringify(valid_zones)
-		_send_to_remote(player_id, "zone_target", [target_player_id, zones_json, prompt, allow_skip, card_id, source_id], func(peer):
-			RpcLogger.log_send("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
-			multiplayer_sync._rpc_zone_target_requested.rpc_id(peer, target_player_id, zones_json, prompt, allow_skip, card_id, source_id))
+		_send_to_remote(player_id, &"zone_target", {
+			&"target_player_id": target_player_id, &"valid_zones": valid_zones, &"prompt": prompt,
+			&"allow_skip": allow_skip, &"card_id": card_id, &"source_id": source_id})
 		return
 	open_board_ask("zone_target", player_id, [target_player_id, valid_zones, prompt, allow_skip, card_id, source_id])
 
@@ -547,11 +509,9 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 		return
 	var source_id: String = _active_summary().get("card_id", "")
 	if _is_remote_seat(player_id):
-		var zones_json := JSON.stringify(valid_zones)
-		var constraints_json := ZoneSelectConstraints.to_json(constraints)
-		_send_to_remote(player_id, "zones_target", [target_player_id, zones_json, count, up_to, prompt, source_id, constraints_json], func(peer):
-			RpcLogger.log_send("zones_target_requested", 4 + zones_json.length() + prompt.length() + constraints_json.length() + 2)
-			multiplayer_sync._rpc_zones_target_requested.rpc_id(peer, target_player_id, zones_json, count, up_to, prompt, source_id, constraints_json))
+		_send_to_remote(player_id, &"zones_target", {
+			&"target_player_id": target_player_id, &"valid_zones": valid_zones, &"count": count,
+			&"up_to": up_to, &"prompt": prompt, &"source_id": source_id, &"constraints": constraints})
 		return
 	open_board_ask("zones_target", player_id, [target_player_id, valid_zones, count, up_to, prompt, source_id, constraints])
 
@@ -566,10 +526,9 @@ func _on_strategy_target_requested(player_id: int, target_player_id: int, valid_
 		return
 	var source_id: String = _active_summary().get("card_id", "")
 	if _is_remote_seat(player_id):
-		var indices_json := JSON.stringify(valid_indices)
-		_send_to_remote(player_id, "strategy_target", [target_player_id, indices_json, prompt, source_id], func(peer):
-			RpcLogger.log_send("strategy_target_requested", 4 + indices_json.length() + prompt.length())
-			multiplayer_sync._rpc_strategy_target_requested.rpc_id(peer, target_player_id, indices_json, prompt, source_id))
+		_send_to_remote(player_id, &"strategy_target", {
+			&"target_player_id": target_player_id, &"valid_indices": valid_indices,
+			&"prompt": prompt, &"source_id": source_id})
 		return
 	open_board_ask("strategy_target", player_id, [target_player_id, valid_indices, prompt, source_id])
 

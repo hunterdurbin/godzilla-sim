@@ -285,7 +285,6 @@ func _ready() -> void:
 	# BEFORE the session starts so the router binds them on session_started.
 	_router.translate_prompt = translated_text
 	_router.on_pre_remote_dispatch = _sync.flush_broadcast
-	_router.on_pending_interaction = _sync.record_pending_interaction
 	_router.on_view_board_request = look.minimize_prompt
 	_router.card_zoom_request = look.show_card_zoom
 	_router.ability_banner_show = _ability_banner.show_ability

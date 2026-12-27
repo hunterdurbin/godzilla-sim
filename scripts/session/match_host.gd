@@ -296,8 +296,8 @@ func _route(seat: int, remote: Callable, local: Callable) -> void:
 
 
 ## The engine awaits the turn seat's game action. A remote seat gets fresh
-## state first, then its action context (also the replay target for a resync,
-## MultiplayerSync.resync_client).
+## state first, then its action context: a remote prompt (RemotePrompts), like
+## the step confirmation, so a resync sends it again.
 func _route_action_context(valid_actions: Array) -> void:
 	if not _is_live():
 		return
@@ -305,10 +305,8 @@ func _route_action_context(valid_actions: Array) -> void:
 	var remote := func() -> void:
 		_sync.broadcast_state()
 		_sync.flush_broadcast()
-		var actions_json := JSON.stringify(valid_actions)
-		var playable_json := JSON.stringify(_session.match.playable())
-		_sync.record_pending_interaction("action_context", [actions_json, playable_json], seat)
-		_sync.send_to_seat(seat, _sync._rpc_receive_action_context, [actions_json, playable_json])
+		_sync.prompts.open(&"action_context", seat,
+			{&"valid_actions": valid_actions, &"playable": _session.match.playable()})
 	_route(seat, remote, func() -> void: _local_seats.prompt_action(seat, valid_actions))
 
 
@@ -317,8 +315,7 @@ func _route_confirmation(seat: int, prompt: String, setting: String) -> void:
 		return
 	var remote := func() -> void:
 		_sync.flush_broadcast()
-		_sync.record_pending_interaction("confirmation", [prompt, setting], seat)
-		_sync.send_to_seat(seat, _sync._rpc_confirmation_requested, [prompt, setting])
+		_sync.prompts.open(&"confirmation", seat, {&"prompt": prompt, &"setting": setting})
 	_route(seat, remote, func() -> void: _local_seats.request_confirmation(seat, prompt, setting))
 
 

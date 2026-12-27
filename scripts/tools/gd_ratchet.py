@@ -324,6 +324,36 @@ def blank_strings_and_comments(text):
     return "".join(out)
 
 
+def private_reads(text, receiver, after_dot=False):
+    """(line number, receiver, member name) per private member (`_name`)
+    reached through a receiver in a GDScript source, in source order.
+    `receiver` is a regex with no groups, matched as a whole name;
+    `after_dot` also takes it as another object's member (`board.<receiver>`).
+    Counted:
+      - `<receiver>._<name>` (a read, a write or a call), comments and
+        strings stripped, also through a cast `(<receiver> as T)._x` and with
+        a `\\` line continuation before the dot;
+      - on the text with its strings kept (comments stripped), a member named
+        by string: `<receiver>.get / set / call / callv / has_method /
+        get_indexed("_x" ...)` and `<receiver>["_x"]`."""
+    start = r"(?<!\w)" if after_dot else r"(?<![\w.])"
+    read_re = re.compile(
+        start + r"(?:\(\s*(%s)\s+as\s+[A-Za-z_]\w*\s*\)|(%s))" % (receiver, receiver)
+        + r"\s*(?:\\\s*\n\s*)?\.\s*(_[A-Za-z]\w*)")
+    named_re = re.compile(
+        start + r"(%s)" % receiver
+        + r"\s*(?:\.\s*(?:get|set|call|callv|has_method|get_indexed)\s*\(|\[)"
+        + r"\s*&?[\"'](_[A-Za-z]\w*)[\"':]")
+    out = []
+    clean = blank_strings_and_comments(text)
+    for m in read_re.finditer(clean):
+        out.append((clean.count("\n", 0, m.start()) + 1, m.group(1) or m.group(2), m.group(3)))
+    for i, line in enumerate(text.split("\n"), 1):
+        for m in named_re.finditer(strip_comment(line)):
+            out.append((i, m.group(1), m.group(2)))
+    return sorted(out)
+
+
 def func_signature(header):
     """(prefix, params, tail) of a one-line func header: params split at
     top-level commas, tail is what follows `)` (return type and `:`, plus an

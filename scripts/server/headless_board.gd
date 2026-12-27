@@ -79,14 +79,13 @@ func _ready() -> void:
 ## Build the authoritative session and run the match. Called by GameRoom once
 ## both seats are filled and decks are in.
 func start_match(config: SessionConfig) -> void:
-	# Router hooks (the presentation scene sets these in production): flush
+	# Router hook (the presentation scene sets it in production): flush
 	# buffered state before each prompt RPC so the client answers against
-	# fresh state, and record router prompts for resync replay.
+	# fresh state.
 	var router: EffectUIRouter = get_node("GameSession/EffectUIRouter")
 	router.on_pre_remote_dispatch = func() -> void:
 		_sync.broadcast_state()
 		_sync.flush_broadcast()
-	router.on_pending_interaction = _sync.record_pending_interaction
 
 	# Every seat is played on a client; the server watches from none.
 	_session.bind_server_table(config.seat_count)
@@ -145,7 +144,7 @@ func _check_stall() -> void:
 		room.code if room else "?", quiet_s,
 		int(tm.game_state.current_phase),
 		TurnManager.FlowState.keys()[tm.flow_state], str(pin.pending_kinds()),
-		str(_sync._pending_interaction).left(160)])
+		_sync.prompts.describe().left(160)])
 
 
 # --- Match wiring ---
@@ -155,7 +154,7 @@ func _on_log_message(token: Dictionary) -> void:
 
 
 func _on_game_ended(winner_id: int, reason_key: String) -> void:
-	_sync.clear_pending_interaction()
+	_sync.prompts.clear()
 	_sync.broadcast_state()
 	_sync.flush_broadcast()
 	_sync.send_game_ended(winner_id, reason_key)

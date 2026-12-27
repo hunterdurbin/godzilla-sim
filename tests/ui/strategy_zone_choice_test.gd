@@ -283,14 +283,14 @@ func _ready() -> void:
 		_fail("joypad press did not enter gamepad mode")
 		return
 	mark = _policy.trace.size()
-	_nav._enter_element("hand_%d" % _board.hand_for(0).managed_cards.find(card))
+	_nav.place_cursor("hand_%d" % _board.hand_for(0).managed_cards.find(card))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
 	if not _board.asks.is_open(StrategySlotStage.KIND):
 		_fail("A on the strategy card did not ask for a slot")
 		return
-	_nav._enter_element("bot_strategy_1")
+	_nav.place_cursor("bot_strategy_1")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(2)
