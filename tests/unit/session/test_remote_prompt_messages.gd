@@ -52,7 +52,7 @@ const ROWS := {
 	"choice": {
 		"ask": [["STR_YES", "STR_NO"], "STR_CHOOSE"],
 		"rpc": "_rpc_choice_requested",
-		"payload": ['["STR_YES","STR_NO"]', "STR_CHOOSE", '["EBP04-067",""]', '[{"index":2,"player_id":1},{}]'],
+		"payload": ['["STR_YES","STR_NO"]', "STR_CHOOSE", '["EBP04-067",""]', '[{"index":2,"player_id":1},{}]', '["EBP02-012"]'],
 		"banner": false,
 	},
 	"hand_discard": {
@@ -171,6 +171,7 @@ func before_test() -> void:
 	eh.check_timing._active_player_id = 1
 	eh.choice_card_ids.assign(["EBP04-067", ""])
 	eh.choice_source_refs.assign([{"player_id": 1, "index": 2}, {}])
+	eh.choice_named_ids.assign(["EBP02-012"])
 	eh.zone_target_card_id = "EBP04-067"
 	_session.turn_manager.game_state.current_player_id = 1
 	_api.sent.clear()

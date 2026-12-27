@@ -186,7 +186,7 @@ func test_an_action_during_a_choice_leaves_the_choice_open_for_its_answer() -> v
 	var options: Array[String] = ["A", "B"]
 	_input.choice_requested.connect(func(seat: int, asked: Array[String], prompt: String) -> void:
 		_sync.prompts.open(&"choice", seat, {&"options": asked, &"prompt": prompt,
-				&"card_ids": [], &"source_refs": []}))
+				&"card_ids": [], &"source_refs": [], &"named_ids": []}))
 	var answers: Array[int] = []
 	var ask := func() -> void: answers.append(await _input.choose_option(0, options, "Pick"))
 	ask.call()

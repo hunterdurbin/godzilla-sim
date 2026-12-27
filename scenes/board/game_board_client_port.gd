@@ -22,8 +22,9 @@ func _open_ask(key: String, args: Array) -> void:
 	_board._router.open_board_ask(key, _board.session.table.viewer(), args)
 
 
-func show_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
-	_open_ask("choice", [options, prompt, card_ids, source_refs])
+func show_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary],
+		named_ids: Array[String]) -> void:
+	_open_ask("choice", [options, prompt, card_ids, source_refs, named_ids])
 
 
 func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: PlayerInput.SearchDecline) -> void:

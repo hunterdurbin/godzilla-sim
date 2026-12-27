@@ -14,8 +14,9 @@ class RecordingPort extends ClientBoard:
 	func show_zones_target(target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, source_id: String, constraints: Dictionary) -> void:
 		calls.append(["zones_target", target_player_id, valid_zones, count, up_to, prompt, source_id, constraints])
 
-	func show_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
-		calls.append(["choice", options, prompt, card_ids, source_refs])
+	func show_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary],
+			named_ids: Array[String]) -> void:
+		calls.append(["choice", options, prompt, card_ids, source_refs, named_ids])
 
 	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: PlayerInput.SearchDecline) -> void:
 		calls.append(["deck_search", matching, all_cards, prompt, allow_skip, decline])
@@ -84,7 +85,7 @@ func test_zones_target_decodes_constraints() -> void:
 
 func test_choice_keeps_one_source_ref_per_option_with_int_fields() -> void:
 	_sync._rpc_choice_requested('["First", "Second"]', "Order",
-		'["A-1", "B-2"]', '[{"player_id": 1.0, "index": 3.0, "area": "zone"}, null]')
+		'["A-1", "B-2"]', '[{"player_id": 1.0, "index": 3.0, "area": "zone"}, null]', '["C-3"]')
 
 	var rec: Array = _port.calls[0]
 	assert_array(rec[1]).contains_exactly(["First", "Second"])
@@ -93,6 +94,7 @@ func test_choice_keeps_one_source_ref_per_option_with_int_fields() -> void:
 	assert_int(refs.size()).is_equal(2)
 	assert_dict(refs[0]).is_equal({"player_id": 1, "index": 3, "area": "zone"})
 	assert_dict(refs[1]).is_empty()
+	assert_array(rec[5]).contains_exactly(["C-3"])
 
 
 func test_deck_search_card_ids_become_display_cards() -> void:
