@@ -53,7 +53,7 @@ func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zo
 	]
 	var chosen: int = await ctx.effect_handler.select_choice(
 		ctx.owner.player_id, options,
-		tr("STR_EFF_CHOOSE_ONE"))
+		tr("STR_EFF_CHOOSE_ONE"), [], -1, [{}, {"reduces_opponent_rage": 1}])
 
 	match chosen:
 		0:

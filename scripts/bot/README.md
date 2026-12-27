@@ -111,8 +111,8 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
 - `get_bot_choice(owner, opponent, card, options, prompt, effect_handler)` — the answer to
   the card's own resolving ability's `select_choice` prompt (CheckTiming's
   active card, the bot's side only; the card matches its own prompt, since
-  any prompt shown while it resolves is asked); -1 leaves it to the keyword scorer
-  (`BotScoring._declared_choice`). EBP05-001 pays its Rage only where
+  any prompt shown while it resolves is asked); -1 leaves it to the option
+  scorer (§ Choice prompts; `BotScoring._declared_choice`). EBP05-001 pays its Rage only where
   `bot_wants_invasion` would arm it; EBP05-025 mills only with nothing
   underneath yet and a <Step 2> card left in the deck; EBP05-057 takes its
   Destoroyah mode when the best zone pick would destroy at most one card;
@@ -158,6 +158,20 @@ Three engine hooks are read generically, with no bot hint:
 - `get_opponent_battle_hand_rank_modifier` (EBP05-065 Hunter Nebula):
   KAIJU's projection of the opponent's next-turn counter power unlocks that
   many fewer of their hand ranks (`KaijuEvaluator._opp_hand_rank_raise`).
+
+## Choice prompts
+
+A `select_choice` prompt is answered by the resolving card's
+`get_bot_choice`, else from what each option does:
+`EffectHandler.choice_option_facts`, one dictionary per option, passed by the
+caller as `select_choice`'s last argument (keys: `CHOICE_FACT_KEYS`).
+`BotScoring._score_option_facts` gives each a value on the current board;
+an Evolve order goes to `BotZonePicker._pick_evolve_choice`. The option texts
+are translated, so the bot never reads them: a new choose-one card declares
+facts for its options, since an option without any is worth 0 and a prompt
+without any takes its first option. A prompt for the order of its waiting
+abilities carries card ids instead: `BotScoring.RESOLVES_FIRST`'s cards go
+first, else the first listed.
 
 ## Cancelled plays
 

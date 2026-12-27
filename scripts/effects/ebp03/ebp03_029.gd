@@ -64,7 +64,8 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 		tr("STR_EFF_EBP03_029_CHOICE_C")
 	]
 	var chosen: int = await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_ONE"))
+		ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_ONE"), [], -1,
+		[{"destroys_all": true}, {}, {"reduces_opponent_rage": 2}])
 
 	match chosen:
 		0:

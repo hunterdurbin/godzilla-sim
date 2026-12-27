@@ -350,14 +350,15 @@ func test_046_hint_needs_star_falcon() -> void:
 
 
 ## A Rage that outscores destroying a strategy card in the bot's generic
-## keyword scorer, so an answer of "destroy" is the card's own.
+## option scorer, so an answer of "destroy" is the card's own.
 const TEMPTING_RAGE := 20
 
 
 ## The bot's answer to `card_id`'s choose-one prompt while the ability
-## resolves for it.
-func _answer_choice(bot: BotPlayer, card_id: String, options: Array[String], prompt: String) -> int:
+## resolves for it; `facts`: what each option does.
+func _answer_choice(bot: BotPlayer, card_id: String, options: Array[String], prompt: String, facts: Array[Dictionary]) -> int:
 	var out := {"pick": -1}
+	bot.effect_handler.choice_option_facts = facts
 	await bot.effect_handler.check_timing.run_effect(1, Real.instance(card_id),
 		func() -> void: out["pick"] = bot._score_choice_options(options, prompt))
 	return out["pick"]
@@ -366,10 +367,12 @@ func _answer_choice(bot: BotPlayer, card_id: String, options: Array[String], pro
 func _answer_046(opponent_opts: Dictionary, with_strategy: bool = true) -> int:
 	var bot := _awakened_bot(LAND_MOGUERA_046, opponent_opts)
 	var options: Array[String] = [tr("STR_EFF_EBP03_046_CHOICE_B")]
+	var facts: Array[Dictionary] = [{"reduces_opponent_rage": 1}]
 	if with_strategy:
 		_opp(bot).place_strategy(0, Cards.strategy(1, "OPP-STR"), 1)
 		options.push_front(tr("STR_EFF_EBP03_046_CHOICE_A"))
-	return await _answer_choice(bot, LAND_MOGUERA_046, options, tr("STR_EFF_CHOOSE_EFFECT"))
+		facts.push_front({"destroys_strategies": 1})
+	return await _answer_choice(bot, LAND_MOGUERA_046, options, tr("STR_EFF_CHOOSE_EFFECT"), facts)
 
 
 func test_046_destroys_the_strategy_card_while_the_rage_cannot_drop() -> void:
@@ -409,7 +412,8 @@ func _answer_050(opponent_opts: Dictionary) -> int:
 	var bot := Boards.make_bot({"monster_zone": 2, "zone_cards": {7: Real.instance(BATTRA_050)},
 		"hand": [Cards.battle(1, 1000, "HAND-BTL")]}, opponent_opts)
 	var options: Array[String] = [tr("STR_EFF_EBP04_050_CHOICE_A"), tr("STR_EFF_EBP04_050_CHOICE_B")]
-	return await _answer_choice(bot, BATTRA_050, options, tr("STR_EFF_CHOOSE_ONE"))
+	return await _answer_choice(bot, BATTRA_050, options, tr("STR_EFF_CHOOSE_ONE"),
+			[{}, {"reduces_opponent_rage": 1}])
 
 
 func test_050_draws_instead_of_discarding_for_a_reduction_that_takes_nothing() -> void:

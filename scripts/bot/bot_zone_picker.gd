@@ -427,22 +427,15 @@ func _get_crush_zone_indices(turns: int = 1) -> Array[int]:
 	return crush_zones
 
 
-func _pick_zone_choice(options: Array[String], opponent: PlayerState) -> int:
-	## For "Zone N: CardName" options, pick the zone with highest CP card.
+func _pick_evolve_choice(facts: Array[Dictionary], opponent: PlayerState) -> int:
+	## Which of its zones the bot evolves next ("evolves_zone" of each
+	## option's facts): the one whose number holds the opponent's battle card
+	## with the highest counter power.
 	var best_idx: int = 0
 	var best_cp: int = -1
-	for i in range(options.size()):
-		var opt: String = options[i]
-		# Parse zone number from "Zone N: ..."
-		var zone_str := opt.substr(5, opt.find(":") - 5).strip_edges()
-		if not zone_str.is_valid_int():
-			continue
-		var zone_num: int = zone_str.to_int()
-		var zone_idx: int = zone_num - 1
-		if zone_idx < 0 or zone_idx >= 8:
-			continue
-		var zone_card := opponent.get_zone_top_card(zone_idx)
-		var cp: int = zone_card.get("counter_power", 0) if not zone_card.is_empty() else 0
+	for i in range(facts.size()):
+		var zone_card := opponent.get_zone_top_card(facts[i]["evolves_zone"])
+		var cp: int = zone_card.get("counter_power", 0)
 		if cp > best_cp:
 			best_cp = cp
 			best_idx = i
