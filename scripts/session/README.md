@@ -9,6 +9,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 |---|---|
 | `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bots`, `presentation_gate`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it |
 | `multiplayer_sync.gd` | **The match's `@rpc` surface (all 49 match RPCs; connection/lobby RPCs live on NetworkManager and the lobbies, under the same `RpcSenderGuard`).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
+| `remote_prompts.gd` | `RemotePrompts` — the host's one open remote prompt (GLOSSARY), owned by MultiplayerSync as `prompts`: opens, remembers, resends and clears it (§ Remote prompts) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
 | `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
@@ -89,9 +90,10 @@ GameBoardClientPort opens a board prompt through
 overlay through the router's `show_*` — no GameBoard hop between
 (hunterdurbin/godzilla-sim-issue-tracker#278).
 
-A new PlayerInput prompt needs a `show_<kind>` on `ClientBoard` (and the two
-adapters): `check_player_input_contract.py` fails when a `<kind>_requested`
-signal of SignalPlayerInput has no port method, and when any `ClientBoard` /
+A new PlayerInput prompt needs a `RemotePrompts` kind (§ Remote prompts) and
+a `show_<kind>` on `ClientBoard` (and the two adapters):
+`check_player_input_contract.py` fails when a `<kind>_requested` signal of
+SignalPlayerInput has no port method, and when any `ClientBoard` /
 `HostBoard` override's types drift from the base. A new lifecycle RPC gets a
 typed method on the port for its receiving side. Decoding and routing are
 unit-tested in `tests/unit/session/test_client_board_port.gd` and
@@ -136,7 +138,7 @@ MatchHost stays for the next start.
 - **Seat routing.** Each seat-addressed event goes by `table.kind(seat)`:
   REMOTE → `MultiplayerSync.send_to_seat(seat, _rpc_X, args)` (every peer of
   the seat in `net.peer_player_map`; none when it is disconnected, whose
-  resync replays the prompt recorded by `record_pending_interaction`), LOCAL
+  resync sends the open remote prompt again, § Remote prompts), LOCAL
   → the board's `LocalSeats` adapter, BOT / SCRIPTED → nobody.
 - **Game end.** Every host sends the end through
   `MultiplayerSync.send_game_ended` (a GameBoard host its replay through
@@ -505,6 +507,32 @@ screen shows (hunterdurbin/godzilla-sim-issue-tracker#264).
 Multiplayer battle_zones are per-card (`match.playable()`, the action context's
 playable data, sends a
 Dictionary card-id → zones, not a flat array).
+
+## Remote prompts (`RemotePrompts`)
+
+What the host awaits from a remote seat (GLOSSARY: Remote prompt) is one
+open prompt in `MultiplayerSync.prompts`
+(hunterdurbin/godzilla-sim-issue-tracker#363): every engine choice
+EffectUIRouter sends, and MatchHost's action context and advance
+confirmation. Reveals, highlights, the effect stack and the first-player
+choice are not remote prompts.
+
+- `open(kind, seat, facts, ability)` sends a prompt to the seat's client and
+  remembers it as sent. `facts` are named, as the engine has them: the
+  kind's private definition (`_define`) holds their wire form, their order
+  (the RPC's arguments) and the RPC. `ability` is the ability banner, sent
+  just before a gallery prompt. The caller flushes the state broadcast first.
+- `resend(peer_id)` sends the same messages again to the returning client
+  (`resync_client`); a prompt opened while its player was away goes out then.
+- `clear()` once it is answered, the match ended (dedicated server) or the
+  session reset. `is_open()`, `kind()`, `seat()` and `describe()` read it.
+- `sent(fact)` is a fact as the client received it, by name: what the
+  `_rpc_*_resolved` handlers in MultiplayerSync check an answer against, so
+  no handler knows the argument order.
+
+A new kind: its RPC, a `_define` line, and a row in
+`tests/unit/session/test_remote_prompt_messages.gd`, which pins every kind's
+messages; a kind without a row fails there or in `test_remote_prompts.gd`.
 
 ## The send port (`MatchCommands`)
 

@@ -6,6 +6,13 @@ extends GdUnitTestSuite
 
 const CARD_ID := "EBP04-067_0_1"
 
+
+## Off the tree: sends nothing.
+class SilentSync extends MultiplayerSync:
+	func send_to_peer(_peer_id: int, _rpc_method: Callable, _args: Array = []) -> void:
+		pass
+
+
 var _sync: MultiplayerSync
 var _session: GameSession
 var _input: SignalPlayerInput
@@ -14,7 +21,7 @@ var _answers: Array[Dictionary] = []
 
 func before_test() -> void:
 	_answers.clear()
-	_sync = auto_free(MultiplayerSync.new())
+	_sync = auto_free(SilentSync.new())
 	_session = auto_free(GameSession.new())
 	_input = SignalPlayerInput.new()
 	_session.player_input = _input
@@ -32,9 +39,9 @@ func after_test() -> void:
 
 
 func _search(decline: PlayerInput.SearchDecline) -> void:
-	_sync._pending_interaction = {"method": "deck_search", "player": 1,
-			"args": ['["%s"]' % CARD_ID, "[]", "Search", true, decline]}
 	var matching: Array[Dictionary] = [{"id": CARD_ID}]
+	_sync.prompts.open(&"deck_search", 1, {&"matching": matching, &"all_cards": matching,
+			&"prompt": "Search", &"allow_skip": true, &"decline": decline})
 	_answers.append(await _input.search_cards(1, matching, matching, "Search", true, decline))
 
 
@@ -52,4 +59,4 @@ func test_the_host_refuses_a_decline_the_search_did_not_offer() -> void:
 	_sync._rpc_deck_search_resolved(JSON.stringify(PlayerInput.DECLINED_SEARCH))
 
 	assert_int(_answers.size()).is_equal(0)
-	assert_str(_sync._pending_interaction.get("method", "")).is_equal("deck_search")
+	assert_str(String(_sync.prompts.kind())).is_equal("deck_search")

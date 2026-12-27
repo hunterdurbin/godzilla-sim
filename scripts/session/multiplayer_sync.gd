@@ -7,8 +7,8 @@ extends Node
 ## presentation script.
 ##
 ## Owns outright: state broadcast (debounced, versioned, delta+gzip encoded
-## via StateCodec), client-side receive/apply, resync + pending-interaction
-## replay (after game over: the match's end and replay, re-sent), action
+## via StateCodec), client-side receive/apply, resync (the open remote prompt
+## again, `prompts`; after game over the match's end and replay), action
 ## submission (sent by RemoteMatchCommands via send_to_host),
 ## the host-side *_resolved bodies (thin parse -> player_input.resolve_*
 ## calls), and the host's log / sound broadcast buffers. Every other RPC is
@@ -57,6 +57,10 @@ var pending_sound_events: PackedStringArray = []
 ## (`CardFlight.for_viewer`). Appended via queue_flight.
 var pending_flights: Array[Dictionary] = []
 
+## Host: the one open remote prompt. MatchHost and EffectUIRouter open every
+## prompt a remote seat must answer through it; a resync sends it again.
+var prompts: RemotePrompts = RemotePrompts.new(self)
+
 var _session: GameSession
 
 # Host broadcast state
@@ -64,9 +68,6 @@ var _state_version: int = 0 # Incremented on each broadcast (host only)
 var _broadcast_pending: bool = false # Debounce flag for frame-based coalescing
 var _last_sent_states: Dictionary = {} # Host: peer_id -> last serialized state sent
 var _last_sent_versions: Dictionary = {} # Host: peer_id -> version of that peer's last state
-# Host: in-flight prompt a remote player must answer, replayed on resync.
-# {method: String, args: Array, player: int}
-var _pending_interaction: Dictionary = {}
 # Host: the finished match's end as it went out (send_game_ended /
 # send_replay), re-sent to a client that resyncs after game over
 # (resync_client). _game_ended is false while the match is live; an empty
@@ -300,7 +301,7 @@ func reset_for_rematch() -> void:
 	_last_sent_states = {}
 	_last_sent_versions = {}
 	_client_full_state = {}
-	_pending_interaction = {}
+	prompts.clear()
 	_game_ended = false
 	_game_end_winner_id = -1
 	_game_end_reason_key = ""
@@ -328,8 +329,8 @@ func force_full_broadcast(peer_id: int = 0) -> void:
 	flush_broadcast()
 
 
-## Host: full-state resync for a (re)connected client, replaying the
-## in-flight prompt if the host was waiting on that client's input, otherwise
+## Host: full-state resync for a (re)connected client, sending the open
+## remote prompt again if the host was waiting on that client's input, otherwise
 ## re-prompting whoever's turn it is. After game over it re-sends that
 ## client the match's end and replay instead, as they first went out
 ## (send_game_ended / send_replay): a client that was away when the match
@@ -340,9 +341,8 @@ func resync_client(peer_id: int) -> void:
 	if _session.is_match_over():
 		_resend_game_end(peer_id)
 		return
-	if not _pending_interaction.is_empty():
-		if peer_id > 0 and _pending_interaction_owned_by_peer(peer_id):
-			_resend_pending_interaction(peer_id)
+	if prompts.is_open():
+		prompts.resend(peer_id)
 	elif _session.turn_manager and not _session.turn_manager.is_game_over:
 		# (_on_awaiting_action handles both host and client turn cases)
 		var valid_actions := _session.turn_manager.rules_engine.get_valid_actions(_session.turn_manager.game_state)
@@ -358,15 +358,6 @@ func _resend_game_end(peer_id: int) -> void:
 	send_to_peer(peer_id, _rpc_receive_game_ended, [_game_end_winner_id, _game_end_reason_key])
 	if not _game_end_replay.is_empty():
 		send_to_peer(peer_id, _rpc_receive_replay, [_game_end_replay])
-
-
-## True if the recorded pending prompt belongs to the player seated at
-## peer_id. Entries without a "player" tag (legacy) match any peer.
-func _pending_interaction_owned_by_peer(peer_id: int) -> bool:
-	var owner_pid: int = _pending_interaction.get("player", -1)
-	if owner_pid < 0:
-		return true
-	return net.peer_player_map.get(peer_id, -1) == owner_pid
 
 
 ## Parse a JSON int-array prompt argument back to real ints. JSON numbers
@@ -409,60 +400,13 @@ static func _int_location(loc: Dictionary) -> Dictionary:
 ## pending prompt is left intact (the engine keeps waiting for a valid
 ## answer); honest clients never hit this.
 func _pending_matches(method: String) -> bool:
-	if _pending_interaction.get("method", "") != method:
+	if prompts.kind() != method:
 		push_warning("[Sync] Rejected %s_resolved: no matching pending prompt" % method)
 		return false
-	if not _pending_interaction_owned_by_peer(_remote_sender_id()):
+	if _sender_seat() != prompts.seat():
 		push_warning("[Sync] Rejected %s_resolved: sender %d doesn't own the prompt" % [method, _remote_sender_id()])
 		return false
 	return true
-
-
-func _resend_pending_interaction(peer_id: int) -> void:
-	var method: String = _pending_interaction.get("method", "")
-	var args: Array = _pending_interaction.get("args", [])
-	# Gallery prompts carry the active-ability banner; replay it before the
-	# prompt RPC just like the original dispatch (_send_to_remote) did.
-	var router: EffectUIRouter = get_node_or_null("../EffectUIRouter")
-	if router:
-		router.resend_banner(method, peer_id)
-	match method:
-		"action_context":
-			RpcLogger.log_send("receive_action_context", args[0].length() + args[1].length())
-			_rpc_receive_action_context.rpc_id(peer_id, args[0], args[1])
-		"deck_search":
-			RpcLogger.log_send("deck_search_requested", args[0].length() + args[1].length() + args[2].length())
-			_rpc_deck_search_requested.rpc_id(peer_id, args[0], args[1], args[2], args[3], args[4])
-		"deck_arrange":
-			RpcLogger.log_send("deck_arrange_requested", args[0].length() + args[1].length())
-			_rpc_deck_arrange_requested.rpc_id(peer_id, args[0], args[1])
-		"card_select":
-			RpcLogger.log_send("card_select_requested", args[0].length() + args[1].length() + args[2].length())
-			_rpc_card_select_requested.rpc_id(peer_id, args[0], args[1], args[2], args[3], args[4])
-		"hand_discard":
-			RpcLogger.log_send("hand_discard_requested", 4)
-			_rpc_hand_discard_requested.rpc_id(peer_id, args[0], args[1] if args.size() > 1 else "")
-		"hand_card_selection":
-			RpcLogger.log_send("hand_card_selection_requested", args[0].length() + args[1].length() + 1)
-			_rpc_hand_card_selection_requested.rpc_id(peer_id, args[0], args[1], args[2], args[3] if args.size() > 3 else "")
-		"zone_target":
-			RpcLogger.log_send("zone_target_requested", 4 + args[1].length() + args[2].length() + 1)
-			_rpc_zone_target_requested.rpc_id(peer_id, args[0], args[1], args[2], args[3], args[4] if args.size() > 4 else "", args[5] if args.size() > 5 else "")
-		"zones_target":
-			RpcLogger.log_send("zones_target_requested", 4 + args[1].length() + args[4].length() + 2)
-			_rpc_zones_target_requested.rpc_id(peer_id, args[0], args[1], args[2], args[3], args[4], args[5] if args.size() > 5 else "", args[6] if args.size() > 6 else "")
-		"strategy_target":
-			RpcLogger.log_send("strategy_target_requested", 4 + args[1].length() + args[2].length())
-			_rpc_strategy_target_requested.rpc_id(peer_id, args[0], args[1], args[2], args[3] if args.size() > 3 else "")
-		"choice":
-			RpcLogger.log_send("choice_requested", args[0].length() + args[1].length())
-			_rpc_choice_requested.rpc_id(peer_id, args[0], args[1], args[2] if args.size() > 2 else "[]", args[3] if args.size() > 3 else "[]")
-		"confirmation":
-			RpcLogger.log_send("confirmation_requested", args[0].length() + args[1].length())
-			_rpc_confirmation_requested.rpc_id(peer_id, args[0], args[1])
-		"monster_rankup":
-			RpcLogger.log_send("monster_rankup_requested", args[0].length() + args[1].length() + args[2].length())
-			_rpc_monster_rankup_requested.rpc_id(peer_id, args[0], args[1], args[2])
 
 
 ## Rate-limited resync request (client only). Prevents flooding the host with
@@ -492,7 +436,7 @@ func send_to_host(rpc_method: Callable, args: Array = []) -> void:
 ## (`rpc_method`, e.g. `_rpc_receive_action_context`) with `args`, as
 ## `rpc_method.rpc_id(peer, ...)` would for each peer of the seat in the seat
 ## map; nothing when no peer holds the seat (it is disconnected: its resync
-## replays the pending prompt). MatchHost's way to a REMOTE seat; overridable
+## sends the open prompt again). MatchHost's way to a REMOTE seat; overridable
 ## so unit tests record the wire instead of sending it.
 func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
 	for peer_id: int in net.peer_player_map:
@@ -546,17 +490,6 @@ static func _wire_size(args: Array) -> int:
 		else:
 			size += 4
 	return size
-
-
-## Host: the prompt `seat` must answer (`method` as _resend_pending_interaction
-## names it, its RPC `args`), replayed when that seat's client resyncs.
-func record_pending_interaction(method: String, args: Array, seat: int) -> void:
-	_pending_interaction = {"method": method, "args": args, "player": seat}
-
-
-## Host: no prompt is pending (the match ended).
-func clear_pending_interaction() -> void:
-	_pending_interaction = {}
 
 
 ## The RPC's sending peer (overridable: unit tests have no SceneMultiplayer).
@@ -738,7 +671,7 @@ func _rpc_submit_action(action_type: int, params_json: String) -> void:
 		# pending so an honest-but-stale client can still answer correctly.
 		push_warning("[Sync] Rejected invalid action %d from player %d (params=%s)" % [action_type, sender_player_id, params_json])
 		return
-	_pending_interaction = {}
+	prompts.clear()
 
 	_session.turn_manager.submit_action(action, params)
 
@@ -975,27 +908,26 @@ func _rpc_deck_search_resolved(selected_json: String) -> void:
 		return
 	if not _pending_matches("deck_search"):
 		return
-	var pargs: Array = _pending_interaction["args"]
 	var selected: Dictionary = {}
 	if not selected_json.is_empty():
 		var parsed: Variant = JSON.parse_string(selected_json)
 		if parsed is Dictionary:
 			selected = parsed
 	# Must be a skip or a decline (when offered), or one of the offered cards.
-	var matching: Array = JSON.parse_string(pargs[0])
+	var matching: Array = JSON.parse_string(prompts.sent(&"matching"))
 	if PlayerInput.is_declined_search(selected):
-		if int(pargs[4]) == PlayerInput.SearchDecline.NONE:
+		if int(prompts.sent(&"decline")) == PlayerInput.SearchDecline.NONE:
 			push_warning("[Sync] Rejected deck_search decline: not offered")
 			return
 		selected = PlayerInput.DECLINED_SEARCH
 	elif selected.is_empty():
-		if not bool(pargs[3]):
+		if not bool(prompts.sent(&"allow_skip")):
 			push_warning("[Sync] Rejected deck_search skip: skipping not allowed")
 			return
 	elif not matching.has(str(selected.get("id", ""))):
 		push_warning("[Sync] Rejected deck_search: card not offered")
 		return
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_deck_search(_sender_seat(), selected)
 
 
@@ -1015,7 +947,6 @@ func _rpc_deck_arrange_resolved(keep_json: String, discard_json: String) -> void
 		return
 	if not _pending_matches("deck_arrange"):
 		return
-	var pargs: Array = _pending_interaction["args"]
 	var keep: Array[Dictionary] = []
 	var discard: Array[Dictionary] = []
 	var parsed_keep: Array = JSON.parse_string(keep_json)
@@ -1028,7 +959,7 @@ func _rpc_deck_arrange_resolved(keep_json: String, discard_json: String) -> void
 			discard.append(c)
 	# Returned cards must be exactly the offered cards, just rearranged.
 	var offered: Array = []
-	for v in JSON.parse_string(pargs[0]):
+	for v in JSON.parse_string(prompts.sent(&"cards")):
 		offered.append(str(v))
 	var returned: Array = []
 	for c in keep:
@@ -1040,7 +971,7 @@ func _rpc_deck_arrange_resolved(keep_json: String, discard_json: String) -> void
 	if returned != offered:
 		push_warning("[Sync] Rejected deck_arrange: returned cards don't match offered set")
 		return
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_deck_arrange(_sender_seat(), keep, discard)
 
 
@@ -1060,7 +991,6 @@ func _rpc_card_select_resolved(selected_json: String) -> void:
 		return
 	if not _pending_matches("card_select"):
 		return
-	var pargs: Array = _pending_interaction["args"]
 	var selected: Array[Dictionary] = []
 	if not selected_json.is_empty():
 		var parsed: Variant = JSON.parse_string(selected_json)
@@ -1070,17 +1000,17 @@ func _rpc_card_select_resolved(selected_json: String) -> void:
 	# Picks must come from the offered set (multiset — duplicates consume)
 	# and respect the requested count ([] = skip stays allowed).
 	if not selected.is_empty():
-		if selected.size() < int(pargs[3]) or selected.size() > int(pargs[4]):
+		if selected.size() < int(prompts.sent(&"min_count")) or selected.size() > int(prompts.sent(&"max_count")):
 			push_warning("[Sync] Rejected card_select: count out of range")
 			return
-		var pool: Array = JSON.parse_string(pargs[0]).duplicate()
+		var pool: Array = JSON.parse_string(prompts.sent(&"matching")).duplicate()
 		for c in selected:
 			var idx := pool.find(str(c["id"]))
 			if idx < 0:
 				push_warning("[Sync] Rejected card_select: card not offered")
 				return
 			pool.remove_at(idx)
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_card_select(_sender_seat(), selected)
 
 
@@ -1100,15 +1030,14 @@ func _rpc_hand_card_selection_resolved(hand_index: int) -> void:
 		return
 	if not _pending_matches("hand_card_selection"):
 		return
-	var pargs: Array = _pending_interaction["args"]
 	if hand_index == -1:
-		if not bool(pargs[2]):
+		if not bool(prompts.sent(&"allow_skip")):
 			push_warning("[Sync] Rejected hand_card_selection skip: skipping not allowed")
 			return
-	elif not _json_int_array(pargs[0]).has(hand_index):
+	elif not _json_int_array(prompts.sent(&"valid_indices")).has(hand_index):
 		push_warning("[Sync] Rejected hand_card_selection: index not offered")
 		return
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_hand_card_selection(_sender_seat(), hand_index)
 
 
@@ -1128,7 +1057,7 @@ func _rpc_confirmation_resolved() -> void:
 		return
 	if not _pending_matches("confirmation"):
 		return
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_confirmation(_sender_seat())
 
 
@@ -1172,7 +1101,7 @@ func _rpc_hand_discard_resolved(indices_json: String) -> void:
 	# Distinct in-range indices, exactly the requested count (capped by hand).
 	var sender_player_id := _sender_seat()
 	var hand_size: int = _session.turn_manager.game_state.players[sender_player_id].hand.size()
-	var requested: int = int(_pending_interaction["args"][0])
+	var requested: int = int(prompts.sent(&"count"))
 	var seen := {}
 	for v in hand_indices:
 		if v < 0 or v >= hand_size or seen.has(v):
@@ -1182,7 +1111,7 @@ func _rpc_hand_discard_resolved(indices_json: String) -> void:
 	if hand_indices.size() != mini(requested, hand_size):
 		push_warning("[Sync] Rejected hand_discard: wrong count %d (requested %d, hand %d)" % [hand_indices.size(), requested, hand_size])
 		return
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_hand_discard(sender_player_id, hand_indices)
 
 
@@ -1202,15 +1131,14 @@ func _rpc_zone_target_resolved(zone_index: int) -> void:
 		return
 	if not _pending_matches("zone_target"):
 		return
-	var pargs: Array = _pending_interaction["args"]
 	if zone_index == -1:
-		if not bool(pargs[3]):
+		if not bool(prompts.sent(&"allow_skip")):
 			push_warning("[Sync] Rejected zone_target skip: skipping not allowed")
 			return
-	elif not _json_int_array(pargs[1]).has(zone_index):
+	elif not _json_int_array(prompts.sent(&"valid_zones")).has(zone_index):
 		push_warning("[Sync] Rejected zone_target: zone not offered")
 		return
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_zone_target(_sender_seat(), zone_index)
 
 
@@ -1234,10 +1162,9 @@ func _rpc_zones_target_resolved(zones_json: String) -> void:
 	var parsed: Variant = JSON.parse_string(zones_json)
 	if not parsed is Array:
 		return
-	var pargs: Array = _pending_interaction["args"]
-	var offered: Array = _json_int_array(pargs[1])
-	var count: int = int(pargs[2])
-	var up_to: bool = bool(pargs[3])
+	var offered: Array = _json_int_array(prompts.sent(&"valid_zones"))
+	var count: int = int(prompts.sent(&"count"))
+	var up_to: bool = bool(prompts.sent(&"up_to"))
 	# Distinct offered zones, count per mode: up-to allows 0..count, exact
 	# requires count (already clamped to offered.size() by the engine).
 	var zone_indices: Array[int] = []
@@ -1254,12 +1181,12 @@ func _rpc_zones_target_resolved(zones_json: String) -> void:
 	if not valid_size:
 		push_warning("[Sync] Rejected zones_target: wrong count %d (requested %d, offered %d)" % [zone_indices.size(), count, offered.size()])
 		return
-	var constraints := ZoneSelectConstraints.from_json(str(pargs[6]) if pargs.size() > 6 else "")
+	var constraints := ZoneSelectConstraints.from_json(prompts.sent(&"constraints"))
 	if not ZoneSelectConstraints.is_valid(constraints, zone_indices):
 		push_warning("[Sync] Rejected zones_target: breaks selection rules %s (picked %s)" % [
 			ZoneSelectConstraints.to_json(constraints), str(zone_indices)])
 		return
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_zones_target(_sender_seat(), zone_indices)
 
 
@@ -1279,11 +1206,10 @@ func _rpc_strategy_target_resolved(strategy_index: int) -> void:
 		return
 	if not _pending_matches("strategy_target"):
 		return
-	var pargs: Array = _pending_interaction["args"]
-	if strategy_index != -1 and not _json_int_array(pargs[1]).has(strategy_index):
+	if strategy_index != -1 and not _json_int_array(prompts.sent(&"valid_indices")).has(strategy_index):
 		push_warning("[Sync] Rejected strategy_target: index not offered")
 		return
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_strategy_target(_sender_seat(), strategy_index)
 
 
@@ -1309,11 +1235,11 @@ func _rpc_choice_resolved(index: int) -> void:
 		return
 	if not _pending_matches("choice"):
 		return
-	var options: Array = JSON.parse_string(_pending_interaction["args"][0])
+	var options: Array = JSON.parse_string(prompts.sent(&"options"))
 	if index < 0 or index >= options.size():
 		push_warning("[Sync] Rejected choice: index %d out of range" % index)
 		return
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_choice(_sender_seat(), index)
 
 
@@ -1333,10 +1259,10 @@ func _rpc_monster_rankup_resolved(index: int) -> void:
 		return
 	if not _pending_matches("monster_rankup"):
 		return
-	if index != -1 and not _json_int_array(_pending_interaction["args"][1]).has(index):
+	if index != -1 and not _json_int_array(prompts.sent(&"valid_indices")).has(index):
 		push_warning("[Sync] Rejected monster_rankup: index not offered")
 		return
-	_pending_interaction = {}
+	prompts.clear()
 	_session.player_input.resolve_monster_rankup(_sender_seat(), index)
 
 
