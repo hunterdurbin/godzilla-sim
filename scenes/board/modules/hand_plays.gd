@@ -3,7 +3,7 @@ extends RefCounted
 
 ## What a hand card of the turn seat can do now by the rules: the one
 ## calculation the drag (PlayDrag) and the hand hints and pad play
-## (SelectionController) share (hunterdurbin/godzilla-sim-issue-tracker#367;
+## (ActionOffers) share (hunterdurbin/godzilla-sim-issue-tracker#367;
 ## hunterdurbin/godzilla-sim-issue-tracker#360 row 26). It reads only the
 ## MatchView. The policy, the action buttons and the open ask are each
 ## caller's own to ask.

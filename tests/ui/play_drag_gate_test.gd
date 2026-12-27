@@ -2,7 +2,7 @@ extends Node
 
 ## A hand card can be dragged to play it only while clicking one could play
 ## it: while the board waits for this seat's action
-## (SelectionController.awaits_action,
+## (ActionOffers.awaits_action,
 ## hunterdurbin/godzilla-sim-issue-tracker#367). Boots a real solo GameBoard
 ## and drags a monster card onto the rage display with real mouse events:
 ##   - at a phase step's confirmation ("Draw 1 card(s)"), while the action
@@ -63,18 +63,18 @@ func _run() -> void:
 			"the confirmation cannot be answered after the drop")
 	_board.close_advance_confirmation()
 
-	_board.selection.disable_action_buttons()
+	_board.action_offers.disable_action_buttons()
 	await _refused_drag(card, "with the buttons locked")
 
-	_board.selection.restore_action_buttons()
+	_board.action_offers.restore_action_buttons()
 	var card_id: String = card.card_data["id"]
 	var from := await _press(card)
 	_check(_board.play_drag.current != null, "no play drag while the board waits for an action")
-	_board.selection.disable_action_buttons()
+	_board.action_offers.disable_action_buttons()
 	await _drop(from)
 	_check(_in_hand(card_id) and not _board.action_pending, "a drop after the buttons locked was played")
 
-	_board.selection.restore_action_buttons()
+	_board.action_offers.restore_action_buttons()
 	for play: String in ["the first", "the next"]:
 		card = await _stage()
 		card_id = card.card_data["id"]

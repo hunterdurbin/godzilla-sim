@@ -420,7 +420,7 @@ func _fill(tm: TurnManager) -> void:
 	for id: String in [MONSTER, BATTLE, STRATEGY]:
 		ed.add_to_hand(0, ed.mint_card(id))
 	await _tick(5)
-	_board.selection.update_action_buttons(tm.rules_engine.get_valid_actions(tm.game_state))
+	_board.action_offers.update_action_buttons(tm.rules_engine.get_valid_actions(tm.game_state))
 	await _tick(2)
 
 

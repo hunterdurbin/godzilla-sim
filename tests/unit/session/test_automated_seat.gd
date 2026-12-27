@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 ## An automated seat (the bot, or a lesson's scripted seat) never sees a
 ## prompt on the local board: EffectUIRouter skips its gallery prompts and
-## auto-acknowledges its reveals (the board prompts are SelectionController's,
+## auto-acknowledges its reveals (the board prompts are ActionOffers',
 ## which runs the same check), so whatever drives that seat answers. A bot
 ## seat's reveal is left to the bot, which dismisses it after its pause
 ## (hunterdurbin/godzilla-sim-issue-tracker#329; #186;

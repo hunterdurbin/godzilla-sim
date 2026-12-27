@@ -7,7 +7,7 @@ extends Node
 ## panel lists the pad actions the hovered card can actually take: A = play
 ## (dispatched by card type), LT = rage, RT = invade. Rows the card can't use
 ## stay hidden; the whole panel hides in pointer mode, on mobile and whenever
-## SelectionController reports no legal action — which also keeps it from
+## ActionOffers reports no legal action — which also keeps it from
 ## ever overlapping ActionPrompt in the same corner (prompts imply a
 ## selection mode, and selection modes blank the hints).
 ##
@@ -28,7 +28,7 @@ func _ready() -> void:
 	_row_rage = _cluster.get_node("VBox/RowRage")
 	_row_invade = _cluster.get_node("VBox/RowInvade")
 	_board.get_node("GamepadBoardNav").nav_state_changed.connect(_refresh)
-	_board.get_node("SelectionController").action_buttons_changed.connect(_refresh)
+	_board.get_node("ActionOffers").action_buttons_changed.connect(_refresh)
 	# A device flip can wake the cursor on an unchanged element without a
 	# nav_state_changed, and the labels/panel don't self-hide the way
 	# ControllerGlyph does — listen to the device signals directly.
@@ -44,7 +44,7 @@ func _refresh() -> void:
 	var card: Control = nav.browse_hovered_hand_card()
 	var actions: Array[int] = []
 	if card:
-		actions = _board.selection.hand_card_hint_actions(card)
+		actions = _board.action_offers.hand_card_hint_actions(card)
 	_row_play.visible = actions.has(CardEnums.ActionType.PLAY_MONSTER) \
 			or actions.has(CardEnums.ActionType.PLAY_BATTLE) \
 			or actions.has(CardEnums.ActionType.PLAY_STRATEGY)

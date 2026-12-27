@@ -64,7 +64,7 @@ func finish() -> void:
 ## Locks the board while the first player is decided: the action buttons,
 ## Concede and the action row.
 func _lock_board() -> void:
-	_board.selection.disable_action_buttons()
+	_board.action_offers.disable_action_buttons()
 	_board.btn_concede.disabled = true
 	_board.set_action_buttons_visible(false)
 

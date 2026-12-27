@@ -139,7 +139,7 @@ func _play_during_bot_flights() -> void:
 		v.note("B the queue was quiet when seat 0's turn came: the bot's seat gains 3 rage by effect")
 		v.h.gain_rage(1, 3)
 	var id := str(battle["id"])
-	var zones: Array[int] = v.board.selection.battle_zones(0, id)
+	var zones: Array[int] = v.board.action_offers.battle_zones(0, id)
 	v.note("B seat 0 awaits its action busy=%s (at turn %s) groups=%d zones=%s" % [
 			queue.is_busy(), busy_at_turn, queue.waiting(), zones])
 	v.shot("b_bot_flights_queued")

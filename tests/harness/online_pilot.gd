@@ -739,7 +739,7 @@ func _ladder() -> void:
 	if board.btn_end_main.visible and not board.btn_end_main.disabled \
 			and not board.action_pending \
 			and NetworkManager.is_local_player_turn(session.match.current_seat()):
-		if not board.selection.awaits_action():
+		if not board.action_offers.awaits_action():
 			_fail("End Main is offered, but no hand card could be dragged to play it")
 			return
 		_at("take_action")

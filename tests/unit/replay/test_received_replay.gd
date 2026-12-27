@@ -4,13 +4,28 @@ extends GdUnitTestSuite
 ## is host input: only log tokens are saved, under a plain file name
 ## (hunterdurbin/godzilla-sim-issue-tracker#353).
 
+const VERSION_SETTING := "application/config/version"
+## Recent replays are kept per game version and pruned to the newest
+## MAX_RECENT_REPLAYS, so the received file (dated 2001) gets a version, and a
+## folder, of its own (hunterdurbin/godzilla-sim-issue-tracker#388).
+const TEST_VERSION := "test_received_replay"
+
 var _paths: Array[String] = []
+var _version: Variant
+
+
+func before_test() -> void:
+	_version = ProjectSettings.get_setting(VERSION_SETTING)
+	ProjectSettings.set_setting(VERSION_SETTING, TEST_VERSION)
 
 
 func after_test() -> void:
 	for path: String in _paths:
 		DirAccess.remove_absolute(path)
 	_paths.clear()
+	DirAccess.remove_absolute(ReplayData.get_version_recent_dir(TEST_VERSION))
+	DirAccess.remove_absolute(ReplayData.REPLAY_DIR + TEST_VERSION)
+	ProjectSettings.set_setting(VERSION_SETTING, _version)
 
 
 ## Receives `data` as a client does and returns the path it saved to.

@@ -56,8 +56,8 @@ class StubLogChat extends RefCounted:
 		logged.append(token)
 
 
-## The SelectionController methods the modules call.
-class StubSelection extends RefCounted:
+## The ActionOffers methods the modules call.
+class StubActionOffers extends RefCounted:
 	func disable_action_buttons() -> void:
 		pass
 
@@ -86,7 +86,7 @@ class StubBoard extends Node:
 	var end_game: EndGameController
 	var reconnect: ReconnectController
 	var log_chat := StubLogChat.new()
-	var selection := StubSelection.new()
+	var action_offers := StubActionOffers.new()
 	var card_previews := StubPreviews.new()
 
 	func _init() -> void:

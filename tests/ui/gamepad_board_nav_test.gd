@@ -124,7 +124,7 @@ func _ready() -> void:
 	await _press_physical(JOY_BUTTON_A)
 	assert(GamepadHelper.is_using_gamepad(), "joypad press did not enter gamepad mode")
 
-	var sel: Node = board.get_node("SelectionController")
+	var offers: Node = board.get_node("ActionOffers")
 	var nav: Node = board.get_node("GamepadBoardNav")
 	assert(nav != null, "GamepadBoardNav module missing from GameBoard")
 	assert(nav.snapshot().active, "module inactive with no overlay open")
@@ -622,7 +622,7 @@ func _ready() -> void:
 	# --- Hand-hint cluster mirrors hand_card_hint_actions() while hovering ---
 	assert(hovered == nav.browse_hovered_hand_card(),
 		"browse_hovered_hand_card disagrees with the hover state")
-	var hints: Array[int] = sel.hand_card_hint_actions(hovered)
+	var hints: Array[int] = offers.hand_card_hint_actions(hovered)
 	assert(hint_cluster.visible == (not hints.is_empty()),
 		"hint cluster visibility diverged from hint actions: %s" % str(hints))
 	assert(board.get_node("HandHintCluster/VBox/RowPlay").visible == (
@@ -699,13 +699,13 @@ func _ready() -> void:
 	await _tick(1)
 	nav.place_cursor("ap_end_main")
 	await _tick(1)
-	sel.disable_action_buttons()
+	offers.disable_action_buttons()
 	await _tick(2)
 	assert(nav.snapshot().element != "ap_end_main", "cursor stayed on a disabled button")
 	assert(nav.snapshot().element == "bot_z2",
 		"churn relocation should pick the history element: %s" % nav.snapshot().element)
 	_assert_no_focus(board, "after button churn")
-	sel.update_action_buttons(board.session.turn_manager.rules_engine.get_valid_actions(board.session.turn_manager.game_state))
+	offers.update_action_buttons(board.session.turn_manager.rules_engine.get_valid_actions(board.session.turn_manager.game_state))
 	await _tick(1)
 
 	# --- Direct play from hand browse (A dispatches by card type) ---
@@ -734,7 +734,7 @@ func _ready() -> void:
 			assert(not board.asks.is_open(ZoneSlotStage.KIND), "cancel did not exit zone selection")
 		assert(nav.snapshot().active, "module wedged after direct play")
 		await _tick(2)
-		if nav.snapshot().element.begins_with("hand_") and not sel.hand_card_hint_actions(
+		if nav.snapshot().element.begins_with("hand_") and not offers.hand_card_hint_actions(
 				nav.browse_hovered_hand_card()).is_empty():
 			assert(hint_cluster.visible,
 				"hint cluster did not re-show after cancel returned the cursor to the hand")
@@ -782,7 +782,7 @@ func _ready() -> void:
 		nav._play_origin_card = played
 		nav.place_cursor("ap_end_main") # simulate the cursor being pulled away mid-play
 		await _tick(1)
-		sel._emit_ctx("none")
+		offers._emit_ctx("none")
 		await _tick(1)
 		assert(nav.snapshot().element == "hand_1", "cursor did not return to the origin card: %s" % nav.snapshot().element)
 		# The post-action button refresh must NOT steal focus or move the
@@ -811,7 +811,7 @@ func _ready() -> void:
 		played_b.queue_free()
 		hand.arrange_cards(false)
 		await _tick(1)
-		sel._emit_ctx("none")
+		offers._emit_ctx("none")
 		await _tick(1)
 		assert(nav.snapshot().element == "hand_0",
 			"cursor should land on the right neighbor at slot 0: %s" % nav.snapshot().element)
@@ -834,7 +834,7 @@ func _ready() -> void:
 	last_card.queue_free()
 	hand.arrange_cards(false)
 	await _tick(1)
-	sel._emit_ctx("none")
+	offers._emit_ctx("none")
 	await _tick(2)
 	assert(nav.snapshot().element == "ap_sort_hand",
 		"empty hand should park the cursor on the Sort button: %s" % nav.snapshot().element)
@@ -1037,7 +1037,7 @@ func _ready() -> void:
 	# mode ---
 	var stage_seat: int = board.session.match.current_seat()
 	# No card needed: the battle-card zones (the hand may be empty by now).
-	board.asks.open(ZoneSlotStage.new(stage_seat, "", board.selection.battle_zones(stage_seat, "")))
+	board.asks.open(ZoneSlotStage.new(stage_seat, "", board.action_offers.battle_zones(stage_seat, "")))
 	await _tick(2)
 	assert(nav.snapshot().mode == "card_to_zone" and board.asks.is_open(ZoneSlotStage.KIND),
 		"setup: no card_to_zone stage for the rematch leg: %s" % nav.snapshot().mode)
@@ -1067,7 +1067,7 @@ func _ready() -> void:
 	# --- Hiding the action rows locks the action buttons; showing them
 	# leaves them locked until the next offer
 	# (hunterdurbin/godzilla-sim-issue-tracker#280 step 10) ---
-	board.selection.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
+	board.action_offers.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
 	assert(not board.btn_gain_rage.disabled, "the offer did not enable Gain Rage")
 	board.set_action_buttons_visible(false)
 	assert(board.btn_gain_rage.disabled and board.btn_end_main.disabled,

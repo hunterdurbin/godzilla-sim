@@ -171,7 +171,7 @@ def self_test():
         (board, "\t_session.player_input.resolve_confirmation()"): True,
         ("scripts/session/effect_ui_router.gd", "\tsession.player_input.resolve_cards_revealed.call_deferred()"): True,
         (board, "\t_sync._rpc_submit_action.rpc_id(NetworkManager.host_peer_id, int(action), j)"): True,
-        ("scenes/board/modules/selection_controller.gd", "\t_sync._rpc_choice_resolved.rpc_id(1, index)"): True,
+        ("scenes/board/modules/action_offers.gd", "\t_sync._rpc_choice_resolved.rpc_id(1, index)"): True,
         ("scenes/board/modules/first_player_ui.gd", "\t_board._sync._rpc_first_player_choice_resolved.rpc_id(1, c)"): True,
         (board, "\t_sync.send_to_host(_sync._rpc_confirmation_resolved)"): True,
         ("scenes/board/modules/end_game_controller.gd", "\t_sync.send_to_host(_sync._rpc_concede)"): False,
@@ -185,8 +185,8 @@ def self_test():
         (board, "\t_session.commands.resolve_confirmation()"): False,
         ("scenes/board/modules/first_player_ui.gd", "\t_board.session.commands.submit_action(a)"): False,
         (board, "\tother.commands.submit_action(a)"): True,
-        ("scenes/board/modules/selection_controller.gd", "\t_board._submit_action(action, params)"): False,
-        ("scenes/board/modules/selection_controller.gd", "\t_sync._rpc_choice_requested.rpc_id(peer, o, p, c, s)"): False,
+        ("scenes/board/modules/action_offers.gd", "\t_board._submit_action(action, params)"): False,
+        ("scenes/board/modules/action_offers.gd", "\t_sync._rpc_choice_requested.rpc_id(peer, o, p, c, s)"): False,
         ("scripts/session/effect_ui_router.gd", "func resolve_choice(index: int) -> void:"): False,
         ("scripts/session/local_match_commands.gd", "\t_session.player_input.resolve_choice(index)"): False,
         ("scripts/session/remote_match_commands.gd", "\t_sync.send_to_host(_sync._rpc_choice_resolved, [index])"): False,
@@ -195,12 +195,12 @@ def self_test():
     }
     bad = [src for (path, src), expect in cases.items()
            if bool(list(violations(path, [src]))) != expect]
-    sel = "scenes/board/modules/selection_controller.gd"
+    offers = "scenes/board/modules/action_offers.gd"
     bypass_cases = {
         (board, "\t_session.commands.submit_action(action, params)"): True,
-        (sel, "\t_session.commands.resolve_choice(index)"): True,
+        (offers, "\t_session.commands.resolve_choice(index)"): True,
         ("scenes/board/modules/first_player_ui.gd", "\t_board.session.commands.resolve_first_player(c)"): True,
-        (sel, "\t_board.input_router.submit(intent)"): False,
+        (offers, "\t_board.input_router.submit(intent)"): False,
         (ROUTER, "\t\t\tcommands.resolve_choice(int(intent.value))"): False,
         (ROUTER, "\t\t\t_board.session.commands.submit_action(intent.action, params)"): False,
         ("scripts/session/effect_ui_router.gd", "\tsession.commands.resolve_deck_search(selected)"): True,
@@ -226,12 +226,12 @@ def self_test():
             if bool(list(faked_presses(path, [src]))) != expect]
     flag_cases = {
         (board, "\tif waiting_for_card_select or asks.view.takes_zone_slots:"): True,
-        ("tests/harness/online_pilot.gd", "\tif sel.waiting_for_zone_select:"): True,
+        ("tests/harness/online_pilot.gd", "\tif offers.waiting_for_zone_select:"): True,
         ("scenes/board/overlays/board_editor_overlay.gd", "\treturn _board.waiting_for_zone_select"): True,
-        (ROUTER, "\tif _sel.has_staged_step():"): True,
-        ("tests/ui/board_intent_trace_test.gd", "\tif not _sel._confirming_pass:"): True,
-        ("scenes/board/modules/selection_controller.gd", "\tif _choice_selecting:"): True,
-        ("scenes/board/modules/selection_controller.gd", "var _zone_target_selecting: bool = false"): True,
+        (ROUTER, "\tif _offers.has_staged_step():"): True,
+        ("tests/ui/board_intent_trace_test.gd", "\tif not _offers._confirming_pass:"): True,
+        ("scenes/board/modules/action_offers.gd", "\tif _choice_selecting:"): True,
+        ("scenes/board/modules/action_offers.gd", "var _zone_target_selecting: bool = false"): True,
         (board, "\tif asks.is_open(ZoneSlotStage.KIND):"): False,
         (board, "\tif monster_deck_view_overlay.rankup_selecting:"): False,
         ("scenes/board/modules/end_game_controller.gd", "\tif _board.reconnect.waiting_for_reconnect:"): False,

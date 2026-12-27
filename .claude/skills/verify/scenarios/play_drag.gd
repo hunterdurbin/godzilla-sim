@@ -32,7 +32,7 @@ func run(v: Node) -> void:
 	await _drag(card_id, Vector2(150, 640), "outside")
 	_check(_in_hand(card_id), "a card dropped outside every target was played")
 
-	var zones: Array[int] = v.board.selection.battle_zones(0, card_id)
+	var zones: Array[int] = v.board.action_offers.battle_zones(0, card_id)
 	_check(not zones.is_empty(), "fixture: no zone for the battle card")
 	var slot: Slot = pboard.zone_slots[zones[0]]
 	var center: Vector2 = slot.get_global_rect().get_center()
@@ -53,7 +53,7 @@ func run(v: Node) -> void:
 	_check(not v.board.asks.is_open(), "the zone prompt did not close")
 	# The engine offers the actions again after a real prompt; this one was
 	# asked beside it.
-	v.board.selection.restore_action_buttons()
+	v.board.action_offers.restore_action_buttons()
 
 	await _drag(card_id, center, "legal", true)
 	_check(not _in_hand(card_id), "the legal drop did not play the card")

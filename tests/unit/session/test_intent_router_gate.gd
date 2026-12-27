@@ -80,7 +80,7 @@ class FakeBoard extends Node:
 		trail.append("close_advance_confirmation")
 
 
-class RecordingSelection extends SelectionController:
+class RecordingActionOffers extends ActionOffers:
 	## What `offers_hand_play` answers (the rules and the policy's PLAY).
 	var offers_play: bool = true
 
@@ -154,7 +154,7 @@ class FakeCard extends Control:
 
 var _board: FakeBoard
 var _router: BoardInputRouter
-var _sel: RecordingSelection
+var _offers: RecordingActionOffers
 var _drag: RecordingDrag
 var _asks: RecordingAsks
 var _refused: Array[BoardIntent] = []
@@ -165,8 +165,8 @@ func before_test() -> void:
 	_board = auto_free(FakeBoard.new())
 	_router = BoardInputRouter.new()
 	_board.add_child(_router)
-	_sel = auto_free(RecordingSelection.new())
-	_router._sel = _sel
+	_offers = auto_free(RecordingActionOffers.new())
+	_router._offers = _offers
 	_drag = auto_free(RecordingDrag.new())
 	_router._drag = _drag
 	_asks = auto_free(RecordingAsks.new())
@@ -370,7 +370,7 @@ func _pad_hand(card: Control) -> CardManager:
 
 func test_a_pad_play_of_a_card_the_pick_would_not_offer_opens_no_step() -> void:
 	_refuse([BoardIntent.Kind.CANCEL])
-	_sel.offers_play = false
+	_offers.offers_play = false
 	var card: FakeCard = auto_free(FakeCard.new())
 
 	var played := _router.play_hand_card(_pad_hand(card), card, CardEnums.ActionType.PLAY_BATTLE)

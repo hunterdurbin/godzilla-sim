@@ -42,7 +42,7 @@ class RecordingPolicy extends IntentPolicy:
 
 
 var _board: Node
-var _sel: SelectionController
+var _offers: ActionOffers
 var _nav: GamepadBoardNav
 var _tm: TurnManager
 var _ed: BoardEditor
@@ -170,7 +170,7 @@ func _ready() -> void:
 	get_tree().root.add_child(_board)
 	await _tick(30)
 	_tm = _board.session.turn_manager
-	_sel = _board.get_node("SelectionController")
+	_offers = _board.get_node("ActionOffers")
 	_nav = _board.get_node("GamepadBoardNav")
 	_ed = BoardEditor.new(_tm)
 	if not await _until_awaiting_action():

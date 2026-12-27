@@ -268,7 +268,7 @@ func _check_board_calls(board: Node, mobile: MobileLayout) -> void:
 	assert(mobile._mobile_phase_label.text == want,
 		"phase label did not follow the tracker: '%s' != '%s'" % [mobile._mobile_phase_label.text, want])
 
-	board.selection.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
+	board.action_offers.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
 	board.btn_confirm.disabled = false
 	mobile.fab.set_shown(false)
 	assert(not mobile.fab.main_button().visible and not board.btn_end_main.visible, "set_shown(false) left the FAB showing")
@@ -284,7 +284,7 @@ func _check_board_calls(board: Node, mobile: MobileLayout) -> void:
 	board.set_action_buttons_visible(true)
 	assert(mobile.fab.main_button().visible, "showing the action rows left the FAB hidden")
 	assert(board.btn_gain_rage.disabled, "showing the action rows re-offered without an offer")
-	board.selection.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
+	board.action_offers.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
 	assert(not board.btn_gain_rage.disabled, "the next offer did not enable the valid action")
 
 

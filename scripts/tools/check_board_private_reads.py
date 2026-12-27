@@ -2,7 +2,7 @@
 r"""Nothing outside GameBoard reads a private GameBoard member through the board.
 
 A module reaches another module through GameBoard's public module fields
-(`asks`, `look`, `selection`, ...), the board's own public members
+(`asks`, `look`, `action_offers`, ...), the board's own public members
 (`action_pending`, `translated_text`, ...), the session
 (`BoardModule.find_session`) or the board's MultiplayerSync
 (`BoardModule.find_multiplayer_sync`), never through a private GameBoard
@@ -102,7 +102,7 @@ def self_test():
         # Public members, other receivers, comments and strings.
         "\t_board.action_pending": [],
         "\t_board.get(\"action_pending\")": [],
-        "\t_board.selection.update_action_buttons(a)": [],
+        "\t_board.action_offers.update_action_buttons(a)": [],
         "\t_sync._rpc_concede.rpc_id(1)": [],
         "\tlocal_board._sync_monster(s, 0, 0)": [],
         "\tself._board._x()": [],
