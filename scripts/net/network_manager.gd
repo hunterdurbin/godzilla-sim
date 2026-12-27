@@ -549,13 +549,14 @@ func send_deck_to_server(deck_name: String) -> bool:
 	var data := DecklistManager.load_decklist(deck_name)
 	if data.is_empty():
 		return false
-	server_peer.send_control({
-		"type": "DECK",
-		"deck_name": deck_name,
-		"monster": data["monster"],
-		"main": data["main"],
-	})
+	submit_deck({"deck_name": deck_name, "monster": data["monster"], "main": data["main"]})
 	return true
+
+
+## Submit a deck {deck_name, monster, main} to the server for this match; {}
+## leaves our seat with none.
+func submit_deck(payload: Dictionary) -> void:
+	server_peer.send_control(payload.merged({"type": "DECK"}, true))
 
 
 func _on_server_control(msg: Dictionary) -> void:
@@ -564,6 +565,7 @@ func _on_server_control(msg: Dictionary) -> void:
 			local_player_id = int(msg.get("player_id", -1))
 			_room_code = str(msg.get("room", ""))
 			room_token = str(msg.get("token", ""))
+			format = str(msg.get("mode", format))
 			peer_player_map[multiplayer.get_unique_id()] = local_player_id
 			server_seated.emit(_room_code, local_player_id)
 		"ROOM_CREATED":

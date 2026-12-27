@@ -1,0 +1,218 @@
+extends GdUnitTestSuite
+
+## LAN and private (code) lobbies start a match only once both decks are legal
+## under the deck-building rules
+## (hunterdurbin/godzilla-sim-issue-tracker#383). The two scenes share the
+## host-client flow, so every test runs on both.
+
+const Decks := preload("res://tests/fixtures/deck_payloads.gd")
+const LobbySetup := preload("res://tests/fixtures/lobby_setup.gd")
+const LEGAL := LobbySetup.LEGAL
+const SMALL := LobbySetup.SMALL
+const LAN := "res://scenes/lobby/LanLobby.tscn"
+const PRIVATE := "res://scenes/lobby/OnlineLobby.tscn"
+
+var _lobby: LobbySetup
+
+
+func after_test() -> void:
+	_lobby.restore()
+
+
+func test_the_host_can_start_with_two_legal_decks(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
+	_host(path, mode)
+
+	_receive(Decks.legal("Theirs"))
+
+	assert_bool(_lobby.scene.start_button.visible).is_true()
+	assert_str(_lobby.status()).is_equal(tr("STR_LAN_OPPONENT_DECK_READY"))
+	assert_str(DecklistManager.get_player_deck_name(1)).is_equal("Theirs")
+	assert_array(_lobby.decks.sent.back()).is_equal(["client", DeckCheck.State.LEGAL, DeckCheck.State.LEGAL])
+
+
+func test_a_refused_opponents_deck_replaces_the_accepted_one(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
+	_host(path, mode)
+	_receive(Decks.legal())
+
+	_receive(Decks.split(10, -6))
+
+	assert_bool(_lobby.scene.start_button.visible).is_false()
+	assert_bool(DecklistManager.has_player_deck(1)).is_false()
+	assert_str(_lobby.status()).is_equal(tr("STR_LOBBY_OPPONENT_DECK_REFUSED"))
+	assert_array(_lobby.decks.sent.back()).is_equal(["client", DeckCheck.State.NOT_LEGAL, DeckCheck.State.LEGAL])
+
+	_receive(Decks.legal("Fixed"))
+
+	assert_bool(_lobby.scene.start_button.visible).is_true()
+	assert_str(DecklistManager.get_player_deck_name(1)).is_equal("Fixed")
+
+
+func test_malformed_deck_data_is_refused(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
+	_host(path, mode)
+	for text: String in ["", "not json", "[]", "null", "7", "{\"monster\": 3, \"main\": \"x\"}",
+			"{\"monster\": [1], \"main\": [null]}", JSON.stringify(Decks.with_quantity("4")),
+			JSON.stringify(Decks.with_quantity(1.5))]:
+		_lobby.decks._rpc_send_deck_data(text)
+
+		assert_bool(_lobby.scene.start_button.visible).override_failure_message(text).is_false()
+		assert_array(_lobby.decks.sent.back()).is_equal(
+				["client", DeckCheck.State.UNREADABLE, DeckCheck.State.LEGAL])
+
+
+## The host's own deck follows the same rule, and the client hears only that
+## it isn't legal.
+func test_the_hosts_own_deck_that_is_not_legal_hides_start(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
+	_host(path, mode)
+	_receive(Decks.legal())
+
+	_lobby.pick(SMALL)
+
+	assert_bool(_lobby.scene.start_button.visible).is_false()
+	assert_bool(DecklistManager.has_player_deck(0)).is_false()
+	assert_str(_lobby.status()).is_equal(_own_problem())
+	assert_array(_lobby.decks.sent.back()).is_equal(["client", DeckCheck.State.LEGAL, DeckCheck.State.NOT_LEGAL])
+
+	_lobby.pick(LEGAL)
+
+	assert_bool(_lobby.scene.start_button.visible).is_true()
+
+
+## Start is checked again when pressed.
+func test_a_start_press_without_two_legal_decks_does_nothing(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
+	_host(path, mode)
+	var starts: Array = [0]
+	var count := func() -> void: starts[0] += 1
+	NetworkManager.game_starting.connect(count)
+
+	_lobby.scene.start_button.pressed.emit()
+
+	NetworkManager.game_starting.disconnect(count)
+	assert_int(starts[0]).is_equal(0)
+
+
+func test_a_player_who_leaves_takes_their_deck_with_them(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
+	_host(path, mode)
+	_receive(Decks.legal())
+
+	_lobby.scene._on_player_disconnected(2)
+	_lobby.scene._on_player_connected(3)
+
+	assert_bool(_lobby.scene.start_button.visible).is_false()
+	assert_bool(DecklistManager.has_player_deck(1)).is_false()
+
+
+func test_a_clients_legal_deck_is_sent(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.CLIENT], [PRIVATE, NetworkManager.Mode.ONLINE_CLIENT]]) -> void:
+	_join(path, mode)
+
+	_lobby.pick(LEGAL)
+
+	assert_array(_lobby.decks.sent).has_size(1)
+	assert_str(_lobby.decks.sent[0][0]).is_equal("host")
+	assert_int(DeckCheck.from_json("", _lobby.decks.sent[0][1]).state).is_equal(DeckCheck.State.LEGAL)
+	assert_str(_lobby.status()).is_equal(tr("STR_LAN_DECK_SENT_FMT") % LEGAL)
+	assert_str(DecklistManager.get_player_deck_name(1)).is_equal(LEGAL)
+
+
+## The reason and the deck stay on its owner's machine: the message is empty.
+func test_a_clients_refused_deck_never_leaves_its_machine(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.CLIENT], [PRIVATE, NetworkManager.Mode.ONLINE_CLIENT]]) -> void:
+	_join(path, mode)
+
+	_lobby.pick(SMALL)
+
+	assert_array(_lobby.decks.sent).is_equal([["host", "{}"]])
+	assert_str(_lobby.status()).is_equal(_own_problem())
+	assert_bool(DecklistManager.has_player_deck(1)).is_false()
+
+	_lobby.pick(LEGAL)
+
+	assert_str(_lobby.status()).is_equal(tr("STR_LAN_DECK_SENT_FMT") % LEGAL)
+
+
+func test_a_client_hears_that_the_hosts_deck_is_not_legal(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.CLIENT], [PRIVATE, NetworkManager.Mode.ONLINE_CLIENT]]) -> void:
+	_join(path, mode)
+	_lobby.pick(LEGAL)
+
+	_lobby.decks._rpc_deck_states(DeckCheck.State.LEGAL, DeckCheck.State.NOT_LEGAL)
+	assert_str(_lobby.status()).is_equal(tr("STR_LOBBY_OPPONENT_DECK_REFUSED"))
+
+	_lobby.decks._rpc_deck_states(DeckCheck.State.LEGAL, DeckCheck.State.LEGAL)
+	assert_str(_lobby.status()).is_equal(tr("STR_LAN_DECK_SENT_FMT") % LEGAL)
+
+
+func test_a_client_is_told_when_the_host_refuses_its_deck(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.CLIENT], [PRIVATE, NetworkManager.Mode.ONLINE_CLIENT]]) -> void:
+	_join(path, mode)
+	_lobby.pick(LEGAL)
+
+	_lobby.decks._rpc_deck_states(DeckCheck.State.UNREADABLE, DeckCheck.State.LEGAL)
+
+	assert_str(_lobby.status()).is_equal(tr("STR_LOBBY_DECK_UNREADABLE"))
+
+
+## A host resuming a saved match has no LobbyDecks: it never answers, and the
+## client's deck is not refused.
+func test_a_client_of_a_resumed_match_is_not_refused(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.CLIENT], [PRIVATE, NetworkManager.Mode.ONLINE_CLIENT]]) -> void:
+	_lobby = LobbySetup.new(self, path)
+	_lobby.connect_as(mode)
+
+	_lobby.pick(SMALL)
+
+	assert_str(_lobby.status()).is_equal(tr("STR_LAN_DECK_SENT_FMT") % SMALL)
+
+
+## LAN and private matches have no format: a card a format bans is fine.
+func test_no_format_means_no_ban_list(path: String, mode: int,
+		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
+	_host(path, mode)
+	var restricted := Decks.legal()
+	assert_array(FormatValidator.validate("bulkzilla", restricted["monster"], restricted["main"])).is_not_empty()
+
+	_receive(restricted)
+
+	assert_bool(_lobby.scene.start_button.visible).is_true()
+
+
+## While the host waits, the refusal goes under the line the joiner needs.
+func test_a_waiting_host_keeps_seeing_where_to_join() -> void:
+	_lobby = LobbySetup.new(self, LAN)
+	_lobby.connect_as(NetworkManager.Mode.HOST)
+	NetworkManager.opponent_connected = false
+	_lobby.scene._hosting_text = "Hosting here"
+
+	_lobby.pick(SMALL)
+
+	assert_str(_lobby.status()).is_equal("Hosting here\n" + _own_problem())
+
+
+## A host with a legal deck and a player connected.
+func _host(path: String, mode: int) -> void:
+	_lobby = LobbySetup.new(self, path)
+	_lobby.connect_as(mode as NetworkManager.Mode)
+	_lobby.scene._on_player_connected(2)
+	_lobby.pick(LEGAL)
+
+
+## A client whose host has announced itself.
+func _join(path: String, mode: int) -> void:
+	_lobby = LobbySetup.new(self, path)
+	_lobby.connect_as(mode as NetworkManager.Mode)
+	_lobby.decks._rpc_deck_states(DeckCheck.State.NONE, DeckCheck.State.LEGAL)
+
+
+func _receive(payload: Dictionary) -> void:
+	_lobby.decks._rpc_send_deck_data(JSON.stringify(payload))
+
+
+func _own_problem() -> String:
+	var small := DecklistManager.load_decklist(SMALL)
+	return tr("STR_LOBBY_DECK_REFUSED_FMT") % FormatValidator.validate("", small["monster"], small["main"])[0]

@@ -64,9 +64,7 @@ _DECK_TO_HOST = ("client -> host, LAN / WebSocket relay only: gated on NetworkMa
                  "whose one peer is its client; on the dedicated server no client is a host")
 # Handlers outside MultiplayerSync that need no guard, each with the reason.
 OTHER_HANDLERS = {
-    "scenes/lobby/lan_lobby.gd:_rpc_send_deck_data": _DECK_TO_HOST,
-    "scenes/lobby/online_lobby.gd:_rpc_send_deck_data": _DECK_TO_HOST,
-    "scenes/lobby/public_lobby.gd:_rpc_send_deck_data": _DECK_TO_HOST,
+    "scenes/lobby/lobby_decks.gd:_rpc_send_deck_data": _DECK_TO_HOST,
 }
 RPC_LEAD_RE = re.compile(r"^@rpc\(", re.M)
 RPC_LINE_RE = re.compile(r"^\s*@rpc\(")
@@ -245,9 +243,9 @@ def self_test():
         (nm, head + 'func _rpc_exchange_version(v: String) -> void:\n'
          '\tif not from_host_only(&"_rpc_exchange_version"):\n\t\treturn\n'): 1,
         # an exempt handler keeps its is_host gate
-        ("scenes/lobby/lan_lobby.gd", head + 'func _rpc_send_deck_data(p: String) -> void:\n'
+        ("scenes/lobby/lobby_decks.gd", head + 'func _rpc_send_deck_data(p: String) -> void:\n'
          '\tif not NetworkManager.is_host():\n\t\treturn\n'): 0,
-        ("scenes/lobby/lan_lobby.gd", head + 'func _rpc_send_deck_data(p: String) -> void:\n\tgo(p)\n'): 1,
+        ("scenes/lobby/lobby_decks.gd", head + 'func _rpc_send_deck_data(p: String) -> void:\n\tgo(p)\n'): 1,
     }
     for (path, src), expect in other.items():
         got, _seen = other_violations(path, src)
