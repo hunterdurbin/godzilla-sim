@@ -8,12 +8,19 @@ extends CardEffect
 #
 # Tested: Yes
 # Known issues: None
-# Edge cases: None
-# Rules: None
+# Edge cases: EC-4 (comprehensive_rules/edge-cases.md, a question for a judge):
+#   a red/blue battle card among the revealed cards. Assumed: it is added as
+#   either the red card or the blue one, so it can be added beside another red,
+#   blue or red/blue card, but never more than 2 cards. No multi-color battle
+#   card exists yet.
+# Rules: Q395 (Q396, linked to this card, is the same): "Q: How are cards with
+#   multiple colors treated in terms of color? A: It has both colors. For
+#   example, a “Red/Blue” card is treated as both Red and Blue." (it does not
+#   say which of the two picks such a card is)
 # Interactions: None
 # Implementation notes: None
 
-## Up to 1 red and up to 1 blue (PickLimits); a red/blue card counts as both.
+## Up to 1 red and up to 1 blue (PickLimits); a red/blue card is taken as either (EC-4).
 const PICK_COLOR_LIMITS := {CardEnums.CardColor.RED: 1, CardEnums.CardColor.BLUE: 1}
 
 
