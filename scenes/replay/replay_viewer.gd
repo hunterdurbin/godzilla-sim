@@ -165,6 +165,8 @@ func _ready() -> void:
 	next_turn_button.pressed.connect(_on_next_turn_pressed)
 	play_pause_button.pressed.connect(_on_play_pause_pressed)
 	play_from_here_button.pressed.connect(_on_play_from_here_pressed)
+	if not _is_mode_offered(): # Off at every step, so it says why at every step.
+		play_from_here_button.tooltip_text = tr(AllTogetherSetup.NOT_OFFERED_KEY)
 
 	# Log chip hover previews; a Head-to-head replay names both players (no
 	# "You"), an All Together one reads "You" for the watched seat; both name
@@ -199,7 +201,12 @@ func _ready() -> void:
 ## mode (hunterdurbin/godzilla-sim-issue-tracker#406).
 func can_play_from(snap: Dictionary) -> bool:
 	return bool(snap.get("is_boundary", false)) \
-			and (AllTogetherSetup.is_offered() or not _replay.is_all_together())
+			and _is_mode_offered()
+
+
+## Whether this build offers the replay's mode: Head-to-head always.
+func _is_mode_offered() -> bool:
+	return AllTogetherSetup.is_offered() or not _replay.is_all_together()
 
 
 ## The watched seat (`_seat`).

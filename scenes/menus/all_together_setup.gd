@@ -34,6 +34,8 @@ const DIFFICULTIES: Array[Array] = [
 ]
 ## Each seat's last deck, remembered between visits (DeckListView.persist_key).
 const PERSIST_KEY_FMT := "last_selected_deck_all_together_%d"
+## What a player reads where a build does not offer the mode.
+const NOT_OFFERED_KEY := "STR_AT_NOT_IN_THIS_VERSION"
 const GOLD := Color(0.95, 0.75, 0.25)
 const WARN := Color(0.95, 0.6, 0.25)
 const SEAT_WIDTH := 260.0
@@ -73,6 +75,12 @@ static func is_offered() -> bool:
 ## offered. Asked before a save is staged for the board.
 static func can_open(save: Dictionary) -> bool:
 	return is_offered() or not GameSerializer.is_all_together_save(save)
+
+
+## Why `can_open` refuses `save`, as the translation key of a line for the
+## player; "" where it doesn't.
+static func why_not_open(save: Dictionary) -> String:
+	return "" if can_open(save) else NOT_OFFERED_KEY
 
 
 func _ready() -> void:

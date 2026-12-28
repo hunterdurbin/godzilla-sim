@@ -4,13 +4,21 @@ extends GdUnitTestSuite
 ## buttons act on the kind's store. The store here is a list in memory, so no
 ## file is read or written.
 
+const BuildKind := preload("res://tests/fixtures/build_kind.gd")
+const NOT_OFFERED_EN := "All Together matches can't be opened in this version yet."
+const NOT_OFFERED_JA := "「みんなで！ゴジカ」の対戦は、このバージョンではまだ開けません。"
+
 var _host: Control
 var _files: Array[Dictionary]
 var _chosen: Array
 var _emptied: int
+var _build: Dictionary
+var _locale: String
 
 
 func before_test() -> void:
+	_build = BuildKind.enter(BuildKind.UNSTABLE)
+	_locale = TranslationServer.get_locale()
 	GamepadHelper._cancel_swallow_frame = -100
 	_host = auto_free(Control.new())
 	add_child(_host)
@@ -18,6 +26,11 @@ func before_test() -> void:
 	_files[1]["is_favorite"] = true
 	_chosen = []
 	_emptied = 0
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_locale)
+	BuildKind.restore(_build)
 
 
 func _entry(path: String) -> Dictionary:
@@ -161,3 +174,86 @@ func _toggle(list: SavedMatchList, key: String) -> void:
 	for button: Button in list.find_children("*", "Button", true, false):
 		if button.text == tr(key):
 			button.button_pressed = not button.button_pressed
+
+
+# --- The line saying why rows are greyed out ---
+
+## "b", the favorite, is an All Together save.
+func _with_an_all_together_save() -> void:
+	_files[1]["table"] = int(GameState.Table.ALL_TOGETHER)
+
+
+## The text between the title and the list's own controls, "" for none.
+func _line_under_title(list: SavedMatchList) -> String:
+	var labels: Array[Node] = list._notice.get_parent().get_children().filter(func(node: Node) -> bool:
+		return node is Label and (node as Label).visible)
+	assert_str((labels[0] as Label).text).is_equal(tr("STR_EXTRAS_LOAD_GAME"))
+	return "" if labels.size() == 1 else (labels[1] as Label).text
+
+
+func test_a_stable_release_says_why_all_together_saves_are_greyed_out() -> void:
+	_with_an_all_together_save()
+	for version: String in [BuildKind.STABLE, BuildKind.HOTFIX]:
+		BuildKind.enter(version)
+		for text: Array in [["en", NOT_OFFERED_EN], ["ja", NOT_OFFERED_JA]]:
+			TranslationServer.set_locale(text[0])
+			var list := _open(_kind())
+			assert_str(_line_under_title(list)).is_equal(text[1])
+			list.hide()
+
+
+func test_a_build_that_offers_all_together_has_no_line() -> void:
+	_with_an_all_together_save()
+	assert_str(_line_under_title(_open(_kind()))).is_empty()
+
+
+func test_no_line_without_an_all_together_save() -> void:
+	BuildKind.enter(BuildKind.STABLE)
+	assert_str(_line_under_title(_open(_kind()))).is_empty()
+
+
+func test_a_save_greyed_out_for_another_reason_brings_up_no_line() -> void:
+	BuildKind.enter(BuildKind.STABLE)
+	var kind := _kind()
+	kind._choosable = func(_save: Dictionary) -> bool: return false
+	var list := _open(kind)
+	assert_bool((_row_buttons(list, 0)[1] as Button).disabled).is_true()
+	assert_str(_line_under_title(list)).is_empty()
+
+
+func test_the_line_follows_the_rows_listed() -> void:
+	_with_an_all_together_save()
+	_files[1]["is_favorite"] = false
+	_files[0]["is_favorite"] = true
+	BuildKind.enter(BuildKind.STABLE)
+	var list := _open(_kind())
+	_toggle(list, "STR_EXTRAS_FAVORITES_ONLY")
+	assert_str(_line_under_title(list)).is_empty()
+	_toggle(list, "STR_EXTRAS_FAVORITES_ONLY")
+	assert_str(_line_under_title(list)).is_equal(tr("STR_AT_NOT_IN_THIS_VERSION"))
+	_press("X", 1)
+	_press("STR_EXTRAS_CONFIRM")
+	assert_str(_line_under_title(list)).is_empty()
+
+
+## A second click on a filter must not land on a row that moved up under it.
+func test_the_buttons_stay_in_place_when_the_line_goes() -> void:
+	_with_an_all_together_save()
+	_files[1]["is_favorite"] = false
+	BuildKind.enter(BuildKind.STABLE)
+	var list := _open(_kind())
+	await get_tree().process_frame
+	var filter: Control = list._rows._toolbar[2]
+	var places := [filter.global_position.y, list._cancel.global_position.y]
+	_toggle(list, "STR_EXTRAS_FAVORITES_ONLY")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_str(_line_under_title(list)).is_empty()
+	assert_array([filter.global_position.y, list._cancel.global_position.y]).is_equal(places)
+
+
+func test_hosting_and_replays_have_no_line() -> void:
+	_with_an_all_together_save()
+	BuildKind.enter(BuildKind.STABLE)
+	for kind: SavedMatchKind in [SavedMatchKind.saves_to_host(), SavedMatchKind.replays()]:
+		assert_str(kind.notice_key(kind.shown(_files, false, false))).is_empty()
