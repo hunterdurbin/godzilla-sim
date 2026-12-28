@@ -538,6 +538,7 @@ func _notification(what: int) -> void:
 		# Before _ready the fields are unset; _ready positions the hands itself.
 		if mobile and mobile.is_mobile_layout:
 			mobile.safe_area.apply()
+			mobile.place_boards.call_deferred()
 		if layout:
 			layout.position_hands.call_deferred()
 

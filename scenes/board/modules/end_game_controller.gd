@@ -35,6 +35,8 @@ var opponent_rematch_requested: bool = false
 ## (written by ReconnectController too).
 var game_ended_by_disconnect: bool = false
 var rematch_deck_select: VBoxContainer = null
+## Where the rematch deck pick stands on a board without Save Game.
+const REMATCH_PICK_PLACE := Vector2(10, 130)
 var rematch_deck_changed: bool = false
 var rematch_deck_name: String = ""
 ## Client: the result the end panel shows ([winner_id, reason_key]), empty
@@ -250,11 +252,11 @@ func setup_rematch_deck_select() -> void:
 	rematch_deck_select.persist_key = "rematch_deck"
 	# Add as direct child of game board, positioned below Save Game button
 	_board.add_child(rematch_deck_select)
-	var y_pos := 130.0
+	var place := REMATCH_PICK_PLACE
 	var save: Button = _board.system_menu.save_game_button
 	if save:
-		y_pos = save.position.y + save.custom_minimum_size.y + 4
-	rematch_deck_select.position = Vector2(10, y_pos)
+		place.y = save.position.y + save.custom_minimum_size.y + 4
+	rematch_deck_select.position = place
 	rematch_deck_select.set_header_visible(false)
 	rematch_deck_select.visible = false
 	rematch_deck_select.deck_selected.connect(_on_rematch_deck_selected)

@@ -19,6 +19,8 @@ extends Node
 ## (tests/ui/MobileChromeTest). The eventual end state (phase 2) is a
 ## dedicated MobileGameBoard.tscn variant scene replacing this restyling.
 
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+
 @onready var fab: MobileFab = $MobileFab
 @onready var trays: MobileTrays = $MobileTrays
 @onready var chat_bar: MobileChatBar = $MobileChatBar
@@ -35,6 +37,29 @@ var is_mobile_layout: bool = false
 var _mobile_phase_label: Label = null
 enum MobileBoardView {LOCAL_ENLARGED, OPPONENT_ENLARGED, BALANCED}
 var _mobile_board_view: int = MobileBoardView.LOCAL_ENLARGED
+## Below this width over height the enlarged boards would reach under the
+## buttons in the corners; 16:9 rounds to just over it.
+const NARROW_ASPECT := 1.76
+## The share of the boards' height your board gets in each view.
+const LOCAL_SHARE: Dictionary[MobileBoardView, float] = {
+	MobileBoardView.LOCAL_ENLARGED: 0.62,
+	MobileBoardView.OPPONENT_ENLARGED: 0.38,
+	MobileBoardView.BALANCED: 0.5,
+}
+## From a playmat's edge to its outer slots, over its width (PlayerBoard.tscn's
+## MonsterInfo and DiscardInfo).
+const SLOT_INSET := 0.0237
+const BOARD_GAP := 4.0
+## The least gap your board's outer slots keep from the board-view button (left)
+## and from the action buttons (right).
+const SLOT_GAPS := Vector2(4.0, 2.4)
+## The hand button stacks' width (the top-left column's too) and the
+## board-view button's: both start at `left_edge` on a narrow screen.
+const HAND_STACK_W := 150.0
+const VIEW_TOGGLE_W := 55.0
+## How far right of the screen's middle the boards and hands are centred
+## (`place_boards`; 0 on desktop and from 16:9 up).
+var board_shift: float = 0.0
 var _mobile_view_toggle_btn: Button = null
 var _mobile_menu_btn: Button = null
 var _mobile_menu_panel: Control = null
@@ -139,8 +164,7 @@ func apply_mobile_layout() -> void:
 	for pboard in _board.player_boards:
 		pboard.resized.connect(_update_mobile_divider.call_deferred)
 
-	# --- 4. Board view sizing + toggle button ---
-	_apply_mobile_board_view()
+	# --- 4. Board view toggle button (the boards themselves: step 13) ---
 	_setup_mobile_view_toggle()
 
 	# --- 5. Log panel as slide-out tray on the left ---
@@ -177,7 +201,8 @@ func apply_mobile_layout() -> void:
 	# --- 12. Reposition action prompt ---
 	_place_mobile_action_prompt()
 
-	# --- 13. Re-position hands for wider board ---
+	# --- 13. Board view sizing, clear of the buttons; hands for the wider board ---
+	place_boards()
 	_board.layout.position_hands()
 
 	# --- 14. Retry safe area after a brief delay ---
@@ -435,27 +460,129 @@ func _update_mobile_divider() -> void:
 		divider.custom_minimum_size.x = w
 
 
-## The enlarged / balanced split of the two boards; their labels scale
-## with the heights it gives them (PlayerBoard, BoardTextScale).
-func _apply_mobile_board_view() -> void:
-	var local_board: Control = _board.board_for(_table.viewer())
+## Whether the screen is narrower than 16:9 (a tablet): the boards then fill
+## its width, and the corner buttons and the boards make room for each other.
+func is_narrow() -> bool:
+	var screen := get_viewport().get_visible_rect().size
+	return is_mobile_layout and screen.x < screen.y * NARROW_ASPECT
+
+
+## How far left the buttons at the left edge may start: clear of the safe area.
+func left_edge() -> float:
+	return maxf(20.0, safe_area.left + 4.0)
+
+
+## The enlarged / balanced split of the two boards; their labels scale with
+## the heights it gives them (PlayerBoard, BoardTextScale). On a narrow screen
+## `fit_boards` sizes them and moves both off the buttons (`board_shift`). Run
+## as the layout applies, on a view change and after the screen or its insets
+## change; the hands follow (BoardLayoutController.position_hands). A no-op
+## before the mobile layout has built the buttons. The only writer of the
+## boards' VBox: its insets and the shift go in together.
+func place_boards() -> void:
+	if _mobile_menu_btn == null or _mobile_view_toggle_btn == null:
+		return
+	var vbox := _board.get_node("VBoxContainer") as Control
+	vbox.offset_top = safe_area.top
+	var height := _boards_height()
+	var share: float = LOCAL_SHARE[_mobile_board_view]
+	var fit := BoardFit.new()
+	fit.local_share = share
+	board_shift = 0.0
+	var trim := 0.0
+	if is_narrow():
+		var screen_middle := get_viewport().get_visible_rect().size.x / 2.0
+		fit = fit_boards(height, share, screen_middle,
+				Vector2(left_edge() + HAND_STACK_W, _mobile_menu_btn.global_position.x),
+				Vector2(left_edge() + VIEW_TOGGLE_W, _board.btn_end_main.global_position.x))
+		board_shift = fit.middle - screen_middle
+		# The boards are centred in the VBox, between the side insets: cutting
+		# twice the distance off one side of it moves them.
+		trim = 2.0 * board_shift - safe_area.left + safe_area.right
+	vbox.offset_left = safe_area.left + maxf(0.0, trim)
+	vbox.offset_right = -safe_area.right + minf(0.0, trim)
+	# In whole pixels: the column drops what is left of two part ones.
+	var local_height := ceilf(fit.local_share * height)
 	# Head-to-head only: an All Together table has no mobile layout.
-	var opponent_board: Control = _board.board_for(_table.head_to_head_opponent_seat())
-	match _mobile_board_view:
-		MobileBoardView.LOCAL_ENLARGED:
-			local_board.size_flags_stretch_ratio = 0.62
-			opponent_board.size_flags_stretch_ratio = 0.38
-		MobileBoardView.OPPONENT_ENLARGED:
-			local_board.size_flags_stretch_ratio = 0.38
-			opponent_board.size_flags_stretch_ratio = 0.62
-		MobileBoardView.BALANCED:
-			local_board.size_flags_stretch_ratio = 0.5
-			opponent_board.size_flags_stretch_ratio = 0.5
+	_size_board(_board.board_for(_table.viewer()), local_height, fit.local_width)
+	_size_board(_board.board_for(_table.head_to_head_opponent_seat()), height - local_height, fit.opponent_width)
+
+
+## `height` of the boards' for `board`, drawn no wider than `width` (0: as wide
+## as that height makes it).
+func _size_board(board: Control, height: float, width: float) -> void:
+	board.size_flags_stretch_ratio = height
+	board.custom_minimum_size.x = width
+	board.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if width > 0.0 else Control.SIZE_FILL
+
+
+## The height the two boards share: the VBox's, less everything else in it.
+func _boards_height() -> float:
+	var vbox := _board.get_node("VBoxContainer") as Control
+	var height := vbox.size.y
+	for path: String in ["TopSpacer", "BottomSpacer", "BoardArea/BoardColumn/Player1HandSpace",
+			"BoardArea/BoardColumn/Player2HandSpace", "BoardArea/BoardColumn/Divider"]:
+		height -= (vbox.get_node(path) as Control).get_combined_minimum_size().y
+	return height
+
+
+## Where `fit_boards` puts the boards: your board's share of their height, the
+## x both are centred on, and the width each is drawn at where that is less
+## than its height allows (0 where it is not).
+class BoardFit:
+	var local_share: float = 0.5
+	var middle: float = 0.0
+	var local_width: float = 0.0
+	var opponent_width: float = 0.0
+
+
+## Where the boards go on a narrow screen, from their `height` together, the
+## view's `share` of it for your board and the screen's `middle`. The
+## opponent's playmat stays between the x's of `opponent_room` and your outer
+## slots between `slot_room`'s; the height one board gives up goes to the
+## other. Where one centre line cannot serve both, the board the view does not
+## enlarge is drawn smaller (both, in the balanced view). A shift is no larger
+## than needed.
+static func fit_boards(height: float, share: float, middle: float, opponent_room: Vector2, slot_room: Vector2) -> BoardFit:
+	var full_width := height * PlayerBoardScript.VISIBLE_ASPECT
+	var room := opponent_room + Vector2(BOARD_GAP, -BOARD_GAP)
+	var slots := slot_room + Vector2(SLOT_GAPS.x, -SLOT_GAPS.y)
+	# From a board's middle to its edge, and to its outer slots, over its width.
+	const EDGE := 0.5
+	const SLOT := 0.5 - SLOT_INSET
+	var opponent_most := (room.y - room.x) / (2.0 * EDGE)
+	var local_most := (slots.y - slots.x) / (2.0 * SLOT)
+	# What both reaches may add up to with the corner column at one side and
+	# the action buttons at the other (or the menu and the board-view button).
+	var both := minf(slots.y - room.x, room.y - slots.x)
+
+	var local := share * full_width
+	var opponent := full_width - local
+	if is_equal_approx(share, 0.5):
+		local = minf(minf(local, both / (EDGE + SLOT)), minf(local_most, opponent_most))
+		opponent = local
+	elif share > 0.5:
+		local = minf(local, local_most)
+		opponent = minf(minf(full_width - local, opponent_most), (both - local * SLOT) / EDGE)
+	else:
+		opponent = minf(opponent, opponent_most)
+		local = minf(minf(full_width - opponent, local_most), (both - opponent * EDGE) / SLOT)
+
+	var fit := BoardFit.new()
+	fit.local_share = 1.0 - opponent / full_width
+	if local + opponent < full_width - 1.0:
+		fit.local_share = local / (local + opponent)
+		fit.local_width = local
+		fit.opponent_width = opponent
+	var reach := local * SLOT
+	var shifted := maxf(slot_room.y - BOARD_GAP - reach, minf(slots.x + reach, slots.y - reach))
+	fit.middle = maxf(minf(minf(middle, shifted), room.y - opponent * EDGE), room.x + opponent * EDGE)
+	return fit
 
 
 func _setup_mobile_view_toggle() -> void:
 	_mobile_view_toggle_btn = Button.new()
-	_mobile_view_toggle_btn.custom_minimum_size = Vector2(55, 60)
+	_mobile_view_toggle_btn.custom_minimum_size = Vector2(VIEW_TOGGLE_W, 60)
 	# Anchored to bottom-left — positioned dynamically in BoardLayoutController.position_hands()
 	_mobile_view_toggle_btn.anchor_left = 0.0
 	_mobile_view_toggle_btn.anchor_right = 0.0
@@ -491,7 +618,7 @@ func _setup_mobile_view_toggle() -> void:
 
 func _cycle_mobile_board_view() -> void:
 	_mobile_board_view = (_mobile_board_view + 1) % 3
-	_apply_mobile_board_view()
+	place_boards()
 	_mobile_view_toggle_btn.queue_redraw()
 
 
@@ -640,7 +767,9 @@ func _retry_safe_area_insets() -> void:
 		_mobile_phase_label.offset_right = - phase_pad
 		_mobile_phase_label.offset_top = phase_pad_t
 	_place_mobile_action_prompt()
-	# Hand button stacks update via BoardLayoutController.position_hands
+	# The boards beside the buttons, then the hand button stacks and the hands
+	# over the boards (BoardLayoutController.position_hands).
+	place_boards()
 	_board.layout.position_hands()
 
 
@@ -651,10 +780,9 @@ func place_view_toggle_above(hand_stack: Control) -> void:
 	if _mobile_view_toggle_btn == null:
 		return
 	var view_gap := 16.0
-	var view_w := 55.0
 	var view_h := 60.0
 	_mobile_view_toggle_btn.offset_left = hand_stack.offset_left
-	_mobile_view_toggle_btn.offset_right = hand_stack.offset_left + view_w
+	_mobile_view_toggle_btn.offset_right = hand_stack.offset_left + VIEW_TOGGLE_W
 	_mobile_view_toggle_btn.offset_bottom = hand_stack.offset_top - view_gap
 	_mobile_view_toggle_btn.offset_top = _mobile_view_toggle_btn.offset_bottom - view_h
 
