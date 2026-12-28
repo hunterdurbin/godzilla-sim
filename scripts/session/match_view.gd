@@ -35,17 +35,25 @@ class SeatDisplay extends RefCounted:
 	## power preview (EffectQueries.get_hand_cp_preview, or a variable base).
 	var hand_rank_mods: Array[int] = []
 	var hand_power_mods: Array[int] = []
+	## The [counter power, threat level] totals a replay recorded
+	## (ReplayData.totals_of), shown by the labels in place of the Shares'
+	## sums: a replay keeps no Shares. [] on a live board.
+	var recorded_totals: Array[int] = []
 
 	## The counter power total the CP label shows.
 	func cp_total() -> int:
+		if recorded_totals.size() == 2:
+			return recorded_totals[0]
 		return MatchView.shown_total(cp_shares, player, false)
 
 	## The threat level the threat label shows.
 	func threat_total() -> int:
+		if recorded_totals.size() == 2:
+			return recorded_totals[1]
 		return MatchView.shown_total(threat_shares, player, true)
 
 	## Every display value but the player, for comparing two records
-	## (the adapter contract test).
+	## (the adapter contract test); recorded_totals is a replay's, never theirs.
 	func values() -> Dictionary:
 		return {
 			"cp_shares": cp_shares, "threat_shares": threat_shares,

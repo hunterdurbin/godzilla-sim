@@ -17,6 +17,16 @@ extends RefCounted
 ## (hunterdurbin/godzilla-sim-issue-tracker#344). At an All Together table it
 ## records every seat, the table and the counter opponent (ReplayData's
 ## class comment).
+##
+## Each snapshot holds every seat's real totals (counter power, threat level;
+## hunterdurbin/godzilla-sim-issue-tracker#359), summed from the Total
+## breakdowns the live board shows. Reading them changes nothing in the match
+## (EffectQueries is side-effect free).
+
+## The match's engine, which the totals are read from. The owner sets it with
+## start() (GameSession.setup_replay_recorder). Without one, or once the match
+## is torn down (a snapshot still due that frame), a snapshot has no totals.
+var effect_handler: EffectHandler = null
 
 var _replay: ReplayData
 var _game_state: GameState
@@ -113,9 +123,24 @@ func _do_capture(is_boundary: bool) -> void:
 		# The isolation of the other opponents is derived from it, never
 		# stored (GameState.opponent_pool).
 		snap["counter_opponent_id"] = _game_state.counter_opponent_id
+	if effect_handler != null and effect_handler.queries != null:
+		snap["totals"] = _totals()
 	_pending_logs = [] as Array
 	_pending_flights = [] as Array
 	_replay.snapshots.append(snap)
+
+
+## Every seat's [counter power, threat level] as its board's labels show them
+## now (MatchView.shown_total of its Total breakdowns): plain ints, not the
+## Shares, to keep the file small.
+func _totals() -> Array:
+	var shares := ModifierBreakdown.board_totals(effect_handler.queries, _game_state.players.size())
+	var out: Array = []
+	for seat in range(_game_state.players.size()):
+		var player := _game_state.players[seat]
+		out.append([MatchView.shown_total(shares["cp"][seat], player, false),
+				MatchView.shown_total(shares["threat"][seat], player, true)])
+	return out
 
 
 ## The finished replay; null for a recorder never started.
