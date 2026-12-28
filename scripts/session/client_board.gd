@@ -79,7 +79,7 @@ func show_monster_rankup(_monsters: Array[Dictionary], _valid_indices: Array[int
 	pass
 
 
-## `setting` is the auto-skip settings key; the board may answer at once.
+## `setting` is the auto-skip settings key; the board may answer it itself.
 func show_confirmation(_prompt: String, _setting: String) -> void:
 	pass
 

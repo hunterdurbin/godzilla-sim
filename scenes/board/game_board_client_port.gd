@@ -77,7 +77,7 @@ func show_monster_rankup(monsters: Array[Dictionary], valid_indices: Array[int],
 
 
 func show_confirmation(prompt: String, setting: String) -> void:
-	_board.request_remote_confirmation(prompt, setting)
+	_board.auto_steps.request(_board.session.table.viewer(), prompt, setting)
 
 
 func set_zone_highlight(player_id: int, zone_index: int, on: bool) -> void:

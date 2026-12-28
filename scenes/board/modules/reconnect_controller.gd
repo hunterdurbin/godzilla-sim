@@ -221,6 +221,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 	# dropped (the opponent's drop arrives as PEER_PRESENT instead) — run the
 	# token reconnect loop.
 	if NetworkManager.mode == NetworkManager.Mode.ONLINE:
+		_board.auto_steps.drop() # the resync asks the open step again
 		_board.log_chat.append_message(GameLog.connection_lost_reconnecting())
 		waiting_for_reconnect = true
 		_current_start_ms = Time.get_ticks_msec()
@@ -255,6 +256,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 		return
 
 	# Online CLIENT side: attempt to reconnect to the host via relay
+	_board.auto_steps.drop() # the resync asks the open step again
 	_board.log_chat.append_message(GameLog.connection_lost_reconnecting())
 	waiting_for_reconnect = true
 	_current_start_ms = Time.get_ticks_msec()

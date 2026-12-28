@@ -85,6 +85,11 @@ actions (hunterdurbin/godzilla-sim-issue-tracker#338): Gain Rage three times
 0.1 s apart, each taken at once, the rage cards launching in order; then a
 battle card played the moment seat 0's turn comes with the bot's flights
 still queued; read its `RESULT` line.
+`scenarios/auto_steps_wait.gd` (hotseat, `SCENARIO_BOT=1` and
+`SCENARIO_SEATS=4`) ends turns with every step automatic and nobody acting,
+at Normal, Fast and Off: no step's flights may wait behind another's
+(hunterdurbin/godzilla-sim-issue-tracker#432); its lines time each turn end;
+read its `RESULT` line.
 `scenarios/at_first_player.gd` (`SCENARIO_SEATS=3`, with or without
 `SCENARIO_BOT=1`) checks that the drawn first player starts, with no chooser.
 `scenarios/at_standins_follow_layout.gd` (`SCENARIO_SEATS=4`) queues an
