@@ -199,6 +199,14 @@ main() {
 	expect budget_import 1 "$REPO" SIM_BUDGET=3600 SIM_TIMEOUT=60 FAKE_GODOT_IMPORT_FAIL=base -- --pair "$PAIR"
 	grep -q '^FAIL: import of the base worktree' "$OUT" || fail "budget_import: base not imported up front"$'\n'"$(cat "$OUT")"
 
+	# ... a pair whose subshell died under one matchup has no result, though the
+	# other matchup compared it.
+	expect killed_pair 1 "$REPO" FAKE_GODOT_KILL_PAIR=KAIJU FAKE_GODOT_HANG_CARD=ESD01-003 -- --bots HARD,KAIJU \
+		--no-cache --pair "$PAIR" --pair "@$T/deckC.deck|@$T/deckB.deck" --evidence "$T/killed.json"
+	grep -q '^  FAIL: pair 2 ended without a verdict' "$OUT" || fail "killed_pair: not named"$'\n'"$(cat "$OUT")"
+	grep -q 'deckA.deck|' "$T/killed.json" && ! grep -q 'deckC.deck' "$T/killed.json" \
+		|| fail "killed_pair: evidence: $(cat "$T/killed.json" 2>&1)"
+
 	# 4. A changed card script no ability or passive of the head reached:
 	#    unexercised, and it outranks log-only. Runs from a scratch worktree of
 	#    HEAD carrying this tree's sim tooling plus a card edit.

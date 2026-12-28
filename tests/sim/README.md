@@ -544,9 +544,9 @@ job).
   changed card was exercised by no pair of `changed` (the ones run in a set
   sweep included; a card exercised only by another set pair does not count). Its
   first step, `Every planned pair has a result`, fails when a job or a pair
-  left none: a pair has one when this tree played every game of it under both
-  bots (a base run cut short still leaves one, so a hang the base alone has can
-  be accepted past).
+  left none: a pair has one when, under both bots, this tree played every game
+  of it and its comparison ran to the end (a base run cut short still leaves
+  one, so a hang the base alone has can be accepted past).
 - **Progress:** jobs run with `--stream`: a `STARTED` line when a pair starts
   and its report as soon as it finishes, in the job log and in the report,
   which is uploaded also when the job is cancelled.
@@ -602,8 +602,9 @@ job).
 - **Time:** a pair (KAIJU + HARD, base and head) takes about 205 s on
   average and up to 360 s for two coverage decks, so a full job of 16 pairs is
   55 to 96 minutes; its limit is 180 (a job may run 6 h). Those are 20 games:
-  `games` scales the time, so above 20 a job holds fewer pairs (3 at 100), and
-  the planner refuses more than 200.
+  `games` scales the time, so above 20 a job holds fewer pairs (3 at 100), no
+  more than let the last one still start inside `SIM_BUDGET` with every earlier
+  one at its slowest; the planner refuses more than 200.
 
 ## Acceptance
 

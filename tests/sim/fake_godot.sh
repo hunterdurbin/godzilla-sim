@@ -23,6 +23,9 @@
 # FAKE_GODOT_HANG=base|head: a run on that side whose deck1 holds
 # FAKE_GODOT_HANG_CARD prints no result for its last game and hangs.
 # FAKE_GODOT_HANG_REPLAY=base|head: every --only-game run on that side hangs.
+# FAKE_GODOT_KILL_PAIR=<bot>: a head run whose P1 is that bot and whose deck1
+# holds FAKE_GODOT_HANG_CARD kills the pair's subshell (as an out-of-memory
+# kill would) and prints nothing.
 # FAKE_GODOT_EFFECTS fills both sides' [SimEffects] (default empty: no
 # ability resolved; the base cache key does not see it: pass --no-cache).
 # Head-only counts: FAKE_GODOT_HEAD_EVENTS replaces the default
@@ -67,6 +70,13 @@ deck_path() {
 		*) find "$SIM_DECKLIST_DIR" -name "$(printf '%s' "$1" | sed 's/:/-/g').deck" -print -quit ;;
 	esac
 }
+case "$dir" in
+	*/head)
+		if [ "${FAKE_GODOT_KILL_PAIR:-none}" = "$p1" ] && grep -q "${FAKE_GODOT_HANG_CARD:-none}" "${d1#@}"; then
+			kill -9 "$(ps -o ppid= -p "$PPID" | tr -d ' ')" # run_sim's parent: run_pair
+			exit 1
+		fi ;;
+esac
 echo "=== Bot Simulation Starting ($games games, seed=$seed) ==="
 echo "P1: $p1  |  P2: $p2"
 n=0

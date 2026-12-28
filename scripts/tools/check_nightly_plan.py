@@ -184,6 +184,18 @@ def check_games():
     limits = nightly_sim_plan.limits
     for games, want in ((1, (16, 900)), (20, (16, 900)), (40, (8, 1800)), (100, (3, 4500)), (200, (1, 9000))):
         expect("limits(%d)" % games, limits(games) == want, limits(games))
+    # A healthy night never skips a pair: with pairs one after another (the
+    # runner's cores), each at its slowest (360 s per 20 games), the last one
+    # can still start, SIM_TIMEOUT and the imports included, inside SIM_BUDGET.
+    text = open(os.path.join(REPO, nightly_accept_check.WORKFLOW), encoding="utf-8").read()
+    budget = int(re.search(r'SIM_BUDGET: "(\d+)"', text).group(1))
+    late = []
+    for games in range(1, nightly_sim_plan.MAX_GAMES + 1):
+        cap, timeout = limits(games)
+        if cap < 1 or 300 + (cap - 1) * 18 * games + timeout > budget:
+            late.append(games)
+    expect("limits: the last pair of a full job cannot start", not late, "games %s" % late[:8])
+    expect("SIM_BUDGET differs from the planner's", budget == getattr(nightly_sim_plan, "BUDGET", budget))
     for games in (0, 201):
         try:
             limits(games)

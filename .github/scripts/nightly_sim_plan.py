@@ -35,8 +35,13 @@ GAMES = 20
 # Seconds one sim may run before it is stopped: 45 a game, at least 900.
 TIMEOUT_PER_GAME = 45
 MIN_TIMEOUT = 900
-# Beyond this one sim may take longer than a job has (nightly-sim.yml SIM_BUDGET).
+# Beyond this one sim may take longer than a job has.
 MAX_GAMES = 200
+# nightly-sim.yml's SIM_BUDGET; the seconds of it the imports may take; and the
+# slowest a pair runs, per game (360 s at 20).
+BUDGET = 9600
+IMPORT_RESERVE = 300
+PAIR_WORST_PER_GAME = 18
 # run_sim_diff.sh's pair when nothing names one (its DECK1 / DECK2).
 DEFAULT_PAIR = "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/esd02_starter.deck"
 CHANGED = "changed"
@@ -61,11 +66,13 @@ def changed_pairs(repo, base):
 
 
 def limits(games):
-    """(pairs per job, SIM_TIMEOUT seconds) for `games` per sim."""
+    """(pairs per job, SIM_TIMEOUT seconds) for `games` per sim. A job's last
+    pair can still start inside SIM_BUDGET with all before it at their slowest."""
     if not 1 <= games <= MAX_GAMES:
         raise ValueError("games must be 1 to %d, got %d" % (MAX_GAMES, games))
-    return (max(1, min(PAIRS_PER_JOB, PAIRS_PER_JOB * GAMES // games)),
-            max(MIN_TIMEOUT, TIMEOUT_PER_GAME * games))
+    timeout = max(MIN_TIMEOUT, TIMEOUT_PER_GAME * games)
+    fit = 1 + (BUDGET - IMPORT_RESERVE - timeout) // (PAIR_WORST_PER_GAME * games)
+    return max(1, min(PAIRS_PER_JOB, PAIRS_PER_JOB * GAMES // games, fit)), timeout
 
 
 def split(pairs, cap):

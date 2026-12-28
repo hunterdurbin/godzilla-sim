@@ -58,8 +58,9 @@
 #   "=== <matchup>, pair i/N ===", as soon as that pair finishes, instead of
 #   each matchup's blocks once all have finished. Verdict unchanged.
 #   --evidence <file> writes the pairs compared and, per pair, the changed
-#   cards it exercised (card_coverage.py --evidence). A pair is compared when
-#   this tree played every game of it under every matchup.
+#   cards it exercised (card_coverage.py --evidence). A pair is compared when,
+#   under every matchup, this tree played every game of it and its comparison
+#   ran to the end.
 #   A sim still running after SIM_TIMEOUT s (env, default 3600) is stopped;
 #   its pair prints a "STUCK:" line naming it and fails, and a game the
 #   stopped run never finished is not replayed for its TRACE.
@@ -749,11 +750,8 @@ main() {
 		run_base "$GW/base$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
 		run_sim "$HEAD_WT" "$GW/head$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
 		wait
-		base_failed "$GW/base$i.log" && { : > "$GW/pair$i.nocompare"; return 0; }
-		sim_fatal "$GW/base$i.log" "$GW/head$i.log" && { : > "$GW/pair$i.nocompare"; return 0; }
-		# Every game of this tree's run, or the pair has no result (a base run
-		# cut short still leaves one: the next base is past it).
-		[ "$(grep -c '\[SimResult\]' "$GW/head$i.log")" -ge "$GAMES" ] || : > "$GW/pair$i.nocompare"
+		base_failed "$GW/base$i.log" && return 0
+		sim_fatal "$GW/base$i.log" "$GW/head$i.log" && return 0
 		summary base "$GW/base$i.log"
 		summary head "$GW/head$i.log"
 		local side
@@ -838,7 +836,14 @@ main() {
 			grep -m 5 '\[SimInvariant\]' "$GW/head$i.log" | sed 's/^/    /'
 			STATUS=1
 		fi
-		[ "$(grep -c '\[SimResult\]' "$GW/head$i.log")" -ge "$GAMES" ] || STATUS=1
+		# The pair has a result only with every game of this tree's run (a base
+		# run cut short still leaves one: the next base is past it). Written last,
+		# so a pair whose subshell or matchup died earlier has none.
+		if [ "$(grep -c '\[SimResult\]' "$GW/head$i.log")" -ge "$GAMES" ]; then
+			: > "$GW/pair$i.compared"
+		else
+			STATUS=1
+		fi
 	}
 
 	# One bot matchup over every pair, up to JOBS pairs at once; prints its
@@ -869,7 +874,6 @@ main() {
 			# No time left to end another pair inside SIM_BUDGET.
 			if [ "$BUDGET" -gt 0 ] && [ $((SECONDS + TIMEOUT)) -gt "$BUDGET" ]; then
 				: > "$GW/pair$i.skipped"
-				: > "$GW/pair$i.nocompare"
 				echo "  NOT COMPARED: pair $i (${pair%%|*} | ${pair#*|}, $P1 v $P2): not started, ${SECONDS}s of the ${BUDGET}s SIM_BUDGET gone and a sim may take ${TIMEOUT}s" > "$GW/pair$i.out"
 				echo "1 0" > "$GW/pair$i.status"
 				pair_pids+=("-")
@@ -994,12 +998,15 @@ main() {
 			gi=$((gi + 1))
 		done
 		evidence_flags=()
+		local i gd
 		if [ -n "$EVIDENCE" ]; then
 			NOT_COMPARED=()
-			for f in "$WORK"/*/pair*.nocompare; do
-				[ -f "$f" ] || continue
-				f="${f##*/pair}"
-				NOT_COMPARED+=("${f%.nocompare}")
+			for ((i = 1; i <= ${#PAIRS[@]}; i++)); do
+				for gd in "${GROUP_DIRS[@]}"; do
+					[ -f "$gd/pair$i.compared" ] && continue
+					NOT_COMPARED+=("$i")
+					break
+				done
 			done
 			evidence_flags=(--evidence "$EVIDENCE" --pair-names "${PAIRS[@]}"
 				--not-compared ${NOT_COMPARED[@]+"${NOT_COMPARED[@]}"})
