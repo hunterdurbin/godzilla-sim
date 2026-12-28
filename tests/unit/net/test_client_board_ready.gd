@@ -14,6 +14,7 @@ class TestManager extends "res://scripts/net/network_manager.gd":
 	var sender: int = CLIENT
 	var boards_opened: int = 0
 	var ready_sent: int = 0
+	var started_again: Array[int] = []
 
 	func _remote_sender_id() -> int:
 		return sender
@@ -23,6 +24,9 @@ class TestManager extends "res://scripts/net/network_manager.gd":
 
 	func _send_board_ready() -> void:
 		ready_sent += 1
+
+	func _send_start_again(peer_id: int) -> void:
+		started_again.append(peer_id)
 
 
 var _net: TestManager
@@ -175,3 +179,96 @@ func test_nobody_is_gone_before_a_start() -> void:
 	_net.opponent_connected = false
 
 	assert_bool(_net.other_player_is_gone()).is_false()
+
+
+# --- A client that rejoins by the room code ---
+
+func _version_from(sender: int) -> void:
+	_net.sender = sender
+	_net._rpc_exchange_version(NetworkManager.GAME_VERSION)
+
+
+## A client that hears the host: its own peer id is not the host's.
+func _hear_the_host() -> void:
+	_client(NetworkManager.Mode.ONLINE_CLIENT)
+	_net.host_peer_id = 99
+
+
+## Its app closed as the match started (or later): the new connection hears of
+## the start once its version is known to match, not before.
+@warning_ignore("unused_parameter")
+func test_a_client_back_in_a_started_match_is_told_again(was_ready: bool, test_parameters := [[false], [true]]) -> void:
+	_host(NetworkManager.Mode.ONLINE_HOST)
+	_version_from(CLIENT)
+	_net.start_lan_game()
+	assert_array(_net.started_again).is_empty()
+	if was_ready:
+		_ready_from(CLIENT)
+
+	_net._on_peer_disconnected(CLIENT)
+	_seat_client()
+	assert_array(_net.started_again).is_empty()
+	_version_from(CLIENT)
+	assert_array(_net.started_again).is_equal([CLIENT])
+
+	_ready_from(CLIENT)
+	assert_bool(_net.awaits_client_board()).is_false()
+
+
+func test_another_version_is_not_told_of_the_start() -> void:
+	_host(NetworkManager.Mode.ONLINE_HOST)
+	_net.start_lan_game()
+	_net.sender = CLIENT
+	_net._rpc_exchange_version("another version")
+
+	assert_array(_net.started_again).is_empty()
+
+
+## A LAN match ended with the drop, and a public room is listed again once its
+## client is gone: whoever joins either is not known to be the same player.
+@warning_ignore("unused_parameter")
+func test_a_lan_or_public_joiner_is_not_told_of_the_start(mode: NetworkManager.Mode, public: bool,
+		test_parameters := [[NetworkManager.Mode.HOST, false], [NetworkManager.Mode.ONLINE_HOST, true]]) -> void:
+	_host(mode)
+	_net.is_public_room = public
+	_net.start_lan_game()
+	_net._on_peer_disconnected(CLIENT)
+	_seat_client()
+	_version_from(CLIENT)
+
+	assert_array(_net.started_again).is_empty()
+
+
+## GameBoard asks for the state where is_in_game is set before it opens.
+@warning_ignore("unused_parameter")
+func test_a_client_opens_its_board_once(under_way: bool, test_parameters := [[false], [true]]) -> void:
+	_hear_the_host()
+	_net._rpc_start_game(under_way)
+	assert_int(_net.boards_opened).is_equal(1)
+	assert_bool(_net.is_in_game).is_equal(under_way)
+
+	_net._rpc_start_game(true) # its link dropped and came back: the board is open
+	assert_int(_net.boards_opened).is_equal(1)
+
+
+## The match keeps the deck the host was given: a deck picked in the lobby on
+## the way back is not this seat's.
+func test_a_deck_picked_on_the_way_back_is_forgotten() -> void:
+	DecklistManager.set_player_deck_from_entries(1, "picked again", [], [])
+	_hear_the_host()
+	_net._rpc_start_game(true)
+	var kept := DecklistManager.get_player_deck_name(1)
+	DecklistManager.clear_selections()
+
+	assert_str(kept).is_empty()
+
+
+## The main menu's Reconnect opens the board itself; a failed one leaves
+## nothing behind that would refuse a later start.
+func test_a_failed_reconnect_forgets_the_match() -> void:
+	_net.relay_host = "127.0.0.1"
+	_net.relay_port = 1 # nobody listens
+	var err: Error = await _net.join_online("NOROOM", "", false, true)
+
+	assert_int(err).is_not_equal(OK)
+	assert_bool(_net._match_started).is_false()

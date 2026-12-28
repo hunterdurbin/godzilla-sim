@@ -190,7 +190,7 @@ func test_a_peer_that_connects_after_the_drop_changes_nothing() -> void:
 	var logged := _board.log_chat.logged.size()
 
 	NetworkManager.opponent_connected = true
-	await _reconnect._on_opponent_reconnected(3)
+	_reconnect._on_opponent_reconnected()
 
 	_assert_disconnect_panel()
 	assert_int(_board.log_chat.logged.size()).is_equal(logged)

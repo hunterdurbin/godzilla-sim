@@ -56,6 +56,10 @@ extends Node
 ##   --drill=load-return        --listen over the relay with --freeze: the
 ##                              joiner's link drops while its board loads; it
 ##                              reconnects and the match is played
+##   --drill=load-rejoin        as load-drop over the relay, but another joiner
+##                              (a new process, run without the drill) comes
+##                              back by the room code and plays the match
+##   --drill=rejoin             the same with the joiner dying mid-match
 ##   --drill=nodraw             simulates a window that stops drawing: the
 ##                              first board screenshot's frame_post_draw is
 ##                              withheld; _shot must time out, log
@@ -114,7 +118,7 @@ var server_port := DEFAULT_PORT
 var rematches_target := 2
 var creator_leaves := false
 var code_file := DEFAULT_CODE_FILE
-var drill := "" # --drill=: "claimwin", "claimwin-return", "drop", "load-drop", "load-return", "nodraw" or none
+var drill := "" # --drill=: "claimwin", "claimwin-return", "drop", "load-drop", "load-rejoin", "load-return", "nodraw", "rejoin" or none
 var listen_mode := false
 var relay_port := 0 # --relay-port=: 0 = LAN
 var freeze_s := 0.0
@@ -417,13 +421,13 @@ func _enter_relay_lobby(lobby: Node) -> void:
 
 
 ## --freeze: once the deck is on the wire, stop the main thread, as a slow
-## load does. The host's START waits unread meanwhile. load-drop: the process
-## dies there, with no goodbye to the host.
+## load does. The host's START waits unread meanwhile. load-drop, load-rejoin:
+## the process dies there, with no goodbye to the host.
 func _freeze() -> void:
 	await get_tree().create_timer(0.05).timeout
 	_log("lobby: frozen for %.1fs" % freeze_s)
 	OS.delay_msec(int(freeze_s * 1000.0))
-	if drill == "load-drop":
+	if drill == "load-drop" or drill == "load-rejoin":
 		_log("PASS (drill: died while the match started)")
 		OS.kill(OS.get_process_id())
 	_log("lobby: running again")
@@ -721,7 +725,8 @@ func _ladder() -> void:
 			return
 
 	# Drop drill, the dropping side: the process dies, nothing said first.
-	if drill == "drop" and is_creator == creator_leaves and not board.end_game_panel.visible \
+	if (drill == "drop" and is_creator == creator_leaves or drill == "rejoin" and not is_creator) \
+			and not board.end_game_panel.visible \
 			and _actions_total >= DRILL_DROP_ACTIONS:
 		_log("PASS (drill: dying after %d actions)" % _actions_total)
 		_finished = true
@@ -736,7 +741,8 @@ func _ladder() -> void:
 	var reconnect: Node = board.reconnect
 	if reconnect and reconnect.is_overlay_active():
 		await _shot("reconnect_overlay")
-		if reconnect._claim_btn and reconnect._claim_btn.visible and not _claim_pressed:
+		if reconnect._claim_btn and reconnect._claim_btn.visible and not _claim_pressed \
+				and not drill.ends_with("rejoin"):
 			_claim_pressed = true
 			_log("pressing Claim Win")
 			reconnect._claim_btn.pressed.emit()

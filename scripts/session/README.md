@@ -164,7 +164,15 @@ MatchHost stays for the next start.
   is no time limit: the host can leave or concede as ever, and a client that
   drops is a drop like any other. One that came before the board listened is
   caught up at the end of `_ready` (`ReconnectController.catch_up`), on either
-  side. The dedicated server waits for both BOARD_READY messages before it
+  side. After a drop the host's overlay and Claim Win stay until the client's
+  board is ready again, not just connected. A relay client whose app closed
+  comes back by the main menu's Reconnect, or by the code of a private room:
+  once its version is known to match, the host tells it again that the match
+  started (`_rpc_start_game(true)`), and its board opens and asks for the state.
+  It keeps the deck the host was given. A board that is open ignores the
+  message. A public room does not repeat the start: the relay lists it again
+  while the client is away, so whoever joins may be someone else; they stay in
+  the lobby while the host waits or claims the win. The dedicated server waits for both BOARD_READY messages before it
   builds the match (`GameRoom.mark_board_ready`), so a room never holds.
 - **Seat routing.** Each seat-addressed event goes by `table.kind(seat)`:
   REMOTE → `MultiplayerSync.send_to_seat(seat, _rpc_X, args)` (every peer of

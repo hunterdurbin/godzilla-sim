@@ -27,6 +27,13 @@
 #              load-return — the client's link drops while its board loads
 #              (needs FREEZE_CLIENT_S and RELAY_DIR); it reconnects and the
 #              games are played.
+#              load-rejoin — as load-drop over a relay (needs FREEZE_CLIENT_S
+#              and RELAY_DIR), then a new client process joins by the room
+#              code and the games are played. The lost process logs to
+#              client_lost.log.
+#              rejoin — the same, with the client's process dying after its
+#              6th action (needs RELAY_DIR). The host chooses first, so that
+#              the choice is counted.
 # LEAVER=host: the host presses Main Menu first after the last match
 #   (default: the client). Either way the client must end with every match's
 #   replay, saved after the last rematch, and the leaver must not have left
@@ -109,7 +116,10 @@ main() {
 			[ -z "$RELAY_DIR" ] || { echo "FAIL: the drop drill is LAN only: unset RELAY_DIR" >&2; exit 1; }
 			;;
 		load-drop) REMATCHES=0 ;;
-		load-return) [ -n "$RELAY_DIR" ] || { echo "FAIL: the load-return drill needs RELAY_DIR" >&2; exit 1; } ;;
+		load-return|load-rejoin|rejoin)
+			[ -n "$RELAY_DIR" ] || { echo "FAIL: the $DRILL drill needs RELAY_DIR" >&2; exit 1; }
+			[ "$DRILL" = "rejoin" ] && FIRST_CHOOSER=host
+			;;
 		*) echo "FAIL: unknown drill: $DRILL" >&2; exit 1 ;;
 	esac
 	if [[ "$DRILL" == load-* ]] && [ -z "$FREEZE_CLIENT_S" ]; then
@@ -173,11 +183,24 @@ main() {
 	tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_client" > "$LOGDIR/client.log" 2>&1 &
 	harness_track $!
 
+	# The client's process dies: a new one comes back by the room code.
+	if [[ "$DRILL" == *rejoin ]]; then
+		harness_wait_verdicts 120 "$LOGDIR/client.log" || FAIL=1
+		mv "$LOGDIR/client.log" "$LOGDIR/client_lost.log"
+		grep -h "drill: " "$LOGDIR/client_lost.log" | sed 's/^/  lost: /'
+		local flag back_flags=()
+		for flag in "${PILOT_FLAGS[@]}"; do
+			case "$flag" in --drill=*|--freeze=*) ;; *) back_flags+=("$flag") ;; esac
+		done
+		tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${back_flags[@]}" --shots="$LOGDIR/shots_client" > "$LOGDIR/client.log" 2>&1 &
+		harness_track $!
+	fi
+
 	harness_wait_verdicts "$TIMEOUT_S" "$LOGDIR/host.log" "$LOGDIR/client.log" || FAIL=1
 
 	[ "$DRILL" = "drop" ] && drop_verdict
 	[ -n "$DRILL" ] && { grep -h "drill: " "$LOGDIR/client.log" | sed 's/^/  /'; }
-	if [ -n "$FREEZE_CLIENT_S" ] && ! grep -q "lobby: frozen" "$LOGDIR/client.log"; then
+	if [ -n "$FREEZE_CLIENT_S" ] && ! cat "$LOGDIR"/client*.log | grep -q "lobby: frozen"; then
 		echo "  freeze: the client never froze"
 		FAIL=1
 	fi

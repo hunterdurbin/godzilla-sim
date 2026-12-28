@@ -419,7 +419,7 @@ func test_a_returning_opponent_brings_no_rematch_back_after_the_handover() -> vo
 	_end_match()
 	_host.rematch_declined(1)
 
-	await _reconnect._on_opponent_reconnected(2)
+	_reconnect._on_opponent_reconnected()
 
 	assert_bool(_board.btn_rematch.visible).is_false()
 
