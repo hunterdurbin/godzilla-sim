@@ -969,7 +969,7 @@ func _card_matches_filters(card: Dictionary) -> bool:
 func _sort_pool() -> void:
 	match _sort_mode:
 		0: _filtered_pool_cards.sort_custom(_sort_by_id)
-		1: _filtered_pool_cards.sort_custom(_sort_by_name)
+		1: _sort_pool_by_name()
 		2: _filtered_pool_cards.sort_custom(_sort_by_rank)
 		3: _filtered_pool_cards.sort_custom(_sort_by_type)
 
@@ -977,12 +977,18 @@ func _sort_pool() -> void:
 func _sort_by_id(a: Dictionary, b: Dictionary) -> bool:
 	return a.get("id", "") < b.get("id", "")
 
-func _sort_by_name(a: Dictionary, b: Dictionary) -> bool:
-	var na: String = a.get("name", "")
-	var nb: String = b.get("name", "")
-	if na != nb:
-		return na < nb
-	return a.get("id", "") < b.get("id", "")
+## By the name in the shown language, in character order: in Japanese digits
+## and Latin letters, then kana, then kanji (the card data has no readings to
+## sort kanji by).
+func _sort_pool_by_name() -> void:
+	var keys := {} # card id -> what the sort compares
+	for card in _filtered_pool_cards:
+		var id: String = card.get("id", "")
+		keys[id] = SearchText.same_width(CardNames.of(id, card.get("name", "")))
+	_filtered_pool_cards.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var name_a: String = keys[a.get("id", "")]
+		var name_b: String = keys[b.get("id", "")]
+		return name_a < name_b if name_a != name_b else _sort_by_id(a, b))
 
 func _sort_by_rank(a: Dictionary, b: Dictionary) -> bool:
 	var ra: int = a.get("rank", 0)
@@ -1797,7 +1803,7 @@ func _update_zoom_buttons() -> void:
 # ============================================================
 
 func _on_search_changed(new_text: String) -> void:
-	_search_text = new_text.strip_edges().to_lower()
+	_search_text = new_text.strip_edges()
 	_search_criteria = CardSearch.parse(_search_text)
 	_search_timer.start()
 

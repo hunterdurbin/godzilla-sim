@@ -2,7 +2,8 @@ class_name CardNames
 ## The one place that turns a card into the name the UI shows
 ## (hunterdurbin/godzilla-sim-issue-tracker#320). Display only: names are not
 ## unique and card rules match the raw `name`, so nothing shown here may be
-## compared, sent or saved.
+## sent, saved or compared by a rule. A typed card search and a sort by name
+## (`CardSearch`, the deck builder) do compare it: they follow what is shown.
 ##
 ## The engine names a card in its own text (location labels, prompts, choice
 ## options) by its raw English `name`; `in_text` and `in_label` show that
