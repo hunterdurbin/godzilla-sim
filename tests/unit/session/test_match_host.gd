@@ -1068,6 +1068,21 @@ func test_a_loaded_save_resumes_once_the_clients_board_is_ready() -> void:
 	assert_int(_resumed).is_equal(1)
 
 
+## Saved at the pause after the client seat's counter phase
+## (hunterdurbin/godzilla-sim-issue-tracker#417): the client is asked at it,
+## as at every other step.
+func test_a_hosted_save_at_a_phases_last_pause_asks_the_clients_seat_there() -> void:
+	var save := _hotseat_save()
+	save.merge({"current_player_id": 1, "current_phase": CardEnums.GamePhase.COUNTER, "current_sub_phase": 1,
+			"sub_phase_done": true}, true)
+	_start_with_a_loading_client(save)
+	_host.client_ready()
+
+	assert_array(_sent_to(1, "_rpc_confirmation_requested")).is_equal(
+			[[1, "_rpc_confirmation_requested", "STR_PHASE_END", "auto_phase_advance"]])
+	assert_str(String(_sync.prompts.kind())).is_equal("confirmation")
+
+
 func test_a_rematch_does_not_wait() -> void:
 	var net := _start_with_a_loading_client()
 	net.loading = false

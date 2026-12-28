@@ -26,6 +26,11 @@ var table: Table = Table.HEAD_TO_HEAD
 var current_player_id: int = 0
 var current_phase: CardEnums.GamePhase = CardEnums.GamePhase.START
 var current_sub_phase: int = 0
+## The work of the current sub-phase, its phase's last, is done and the match
+## waits at the pause after it ("Main Phase", "End Phase", "Next Turn") or was
+## saved there: a load goes on from the pause
+## (hunterdurbin/godzilla-sim-issue-tracker#417). TurnManager sets and clears it.
+var sub_phase_done: bool = false
 var turn_number: int = 0
 var player_names: Array[String] = []
 ## The counter opponent of the counter phase under way (GLOSSARY: Counter
