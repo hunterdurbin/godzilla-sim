@@ -56,6 +56,13 @@
 # RELAY_DIR=<dir>: over a WebSocket relay instead of LAN, a private room
 #   through OnlineLobby. <dir> is a checkout of the relay server (its own
 #   repo): `node <dir>/server.js` runs on $PORT (TCP) for this run.
+# PUBLIC_ROOM=1: with RELAY_DIR, a public room through PublicLobby; the client
+#   joins it from the room list, and one that rejoins does it by RETURN_BY=menu.
+# RETURN_BY=menu: the client of a *rejoin drill keeps its settings in
+#   $LOGDIR/client_settings.cfg, and the new process presses the main menu's
+#   Reconnect (default: it joins by the room code). load-rejoin's client then
+#   dies once it has read the start, while its board loads
+#   (hunterdurbin/godzilla-sim-issue-tracker#419).
 # Port: $PORT if set (a UDP port: ENet), else the first free one from 12091.
 # Logs: $LOGDIR if set, else a fresh /tmp/godzilla_listen.XXXXXX. Only the
 # processes this run starts are killed (tests/harness/lib.sh).
@@ -118,6 +125,11 @@ main() {
 	LEAK_MAX="${LEAK_MAX:-0}"
 	FREEZE_CLIENT_S="${FREEZE_CLIENT_S:-}"
 	RELAY_DIR="${RELAY_DIR:-}"
+	RETURN_BY="${RETURN_BY:-}"
+	if [ -n "${PUBLIC_ROOM:-}" ]; then
+		[ -n "$RELAY_DIR" ] || { echo "FAIL: PUBLIC_ROOM needs RELAY_DIR" >&2; exit 1; }
+		RETURN_BY=menu
+	fi
 	case "$DRILL" in
 		"") ;;
 		drop)
@@ -164,11 +176,17 @@ main() {
 	[ -n "$FREEZE_CLIENT_S" ] && PILOT_FLAGS+=(--freeze="$FREEZE_CLIENT_S")
 	[ -n "${FIRST_CHOOSER:-}" ] && PILOT_FLAGS+=(--first-chooser="$FIRST_CHOOSER")
 	[ -n "$DRILL" ] && PILOT_FLAGS+=(--drill="$DRILL")
+	[ -n "${PUBLIC_ROOM:-}" ] && PILOT_FLAGS+=(--public-room)
+	local client_flags=() back_by=()
+	if [ "$RETURN_BY" = "menu" ] && [[ "$DRILL" == *rejoin ]]; then
+		client_flags=(--settings="$LOGDIR/client_settings.cfg")
+		back_by=(--reconnect)
+	fi
 	if [ -n "$RELAY_DIR" ]; then
 		PILOT_FLAGS+=(--relay-port="$PORT" --codefile="$LOGDIR/code")
 		listen_start_relay || exit 1
 	fi
-	echo "listen host on port $PORT, $GAMES games (logs: $LOGDIR)${RELAY_DIR:+, over a relay}${FREEZE_CLIENT_S:+, client frozen ${FREEZE_CLIENT_S}s}${FIRST_CHOOSER:+, $FIRST_CHOOSER chooses first}${DRILL:+, drill $DRILL}"
+	echo "listen host on port $PORT, $GAMES games (logs: $LOGDIR)${RELAY_DIR:+, over a relay}${PUBLIC_ROOM:+, public room}${FREEZE_CLIENT_S:+, client frozen ${FREEZE_CLIENT_S}s}${FIRST_CHOOSER:+, $FIRST_CHOOSER chooses first}${DRILL:+, drill $DRILL}"
 
 	# Both pilots give the focus back to the app in front now (tests/headful_launch.sh).
 	export HEADFUL_RESTORE_APP="$(tests/headful_launch.sh --frontmost)"
@@ -189,10 +207,11 @@ main() {
 		waited=$((waited + 1))
 	done
 
-	tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" ${PILOT_LANGS:+--lang="${PILOT_LANGS#*,}"} --shots="$LOGDIR/shots_client" > "$LOGDIR/client.log" 2>&1 &
+	tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" ${client_flags[@]+"${client_flags[@]}"} ${PILOT_LANGS:+--lang="${PILOT_LANGS#*,}"} --shots="$LOGDIR/shots_client" > "$LOGDIR/client.log" 2>&1 &
 	harness_track $!
 
-	# The client's process dies: a new one comes back by the room code.
+	# The client's process dies: a new one comes back by the room code, or by
+	# the main menu's Reconnect.
 	if [[ "$DRILL" == *rejoin ]]; then
 		harness_wait_verdicts 120 "$LOGDIR/client.log" || FAIL=1
 		mv "$LOGDIR/client.log" "$LOGDIR/client_lost.log"
@@ -209,7 +228,7 @@ main() {
 		for flag in "${PILOT_FLAGS[@]}"; do
 			case "$flag" in --drill=*|--freeze=*) ;; *) back_flags+=("$flag") ;; esac
 		done
-		tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${back_flags[@]}" ${PILOT_LANGS:+--lang="${PILOT_LANGS#*,}"} --shots="$LOGDIR/shots_client" > "$LOGDIR/client.log" 2>&1 &
+		tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${back_flags[@]}" ${client_flags[@]+"${client_flags[@]}"} ${back_by[@]+"${back_by[@]}"} ${PILOT_LANGS:+--lang="${PILOT_LANGS#*,}"} --shots="$LOGDIR/shots_client" > "$LOGDIR/client.log" 2>&1 &
 		harness_track $!
 	fi
 

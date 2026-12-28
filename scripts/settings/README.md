@@ -8,7 +8,8 @@ preferences via ConfigFile at `user://settings.cfg`: player name, locale
 auto-play toggles, visual/turn-indicator options, card-flight `animation_speed` (Off/Fast/Normal), sound/music volume, bot
 difficulty/deck weights, applied artwork fixes, and the online reconnect
 session (`save_reconnect_session()` / `has_valid_reconnect_session()`,
-90-minute window).
+90-minute window; when it is saved and cleared: `scripts/session/README.md`
+§ The host's match flow).
 
 Also provides `pick_weighted_random_deck()` (bot deck sampling) and
 `get_custom_base_path()` (per-OS custom-content dir: Android external
