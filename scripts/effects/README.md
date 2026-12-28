@@ -180,9 +180,12 @@ phase has chosen no counter opponent yet, so every opponent, none isolated
   the engine never reads it back — and lives beside the port rather than in
   it because `choose_opponent` names candidates only (bots, scripted input
   and every PlayerInput would otherwise carry a payload they ignore).
-- `EACH` (unselective sweeps): every opponent in the pool (AT-6.2.1). The
-  script loops `ctx.opponents`, or `ctx.you_and_opponents()` for "both
-  players" / "each player".
+- `EACH` (unselective sweeps): "both players" / "each player" chooses no
+  opponent, so it covers every player on anyone's turn, not only the pool
+  (AT-6.2); in a counter phase the isolated players are left out (AT-5.4.2).
+  The script loops `ctx.swept_opponents()` (after its own player), or
+  `ctx.you_and_opponents()` for all of them in seat order. An `EACH` script
+  that asks about "your opponent" reads `ctx.opponents`, the pool.
 - `NONE`: the card never names an opponent.
 
 Whatever the scope, `ctx.opponent` is the pool's one player when the pool

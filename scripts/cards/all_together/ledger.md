@@ -28,7 +28,9 @@ generated parts are stale.
     its own opponent (AT-6.2.2).
   - `PICK_ANY`: target picks. Each card picked may belong to any opponent in
     the pool (row 6; AT-6.2.3, JA 「1枚ずつ合計3枚」).
-  - `EACH`: every opponent in the pool (row 6; AT-6.2.1).
+  - `EACH`: every opponent, with no choice. A sweep of each player's cards
+    covers every player on anyone's turn (row 6; AT-6.2); a card that says
+    "your opponent" reads the pool.
   - `NONE`: no opponent anywhere in the card's text.
 - **Status**: `works` (the scope and rows 6–18 settle the card), `ruled`
   (needs the proposed All Together ruling in the last column), `banned`
@@ -66,7 +68,9 @@ counter opponent in your counter phase (row 6).
    card that says "your opponent" names one opponent, so its sweep covers that
    opponent's cards only.
 3. "Both players", "each player", "all battle cards in each player's zones":
-   an unselective sweep, `EACH`.
+   an unselective sweep, `EACH`. It chooses no opponent, so the pool does not
+   bound it: every player on anyone's turn, less the isolated players in a
+   counter phase (row 6, AT-5.4.2). § Cards that affect each player.
 4. Continuous abilities, opponent watchers ("when … by your opponent's
    effect", "whenever your opponent …", "when any monster card invades") and
    【Opponent's Turn】 abilities are not scoped per card: they apply to every
@@ -86,15 +90,28 @@ counter opponent in your counter phase (row 6).
    abilities), the row takes the scope of the first or main effect and is
    `ruled`, the ruling giving each part its scope.
 
-Two scripts find the opponent without `ctx.opponent`, so a pool-aware port
-must change them by hand: `ebp03_013.gd` computes `1 - owner` for its loss
-(EBP03-013, `ruled`), and `ebp03_029.gd` loops `range(2)` over both players
-for its `EACH` modes (EBP03-029).
+The Japanese card text was not fetched for this draft. The cards in the next
+section were checked against it since. Other rows whose ruling turns on
+English wording need the Japanese checked before the ruling is approved.
 
-The Japanese card text was not fetched for this draft: the official card site
-answers browsers only (`comprehensive_rules/README.md`). The rows whose ruling
-turns on English wording, chiefly EBP05-054 and ESD03-008, need the Japanese
-checked before the ruling is approved.
+## Cards that affect each player
+
+Checked for hunterdurbin/godzilla-sim-issue-tracker#433: every card text that
+says "each player", "all players" or "both players", in Japanese
+「各プレイヤー」. No card says 「すべてのプレイヤー」 or 「お互い」, and none
+sweeps cards without naming whose they are. Such an effect chooses no opponent
+(AT-6.2), so its script asks `EffectContext.swept_opponents` (or
+`you_and_opponents`) for the players it covers.
+
+| Card | Japanese text | Verdict |
+|---|---|---|
+| EBP01-004 | 「各プレイヤーの交戦カードをすべて【破壊】する」 | Every player, on anyone's turn: `swept_opponents` (EC-6) |
+| EBP01-033 | 「各プレイヤーの交戦カードをすべて【破壊】する」 | Every player (AT-6.2.1): `swept_opponents` |
+| EBP03-029 | 「各プレイヤーの交戦カードをすべて【破壊】する」 / 「各プレイヤーは自分の手札を２枚になるよう捨てる」 / 「各プレイヤーの怪獣カードの【怒り】を２減らす」 | Every player, in all three modes: `you_and_opponents`. 【When Invading】, so on your own turn only |
+| EBP05-005 | 「あなたの撃退フェイズ開始時、…各プレイヤーの《ゴジラ》を持たない交戦カードをすべて【破壊】し」 | You and the counter opponent, as it resolves only in your counter phase (AT-5.4.2): `ctx.opponent` is that player |
+| ESD03-002 | 「各プレイヤーの等級３以下の交戦カードをすべて【破壊】する」 | Every player, on anyone's turn: `swept_opponents` |
+| EBP05-054 | 「各プレイヤーは自分の手札をすべて山札に戻してシャッフルする。その後、相手は手札が３枚になるよう引く」 | `ruled`, unchanged until approved (hunterdurbin/godzilla-sim-issue-tracker#216, hunterdurbin/godzilla-sim-issue-tracker#225): the return affects each player, the draw is "your opponent" |
+| ESD03-008 | 「各プレイヤーは自分のエリアにいる交戦カードを1枚選び、それら以外の交戦カードをすべて【破壊】する」 / 「相手は自分の手札を２枚になるよう捨てる」 | `ruled`, unchanged until approved (hunterdurbin/godzilla-sim-issue-tracker#216, hunterdurbin/godzilla-sim-issue-tracker#225): the destroy affects each player, the discard is "your opponent" |
 
 ## EACH scripts that read `ctx.opponent`
 

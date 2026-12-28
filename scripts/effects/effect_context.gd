@@ -106,13 +106,24 @@ func is_opponent(p_player_id: int) -> bool:
 	return p_player_id >= 0 and p_player_id < game_state.seat_count() and p_player_id != owner.player_id
 
 
+func swept_opponents() -> Array[PlayerState]:
+	## The opponents an effect on each player's cards covers ("each player",
+	## "both players"): it chooses no opponent, so every one of them on
+	## anyone's turn (AT-6.2), not only the opponent pool; in a counter phase
+	## the isolated players are left out (AT-5.4.2;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 6). Clockwise from the
+	## owner's left. At Head-to-head, [opponent].
+	var pid := owner.player_id
+	return game_state.get_opponents(pid) if is_live else game_state.every_opponent(pid)
+
+
 func you_and_opponents() -> Array[PlayerState]:
-	## "Both players" / "each player": the owner and every opponent in the
-	## pool (EACH, AT-6.2), in seat order. At Head-to-head, both players.
-	var pool := opponents
+	## "Both players" / "each player": the owner and swept_opponents, in seat
+	## order. At Head-to-head, both players.
+	var swept := swept_opponents()
 	var out: Array[PlayerState] = []
 	for player in game_state.players:
-		if player == owner or player in pool:
+		if player == owner or player in swept:
 			out.append(player)
 	return out
 
