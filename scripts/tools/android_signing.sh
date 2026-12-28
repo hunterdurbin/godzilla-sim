@@ -45,11 +45,13 @@ restore() {
 	umask 077
 	if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore" 2> /dev/null || [ ! -s "$keystore" ]; then
 		problem="The secret ANDROID_KEYSTORE_BASE64 is not base64."
+	elif ! keytool -list -keystore "$keystore" -storepass:env GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD > /dev/null 2>&1; then
+		problem="The stored Android key can't be read: the keystore or its password is wrong."
 	# Hashing the exported certificate gives its fingerprint; keytool prints
 	# its errors to stdout, where they would be hashed, so pipefail decides.
 	elif ! found="$(keytool -exportcert -keystore "$keystore" -alias "${GODOT_ANDROID_KEYSTORE_DEBUG_USER:-}" \
 			-storepass:env GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD 2> /dev/null | sha256)"; then
-		problem="The stored Android key can't be read: the keystore, its password or the alias '${GODOT_ANDROID_KEYSTORE_DEBUG_USER:-}' is wrong."
+		problem="The stored keystore opens but has no key under the alias '${GODOT_ANDROID_KEYSTORE_DEBUG_USER:-}'. Rename the key's alias in it and store it again."
 	elif [ "$found" != "$ANDROID_CERT_SHA256" ]; then
 		problem="The stored Android key is not the one that signed the published builds: its certificate is $found, expected $ANDROID_CERT_SHA256."
 	fi

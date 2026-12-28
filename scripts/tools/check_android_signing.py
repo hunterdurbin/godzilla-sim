@@ -87,7 +87,7 @@ def test_script(root):
             ("not a keystore", "can't be read", {"ANDROID_KEYSTORE_BASE64": "bm90IGEga2V5"}),
             ("not base64", "not base64", {"ANDROID_KEYSTORE_BASE64": "%%%%"}),
             ("wrong password", "can't be read", {"GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD": "nope-nope"}),
-            ("another alias", "can't be read", {"GODOT_ANDROID_KEYSTORE_DEBUG_USER": "other"}),
+            ("another alias", "no key under the alias 'other'", {"GODOT_ANDROID_KEYSTORE_DEBUG_USER": "other"}),
             ("no expected certificate", "ANDROID_CERT_SHA256", {"ANDROID_CERT_SHA256": ""})):
         rc, out = run("restore", out_path, **changes)
         check("restore, %s: fails and says why" % label, rc == 1 and says in out, out)

@@ -73,6 +73,10 @@ Players would have to uninstall, which deletes their decks, saves and replays.
   `ANDROID_KEYSTORE_BASE64` (the keystore, `base64`) and
   `ANDROID_KEYSTORE_PASSWORD`. Only the user sets these. The key never goes
   into the repo, a log, a ticket or a PR.
+- **Its alias must be `godzilla-sim`**, the name `release.yml` asks for. To
+  rename it in the keystore (this keeps the key; keytool asks for the
+  password): `keytool -changealias -keystore <file> -alias <old name>
+  -destalias godzilla-sim`. `keytool -list -keystore <file>` shows the name.
 - **What the workflow checks** (`release.yml` § export-android, through
   `scripts/tools/android_signing.sh`): the stored key is there and its
   certificate has the fingerprint in `ANDROID_CERT_SHA256`, then the finished
