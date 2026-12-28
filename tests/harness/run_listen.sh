@@ -32,7 +32,7 @@
 #              code and the games are played. The lost process logs to
 #              client_lost.log.
 #              rejoin — the same, with the client's process dying after its
-#              6th action (needs RELAY_DIR). The host chooses first, so that
+#              first action (needs RELAY_DIR). The host chooses first, so that
 #              the choice is counted.
 #              choice-rejoin — the same, with the client's process dying while
 #              the first player is chosen: its own choice, or with
@@ -216,6 +216,14 @@ main() {
 		harness_wait_verdicts 120 "$LOGDIR/client.log" || FAIL=1
 		mv "$LOGDIR/client.log" "$LOGDIR/client_lost.log"
 		grep -h "drill: " "$LOGDIR/client_lost.log" | sed 's/^/  lost: /'
+		# It never got to die: no new client, and nothing left to wait for.
+		if ! grep -q "] PASS (drill: " "$LOGDIR/client_lost.log"; then
+			echo "  drill: the client to be lost did not die as planned"
+			grep -m 1 -hE "$HARNESS_VERDICT_RE" "$LOGDIR/host.log" | sed 's/^/  host: /'
+			harness_log_errors "$LOGDIR" "listen host, $DRILL" "logs + shots"
+			echo "LISTEN FAIL"
+			exit 1
+		fi
 		local flag back_flags=()
 		for flag in "${PILOT_FLAGS[@]}"; do
 			case "$flag" in --drill=*|--freeze=*) ;; *) back_flags+=("$flag") ;; esac

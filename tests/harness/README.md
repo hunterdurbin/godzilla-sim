@@ -153,12 +153,24 @@ still print `[Pilot <role>] PASS`, the runner prints each side's
 `shot skipped: window not drawing` line (a side without one fails), and it
 ends `PILOT PASS`.
 
+### The drills that drop a side mid-match
+
+`claimwin`, `claimwin-return`, `drop` and `rejoin` drop a side after its
+first action (`DRILL_DROP_ACTIONS`,
+hunterdurbin/godzilla-sim-issue-tracker#405). The server's shuffles and coin
+flip are not seeded, so `SEED` cannot keep a match from ending before a later
+drop; no match ends before the joiner's first action, which comes by turn 2.
+Should one, the pilots FAIL at once with
+`drill: the match ended before the mid-match drop` (a `drop` drill's side left
+FAILs on its end panel's words), and `rejoin` starts no second client.
+`claimwin`'s creator also FAILs on an end panel its claim did not bring.
+
 ### A claimed win, then the loser returns (`claimwin-return`)
 
 `run_pilot.sh 0 <godot> claimwin-return` passes `--drill=claimwin-return`
 and runs the server with an 8 s grace
-(hunterdurbin/godzilla-sim-issue-tracker#297). After 6 actions the joiner
-closes its socket to the server, as a lost connection does, with the board's
+(hunterdurbin/godzilla-sim-issue-tracker#297). After its first action the
+joiner closes its socket to the server, as a lost connection does, with the board's
 reconnect loop held off; the creator's grace runs out and it presses Claim
 Win. Once its end panel shows, the creator writes `<codefile>.claimed`; on
 that file the joiner runs the board's own reconnect loop (token re-seat,
@@ -239,7 +251,7 @@ its own PIDs.
 
 **A side drops out (`drop`).** `run_listen.sh 0 <godot> drop`
 (hunterdurbin/godzilla-sim-issue-tracker#396) plays one match and kills the
-client's process after its 6th action (`LEAVER=host`: the host's), so
+client's process after its first action (`LEAVER=host`: the host's), so
 nothing is said and the other side hears it from ENet's timeout. The side
 left must show the disconnect's end panel ("Opponent disconnected.") with no
 Rematch. A host left alone must have saved exactly one replay, itself the
@@ -267,7 +279,7 @@ a LAN or relay match:
 | drill `load-drop` | `FREEZE_CLIENT_S=4 ... run_listen.sh 0 <godot> load-drop`: the client's process dies in place of loading its board. The host must reach the end panel with no first player chosen: by itself on LAN (once ENet gives the client up; the panel is the disconnect's own, with no Rematch, and no replay is saved), by Claim Win over a relay. One game. |
 | drill `load-return` | With `FREEZE_CLIENT_S` and `RELAY_DIR`: the client's link drops while its board loads; the board reconnects and the games are played. |
 | drill `load-rejoin` | With `FREEZE_CLIENT_S` and `RELAY_DIR`: the client's process dies in place of loading its board, a new client process joins by the room code, and the games are played. |
-| drill `rejoin` | With `RELAY_DIR`: the same with the process dying after its 6th action, mid-match. |
+| drill `rejoin` | With `RELAY_DIR`: the same with the process dying after its first action, mid-match. |
 | drill `choice-rejoin` | With `RELAY_DIR`: the same with the process dying while the first player is chosen (hunterdurbin/godzilla-sim-issue-tracker#420). The new process must be asked again; with `FIRST_CHOOSER=host` the host chooses once it is back. |
 
 **Leak baseline (`LEAK_MAX`).** The host runs with `--verbose`, so Godot
