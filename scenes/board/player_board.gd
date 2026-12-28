@@ -1001,18 +1001,21 @@ func apply_monster_gradient(monster_data: Dictionary) -> void:
 
 ## Draws a player's state with its printed numbers and no modifiers: a
 ## replay's step, a bare test's board (`sync_to_display` without the engine's
-## display values).
-func sync_to_state(player_state: PlayerState) -> void:
+## display values). `recorded_totals` ([CP, threat]; ReplayData.totals_of) are
+## the labels' totals in a replay that recorded them.
+func sync_to_state(player_state: PlayerState, recorded_totals: Array[int] = []) -> void:
 	var display := MatchView.SeatDisplay.new()
 	display.player = player_state
+	display.recorded_totals = recorded_totals
 	sync_to_display(display)
 
 
 ## Draws a seat: its player's state with its display values. The CP / threat
-## labels sum the display's Shares (the printed totals when it has none,
-## MatchView.shown_shares), the cards' badges read them (`_zone_marks`,
-## `_sync_strategy_zones`, `_monster_marks`), and the badges that break a
-## total down (TotalBreakdownBadges) read them through total_shares.
+## labels show the display's totals (its Shares' sums, the printed totals when
+## it has none, MatchView.shown_shares, or a replay's recorded ones). The
+## cards' badges read the Shares (`_zone_marks`, `_sync_strategy_zones`,
+## `_monster_marks`), and so do the badges that break a total down
+## (TotalBreakdownBadges, through total_shares).
 func sync_to_display(display: MatchView.SeatDisplay) -> void:
 	var player_state := display.player
 	_cp_shares = MatchView.shown_shares(display.cp_shares, player_state, false)
@@ -1023,7 +1026,7 @@ func sync_to_display(display: MatchView.SeatDisplay) -> void:
 	_sync_monster(player_state, _monster_marks(player_state.player_id))
 	_sync_hand(player_state)
 	_sync_hand_badges(player_state, display.hand_rank_mods, display.hand_power_mods)
-	_sync_info(player_state)
+	_sync_info(display)
 	_render_field_holds()
 
 
@@ -1336,7 +1339,8 @@ func _hand_set_matches(visual_cards: Array[Control], state_hand: Array) -> bool:
 	return visual_counts == state_counts
 
 
-func _sync_info(state: PlayerState) -> void:
+func _sync_info(display: MatchView.SeatDisplay) -> void:
+	var state := display.player
 	_deck_size = state.main_deck.size()
 	_render_deck()
 
@@ -1352,9 +1356,9 @@ func _sync_info(state: PlayerState) -> void:
 		_monster_deck_card_backs[i].visible = i < monster_visible
 
 	if cp_label:
-		_set_label_autofit(cp_label, NumberFormat.thousands(TotalBreakdown.sum(_cp_shares)))
+		_set_label_autofit(cp_label, NumberFormat.thousands(display.cp_total()))
 	if threat_label:
-		_set_label_autofit(threat_label, NumberFormat.thousands(TotalBreakdown.sum(_threat_shares)))
+		_set_label_autofit(threat_label, NumberFormat.thousands(display.threat_total()))
 
 
 ## Discard: the top card face up and the count badge, as its flight place

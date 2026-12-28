@@ -17,12 +17,31 @@ extends RefCounted
 ## (hunterdurbin/godzilla-sim-issue-tracker#344). At an All Together table it
 ## records every seat, the table and the counter opponent (ReplayData's
 ## class comment).
+##
+## Each snapshot holds every seat's real totals (counter power, threat level;
+## hunterdurbin/godzilla-sim-issue-tracker#359), summed from the Total
+## breakdowns the live board shows. Reading them changes nothing in the match
+## (EffectQueries is side-effect free). A total that changes while no player's
+## area does (a "for the rest of the turn" counter power increase, or its end)
+## gets a snapshot too, unless another one that frame shows it
+## (TOTAL_CHANGE_TOKENS).
+
+## The log entries after which a total may have changed with no area signal:
+## a rule 5.19.1 double (ValueChange) or a lasting modifier (LastingModifier)
+## applied, and the turn's end, where lasting modifiers end (7.5.6).
+const TOTAL_CHANGE_TOKENS: Array[String] = ["counter_power_increased", "turn_end"]
+
+## The match's engine, which the totals are read from. The owner sets it with
+## start() (GameSession.setup_replay_recorder). Without one, or once the match
+## is torn down (a snapshot still due that frame), a snapshot has no totals.
+var effect_handler: EffectHandler = null
 
 var _replay: ReplayData
 var _game_state: GameState
 var _pending_logs: Array = []
 var _pending_flights: Array = []
 var _snapshot_pending: bool = false  # Debounce flag — at most one snapshot per frame
+var _total_change_due: bool = false  # A total may have changed since the last snapshot
 var _scene_tree: SceneTree  # Needed for deferred frame callback
 
 
@@ -75,6 +94,10 @@ func on_state_changed() -> void:
 
 func on_log_message(token: Dictionary) -> void:
 	_pending_logs.append(token)
+	if _replay != null and token.get("type", "") in TOTAL_CHANGE_TOKENS:
+		_total_change_due = true
+		if not _scene_tree.process_frame.is_connected(_capture_total_change):
+			_scene_tree.process_frame.connect(_capture_total_change, CONNECT_ONE_SHOT)
 
 
 ## A card flight (GameEvents.card_flight, full ids: the replay keeps every
@@ -96,6 +119,19 @@ func _capture_snapshot() -> void:
 	_do_capture(false)
 
 
+## The snapshot of a total that changed with no area signal: none when a
+## snapshot since the change shows it, one is due this frame, or the totals
+## are the last snapshot's.
+func _capture_total_change() -> void:
+	if not _total_change_due or _snapshot_pending:
+		return
+	_total_change_due = false
+	if effect_handler == null or effect_handler.queries == null or _replay.snapshots.is_empty():
+		return
+	if _totals() != _replay.snapshots[-1].get("totals", []):
+		_do_capture(false)
+
+
 func _do_capture(is_boundary: bool) -> void:
 	if _replay == null:
 		return # not started: no match to snapshot yet
@@ -113,9 +149,32 @@ func _do_capture(is_boundary: bool) -> void:
 		# The isolation of the other opponents is derived from it, never
 		# stored (GameState.opponent_pool).
 		snap["counter_opponent_id"] = _game_state.counter_opponent_id
+	if effect_handler != null and effect_handler.queries != null:
+		# The counter phase's first step comes before its "at the beginning"
+		# abilities: the board has projected EBP02-029's doubling until now
+		# and applies it next, so this step keeps the projection.
+		if is_boundary and _game_state.current_phase == CardEnums.GamePhase.COUNTER \
+				and _game_state.current_sub_phase == 0:
+			snap["totals"] = effect_handler.queries.before_counter_phase_start(_totals)
+		else:
+			snap["totals"] = _totals()
+	_total_change_due = false
 	_pending_logs = [] as Array
 	_pending_flights = [] as Array
 	_replay.snapshots.append(snap)
+
+
+## Every seat's [counter power, threat level] as its board's labels show them
+## now (MatchView.shown_total of its Total breakdowns): plain ints, not the
+## Shares, to keep the file small.
+func _totals() -> Array:
+	var shares := ModifierBreakdown.board_totals(effect_handler.queries, _game_state.players.size())
+	var out: Array = []
+	for seat in range(_game_state.players.size()):
+		var player := _game_state.players[seat]
+		out.append([MatchView.shown_total(shares["cp"][seat], player, false),
+				MatchView.shown_total(shares["threat"][seat], player, true)])
+	return out
 
 
 ## The finished replay; null for a recorder never started.
