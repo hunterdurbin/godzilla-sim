@@ -105,7 +105,9 @@ extends Node
 ## Showcase's hold is cut short with the rest. The group playing with
 ## nothing waiting behind it plays at the user's speed, so the last card
 ## still visibly lands. A bot still waits for a Quiet board (#256: the
-## PresentationGate watches `busy_changed`).
+## PresentationGate watches `busy_changed`), and a step a player's setting
+## confirms for this queue to drain (AutoSteps;
+## hunterdurbin/godzilla-sim-issue-tracker#432).
 ##
 ## Layout (hunterdurbin/godzilla-sim-issue-tracker#335): the board may be
 ## laid out again while flights wait (an All Together turn change resizes

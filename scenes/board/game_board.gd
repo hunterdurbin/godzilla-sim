@@ -70,6 +70,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## The card-flight queue (ADR 0012): a person's action makes it catch up
 ## (BoardInputRouter, FlightQueue.catch_up), never waits for it.
 @onready var flight_queue: FlightQueue = $FlightQueue
+## scenes/board/modules/README.md, `auto_steps.gd` row.
+@onready var auto_steps: AutoSteps = $AutoSteps
 ## scenes/board/modules/README.md, `mobile_layout.gd` row.
 @onready var mobile: MobileLayout = $MobileLayout
 ## scenes/board/modules/README.md, `effect_stack_panel.gd` row.
@@ -513,9 +515,11 @@ static func stats_report_details() -> Dictionary:
 	return {"is_public": NetworkManager.is_public_room, "reporter": "host"}
 
 
-## The match is over on this screen (EndGameController.end_shown): a
-## first-player choice still open goes, here and in MatchHost.
+## The match is over on this screen (EndGameController.end_shown): a step
+## waiting to confirm itself goes, and a first-player choice still open, here
+## and in MatchHost.
 func _on_end_shown() -> void:
+	auto_steps.drop()
 	if first_player.choosing:
 		first_player.finish()
 	if session.match_host:
@@ -668,9 +672,11 @@ func _apply_confirmation_offer() -> void:
 			BoardIntent.confirm_advance(_confirmation_seat, BoardIntent.PROBE))
 
 
-## Take down the shown advance confirmation (no-op when none is shown, e.g. an
-## auto-skipped step).
+## The step is answered: take down the shown advance confirmation, and let go
+## of one that waits to confirm itself (AutoSteps). No-op when there is neither
+## (an automatic step).
 func close_advance_confirmation() -> void:
+	auto_steps.drop()
 	if not _awaiting_confirmation:
 		return
 	_awaiting_confirmation = false
@@ -930,6 +936,7 @@ func apply_remote_player_names(host_names: Array[String]) -> void:
 ## headless board) for no gain.
 func offer_remote_actions(actions: Array[int], _playable: Dictionary) -> void:
 	_action_pending = false
+	auto_steps.drop() # the host is past every step it asked before
 	# Close a stale hand discard (an ask holding the hand) or play stage
 	# before enabling action buttons
 	if asks.view.holds_hand:
@@ -943,16 +950,6 @@ func offer_remote_actions(actions: Array[int], _playable: Dictionary) -> void:
 # has already decoded the wire arguments and dropped them on the host). The
 # engine prompts open through EffectUIRouter.open_board_ask and the gallery
 # overlays through the router's show_* (hunterdurbin/godzilla-sim-issue-tracker#278) ---
-
-## Draw / next-turn step: answered at once when the player auto-skips it.
-func request_remote_confirmation(prompt: String, setting: String) -> void:
-	var seat := session.table.viewer()
-	if turn_tracker.player_settings[seat].get(setting, false) \
-			and input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
-		input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
-		return
-	show_advance_confirmation(prompt, seat)
-
 
 ## Re-announces the open ask to the controller cursor
 ## (`selection_context_changed`, which lands it on the prompt's first

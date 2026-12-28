@@ -243,7 +243,7 @@ A card flight that stops in the middle of the board before it lands, so the play
 _Avoid_: Spotlight, preview
 
 **Quiet board**:
-The board when no card flight or other board effect is still playing; game actions, a person's or a bot's, wait for it.
+The board when no card flight or other board effect is still playing. A bot waits for it before each answer; a person's action never does. A step a player set to automatic waits only for the card flights.
 _Avoid_: Idle, settled
 
 **Rage card**:
