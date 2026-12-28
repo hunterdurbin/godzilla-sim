@@ -151,9 +151,9 @@ func test_a_phase_effect_of_either_player_blocks_it(seat: int, _test_parameters 
 	tm.teardown()
 
 
-## A load runs the saved sub-phase from its entry: right before its step, but
-## a second time at the pause after it.
-func test_a_phase_confirmation_can_be_saved_only_before_its_step() -> void:
+## Before a step's work a load runs it; at the pause after a phase's work it
+## goes on from there (tests/unit/core/test_save_at_phase_pauses.gd).
+func test_every_phase_confirmation_can_be_saved() -> void:
 	var pin := _pin(true)
 	var prompts: Array = []
 	pin.confirmation_requested.connect(func(_seat: int, text: String, _s: String) -> void: prompts.append(text))
@@ -170,9 +170,9 @@ func test_a_phase_confirmation_can_be_saved_only_before_its_step() -> void:
 		pin.resolve_confirmation(0)
 	assert_dict(savable).is_equal({
 		"STR_STEP_DRAW_FMT[1]": true, "STR_GB_PHASE_SUB_DISCARD_STRATEGIES": true,
-		"STR_GB_PHASE_SUB_RESET_RAGE": true, "STR_PHASE_MAIN": false,
-		"STR_PHASE_COUNTER": true, "STR_GB_PHASE_SUB_COUNTER_CHECK": true, "STR_PHASE_END": false,
-		"STR_GB_PHASE_SUB_ADVANCE": true, "STR_STEP_DRAW_FMT[4]": true, "STR_STEP_NEXT_TURN": false,
+		"STR_GB_PHASE_SUB_RESET_RAGE": true, "STR_PHASE_MAIN": true,
+		"STR_PHASE_COUNTER": true, "STR_GB_PHASE_SUB_COUNTER_CHECK": true, "STR_PHASE_END": true,
+		"STR_GB_PHASE_SUB_ADVANCE": true, "STR_STEP_DRAW_FMT[4]": true, "STR_STEP_NEXT_TURN": true,
 	})
 	tm.teardown()
 

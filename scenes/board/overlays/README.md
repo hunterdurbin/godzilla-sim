@@ -32,7 +32,9 @@ legality is the author's job. Controls beyond placing cards:
   actions), turn player, turn and first player, then reloads the match from
   the patched snapshot (`BoardEditor.patch_snapshot`). The reload runs the
   engine: a MAIN sub-phase 0 board resolves its beginning-of-main timing
-  and waits in sub-phase 1.
+  and waits in sub-phase 1. A snapshot from the pause after a phase's work
+  ("End Phase") comes back to that pause while the dialog's phase, sub-phase
+  and turn player are left as they are.
 - **Save**, **Save lesson…** and **Turn…** do nothing but say so in the
   status line while a card effect is unresolved (`GameSession.save_data`).
   The abilities of a card a monster move crushed count until the next check
