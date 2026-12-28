@@ -9,6 +9,8 @@ pair the "changed" sweep needs is in some job, "changed" repeats none of the
 others', and no job holds more than PAIRS_PER_JOB pairs however many there
 are (~1 s, no Godot).
 """
+import contextlib
+import io
 import json
 import os
 import re
@@ -223,6 +225,27 @@ def check_results():
                res.stdout + res.stderr)
 
 
+def check_matrix_limit():
+    """GitHub refuses a matrix of more than 256 jobs: the planner refuses the
+    plan first and says what to do. 200 games = one pair a job."""
+    set_pairs = sum(len(p) for p in set_legs().values())
+    real = nightly_sim_plan.changed_pairs
+    try:
+        for extra, code in ((256 - set_pairs, 0), (257 - set_pairs, 1)):
+            pairs = ["@a%d.deck|@b.deck" % i for i in range(extra)]
+            nightly_sim_plan.changed_pairs = lambda repo, base: (pairs, [])
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                got = nightly_sim_plan.main(["plan", "--repo", REPO, "--base", "HEAD", "--games", "200"])
+            expect("plan of %d jobs: exit" % (set_pairs + extra), got == code, got)
+            if code:
+                expect("too large a plan prints a matrix", "matrix=" not in out.getvalue())
+                expect("too large a plan is not explained",
+                       all(w in err.getvalue() for w in ("257 jobs", "256", "fewer games")), err.getvalue()[-300:])
+    finally:
+        nightly_sim_plan.changed_pairs = real
+
+
 def check_workflow():
     text = open(os.path.join(REPO, nightly_accept_check.WORKFLOW), encoding="utf-8").read()
     for needle in ("- name: " + nightly_accept_check.SIM_STEP,
@@ -233,7 +256,7 @@ def check_workflow():
                    "needs.sweep.result == 'success' && needs.coverage.result == 'success'",
                    "--tier full --pairs-file", "--stream", "--evidence",
                    "- name: " + nightly_accept_check.RESULTS_STEP, "- name: " + nightly_accept_check.JUDGE_STEP,
-                   '--games "$GAMES"', "SIM_TIMEOUT: ${{ needs.plan.outputs.sim_timeout }}"):
+                   '--games "$GAMES"', 'gh api --paginate --slurp "$api/jobs?per_page=100"', "SIM_TIMEOUT: ${{ needs.plan.outputs.sim_timeout }}"):
         expect("nightly-sim.yml lacks", needle in text, repr(needle))
     # The sweep stops starting pairs early enough to report inside its job's limit.
     budget = re.search(r'SIM_BUDGET: "(\d+)"', text)
@@ -252,6 +275,7 @@ def main():
     check_results()
     check_games()
     check_plan_step()
+    check_matrix_limit()
     check_workflow()
     if FAILS:
         print("check_nightly_plan: %d case(s) failed:" % len(FAILS))

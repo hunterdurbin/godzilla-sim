@@ -9,7 +9,8 @@ swept a range ending there, else exits 1 with the reason on stderr.
 Usage (in a checkout with history, as git resolves the shas):
     nightly_accept_check.py <tested_run> <run.json> <jobs.json> <main> <tag> <default_branch>
   run.json   GET repos/{repo}/actions/runs/<tested_run>
-  jobs.json  GET repos/{repo}/actions/runs/<tested_run>/jobs?per_page=100
+  jobs.json  GET repos/{repo}/actions/runs/<tested_run>/jobs?per_page=100, every
+             page: a list of them (`gh api --paginate --slurp`), or the one object
   main       the default-branch head this accept runs on
   tag        the current sim-nightly commit ('' = no tag)
   default_branch  its name (main)
@@ -69,6 +70,14 @@ def step_state(job, name):
 def sim_finished(job):
     """Did this sweep leg run its sim step to the end?"""
     return job.get("conclusion") in FINISHED and step_state(job, SIM_STEP) in FINISHED
+
+
+def merge_pages(jobs):
+    """One listing from a list of the API's pages (one page is kept as it is)."""
+    if not isinstance(jobs, list):
+        return jobs
+    return {"total_count": max((p.get("total_count", 0) for p in jobs), default=0),
+            "jobs": [j for p in jobs for j in p.get("jobs", [])]}
 
 
 def check_parts(jobs):
@@ -156,7 +165,7 @@ def main(argv):
         with open(run_path) as f:
             run = json.load(f)
         with open(jobs_path) as f:
-            jobs = json.load(f)
+            jobs = merge_pages(json.load(f))
         print(check(tested_run, run, jobs, head_main, tag, default_branch))
     except (OSError, json.JSONDecodeError) as e:
         print("cannot read the run: %s" % e, file=sys.stderr)

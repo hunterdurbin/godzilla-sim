@@ -223,6 +223,13 @@ def main():
         run, jobs = split_run()
         expect("jobs listed only in part",
                gate(root, RUN_ID, (run, dict(jobs, total_count=200)), head, tag), False, "of its 200 jobs")
+        # `gh api --paginate --slurp`: a list of pages, past 100 jobs.
+        run, jobs = split_run()
+        half = len(jobs["jobs"]) // 2
+        pages = [dict(jobs, jobs=jobs["jobs"][:half]), dict(jobs, jobs=jobs["jobs"][half:])]
+        expect("jobs listed on two pages", gate(root, RUN_ID, (run, pages), head, tag), True, c3)
+        expect("a page not fetched", gate(root, RUN_ID, (run, pages[:1]), head, tag), False,
+               "of its %d jobs" % len(jobs["jobs"]))
         expect("other workflow",
                gate(root, RUN_ID, red_run(c3, path=".github/workflows/tests.yml"), head, tag),
                False, "not a Nightly Sim run")

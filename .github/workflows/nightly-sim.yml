@@ -124,7 +124,8 @@ jobs:
             case "$TESTED_RUN" in *[!0-9]*) fail "not a run id (digits only)" ;; esac
             api="repos/$GITHUB_REPOSITORY/actions/runs/$TESTED_RUN"
             gh api "$api" > "$RUNNER_TEMP/run.json" || fail "no such run in $GITHUB_REPOSITORY"
-            gh api "$api/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json" || fail "cannot list its jobs"
+            # Every page: a run has as many sweep jobs as its pairs need.
+            gh api --paginate --slurp "$api/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json" || fail "cannot list its jobs"
             sha="$(python3 .github/scripts/nightly_accept_check.py "$TESTED_RUN" \
               "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/jobs.json" "$main" "$tag" "${DEFAULT_REF#refs/heads/}" \
               2> "$RUNNER_TEMP/why")" \

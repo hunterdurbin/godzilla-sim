@@ -9,6 +9,7 @@
       `run_sim_diff.sh --pairs auto` would add for the change, less the ones a
       set file holds (the same run plays those with the same bots, games and
       seed). Each sweep is split into jobs of at most limits(games) pairs.
+      Exit 1, saying why, when that makes more than MATRIX_LIMIT jobs.
   results --matrix <JSON> --reports <dir>
       Exit 1 when a job or a planned pair left no result in its
       sim-evidence-<leg>.json (run_sim_diff.sh --evidence), else 0.
@@ -42,6 +43,8 @@ MAX_GAMES = 200
 BUDGET = 9600
 IMPORT_RESERVE = 300
 PAIR_WORST_PER_GAME = 18
+# GitHub refuses a matrix of more jobs than this, and then nothing is swept.
+MATRIX_LIMIT = 256
 # run_sim_diff.sh's pair when nothing names one (its DECK1 / DECK2).
 DEFAULT_PAIR = "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/esd02_starter.deck"
 CHANGED = "changed"
@@ -168,6 +171,11 @@ def main(argv):
     rows = matrix(set_legs(args.repo), changed, cap)
     for note in notes:
         print("Pairs: " + note, file=sys.stderr)
+    if len(rows) > MATRIX_LIMIT:
+        print("This plan needs %d jobs and GitHub allows %d in a matrix, so nothing would be swept: dispatch"
+              " with fewer games (%d games put at most %d pairs in a job)."
+              % (len(rows), MATRIX_LIMIT, args.games, cap), file=sys.stderr)
+        return 1
     for row in rows:
         print("Sweep (%s): %d pair(s)" % (row["title"], len([p for p in row["pairs"].split("\n") if p])), file=sys.stderr)
     print("matrix=" + json.dumps({"include": rows}))

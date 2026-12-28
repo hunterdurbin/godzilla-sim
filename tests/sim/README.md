@@ -604,7 +604,8 @@ job).
   55 to 96 minutes; its limit is 180 (a job may run 6 h). Those are 20 games:
   `games` scales the time, so above 20 a job holds fewer pairs (3 at 100), no
   more than let the last one still start inside `SIM_BUDGET` with every earlier
-  one at its slowest; the planner refuses more than 200.
+  one at its slowest; the planner refuses more than 200, and a plan of more
+  than 256 jobs (GitHub's matrix limit): dispatch with fewer games.
 
 ## Acceptance
 
