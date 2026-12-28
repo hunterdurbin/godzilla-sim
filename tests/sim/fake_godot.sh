@@ -22,6 +22,7 @@
 # than them; pass --no-cache).
 # FAKE_GODOT_HANG=base|head: a run on that side whose deck1 holds
 # FAKE_GODOT_HANG_CARD prints no result for its last game and hangs.
+# FAKE_GODOT_HANG_REPLAY=base|head: every --only-game run on that side hangs.
 # FAKE_GODOT_EFFECTS fills both sides' [SimEffects] (default empty: no
 # ability resolved; the base cache key does not see it: pass --no-cache).
 # Head-only counts: FAKE_GODOT_HEAD_EVENTS replaces the default
@@ -57,6 +58,9 @@ for a in "$@"; do
 	esac
 done
 echo "$dir" >> "$FAKE_GODOT_CALLS"
+if [ -n "$only" ]; then
+	case "$dir" in */"${FAKE_GODOT_HANG_REPLAY:-none}") exec sleep 120 ;; esac
+fi
 deck_path() {
 	case "$1" in
 		@/*) [ -f "${1#@}" ] && printf '%s' "${1#@}" ;;

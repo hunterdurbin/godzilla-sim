@@ -184,6 +184,21 @@ main() {
 	# ... and without --stream no STARTED lines: a local report is as it was.
 	grep -q '^STARTED' "$T/identical.out" && fail "identical: STARTED lines without --stream"
 
+	# ... a trace replay that hangs gets only what is left of the budget, and
+	# once that is gone the rest are skipped, so the run still ends with its
+	# report and evidence.
+	expect replay_budget 1 "$REPO" SIM_TIMEOUT=60 SIM_BUDGET=110 SIM_TRACE_MAX=3 FAKE_GODOT_SPLIT=1 \
+		FAKE_GODOT_HANG_REPLAY=head -- --no-cache --pair "$PAIR" --evidence "$T/replay_budget.json"
+	grep -q '^  TRACE game=1 stopped after 60s: ' "$OUT" || fail "replay_budget: hung replay not named"$'\n'"$(cat "$OUT")"
+	grep -q '^  TRACE game=2 stopped after [0-5]\?[0-9]s: ' "$OUT" || fail "replay_budget: replay 2 not capped"$'\n'"$(cat "$OUT")"
+	grep -q '^  TRACE game=3 skipped: .*SIM_BUDGET' "$OUT" || fail "replay_budget: replay 3 not skipped"$'\n'"$(cat "$OUT")"
+	grep -q 'deckA.deck|' "$T/replay_budget.json" || fail "replay_budget: evidence: $(cat "$T/replay_budget.json" 2>&1)"
+	# ... and with a budget the base is imported before any pair starts, not by
+	# a replay after the cache served every base run.
+	expect budget_warm 0 "$REPO" -- --pair "$PAIR"
+	expect budget_import 1 "$REPO" SIM_BUDGET=3600 SIM_TIMEOUT=60 FAKE_GODOT_IMPORT_FAIL=base -- --pair "$PAIR"
+	grep -q '^FAIL: import of the base worktree' "$OUT" || fail "budget_import: base not imported up front"$'\n'"$(cat "$OUT")"
+
 	# 4. A changed card script no ability or passive of the head reached:
 	#    unexercised, and it outranks log-only. Runs from a scratch worktree of
 	#    HEAD carrying this tree's sim tooling plus a card edit.

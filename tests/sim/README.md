@@ -212,7 +212,8 @@ sim stopped at `SIM_TIMEOUT` (env, seconds, default 3600) adds a `STUCK:` line
 naming the pair, and the game it never finished gets `TRACE game=N skipped`
 instead of a replay, with or without the flag. `SIM_BUDGET` (env, seconds,
 default none) stops starting pairs that could not end within it
-(`NOT COMPARED:`).
+(`NOT COMPARED:`), gives a trace replay at most what is left of it
+(`TRACE game=N stopped` / `skipped`) and imports the base up front.
 
 **Parallel pairs (`--jobs N`, env `SIM_JOBS`).** Within each matchup up to N
 pairs run at once (base and head of a pair already run side by side, so a
@@ -553,7 +554,7 @@ job).
   least 900) is stopped, its pair prints a `STUCK:` line, the game it never
   finished is not replayed, and the job fails. A job starts no pair that could
   not end within `SIM_BUDGET` (9600 s of the sim step): the rest print
-  `NOT COMPARED:`, so even with every pair stuck the job ends inside its limit
+  `NOT COMPARED:`, and a trace replay gets only what is left of it, so even with every pair stuck the job ends inside its limit
   with its report and evidence. Both lines are error annotations on the run.
 - **Base ref:** the tag `sim-nightly`, the commit the last fully green nightly
   tested. The `advance` job force-moves it to the tested commit only when every

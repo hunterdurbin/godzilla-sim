@@ -65,7 +65,9 @@
 #   stopped run never finished is not replayed for its TRACE.
 #   SIM_BUDGET s (env, default 0 = none): a pair is not started when
 #   SIM_TIMEOUT more seconds would pass it; it prints a "NOT COMPARED:" line
-#   and fails.
+#   and fails. A TRACE replay gets at most what is left of it: one still running
+#   then is stopped, and with under 10 s left it is skipped. The base is then
+#   imported up front, even when the cache holds every base run.
 #
 # Base cache: a base run's log is stored under <main repo>/.godot/sim_cache/
 # (env SIM_CACHE_DIR overrides), keyed by everything that feeds it (base
@@ -613,6 +615,9 @@ main() {
 		done
 		P1="${BOTS[0]%%:*}"; P2="${BOTS[0]#*:}"
 	fi
+	# With a budget, a late import (by a replay the cache misses) would run past
+	# every check against it: import now, before the first one.
+	[ "$BUDGET" -gt 0 ] && NEED_BASE=1
 	# base.failed carries ensure_base_wt's FAIL line.
 	if [ "$NEED_BASE" -eq 1 ]; then
 		ensure_base_wt > /dev/null 2>&1 &
@@ -784,10 +789,23 @@ main() {
 						echo "  TRACE game=$g skipped: a run of this pair was stopped at SIM_TIMEOUT before it finished the game"
 						continue
 					fi
-					run_base "$GW/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
-					run_sim "$HEAD_WT" "$GW/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
+					# A replay may take what is left of SIM_BUDGET, no more.
+					local cap="$TIMEOUT"
+					if [ "$BUDGET" -gt 0 ] && [ $((BUDGET - SECONDS)) -lt "$cap" ]; then
+						cap=$((BUDGET - SECONDS))
+						if [ "$cap" -lt 10 ]; then
+							echo "  TRACE game=$g skipped: no time left in SIM_BUDGET (${BUDGET}s) to replay it"
+							continue
+						fi
+					fi
+					TIMEOUT="$cap" run_base "$GW/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
+					TIMEOUT="$cap" run_sim "$HEAD_WT" "$GW/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
 					wait
 					base_failed "$GW/trace${i}_g${g}_base.log" && continue
+					if [ "$BUDGET" -gt 0 ] && grep -q '^TIMEOUT' "$GW/trace${i}_g${g}_base.log" "$GW/trace${i}_g${g}_head.log"; then
+						echo "  TRACE game=$g stopped after ${cap}s: a replay was still running (logs $GW/trace${i}_g${g}_{base,head}.log)"
+						continue
+					fi
 					echo "  TRACE game=$g (first differing [SimTrace]; logs $GW/trace${i}_g${g}_{base,head}.log):"
 					python3 "$HEAD_WT/tests/sim/trace_divergence.py" \
 						"$GW/trace${i}_g${g}_base.log" "$GW/trace${i}_g${g}_head.log" | sed 's/^/    /'
