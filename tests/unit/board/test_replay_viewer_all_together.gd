@@ -230,6 +230,34 @@ func test_play_from_here_is_off_where_all_together_is_not_offered() -> void:
 	assert_bool(unstable_disabled).is_false()
 
 
+## The tooltip says why, at every step; a button that is off only because an
+## effect is pending has none (hunterdurbin/godzilla-sim-issue-tracker#415).
+func test_play_from_here_says_why_all_together_is_not_offered() -> void:
+	var build := BuildKind.enter(BuildKind.STABLE)
+	var locale := TranslationServer.get_locale()
+	var stable: Array[String] = []
+	for language: String in ["en", "ja"]:
+		TranslationServer.set_locale(language)
+		await _open(_at_replay())
+		stable.append(_viewer.play_from_here_button.tooltip_text)
+		_viewer._render_snapshot(1) # not a boundary
+		stable.append(_viewer.play_from_here_button.tooltip_text)
+	TranslationServer.set_locale(locale)
+	await _open(_h2h_replay())
+	var h2h: String = _viewer.play_from_here_button.tooltip_text
+	BuildKind.enter(BuildKind.UNSTABLE)
+	await _open(_at_replay())
+	var unstable: String = _viewer.play_from_here_button.tooltip_text
+	_viewer._render_snapshot(1)
+	unstable += _viewer.play_from_here_button.tooltip_text
+	BuildKind.restore(build)
+	var en := "All Together matches can't be opened in this version yet."
+	var ja := "「みんなで！ゴジカ」の対戦は、このバージョンではまだ開けません。"
+	assert_array(stable).is_equal([en, en, ja, ja])
+	assert_str(h2h).is_empty()
+	assert_str(unstable).is_empty()
+
+
 func test_a_head_to_head_replay_keeps_two_boards_two_hands_and_no_picker() -> void:
 	await _open(_h2h_replay())
 	assert_int(_viewer.player_boards.size()).is_equal(2)
