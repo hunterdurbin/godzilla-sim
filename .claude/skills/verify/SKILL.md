@@ -65,7 +65,8 @@ cards in that language (hunterdurbin/godzilla-sim-issue-tracker#320); read
 its `RESULT` line.
 `scenarios/search_question.gd` (`SCENARIO_LOCALE=en|ja`, `SCENARIO_MOBILE=1`)
 asks before an optional deck search, by mouse and by controller: an Evolve,
-one into a refused zone and a "you may search your deck"
+one in a refused zone (no question, a "blocked" log line) and a "you may
+search your deck"
 (hunterdurbin/godzilla-sim-issue-tracker#418); read its `RESULT` line.
 `scenarios/at_choose_opponent.gd` (`SCENARIO_SEATS=4`) drives the All
 Together choose-opponent prompt: a PICK_ANY pick across three opponents by

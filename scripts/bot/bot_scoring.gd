@@ -544,14 +544,13 @@ func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 func deck_search_answer() -> int:
 	## The bot's answer when it is asked whether to search its deck
 	## (CardMover's question, before an Evolve's or a "you may search your
-	## deck"), -1 for any other choice. It searches unless nothing found could
-	## be played (an Evolve into a refused zone).
+	## deck"): always yes. -1 for any other choice.
 	var facts: Array[Dictionary] = []
 	if _bot.effect_handler != null:
 		facts = _bot.effect_handler.choice_option_facts
 	if facts.is_empty() or not facts[0].has("searches_deck"):
 		return -1
-	return 0 if facts[0]["searches_deck"] else 1
+	return 0
 
 
 func _score_option_facts(facts: Dictionary, player: PlayerState, opponent: PlayerState) -> int:

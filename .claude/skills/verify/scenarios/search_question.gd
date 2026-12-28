@@ -5,8 +5,8 @@ extends RefCounted
 ##      on "Don't evolve" leaves the deck as it is;
 ##   B  the same Evolve by controller: the cursor lands on Search, A opens the
 ##      deck search, Skip shuffles;
-##   C  an Evolve into the monster's zone: the question gives the reason; down
-##      and A decline it, Search opens a search with nothing to pick;
+##   C  Evolves in the monster's zone, the card's own and an effect's: nothing
+##      is asked, searched or shuffled, and the log reads "blocked";
 ##   D  EBP04-072 Sanda ("you may search your deck"): asked, then declined.
 ## Read the RESULT line. SCENARIO_LOCALE=en|ja, SCENARIO_MOBILE=1.
 ## Run: .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/search_question.gd <shots>
@@ -14,6 +14,7 @@ extends RefCounted
 const LARVA := "ESD02-007"
 const SANDA := "EBP04-072"
 const PLAYED := "ESD01-005"
+const EVOLVER := "EBP01-063"
 
 var _v: Node
 var _failed: PackedStringArray = []
@@ -57,27 +58,23 @@ func run(v: Node) -> void:
 	await v.wait(0.5)
 	_expect(_shuffles == 1, "B: the skipped search shuffled %d times" % _shuffles)
 
-	# --- C: a refused zone, by controller ---
+	# --- C: a refused zone ---
 	var refused: int = player.monster_zone - 1
-	player.push_zone_card(refused, v.ed.mint_card(LARVA))
-	v.h.perform_evolution(0, refused)
-	await _asked("c_refused_zone_question")
-	await _pad(JOY_BUTTON_DPAD_DOWN)
-	await v.wait(0.3)
-	v.shot("c2_pad_on_dont_evolve")
-	_expect(_cursor() == "choice_1", "C: down went to %s" % _cursor())
-	await _pad(JOY_BUTTON_A)
+	var larva: Dictionary = v.ed.mint_card(LARVA)
+	player.push_zone_card(refused, larva)
+	deck = _deck_ids()
+	for by: Array in [[larva, "on_phase_start"], [v.ed.mint_card(EVOLVER), "on_enter"]]:
+		var eid: int = v.h.check_timing.open_ability_entry(0, by[0], by[1])
+		await v.h.perform_evolution(0, refused)
+		v.h.check_timing.close_ability_entry(eid)
 	await v.wait(0.5)
-	_expect(_shuffles == 1 and not v.board.asks.is_open(), "C: declining shuffled or left the question open")
-	v.h.perform_evolution(0, refused)
-	await v.wait(0.6)
-	_click(v.board.choice_panel.buttons[0])
-	await v.wait(1.0)
-	v.shot("c3_refused_zone_search")
-	_expect(v.board.deck_search_overlay.visible, "C: Search did not open the deck search")
-	v.board.deck_search_skip.pressed.emit()
-	await v.wait(0.5)
-	_expect(_shuffles == 2, "C: the search did not shuffle")
+	_expect(not v.board.asks.is_open() and not v.board.deck_search_overlay.visible, "C: something was asked")
+	_expect(_shuffles == 1 and _deck_ids() == deck, "C: the deck was touched")
+	for line in v.log_tail(3):
+		v.note("C log: " + line)
+	for line: String in (await _replayed_log()).slice(-3):
+		v.note("C replay: " + line)
+	await _shot_log("c_refused_zone_log")
 	player.zones[refused].clear()
 
 	# --- D: "you may search your deck" ---
@@ -89,7 +86,7 @@ func run(v: Node) -> void:
 	await _asked("d_may_search_question")
 	_click(v.board.choice_panel.buttons[1])
 	await v.wait(0.5)
-	_expect(_shuffles == 2 and not v.board.deck_search_overlay.visible, "D: declining searched")
+	_expect(_shuffles == 1 and not v.board.deck_search_overlay.visible, "D: declining searched")
 	for line in v.log_tail(3):
 		v.note("log: " + line)
 	v.note("RESULT %s" % ("ok" if _failed.is_empty() else "FAIL " + "; ".join(_failed)))
@@ -107,6 +104,32 @@ func _asked(label: String) -> void:
 		_v.note("%s: '%s' [%s | %s]" % [label,
 				(_v.board.choice_panel.control().get_node("ChoiceInner/ChoiceHeader") as Label).text,
 				buttons[0].text, buttons[1].text])
+
+
+## The recorded replay's log as the exported file and the replay viewer read it.
+func _replayed_log() -> PackedStringArray:
+	var recorder: ReplayRecorder = _v.board.session.replay_recorder
+	recorder.on_state_changed()
+	await _v.wait(0.2)
+	var json: String = recorder.export_compressed().decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP) \
+			.get_string_from_utf8()
+	var tokens: Array = []
+	for snap: Dictionary in JSON.parse_string(json)["snapshots"]:
+		tokens.append_array(snap["log_lines"])
+	return GameLog.render_plain_lines(tokens, 0)
+
+
+## A shot with the log in view (a tray in the mobile layout).
+func _shot_log(label: String) -> void:
+	var tray: bool = _v.board.mobile.is_mobile_layout
+	if tray:
+		_v.board.mobile.trays.set_log_open(true)
+	await _v.wait(0.6)
+	RenderingServer.force_draw()
+	_v.shot(label)
+	if tray:
+		_v.board.mobile.trays.set_log_open(false)
+		await _v.wait(0.4)
 
 
 func _expect(ok: bool, what: String) -> void:

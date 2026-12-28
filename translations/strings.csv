@@ -887,6 +887,7 @@ STR_LOG_PHASE_START_FMT,— {PHASE} —,— {PHASE} —
 STR_LOG_ABILITY_RESOLVED_FMT,✦ {CARD} · {ABILITY}{RESULT},✦ {CARD} · {ABILITY}{RESULT}
 STR_LOG_ABILITY_DECLINED," (declined)",（使用しない）
 STR_LOG_ABILITY_NO_EFFECT," (no effect)",（効果なし）
+STR_LOG_ABILITY_BLOCKED," (blocked)",（進化不可）
 STR_LOG_ABILITY_ENTER,Enter,出現時
 STR_LOG_ABILITY_WHEN_INVADING,When Invading,進攻時
 STR_LOG_ABILITY_REVENGE,Revenge,逆襲
@@ -899,6 +900,7 @@ STR_LOG_ABILITY_PHASE_START,Phase start,フェイズ開始時
 STR_LOG_ABILITY_PHASE_END,Phase end,フェイズ終了時
 STR_LOG_ABILITY_LEAVE_PLAY,Leave play,場を離れた時
 STR_LOG_ABILITY_DISCARDED,Discarded,捨てられた時
+STR_LOG_ABILITY_EVOLUTION,Evolution,進化
 STR_LOG_ABILITY_GENERIC,Ability,能力
 STR_LOG_LABEL_SEPARATOR," · "," · "
 STR_LOG_KEYWORD_AWAKENING_FMT,Awakening {N},覚醒{N}
@@ -1045,14 +1047,8 @@ STR_EFF_AVAILABLE_ZONES_FMT,(available: %s),（空き: %s）
 STR_EFF_SEARCH_EVOLVE_FMT,Search for a rank %d or lower battle card to evolve into:,進化先の等級%d以下の交戦カードを探す:
 STR_EFF_SEARCH_DECK_OR_SKIP,Search your deck for a card to add to your hand (or skip):,山札からカードを探して手札に加える (またはスキップ):
 STR_EFF_CHOOSE_EVOLVE_ZONE,Choose which zone to evolve next:,次に進化させるエリアを選ぶ:
-STR_EFF_EVOLVE_BLOCKED_FMT,Zone %d can't be played into: nothing will evolve.,エリア%dには出現させられないため、進化は行われません。
 STR_EFF_ASK_SEARCH,Search your deck?,山札を探しますか？
 STR_EFF_ASK_EVOLVE_FMT,Search your deck to evolve %s?,山札を探して%sを進化させますか？
-STR_EFF_ASK_EVOLVE_BLOCKED_FMT,"%s
-%s
-Search still shuffles your deck; Don't evolve leaves it as is.","%s
-%s
-「探す」は山札を探してシャッフルし、「進化させない」は山札をそのままにします。"
 STR_EFF_BTN_SEARCH,Search,探す
 STR_EFF_BTN_DONT_SEARCH,Don't search,探さない
 STR_EFF_BTN_DONT_EVOLVE,Don't evolve,進化させない
@@ -1472,7 +1468,7 @@ STR_TUTORIAL_L12_STEP_07,Press [b]End Main[/b].,
 STR_TUTORIAL_L12_STEP_08,"[b]End phase:[/b] the Burst card goes to your discard pile and your rank I monster is back on top. Its 【Enter】 does not happen again.",
 STR_TUTORIAL_L12_STEP_09,"Burst: a strong monster for one turn. What stays is its 【Enter】 effect and the +1 rage, which belongs to your invading monster, not to the Burst card. Lesson complete.",
 STR_TUTORIAL_L13_STEP_01,"Mothra(larva) has [b]【Evolution 5】[/b] 《Mothra》. At the beginning of your main phase, you may search your deck for a 《Mothra》 battle card of [b]rank 5 or lower[/b] and stack it on top of this card. [b]Any[/b] such card works: a lower rank, or even the same card. This time, pick [b]Mothra(imago)(1992)[/b].",
-STR_TUTORIAL_L13_STEP_02,"Evolve: choose [b]Search[/b], then pick [b]Mothra(imago)(1992)[/b] from your deck.",
+STR_TUTORIAL_L13_STEP_02,"Evolve: choose [b]Search[/b], then pick [b]Mothra(imago)(1992)[/b] from your deck.",進化：[b]「探す」[/b]を選び、山札から[b]モスラ成虫(1992)[/b]を選んでください。
 STR_TUTORIAL_L13_STEP_03,"Mothra(imago) is now on top. Only the [b]top card[/b] counts: 5000 counter power, not 6000.",
 STR_TUTORIAL_L13_STEP_04,"Mothra(imago)'s [b]【Enter】[/b]: it was played through Evolution, so you draw 1 card.",
 STR_TUTORIAL_L13_STEP_05,"【Evolution】 works at the beginning of each of your main phases while the card is in a zone. It's optional, and the new card always comes from your deck, never from your hand. Lesson complete.",

@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 ## An optional deck search is asked first, and no deck card is shown before
 ## the player agrees (hunterdurbin/godzilla-sim-issue-tracker#418): every
-## Evolve, and the cards that say "you may search your deck". Declining is no
+## Evolve, and EBP04-072's "you may search your deck". Declining is no
 ## search and no shuffle (Q124 "Q: At the start of the Main Phase, can I
 ## choose not to activate Evolution at all, including the searching and
 ## shuffling of my deck? A: Yes, you may."); agreeing and then picking nothing
@@ -134,7 +134,7 @@ func test_each_of_several_evolves_is_asked_for_its_own_card() -> void:
 	])
 
 
-# --- "You may search your deck": EBP05-034 and EBP04-072 ---
+# --- "You may search your deck": EBP04-072; "search your deck": EBP05-034 ---
 
 ## p0's Destoroyah Aggregate Form destroyed by p1's effect, with a copy in
 ## p0's deck.
@@ -155,42 +155,54 @@ func _play_against_sanda(answer: int, picked: Variant = {}) -> void:
 	await _handler.check_timing.resolve()
 
 
-func test_a_card_that_may_search_asks_first(card_id: String,
-		test_parameters := [[DESTOROYAH], [SANDA]]) -> void:
-	await _run_card(card_id, SEARCH, null)
+func test_sanda_asks_before_it_searches() -> void:
+	await _play_against_sanda(SEARCH, null)
 	assert_array(_input.asked.map(func(ask: Dictionary) -> Array:
 			return [ask["prompt"], ask["options"], ask["card_ids"]])).is_equal([
-		["STR_EFF_ASK_SEARCH", ["STR_EFF_BTN_SEARCH", "STR_EFF_BTN_DONT_SEARCH"], [card_id, card_id]]])
-	assert_array(_input.calls.map(func(ask: Dictionary) -> String: return ask["kind"]).slice(0, 2)) \
-			.is_equal(["choose_option", "search_cards"])
+		["STR_EFF_ASK_SEARCH", ["STR_EFF_BTN_SEARCH", "STR_EFF_BTN_DONT_SEARCH"], [SANDA, SANDA]]])
+	assert_array(_kinds()).is_equal(["choose_option", "search_cards"])
 	assert_int(_shuffles).is_equal(1)
 	assert_int(_state.players[0].main_deck.size()).is_equal(1)
 
 
-func test_a_card_that_may_search_declined_does_nothing(card_id: String,
-		test_parameters := [[DESTOROYAH], [SANDA]]) -> void:
-	await _run_card(card_id, DECLINE)
-	assert_array(_input.calls.map(func(ask: Dictionary) -> String: return ask["kind"])).is_equal(["choose_option"])
+func test_sanda_declined_does_nothing() -> void:
+	await _play_against_sanda(DECLINE)
+	assert_array(_kinds()).is_equal(["choose_option"])
 	assert_int(_shuffles).is_equal(0)
 	assert_int(_state.players[0].main_deck.size()).is_equal(2)
 	assert_str(_state.players[0].main_deck[0]["id"]).is_equal("OTHER")
 	assert_array(_state.players[0].hand).is_empty()
 
 
-func test_a_card_that_may_search_agreed_and_skipped_shuffles(card_id: String,
-		test_parameters := [[DESTOROYAH], [SANDA]]) -> void:
-	await _run_card(card_id, SEARCH, {})
-	assert_array(_input.calls.map(func(ask: Dictionary) -> String: return ask["kind"])) \
-			.is_equal(["choose_option", "search_cards"])
+func test_sanda_agreed_and_skipped_shuffles() -> void:
+	await _play_against_sanda(SEARCH, {})
+	assert_array(_kinds()).is_equal(["choose_option", "search_cards"])
 	assert_int(_shuffles).is_equal(1)
 	assert_int(_state.players[0].main_deck.size()).is_equal(2)
 
 
-func _run_card(card_id: String, answer: int, picked: Variant = {}) -> void:
-	if card_id == SANDA:
-		await _play_against_sanda(answer, picked)
-	else:
-		await _destroy_destoroyah(answer, picked)
+## Its text has no "you may": it always searches and shuffles, and the player
+## may still take no card (Q798).
+func test_destoroyah_searches_without_a_question(picked: Variant, asks: Array, left: int,
+		test_parameters := [
+			[null, ["search_cards", "select_zone"], 1],
+			[{}, ["search_cards"], 2],
+		]) -> void:
+	await _destroy_destoroyah(DECLINE, picked)
+	assert_array(_kinds()).is_equal(asks)
+	assert_bool(_input.calls[0].get("allow_skip", false)).is_true()
+	assert_int(_shuffles).is_equal(1)
+	assert_int(_state.players[0].main_deck.size()).is_equal(left)
+
+
+func test_destoroyahs_text_has_no_you_may() -> void:
+	assert_str(Real.instance(DESTOROYAH)["description"]).is_equal("When this card is <Destroy> by your opponent's "
+			+ "effect, search your deck for up to 1 card identical to this card, play it in any of zones 1–5, "
+			+ "then shuffle your deck.")
+
+
+func _kinds() -> Array:
+	return _input.calls.map(func(ask: Dictionary) -> String: return ask["kind"])
 
 
 ## Refusing the search is refusing the ability: its log entry reads "declined".

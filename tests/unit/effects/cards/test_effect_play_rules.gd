@@ -189,18 +189,10 @@ func test_ebp02_055_blocks_an_effect_play(from: int,
 	_teardown(s)
 
 
-## An Evolve into a zone it can't be played into plays nothing, but its
-## search and shuffle stay the player's to make
-## (hunterdurbin/godzilla-sim-issue-tracker#328): 12.6.2 "山札から…交戦カードを
-## 1 枚探して公開してよい。公開した場合、このカードをその公開したカードに
-## 進化させる。探した場合、山札をシャッフルする" — the shuffle follows the
-## search, not the evolve; a search needs no playable target (Q123/Q697
-## "Nothing will happen. Shuffle the deck and continue the game."); and the
-## player may skip it all (Q124 "…can I choose not to activate Evolution at
-## all, including the searching and shuffling of my deck? A: Yes, you may.").
-## The player is asked as for a playable Evolve, with the reason under the
-## question; if they agree, the search opens with nothing to pick
-## (hunterdurbin/godzilla-sim-issue-tracker#418).
+## An Evolve into a zone it can't be played into is not allowed: no question,
+## no search and no shuffle, whatever the deck holds, and the log says it was
+## blocked (hunterdurbin/godzilla-sim-issue-tracker#418; EC-8 in
+## comprehensive_rules/edge-cases.md).
 ## A state where p0's zone `["zone"]` can't be played into, by `blocker`:
 ##   spacegodzilla — p1's EBP02-055 (Head-to-head);
 ##   monster_zone — p0's own monster's zone (5.11.1.1). The base card sits
@@ -231,64 +223,116 @@ func _blocked_evolve_state(blocker: String) -> Dictionary:
 	return {"state": state, "zone": zone, "base": base}
 
 
-func _run_blocked_evolve(blocker: String, search: bool) -> Dictionary:
-	var built := _blocked_evolve_state(blocker)
+## The state's session, `deck` in p0's deck, its answers agreeing to
+## everything; `["log"]` collects the log and `["shuffles"]` counts shuffles.
+func _blocked_evolve_session(built: Dictionary, deck: Array) -> Dictionary:
 	var state: GameState = built["state"]
-	var zone: int = built["zone"]
 	var input := ScriptedPlayerInput.new()
-	input.answers = {"choose_option": [0 if search else 1], "search_cards": [{}]}
 	var s := _session(state, input)
 	var handler: EffectHandler = s["effect_handler"]
-	var p0: PlayerState = state.players[0]
-	assert_bool(zone in handler.legal_play_zones(0, {})) \
-		.override_failure_message("%s: zone %d should be blocked" % [blocker, zone + 1]).is_false()
-	var target := Cards.battle(3, 3000, "TARGET", [EVO_TRAIT])
-	var filler := Cards.battle(1, 1000, "FILLER")
-	p0.main_deck.assign([filler, target])
+	assert_bool(built["zone"] in handler.legal_play_zones(0, {})).is_false()
+	state.players[0].main_deck.assign(deck)
 	var shuffles: Array[int] = [0]
-	p0.deck_changed.connect(func() -> void: shuffles[0] += 1)
-
-	assert_bool(await handler.perform_evolution(0, zone)) \
-		.override_failure_message("evolve vs %s" % blocker).is_false()
-
-	var reason := PromptText.of("STR_EFF_EVOLVE_BLOCKED_FMT", [zone + 1])
-	var asked := input.calls_of("choose_option").map(func(ask: Dictionary) -> Array:
-			return [ask["prompt"], ask["options"]])
-	assert_array(asked).override_failure_message(blocker).is_equal([[
-		PromptText.of("STR_EFF_ASK_EVOLVE_BLOCKED_FMT",
-				[PromptText.of("STR_EFF_ASK_EVOLVE_FMT", [PromptText.card(built["base"])]), reason]),
-		["STR_EFF_BTN_SEARCH", "STR_EFF_BTN_DONT_EVOLVE"]]])
-	var searches := input.calls_of("search_cards")
-	assert_int(searches.size()).override_failure_message(blocker).is_equal(1 if search else 0)
-	if searches.size() == 1:  # an index error would abort the whole run
-		assert_array(searches[0]["matching"]).override_failure_message(blocker).is_empty()
-		assert_bool(searches[0]["allow_skip"]).override_failure_message(blocker).is_true()
-		assert_str(searches[0]["prompt"]).is_equal(reason)
-	assert_array(p0.zones[zone]).contains_exactly([built["base"]])
-	assert_array(p0.main_deck).contains_exactly_in_any_order([filler, target])
-	return {"s": s, "shuffles": shuffles[0]}
+	handler.events.card_flight.connect(func(flight: Dictionary) -> void:
+		if flight[CardFlight.KEY_CAUSE] == CardFlight.CAUSE_DECK_SHUFFLE:
+			shuffles[0] += 1)
+	var log_tokens: Array[Dictionary] = []
+	handler.log_message.connect(func(token: Dictionary) -> void: log_tokens.append(token))
+	s.merge({"input": input, "shuffles": shuffles, "log": log_tokens})
+	return s
 
 
-func test_a_refused_evolve_searched_shuffles(blocker: String,
+func test_a_blocked_evolve_is_neither_asked_nor_searched(blocker: String, deck_fits: bool,
 		test_parameters := [
-			["spacegodzilla"],
-			["monster_zone"],
-			["all_together"],
+			["spacegodzilla", true],
+			["spacegodzilla", false],
+			["monster_zone", true],
+			["monster_zone", false],
+			["all_together", true],
+			["all_together", false],
 		]) -> void:
-	var run := await _run_blocked_evolve(blocker, true)
-	assert_int(run["shuffles"]).override_failure_message(blocker).is_equal(1)
-	_teardown(run["s"])
+	var built := _blocked_evolve_state(blocker)
+	var deck: Array = [Cards.battle(1, 1000, "FILLER"), Cards.battle(1, 1000, "FILLER2")]
+	if deck_fits:
+		deck.append(Cards.battle(3, 3000, "TARGET", [EVO_TRAIT]))
+	var s := _blocked_evolve_session(built, deck)
+	var p0: PlayerState = built["state"].players[0]
+
+	assert_bool(await (s["effect_handler"] as EffectHandler).perform_evolution(0, built["zone"])).is_false()
+
+	assert_array((s["input"] as ScriptedPlayerInput).calls).is_empty()
+	assert_int(s["shuffles"][0]).is_equal(0)
+	assert_array(p0.main_deck).is_equal(deck)
+	assert_array(p0.zones[built["zone"]]).contains_exactly([built["base"]])
+	assert_array(s["log"].map(func(t: Dictionary) -> String: return GameLog.render_plain(t))) \
+			.is_equal(["✦ ❰BASE❱ · Evolution (blocked)"])
+	_teardown(s)
 
 
-func test_a_refused_evolve_declined_does_not_shuffle(blocker: String,
-		test_parameters := [
-			["spacegodzilla"],
-			["monster_zone"],
-			["all_together"],
-		]) -> void:
-	var run := await _run_blocked_evolve(blocker, false)
-	assert_int(run["shuffles"]).override_failure_message(blocker).is_equal(0)
-	_teardown(run["s"])
+## The card's own 【Evolution】: its ability's line carries the result, as a
+## declined one does.
+func test_a_blocked_evolution_marks_the_cards_own_line() -> void:
+	var larva := Real.instance("ESD02-007")
+	var state := States.make_state({"allow_illegal": true, "phase": CardEnums.GamePhase.MAIN,
+			"p0": {"monster_zone": 3, "zone_cards": {2: larva}}})
+	var s := _blocked_evolve_session({"state": state, "zone": 2}, [Real.instance("ESD02-010")])
+	var handler: EffectHandler = s["effect_handler"]
+	var eid := handler.check_timing.open_ability_entry(0, larva, "on_phase_start")
+
+	await handler.perform_evolution(0, 2)
+	handler.check_timing.close_ability_entry(eid)
+
+	assert_array(s["log"].map(func(t: Dictionary) -> Array:
+			return [t["type"], t["card_id"], t["ability"], t.get("result")])) \
+			.is_equal([["ability_resolved", larva["id"], "on_phase_start", "blocked"]])
+	assert_array((s["input"] as ScriptedPlayerInput).calls).is_empty()
+	_teardown(s)
+
+
+## An effect's "evolve": the blocked card is named on a line of its own inside
+## the effect's, and the order question leaves it out.
+func test_an_effects_blocked_evolve_names_the_card_inside_the_effect() -> void:
+	var larva := Real.instance("ESD02-007", 0)
+	var open_larva := Real.instance("ESD02-007", 1)
+	var strategy := Real.instance("EBP01-063")
+	var state := States.make_state({"allow_illegal": true,
+			"p0": {"monster_zone": 3, "zone_cards": {2: larva, 4: open_larva}, "strategy_zones": [strategy]}})
+	var s := _blocked_evolve_session({"state": state, "zone": 2}, [Cards.battle(1, 1000, "FILLER")])
+	var handler: EffectHandler = s["effect_handler"]
+	var eid := handler.check_timing.open_ability_entry(0, strategy, "on_enter")
+
+	await handler.evolve_zones_in_order(0, [2, 4] as Array[int])
+	handler.check_timing.close_ability_entry(eid)
+
+	var input: ScriptedPlayerInput = s["input"]
+	assert_array(input.calls_of("choose_option").map(func(ask: Dictionary) -> String: return ask["prompt"])) \
+			.is_equal(['STR_EFF_ASK_EVOLVE_FMT[{"card":"ESD02-007"}]'])
+	assert_int(s["shuffles"][0]).is_equal(1)
+	assert_array(s["log"].map(func(t: Dictionary) -> Array:
+			return [t["card_id"], t["ability"], t.get("result"), t.get("cause")])).is_equal([
+		[strategy["id"], "on_enter", null, null],
+		[larva["id"], "evolution", "blocked", eid],
+	])
+	_teardown(s)
+
+
+## Only blocked cards left: no order to choose, one line each.
+func test_an_effect_evolving_only_blocked_cards_asks_nothing() -> void:
+	var crystals := {}
+	for i in range(3):
+		crystals[5 + i] = Real.instance(TOKEN_ID, i)
+	var state := States.make_state({"allow_illegal": true,
+			"p0": {"monster_zone": 3, "zone_cards": {2: Real.instance("ESD02-007"), 1: Real.instance("ESD02-008")}},
+			"p1": {"current_monster": Real.instance("EBP02-055"), "monster_zone": 4, "zone_cards": crystals}})
+	var s := _blocked_evolve_session({"state": state, "zone": 1}, [Cards.battle(1, 1000, "FILLER")])
+
+	await (s["effect_handler"] as EffectHandler).evolve_zones_in_order(0, [1, 2] as Array[int])
+
+	assert_array((s["input"] as ScriptedPlayerInput).calls).is_empty()
+	assert_array(s["log"].map(func(t: Dictionary) -> Array:
+			return [CardUtils.base_id({"id": t["card_id"]}), t.get("result")])) \
+			.is_equal([["ESD02-008", "blocked"], ["ESD02-007", "blocked"]])
+	_teardown(s)
 
 
 # --- EBP03-051 Godzilla Jr.: stacks on Little Godzilla when played by an effect ---

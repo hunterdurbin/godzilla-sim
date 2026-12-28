@@ -171,3 +171,22 @@ func test_a_declined_search_sends_no_deck_card() -> void:
 	assert_array(_prompts()).is_empty()
 	_assert_no_deck_card("declined")
 	assert_array(_player().main_deck.map(func(card: Dictionary) -> String: return card["id"])).is_equal(DECK)
+
+
+## Nothing is asked, and both players get the line that says why.
+func test_a_blocked_evolve_sends_only_its_log_line() -> void:
+	_player().monster_zone = 3
+	_session.effect_handler.perform_evolution(1, 2)
+	_sync.flush_broadcast()
+
+	assert_array(_prompts()).is_empty()
+	for peer: int in [PEER_0, PEER_1]:
+		var lines: Array = []
+		for row: Array in _api.sent:
+			if row[0] != peer or row[1] != "_rpc_receive_state":
+				continue
+			var envelope: Dictionary = bytes_to_var(StateCodec.unwrap_state_payload(row[2][0]))
+			for entry: Dictionary in envelope.get("log", []):
+				lines.append([entry["type"], entry["card_id"], entry.get("result")])
+		assert_array(lines).override_failure_message("peer %d: %s" % [peer, lines]) \
+				.is_equal([["ability_resolved", LARVA, "blocked"]])

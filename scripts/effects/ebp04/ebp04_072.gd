@@ -6,9 +6,13 @@ extends CardEffect
 ##
 ## Tested: Yes
 ## Known issues: None
-## Edge cases: You are asked before you search. If you decline, the deck is
-##   not shuffled: assumed, no ruling says so (EC-7,
-##   comprehensive_rules/edge-cases.md).
+## Edge cases: You are asked before you search, as the English text says "you
+##   may search your deck". The Japanese has no "may": 「相手が山札から交戦カード
+##   を出現させるたび、これがエリア５にいるなら、あなたは自分の山札からカードを
+##   １枚まで探して手札に加え、山札をシャッフルする。」 For this card the English
+##   text is followed, a named exception to the rule that the Japanese card text
+##   wins. If you decline, the deck is not shuffled: assumed, no ruling says so
+##   (EC-7, comprehensive_rules/edge-cases.md).
 ## Rules: Q560 "Q: If a valid card exists in the deck when searching, can you
 ##   choose not to find it? A: Yes, you may." The deck is shuffled then.
 ## Interactions: None

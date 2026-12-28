@@ -90,10 +90,9 @@ func test_the_option_text_decides_nothing() -> void:
 	assert_int(bot._score_choice_options(["Skip", "Destroy all battle cards"])).is_equal(0)
 
 
-## Asked whether to search its deck for an Evolve, whatever its pick mode the
-## bot searches, except into a zone the card found can't be played into
-## (hunterdurbin/godzilla-sim-issue-tracker#328). It draws no random number.
-func test_bot_declines_only_a_blocked_evolve(blocked: bool, pick_mode: int,
+## Asked whether to search its deck for an Evolve, the bot agrees whatever its
+## pick mode, and draws no random number. A blocked Evolve asks it nothing.
+func test_bot_agrees_to_search_for_an_evolve(blocked: bool, pick_mode: int,
 		test_parameters := [[true, 0], [true, 1], [true, 2], [false, 0], [false, 1], [false, 2]]) -> void:
 	var bot := _evolving_bot(blocked)
 	bot.config.choice_pick_mode = pick_mode
@@ -117,7 +116,7 @@ func test_bot_declines_only_a_blocked_evolve(blocked: bool, pick_mode: int,
 
 	await bot.effect_handler.perform_evolution(1, 1)
 
-	assert_array(answers).is_equal([undrawn])
+	assert_array(answers).is_equal([] if blocked else [undrawn])
 	assert_array(searches).is_equal([] if blocked else ["STR_EFF_SEARCH_EVOLVE_FMT[5]"])
 	input.teardown()
 
@@ -133,7 +132,7 @@ func test_kaiju_answers_the_search_question_and_the_bot_replays_it(blocked: bool
 	bot.effect_handler.input = rollout
 	bot.effect_handler.mover.input = rollout
 	await bot.effect_handler.perform_evolution(1, 1)
-	var recorded: Array = [{"m": "choice", "v": 1}] if blocked \
+	var recorded: Array = [] if blocked \
 			else [{"m": "choice", "v": 0}, {"m": "deck_search", "v": "TARGET"}]
 	assert_array(rollout.decision_log).is_equal(recorded)
 

@@ -208,6 +208,7 @@ func test_every_new_line_renders_in_english_and_japanese() -> void:
 		GameLog.ability_resolved(0, "A", "on_enter", {"awakening": 6}),
 		GameLog.ability_resolved(0, "A", "on_enter", {"dominate": true}),
 		GameLog.ability_resolved(0, "A", "on_crush+on_revenge"),
+		_blocked(GameLog.ability_resolved(0, "A", "evolution")),
 	]
 	for kind: String in GameEvents.STOP_KINDS:
 		tokens.append(GameLog.continuous_stop(1, "P", kind))
@@ -220,6 +221,30 @@ func test_every_new_line_renders_in_english_and_japanese() -> void:
 			assert_bool(line.contains("STR_") or line.contains("{")).override_failure_message(
 					"%s %s -> %s" % [locale, str(token), line]).is_false()
 	TranslationServer.set_locale(saved)
+
+
+func _blocked(token: Dictionary) -> Dictionary:
+	token[CauseScope.KEY_RESULT] = "blocked"
+	return token
+
+
+## The export indents a blocked Evolve inside the effect that asked for it.
+func test_a_blocked_evolve_reads_blocked_in_both_languages(language: String, own: String, inside: String,
+		test_parameters := [
+			["en", "✦ ❰A❱ · Phase start (blocked)", "  ✦ ❰B❱ · Evolution (blocked)"],
+			["ja", "✦ ❰A❱ · フェイズ開始時（進化不可）", "  ✦ ❰B❱ · 進化（進化不可）"],
+		]) -> void:
+	var saved := TranslationServer.get_locale()
+	TranslationServer.set_locale(language)
+	var lines := GameLog.render_plain_lines([
+		_blocked(_stamp(GameLog.ability_resolved(0, "A", "on_phase_start"), 1)),
+		_stamp(GameLog.ability_resolved(0, "C", "on_enter"), 2),
+		_blocked(_stamp(GameLog.ability_resolved(0, "B", "evolution"), 3, 2)),
+	], 0)
+	TranslationServer.set_locale(saved)
+	assert_array(lines).has_size(3)
+	assert_str(lines[0]).is_equal(own)
+	assert_str(lines[lines.size() - 1]).is_equal(inside)
 
 
 func test_every_log_string_uses_glyphs_that_render() -> void:
