@@ -92,6 +92,12 @@ func _handle_control(msg: String) -> void:
 			pass  # idle keepalive — relay may echo, ignore
 
 
+## This side's own link to the relay is up, whoever else is in the room. False
+## already while a dropped link's peer_disconnected is emitted.
+func has_link() -> bool:
+	return _ws.get_ready_state() == WebSocketPeer.STATE_OPEN
+
+
 ## Send a no-op text frame to keep the relay's TCP path warm while idling.
 func send_keepalive() -> void:
 	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:

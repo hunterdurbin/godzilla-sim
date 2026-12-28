@@ -17,6 +17,9 @@ signal player_connected(peer_id: int)
 signal player_disconnected(peer_id: int)
 signal connection_failed()
 signal game_starting()
+## Host, before the match: its own link to the relay closed, and the room with
+## it. The session is still the room's: whoever shows it calls disconnect_game.
+signal room_closed()
 signal version_mismatch(local_version: String, remote_version: String)
 signal version_verified_ok()
 signal match_declined()  ## emitted on the joined client when the host declined to start the match
@@ -200,7 +203,12 @@ func _set_room_format(p_format: String = "", p_is_public: bool = false) -> void:
 
 # --- LAN ---
 
+# Every way of opening or joining a room, here and on the relay below, closes
+# the earlier one first: a room outlives its joiner, and a client keeps its
+# dead connection until the next (hunterdurbin/godzilla-sim-issue-tracker#413).
+
 func host_game(port: int = DEFAULT_PORT) -> Error:
+	disconnect_game() # the earlier room, which may hold this port
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, MAX_PLAYERS - 1)
 	if err != OK:
@@ -219,6 +227,7 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
 
 
 func join_game(ip: String, port: int = DEFAULT_PORT) -> Error:
+	disconnect_game()
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(ip, port)
 	if err != OK:
@@ -240,6 +249,7 @@ func join_game(ip: String, port: int = DEFAULT_PORT) -> Error:
 ## Connect to the relay server and create a room. On success, get_game_code()
 ## returns the room code to share with the opponent.
 func host_online() -> Error:
+	disconnect_game()
 	_room_code = _generate_room_code()
 	_set_room_format()
 	var relay_peer := RelayMultiplayerPeer.new()
@@ -264,6 +274,7 @@ func host_online() -> Error:
 			multiplayer.peer_disconnected.disconnect(_on_peer_disconnected)
 		return err
 
+	multiplayer.server_disconnected.connect(_on_room_link_closed)
 	mode = Mode.ONLINE_HOST
 	host_peer_id = 1
 	local_player_id = 0
@@ -275,6 +286,7 @@ func host_online() -> Error:
 ## but appends ?public=true so the relay server lists it for other players.
 ## p_format: a FormatValidator.FORMATS id (e.g. "rumble_west", "unrestricted")
 func host_public(p_format: String = "rumble_west") -> Error:
+	disconnect_game()
 	_room_code = _generate_room_code()
 	_set_room_format(p_format, true)
 	var relay_peer := RelayMultiplayerPeer.new()
@@ -298,6 +310,7 @@ func host_public(p_format: String = "rumble_west") -> Error:
 			multiplayer.peer_disconnected.disconnect(_on_peer_disconnected)
 		return err
 
+	multiplayer.server_disconnected.connect(_on_room_link_closed)
 	mode = Mode.ONLINE_HOST
 	host_peer_id = 1
 	local_player_id = 0
@@ -346,8 +359,8 @@ func fetch_public_rooms(p_format: String = "") -> Array:
 func join_online(game_code: String, p_format: String = "", p_is_public: bool = false,
 		rejoining: bool = false) -> Error:
 	print("[NetworkManager] join_online('%s') start" % game_code)
+	disconnect_game()
 	_room_code = game_code
-	_match_started = false
 	_set_room_format(p_format, p_is_public)
 	var relay_peer := RelayMultiplayerPeer.new()
 	var url := "ws://%s:%d/%s" % [relay_host, relay_port, game_code]
@@ -407,6 +420,8 @@ func disconnect_game() -> void:
 		multiplayer.connection_failed.disconnect(_on_connection_failed)
 	if multiplayer.server_disconnected.is_connected(_on_server_disconnected):
 		multiplayer.server_disconnected.disconnect(_on_server_disconnected)
+	if multiplayer.server_disconnected.is_connected(_on_room_link_closed):
+		multiplayer.server_disconnected.disconnect(_on_room_link_closed)
 	mode = Mode.SOLO
 	host_peer_id = 1
 	local_player_id = -1
@@ -434,6 +449,15 @@ func is_multiplayer() -> bool:
 
 func is_host() -> bool:
 	return mode == Mode.HOST or mode == Mode.ONLINE_HOST
+
+
+## Host (LAN or relay): the room still takes a player. It outlives its joiner;
+## a relay room does not outlive the host's own link.
+func room_is_open() -> bool:
+	if not is_host():
+		return false
+	var relay_peer := multiplayer.multiplayer_peer as RelayMultiplayerPeer
+	return relay_peer == null or relay_peer.has_link()
 
 
 func is_local_player_turn(current_player_id: int) -> bool:
@@ -819,9 +843,18 @@ func _on_peer_connected(peer_id: int) -> void:
 func _on_peer_disconnected(peer_id: int) -> void:
 	peer_player_map.erase(peer_id)
 	opponent_connected = false
-	version_verified = false
 	_client_board_is_ready = false
 	player_disconnected.emit(peer_id)
+	# After the signal: the lobbies ask whether the versions had agreed.
+	version_verified = false
+
+
+## Relay host: its own link closed (SceneMultiplayer's server_disconnected; a
+## player who was in the room has gone through _on_peer_disconnected). From
+## the match's start on, the board handles a lost connection.
+func _on_room_link_closed() -> void:
+	if not _match_started:
+		room_closed.emit()
 
 
 # --- Client callbacks ---

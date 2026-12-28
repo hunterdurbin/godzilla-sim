@@ -27,6 +27,8 @@ extends Control
 @onready var decks: LobbyDecks = $LobbyDecks
 
 var _version_mismatch_shown: bool = false
+## Why the last joiner is gone, on a line of its own, "" from the next one on.
+var _joiner_left_text: String = ""
 var _is_hosting: bool = false
 var _is_joining: bool = false
 var _deck_valid: bool = false
@@ -66,6 +68,7 @@ func _ready() -> void:
 		NetworkManager.player_disconnected.connect(_on_player_disconnected)
 		NetworkManager.version_verified_ok.connect(_refresh_room)
 		NetworkManager.match_declined.connect(_on_match_declined)
+		NetworkManager.room_closed.connect(_on_room_closed)
 
 	decks.changed.connect(_refresh_room)
 
@@ -80,6 +83,9 @@ func _ready() -> void:
 		resuming = NetworkManager.is_public_room and NetworkManager.is_host() and DecklistManager.has_player_deck(0)
 	if resuming:
 		_resume_hosting_state()
+		if not NetworkManager.USE_DEDICATED_SERVER and not NetworkManager.room_is_open():
+			_on_room_closed() # during the bot game
+			return
 		if not NetworkManager.USE_DEDICATED_SERVER and NetworkManager.opponent_connected:
 			# Opponent joined while we were in the bot game. Their initial deck
 			# RPC was dropped (no listener), so ask them to re-send it now.
@@ -282,8 +288,7 @@ func _update_deck_status() -> void:
 
 func _on_player_connected(_peer_id: int) -> void:
 	if NetworkManager.is_host():
-		if not _is_hosting:
-			_host_again()
+		_joiner_left_text = ""
 		decks.opponent_joined()
 		_refresh_room()
 		# Host-initiated deck pull: avoids the case where the client RPCs the deck
@@ -295,19 +300,6 @@ func _on_player_connected(_peer_id: int) -> void:
 		_start_queue_timer()
 
 
-## A relay host's room outlives its joiner, whose leaving unlocks the lobby
-## (_on_player_disconnected): for the next one, host as for the first, in the
-## room's format, with the deck the picker shows.
-func _host_again() -> void:
-	_is_hosting = true
-	_show_room_format()
-	_lock_lobby_controls(true)
-	play_bot_button.visible = true
-	_start_queue_timer()
-	if not deck_select.current_selection.is_empty():
-		decks.pick(deck_select.current_selection)
-
-
 ## The format dropdown shows the room's own format.
 func _show_room_format() -> void:
 	for i in FormatValidator.FORMATS.size():
@@ -316,10 +308,28 @@ func _show_room_format() -> void:
 
 
 func _on_player_disconnected(_peer_id: int) -> void:
-	if _version_mismatch_shown:
-		return # the lobby is open already, and keeps saying why
-	_open_lobby(tr("STR_LAN_OPPONENT_DISCONNECTED") if NetworkManager.version_verified
-			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION)
+	if not _in_room():
+		return # out of the room already, and the lobby keeps saying why
+	var message := tr("STR_LAN_OPPONENT_DISCONNECTED") if NetworkManager.version_verified \
+			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
+	if NetworkManager.is_host():
+		_wait_for_the_next(message)
+	else:
+		_open_lobby(message)
+
+
+## The host's own link closed, and the room with it, whoever was in it.
+func _on_room_closed() -> void:
+	NetworkManager.disconnect_game()
+	_open_lobby(tr("STR_PUBLIC_CONNECTION_FAILED"))
+
+
+## The host's joiner left and the room is still open, listed again: the lobby
+## stays as it was while waiting for the first one, `message` above its status.
+func _wait_for_the_next(message: String) -> void:
+	_joiner_left_text = message + "\n"
+	decks.opponent_left()
+	_refresh_room()
 
 
 ## Out of the room (or never in it), whatever the way: `message` says which,
@@ -380,7 +390,7 @@ func _room_status() -> String:
 	if _is_joining:
 		return tr("STR_PUBLIC_CONNECTED_WAITING")
 	return tr("STR_PUBLIC_OPPONENT_CONNECTED_STARTING") if NetworkManager.opponent_connected \
-			else tr("STR_PUBLIC_LOBBY_CREATED")
+			else _joiner_left_text + tr("STR_PUBLIC_LOBBY_CREATED")
 
 
 func _on_match_declined() -> void:
@@ -483,6 +493,7 @@ func _on_back_pressed() -> void:
 ## Locked from Create or Join on, while in a room. Entering one forgets an
 ## earlier version mismatch; opening the lobby judges the deck now shown.
 func _lock_lobby_controls(locked: bool) -> void:
+	_joiner_left_text = ""
 	if locked:
 		_version_mismatch_shown = false
 	else:
