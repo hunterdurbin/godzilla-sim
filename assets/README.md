@@ -14,7 +14,7 @@ Buckets are **snake_case** and follow the same domain vocabulary as
 | `icons/android/` | Android adaptive icons (referenced by the Android export preset) |
 | `patreon/`, `rage/` | Misc UI art |
 | `ui/buttons/` | Button textures |
-| `ui/fonts/` | Fonts + `default_theme.tres` (project.godot `gui/theme/custom`) |
+| `ui/fonts/` | Fonts, their licences + `default_theme.tres` (project.godot `gui/theme/custom`); sources and the fallback order: `ui/fonts/README.md` |
 | `tutorial/lessons/` | Lesson files (`NN_<name>.json`, JSON format in `scripts/tutorial/README.md` § Lesson file; opened by `LessonScene.open`) |
 | `tutorial/boards/` | Their preset boards: F4 **Save lesson…** snapshots (`lesson_NN_<name>.json`), each rebuilt by a `.claude/skills/verify/scenarios/build_lesson_NN_snapshot.gd` scenario — never hand-edited |
 

@@ -8,6 +8,7 @@
 | `number_format.gd` | `NumberFormat.thousands(value)` — the one comma thousands-separator formatter (negatives, any int) for CP and threat displays; not locale-aware by design |
 | `card_search.gd` | `CardSearch.parse(raw)` / `matches(card, criteria, printing = "en")` — the one card search (comma AND, `!` negate, `cp>2000`-style compares, plain-substring fuzzy over the name in English and in the shown language, id, English text, traits with their search aliases, common names); used by the deck builder pool and the F4 board editor pool |
 | `search_text.gd` | `SearchText.fold(text)` — text as a typed search compares it, on both sides: no case, full-width characters as half-width, hiragana as katakana (`CardSearch`); `same_width(text)` keeps the case (the deck builder's sort by name) |
+| `ui_font.gd` | `UiFont.emboldened(font, amount)` — the theme's font in a heavier weight, its Japanese fallback included (`assets/ui/fonts/README.md`) |
 
 Rule of thumb: something belongs here only if it has no domain home and at
 most trivial dependencies.
