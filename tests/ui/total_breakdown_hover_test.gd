@@ -87,7 +87,7 @@ func _stage() -> void:
 	_ed.add_to_zone(1, 0, _ed.mint_card("EBP01-017"), true)
 	_ed.add_to_zone(1, 1, _ed.mint_card("EBP02-033"), true)
 	_ed.set_rage(1, 2)
-	_board._sync_boards()
+	_board.sync_seat_boards()
 	await _tick(10)
 
 
@@ -142,7 +142,7 @@ func _live_update_and_reset() -> void:
 	var before := _badges.badge_specs().size()
 	_sampler.seen.clear()
 	_ed.add_to_zone(0, 4, _ed.mint_card("EBP01-055"), true)
-	_board._sync_boards()
+	_board.sync_seat_boards()
 	await _tick(4)
 	_check(_badges.badge_specs().size() == before + 1, "the played card got no badge")
 	_check(_sampler.seen.all(func(s: String) -> bool: return s == "p0 cp"),

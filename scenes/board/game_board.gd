@@ -43,12 +43,12 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var log_chat: LogChat = $LogChat
 ## scenes/board/modules/README.md, `turn_tracker.gd` row.
 @onready var turn_tracker: TurnTrackerModule = $TurnTrackerModule
-@onready var _first_player: FirstPlayerUI = $FirstPlayerUI
+@onready var first_player: FirstPlayerUI = $FirstPlayerUI
 ## scenes/board/modules/README.md, `end_game_controller.gd` row.
 @onready var end_game: EndGameController = $EndGameController
 ## scenes/board/modules/README.md, `reconnect_controller.gd` row.
 @onready var reconnect: ReconnectController = $ReconnectController
-@onready var _router: EffectUIRouter = $GameSession/EffectUIRouter
+@onready var effect_router: EffectUIRouter = $GameSession/EffectUIRouter
 @onready var _ability_banner: ActiveAbilityBanner = $ActiveAbilityBanner
 ## scenes/board/modules/README.md, `board_sfx.gd` row.
 @onready var board_sfx: BoardSfx = $BoardSfx
@@ -204,7 +204,7 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 # State tracking
 # What the board waits for the local player to answer — the play stages and
 # the engine prompts — is BoardAsks' (`asks.view`).
-## A draw / next-turn advance confirmation is shown (`_show_confirmation`;
+## A draw / next-turn advance confirmation is shown (`show_advance_confirmation`;
 ## `close_advance_confirmation` takes it down). Read-only.
 var awaiting_confirmation: bool:
 	get: return _awaiting_confirmation
@@ -259,7 +259,7 @@ func _ready() -> void:
 	if session.table.has_remote_seats() and not NetworkManager.is_host():
 		session.commands = RemoteMatchCommands.new(_sync)
 	else:
-		session.commands = LocalMatchCommands.new(session, _first_player.chosen_here)
+		session.commands = LocalMatchCommands.new(session, first_player.chosen_here)
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
 	log_view.viewer_seat = GameLog.NO_VIEWER if session.table.plays_every_seat() else session.table.viewer()
@@ -285,35 +285,35 @@ func _ready() -> void:
 
 	# Effect prompt router: hooks + per-prompt handlers must be registered
 	# BEFORE the session starts so the router binds them on session_started.
-	_router.translate_prompt = translated_text
-	_router.on_pre_remote_dispatch = _sync.flush_broadcast
-	_router.on_view_board_request = look.minimize_prompt
-	_router.card_zoom_request = look.show_card_zoom
-	_router.ability_banner_show = _ability_banner.show_ability
-	_router.ability_banner_hide = _ability_banner.hide_banner
-	_router.answer_sink = input_router.submit
+	effect_router.translate_prompt = translated_text
+	effect_router.on_pre_remote_dispatch = _sync.flush_broadcast
+	effect_router.on_view_board_request = look.minimize_prompt
+	effect_router.card_zoom_request = look.show_card_zoom
+	effect_router.ability_banner_show = _ability_banner.show_ability
+	effect_router.ability_banner_hide = _ability_banner.hide_banner
+	effect_router.answer_sink = input_router.submit
 	_ability_banner.zoom_requested = look.show_card_zoom
-	_router.register_handler("deck_search", deck_search_overlay.show_prompt)
-	_router.register_handler("deck_arrange", deck_arrange_overlay.show_prompt)
-	_router.register_handler("card_select", card_pool_select_overlay.show_prompt)
-	_router.register_handler("monster_rankup", _show_monster_rankup)
-	_router.register_handler("cards_revealed", zone_stack_view_overlay.show_revealed)
+	effect_router.register_handler("deck_search", deck_search_overlay.show_prompt)
+	effect_router.register_handler("deck_arrange", deck_arrange_overlay.show_prompt)
+	effect_router.register_handler("card_select", card_pool_select_overlay.show_prompt)
+	effect_router.register_handler("monster_rankup", _show_monster_rankup)
+	effect_router.register_handler("cards_revealed", zone_stack_view_overlay.show_revealed)
 	# A gallery prompt the engine moved past without its answer hides
 	# (hunterdurbin/godzilla-sim-issue-tracker#336).
-	_router.register_closer("deck_search", _close_stale_gallery.bind(deck_search_overlay,
+	effect_router.register_closer("deck_search", _close_stale_gallery.bind(deck_search_overlay,
 			deck_search_overlay.close_unanswered))
-	_router.register_closer("deck_arrange", _close_stale_gallery.bind(deck_arrange_overlay,
+	effect_router.register_closer("deck_arrange", _close_stale_gallery.bind(deck_arrange_overlay,
 			deck_arrange_overlay.close_unanswered))
-	_router.register_closer("card_select", _close_stale_gallery.bind(card_pool_select_overlay,
+	effect_router.register_closer("card_select", _close_stale_gallery.bind(card_pool_select_overlay,
 			card_pool_select_overlay.close_unanswered))
-	_router.register_closer("monster_rankup", _close_stale_gallery.bind(monster_deck_view_overlay,
+	effect_router.register_closer("monster_rankup", _close_stale_gallery.bind(monster_deck_view_overlay,
 			_close_stale_rankup))
-	_router.register_closer("cards_revealed", _close_stale_gallery.bind(zone_stack_view_overlay,
+	effect_router.register_closer("cards_revealed", _close_stale_gallery.bind(zone_stack_view_overlay,
 			zone_stack_view_overlay.close_revealed_unanswered))
 	# Board prompts served by BoardAsks: the router opens a local seat's
 	# ask on them and RPCs a remote seat's (hunterdurbin/godzilla-sim-issue-tracker#259,
 	# hunterdurbin/godzilla-sim-issue-tracker#278).
-	_router.board_asks = asks
+	effect_router.board_asks = asks
 
 	if not session.table.has_remote_seats() or NetworkManager.is_host():
 		# Host / solo: the host's match flow is MatchHost's (ADR 0014). It
@@ -495,8 +495,8 @@ func _connect_match_signals() -> void:
 ## The first player is decided, right before the first turn: the choice UI
 ## goes, the boards draw the starting monsters.
 func _on_first_player_decided(_first: int) -> void:
-	if _first_player.choosing:
-		_first_player.finish()
+	if first_player.choosing:
+		first_player.finish()
 	_apply_gradients_and_sync()
 
 
@@ -511,8 +511,8 @@ static func stats_report_details() -> Dictionary:
 ## The match is over on this screen (EndGameController.end_shown): a
 ## first-player choice still open goes, here and in MatchHost.
 func _on_end_shown() -> void:
-	if _first_player.choosing:
-		_first_player.finish()
+	if first_player.choosing:
+		first_player.finish()
 	if session.match_host:
 		session.match_host.call_off_start()
 
@@ -530,7 +530,7 @@ func _apply_gradients_and_sync() -> void:
 		var board := board_for(i)
 		if not player.current_monster.is_empty():
 			board.apply_monster_gradient(player.current_monster)
-	_sync_boards()
+	sync_seat_boards()
 
 
 func _notification(what: int) -> void:
@@ -620,13 +620,13 @@ func clear_action_pending() -> void:
 ## live on the hand as it stands). Runs after every per-match handler
 ## (MatchHost binds last), so TurnTrackerModule has the new sub-phase.
 func _on_match_changed() -> void:
-	_sync_boards()
+	sync_seat_boards()
 	if not asks.view.holds_hand:
 		layout.update_hand_visibility()
 
 
 func _on_turn_started(player_id: int) -> void:
-	_sync_boards()
+	sync_seat_boards()
 	layout.update_hand_visibility()
 	all_together_layout.on_turn_changed(player_id)
 	# Don't broadcast here — current_phase is still END from the previous turn.
@@ -638,7 +638,7 @@ func _on_turn_started(player_id: int) -> void:
 ## seat played here gets them from MatchHost: GameBoardLocalSeats.prompt_action).
 func _on_awaiting_action(_valid_actions: Array) -> void:
 	_action_pending = false
-	_sync_boards()
+	sync_seat_boards()
 	if session.table.kind(session.match.current_seat()) != TableView.SeatKind.LOCAL:
 		action_offers.disable_action_buttons()
 
@@ -647,7 +647,7 @@ func _on_awaiting_action(_valid_actions: Array) -> void:
 ## answers it through BoardInputRouter (CONFIRM_ADVANCE), whose executor calls
 ## close_advance_confirmation — no coroutine waits on the button, so a rematch
 ## or teardown mid-step leaves nothing behind.
-func _show_confirmation(prompt: String, seat: int) -> void:
+func show_advance_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
 	_confirmation_seat = seat
 	action_offers.disable_action_buttons()
@@ -699,12 +699,12 @@ func translated_text(text: String) -> String:
 ## MatchHost (GameBoardLocalSeats.restore_cancelled_play, which redraws after).
 func _on_play_cancelled(player_id: int) -> void:
 	if session.table.kind(player_id) != TableView.SeatKind.LOCAL:
-		_sync_boards()
+		sync_seat_boards()
 
 
 ## `player_id`'s dragged card goes back to its slot (GameBoardLocalSeats on a
 ## host; GameBoardClientPort on a client, whose state arrives by broadcast).
-func _restore_cancelled_play(player_id: int) -> void:
+func return_cancelled_play_to_hand(player_id: int) -> void:
 	# Reset the dragged card's scale/state and tween it back to its slot.
 	action_offers.clear_card_highlight()
 	# A dropped card that went back is showcased when played later.
@@ -859,7 +859,7 @@ func refresh_actions() -> void:
 
 # --- UI helpers ---
 
-func _sync_boards() -> void:
+func sync_seat_boards() -> void:
 	# Each seat's board, but the one whose hand an open ask holds (a hand
 	# discard): syncing it would rebuild the hand under the picks. The
 	# display values come from the session's MatchView, computed once per
@@ -888,7 +888,7 @@ func update_tracker_collapse() -> void:
 ## Hide the active-ability banner and drop any stale remote-banner data
 ## (game end and rematch cleanup — a mid-effect banner must not persist).
 func hide_ability_banner() -> void:
-	_router.set_remote_banner("", "")
+	effect_router.set_remote_banner("", "")
 	_ability_banner.hide_banner()
 
 
@@ -922,7 +922,7 @@ func _close_stale_gallery(overlay: Control, close: Callable) -> void:
 
 ## Apply monster color gradients from the client's MatchView (first state
 ## receive on the client).
-func _apply_client_monster_gradients() -> void:
+func apply_client_monster_gradients() -> void:
 	for i in range(2):
 		var board := board_for(i)
 		var player := session.match.player(i)
@@ -931,7 +931,7 @@ func _apply_client_monster_gradients() -> void:
 
 
 ## Sync player names from host (disambiguate from client's perspective).
-func _apply_remote_player_names(host_names: Array[String]) -> void:
+func apply_remote_player_names(host_names: Array[String]) -> void:
 	GameLog.player_names = GameLog.disambiguate(host_names, session.table.viewer())
 	turn_tracker.show_player_names()
 
@@ -941,7 +941,7 @@ func _apply_remote_player_names(host_names: Array[String]) -> void:
 ## stays unread here: dropping it from ClientBoard.receive_action_context is a
 ## port change across all three boards (this one, the harness stub, the
 ## headless board) for no gain.
-func _receive_action_context(actions: Array[int], _playable: Dictionary) -> void:
+func offer_remote_actions(actions: Array[int], _playable: Dictionary) -> void:
 	_action_pending = false
 	# Close a stale hand discard (an ask holding the hand) or play stage
 	# before enabling action buttons
@@ -958,13 +958,13 @@ func _receive_action_context(actions: Array[int], _playable: Dictionary) -> void
 # overlays through the router's show_* (hunterdurbin/godzilla-sim-issue-tracker#278) ---
 
 ## Draw / next-turn step: answered at once when the player auto-skips it.
-func _show_remote_confirmation(prompt: String, setting: String) -> void:
+func request_remote_confirmation(prompt: String, setting: String) -> void:
 	var seat := session.table.viewer()
 	if turn_tracker.player_settings[seat].get(setting, false) \
 			and input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
 		input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
 		return
-	_show_confirmation(prompt, seat)
+	show_advance_confirmation(prompt, seat)
 
 
 ## Re-announces the open ask to the controller cursor
@@ -984,7 +984,7 @@ func _on_ask_view_changed(view: AskView) -> void:
 
 ## Host UI refresh after a remote player's name landed in game_state
 ## (GameBoardHostPort.player_names_changed).
-func _on_player_names_updated() -> void:
+func refresh_player_names() -> void:
 	GameLog.player_names = GameLog.disambiguate(session.turn_manager.game_state.player_names, session.table.viewer())
 	# Update host UI (disambiguation may affect both labels)
 	turn_tracker.show_player_names()

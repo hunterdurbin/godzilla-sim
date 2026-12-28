@@ -57,7 +57,7 @@ func run(v: Node) -> void:
 	v.ed.add_to_zone(1, 1, v.ed.mint_card("EBP02-033"), true)
 	v.ed.set_rage(1, 2)
 	await v.wait(1.0)
-	v.board._sync_boards()
+	v.board.sync_seat_boards()
 	await v.wait(0.5)
 	v.shot("00_board")
 
@@ -92,7 +92,7 @@ func run(v: Node) -> void:
 	await _check_hover(v, tb, p0, false, false, "08_p0_cp_again")
 	var before := tb.badge_specs().size()
 	v.ed.add_to_zone(0, 4, v.ed.mint_card("EBP01-017"), true)
-	v.board._sync_boards()
+	v.board.sync_seat_boards()
 	await v.wait(0.3)
 	var after := tb.badge_specs().size()
 	var all_shown := true
