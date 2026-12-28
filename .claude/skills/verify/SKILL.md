@@ -221,7 +221,11 @@ hand discards and opponent choices included). Done = `LEAK CHECK PASS
 shares. On `LEAK CHECK FAIL` read the by-class tally, the listed
 `Leaked instance:` lines and `godot.log` in the printed log dir: a leaked
 TurnManager graph means some owner skipped `teardown()`
-(scripts/core/README.md § Contracts). Run it bare and redirect to a log
+(scripts/core/README.md § Contracts). A `LID CLOSED:` line under the verdict
+means the Mac's lid was closed during the run: when every leaked object is a
+sound, the verdict says to run it again with the lid open
+(`tests/harness/README.md` § A closed lid; `smoke.sh` and `scenario.sh` print
+the line after a timeout). Run it bare and redirect to a log
 (a bot run takes a couple of minutes).
 
 ## Recipe: temporary driver scene (other scenes)

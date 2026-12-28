@@ -26,6 +26,9 @@
 # and the first leaked instances. LEAKED / COROUTINES: harness_count_leaks
 # in tests/harness/lib.sh. A SCRIPT ERROR, a Parse Error or the plain engine
 # `ERROR: Parameter "obj" is null` fails it too.
+# Lid closed during the run (macOS; tests/lib/lid.sh): a `LID CLOSED:` line
+# follows a leak or timeout verdict. A leak of sounds only then reads "run it
+# again with the lid open" and still fails.
 # Logs: $LOGDIR if set, else a fresh mktemp dir (printed); godot.log in it.
 # Wedge guard: tests/lib/wait_verdict.sh, killed after $LEAK_TIMEOUT
 # seconds (default 300) without the driver's DONE, or 30 s after it without
@@ -90,14 +93,17 @@ main() {
 	local elapsed=$(( $(date +%s) - started ))
 	LEAKED="?"
 	COROUTINES="?"
+	local timed_out=0
 	if grep -q "Debugger Break" "$log"; then
 		why="debugger break"
 	elif [ "$WV_TIMED_OUT" = 1 ]; then
 		why="timeout after ${timeout_s}s"
+		timed_out=1
 	elif ! grep -qE "^\[LeakCheck\] (DONE|FAIL)" "$log"; then
 		why="Godot exited before the driver finished"
 	elif [ -z "$WV_STATUS" ]; then
 		why="Godot had not exited 30s after the driver finished"
+		timed_out=1
 	else
 		harness_count_leaks "$log"
 	fi
@@ -119,10 +125,16 @@ main() {
 	fi
 	if grep -q "^\[LeakCheck\] FAIL" "$log"; then
 		why="${why:+$why; }the driver failed"
+		timed_out=1 # its own failures are waits that gave up
 		status=1
 	fi
 	if [ "$LEAKED" != "?" ] && [ "$LEAKED" -gt "$LEAK_MAX" ]; then
-		why="${why:+$why; }leaked $LEAKED instances besides suspended coroutines (a match not torn down?)"
+		lid_leak_check "$log" '^Leaked instance: GDScriptFunctionState:'
+		if [ "$LID_RERUN" = 1 ]; then
+			why="${why:+$why; }leaked $LEAKED sound objects with the lid closed: run it again with the lid open"
+		else
+			why="${why:+$why; }leaked $LEAKED instances besides suspended coroutines (a match not torn down?)"
+		fi
 		harness_print_leaks "$log"
 		status=1
 	fi
@@ -130,6 +142,8 @@ main() {
 		echo "LEAK CHECK PASS (leaked=$LEAKED coroutines=$COROUTINES LEAK_MAX=$LEAK_MAX, ${elapsed}s)"
 	else
 		echo "LEAK CHECK FAIL (leaked=$LEAKED coroutines=$COROUTINES LEAK_MAX=$LEAK_MAX: $why)"
+		[ -z "$LID_LINE" ] && [ "$timed_out" = 1 ] && LID_LINE=$(lid_timeout_line)
+		[ -z "$LID_LINE" ] || echo "$LID_LINE"
 	fi
 	echo "Logs: $LOGDIR"
 	return "$status"

@@ -22,6 +22,7 @@
 set -u
 cd "$(dirname "$0")/../.."
 . tests/lib/wait_verdict.sh # wait_verdict: the wedge guard
+. tests/lib/lid.sh # the closed-lid hint beside a timeout
 # Agent worktrees keep their own user:// (tests/agent_user_dir.sh).
 source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 
@@ -76,6 +77,7 @@ run_one() { # <mode> <lesson res path>
 	[ "$mode" = pad ] && envs+=("LESSON_TEST_INPUT=pad")
 	[ "$mode" = mobile ] && envs+=("LESSON_TEST_MOBILE=1")
 	start=$(date +%s)
+	lid_run_begin
 	env "${envs[@]}" "$GODOT" --headless --path . res://tests/ui/LessonPlaythroughTest.tscn > "$log" 2>&1 &
 	pid=$!
 	# 2 s grace after the verdict line, then a wedged Godot is killed.
@@ -96,6 +98,7 @@ run_one() { # <mode> <lesson res path>
 		printf 'FAIL  %-6s %-40s %3ss  %s (log: %s)\n' "$mode" "$name" "$secs" "$verdict" "$log"
 		[ -n "${GITHUB_ACTIONS:-}" ] && echo "::error::lesson playthrough $name ($mode): $verdict"
 		failed=$((failed + 1))
+		[ "$WV_TIMED_OUT" != 1 ] || lid_timeout_line
 	fi
 }
 

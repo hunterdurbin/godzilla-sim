@@ -63,6 +63,7 @@ main() {
 	echo "=== matches started: $ROOMS_PEAK | server RSS: $((RSS_START/1024))MB -> peak $((RSS_PEAK/1024))MB | desync-files=$DESYNCS error-files=$ERRORS (logs: $LOGDIR) ==="
 	if [ "$DESYNCS" != "0" ]; then grep -h "DESYNC" "$LOGDIR"/*.log | head -5; FAIL=1; fi
 	if [ "$ERRORS" != "0" ]; then grep -hA3 "SCRIPT ERROR" "$LOGDIR"/*.log | head -20; FAIL=1; fi
+	harness_lid_timeout_line "$LOGDIR"
 	[ "$FAIL" -eq 0 ] && echo "CONCURRENCY PASS" || echo "CONCURRENCY FAIL"
 	exit $FAIL
 }
