@@ -192,9 +192,11 @@ func _ready() -> void:
 
 
 ## Whether Play From Here may start at `snap`: a boundary snapshot (no
-## effect pending), at either table.
+## effect pending); at an All Together table only where the build offers the
+## mode (hunterdurbin/godzilla-sim-issue-tracker#406).
 func can_play_from(snap: Dictionary) -> bool:
-	return bool(snap.get("is_boundary", false))
+	return bool(snap.get("is_boundary", false)) \
+			and (AllTogetherSetup.is_offered() or not _replay.is_all_together())
 
 
 ## The watched seat (`_seat`).
@@ -942,6 +944,8 @@ func _on_turn_slider_changed(value: float) -> void:
 func _on_play_from_here_pressed() -> void:
 	SfxManager.play("ui_click")
 	var snap: Dictionary = _replay.snapshots[_snapshot_index]
+	if not can_play_from(snap):
+		return
 	# A save of the current snapshot + replay metadata; at an All Together
 	# table a full one, you in the watched seat and every other seat a bot.
 	# The seat you leave (the recorder's) plays at the menu's bot difficulty.

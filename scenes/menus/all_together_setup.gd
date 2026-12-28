@@ -68,6 +68,13 @@ static func is_offered() -> bool:
 	return UpdateChecker.is_unstable_build()
 
 
+## Whether this build may start the match in `save` (a save, or its
+## GameSerializer.save_metadata): an All Together one only where the mode is
+## offered. Asked before a save is staged for the board.
+static func can_open(save: Dictionary) -> bool:
+	return is_offered() or not GameSerializer.is_all_together_save(save)
+
+
 func _ready() -> void:
 	back_button.pressed.connect(_on_back_pressed)
 	add_bot_button.pressed.connect(_on_add_bot_pressed)
