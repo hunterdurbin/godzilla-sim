@@ -187,7 +187,7 @@ func mill(count: int = 1, show_reveal: bool = true) -> Array[Dictionary]:
 		effect_handler.log_message.emit(
 			GameLog.effect_milled_cards(owner.player_id, card_data.get("id", ""), milled))
 		if show_reveal:
-			await effect_handler.reveal_cards(owner.player_id, milled, tr("STR_EFF_DISCARDED_PILE"))
+			await effect_handler.reveal_cards(owner.player_id, milled, "STR_EFF_DISCARDED_PILE")
 	return milled
 
 

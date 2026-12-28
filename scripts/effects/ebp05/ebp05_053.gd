@@ -36,7 +36,7 @@ func on_enter(ctx: EffectContext) -> void:
 	var rank_iv := _rank_iv(ctx.owner)
 	if rank_iv.is_empty():
 		return
-	await ctx.effect_handler.reveal_cards(ctx.owner.player_id, [rank_iv], tr("STR_EFF_EBP05_053_REVEAL"))
+	await ctx.effect_handler.reveal_cards(ctx.owner.player_id, [rank_iv], "STR_EFF_EBP05_053_REVEAL")
 	if _draws_for(rank_iv):
 		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
 
@@ -52,7 +52,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
 		func(_card: Dictionary) -> bool: return true,
-		tr("STR_EFF_DESTROY_OPP_BATTLE"))
+		"STR_EFF_DESTROY_OPP_BATTLE")
 
 
 static func _destroy_condition(owner: PlayerState) -> bool:

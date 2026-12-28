@@ -23,5 +23,5 @@ func get_bot_tags() -> Array[String]:
 func on_enter(ctx: EffectContext) -> void:
 	# Empty deck: no look, but still draw (the draw reshuffles the discard).
 	await ctx.effect_handler.arrange_deck_top(
-		ctx.owner.player_id, 4, tr("STR_EFF_DECK_ARRANGE_TOP"))
+		ctx.owner.player_id, 4, "STR_EFF_DECK_ARRANGE_TOP")
 	ctx.effect_handler.draw_cards(ctx.owner.player_id, 2)

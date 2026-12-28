@@ -69,12 +69,16 @@ func test_auto_start_cannot_use_the_deck_a_refused_one_replaced() -> void:
 	assert_int(_starts()).is_equal(0)
 
 
-## The relay keeps a room open after its joiner leaves: the next one finds
-## the lobby as the first did.
+## The relay keeps a room open after its joiner leaves, in the format and
+## with the deck it had: the next one finds the lobby as the first did.
 func test_the_next_player_to_join_starts_a_match() -> void:
 	_host()
 	_opponent_leaves()
-	assert_bool(_controls_locked()).is_false()
+	assert_bool(_controls_locked()).is_true()
+	assert_bool(_picker_locked()).is_true()
+	assert_bool(_bot_button().visible).is_true()
+	assert_bool(_bot_button().disabled).is_false()
+	assert_bool(_lobby.scene.queue_timer_label.visible).is_true()
 
 	_opponent_joins()
 	assert_bool(_controls_locked()).is_true()
@@ -90,13 +94,13 @@ func test_the_next_player_to_join_starts_a_match() -> void:
 
 	_receive(Decks.legal())
 	assert_int(_starts()).is_equal(1)
+	assert_str(DecklistManager.get_player_deck_name(0)).is_equal(LEGAL)
 
 
-## The host may be choosing when the next player joins: what was open closes
-## with the lock, so the lobby shows the deck and format in use.
-func test_the_next_player_joining_closes_the_open_deck_list_and_formats() -> void:
-	_host()
-	_opponent_leaves()
+## What was open closes with the lock, so the lobby shows the deck and format
+## in use.
+func test_entering_a_room_closes_the_open_deck_list_and_formats() -> void:
+	_lobby.pick(LEGAL)
 	var picker: DeckListView = _lobby.scene.deck_select
 	picker._on_picker_pressed()
 	var list: Control = picker._active_overlay
@@ -104,7 +108,7 @@ func test_the_next_player_joining_closes_the_open_deck_list_and_formats() -> voi
 	_lobby.scene.mode_dropdown.show_popup()
 	assert_bool(formats.visible).is_true()
 
-	_opponent_joins()
+	_lobby.scene._lock_lobby_controls(true)
 
 	assert_bool(list.is_queued_for_deletion()).is_true()
 	assert_object(picker._active_overlay).is_null()
@@ -135,61 +139,36 @@ func test_a_pick_in_the_open_list_that_locks_the_picker_closes_it_once() -> void
 	assert_int(_lobby.decks.own_state()).is_equal(DeckCheck.State.LEGAL)
 
 
-func test_when_the_next_player_leaves_the_lobby_opens_again() -> void:
+func test_when_the_next_player_leaves_the_host_waits_again() -> void:
 	_host()
 	_opponent_leaves()
 	_opponent_joins()
 
 	_opponent_leaves()
 
-	assert_bool(_controls_locked()).is_false()
-	assert_bool(_picker_locked()).is_false()
-	assert_bool(_bot_button().visible).is_false()
-	assert_bool(_lobby.scene.queue_timer_label.visible).is_false()
-	assert_str(_lobby.status()).is_equal(tr("STR_LAN_OPPONENT_DISCONNECTED"))
+	_assert_waiting(tr("STR_LAN_OPPONENT_DISCONNECTED"))
 
 
-## Between two joiners the host may have picked another deck or format: the
-## room keeps its format, and the deck shown is the one checked and played.
-func test_the_next_player_meets_the_deck_and_format_shown() -> void:
-	_host()
-	_opponent_leaves()
-	_lobby.scene.mode_dropdown.select(_format_index("bulkzilla"))
-	_lobby.pick(SMALL)
-
-	_opponent_joins()
-	assert_str(_lobby.scene._get_selected_format()).is_equal("unrestricted")
-	assert_bool(_controls_locked()).is_true()
-	assert_bool(_picker_locked()).is_false()
-	_receive(Decks.legal())
-	assert_int(_starts()).is_equal(0)
-
-	_lobby.pick(LEGAL)
-	assert_int(_starts()).is_equal(1)
-	assert_str(DecklistManager.get_player_deck_name(0)).is_equal(LEGAL)
-
-
-## A replacement picked in the room counts once the joiner has left.
+## A replacement picked in the room counts once the lobby opens.
 func test_leaving_opens_the_lobby_for_the_deck_now_shown(shown: String, usable: bool,
 		_test_parameters := [[LEGAL, true], [SMALL, false]]) -> void:
-	_host()
-	_opponent_leaves()
-	_lobby.pick(SMALL if usable else LEGAL)
-	_opponent_joins()
+	_host("unrestricted", SMALL if usable else LEGAL)
 	if usable:
+		_lobby.scene._refresh_room() # refused: the pick opens
 		_lobby.pick(shown)
 	else:
 		LobbySetup.save(LEGAL, Decks.too_small()) # edited since
 
-	_opponent_leaves()
+	_leave_by("mismatch")
 
 	assert_bool(_picker_locked()).is_false()
 	assert_bool(_lobby.scene.create_button.disabled).is_equal(not usable)
 
 
 ## Every way out of a room ends in the same open lobby, with its own message.
+## A host whose joiner left is still in its room (_assert_waiting).
 func test_every_way_out_of_a_room_opens_the_lobby(way: String, hosting: bool, _test_parameters := [
-		["left", true], ["left", false], ["mismatch", true], ["mismatch", false], ["declined", false],
+		["left", false], ["mismatch", true], ["mismatch", false], ["declined", false],
 		["failed", false], ["join failed", false], ["create failed", true], ["server error", true]]) -> void:
 	if hosting:
 		_host()
@@ -228,7 +207,10 @@ func test_a_mismatch_is_forgotten_when_hosting_or_joining_again(hosting: bool,
 		_join(LEGAL)
 	_opponent_leaves()
 
-	_assert_lobby_open(tr("STR_LAN_OPPONENT_DISCONNECTED"))
+	if hosting:
+		_assert_waiting(tr("STR_LAN_OPPONENT_DISCONNECTED"))
+	else:
+		_assert_lobby_open(tr("STR_LAN_OPPONENT_DISCONNECTED"))
 	assert_bool(_bot_button().disabled).is_false()
 
 
@@ -258,6 +240,9 @@ func test_a_room_list_that_arrives_in_a_room_unlocks_nothing() -> void:
 	assert_bool(join.disabled).is_true()
 
 	_opponent_leaves()
+	assert_bool(join.disabled).is_true()
+
+	_leave_by("mismatch")
 	assert_bool(join.disabled).is_false()
 
 
@@ -350,8 +335,8 @@ func test_a_host_back_from_a_bot_game_has_the_button_right(opponent_connected: b
 	back.scene.deck_select.select_deck(LEGAL)
 	NetworkManager.opponent_connected = false
 	back.scene._on_player_disconnected(2)
-	var open_after: bool = not back.scene.create_button.disabled and not button.visible \
-			and not back.scene.queue_timer_label.visible
+	var waiting_after: bool = back.scene.create_button.disabled and button.visible \
+			and not button.disabled and back.scene.queue_timer_label.visible
 	back.restore()
 
 	assert_bool(shown).is_true()
@@ -359,7 +344,7 @@ func test_a_host_back_from_a_bot_game_has_the_button_right(opponent_connected: b
 	assert_str(format_shown).is_equal("unrestricted")
 	assert_bool(refresh_locked).is_true()
 	assert_bool(timer_shown).is_true()
-	assert_bool(open_after).is_true()
+	assert_bool(waiting_after).is_true()
 
 
 ## The server's room keeps the decks and holds START while the host is in a
@@ -402,6 +387,8 @@ func _host(format: String = "unrestricted", deck_name: String = LEGAL) -> void:
 	_lobby.connect_as(NetworkManager.Mode.ONLINE_HOST, format)
 	_lobby.scene._is_hosting = true
 	_lobby.scene._lock_lobby_controls(true)
+	_bot_button().visible = true
+	_lobby.scene._start_queue_timer()
 	_lobby.decks.pick(deck_name)
 	_lobby.decks.opponent_joined()
 
@@ -456,6 +443,18 @@ func _leave_by(way: String) -> String:
 	return ""
 
 
+## A host waiting for the next player: locked in its room, with the bot game
+## and the queue timer offered as for the first.
+func _assert_waiting(message: String) -> void:
+	assert_str(_lobby.status()).is_equal(message + "\n" + tr("STR_PUBLIC_LOBBY_CREATED"))
+	assert_bool(_controls_locked()).is_true()
+	assert_bool(_picker_locked()).is_true()
+	assert_bool(_bot_button().visible).is_true()
+	assert_bool(_bot_button().disabled).is_false()
+	assert_bool(_lobby.scene.queue_timer_label.visible).is_true()
+	assert_bool(_lobby.scene._in_room()).is_true()
+
+
 ## In no room: every control usable, no bot game or queue timer offered.
 func _assert_lobby_open(message: String) -> void:
 	assert_str(_lobby.status()).is_equal(message)
@@ -464,13 +463,6 @@ func _assert_lobby_open(message: String) -> void:
 	assert_bool(_bot_button().visible).is_false()
 	assert_bool(_lobby.scene.queue_timer_label.visible).is_false()
 	assert_bool(_lobby.scene._in_room()).is_false()
-
-
-func _format_index(format_id: String) -> int:
-	for i in FormatValidator.FORMATS.size():
-		if FormatValidator.FORMATS[i]["id"] == format_id:
-			return i
-	return -1
 
 
 ## Create, Refresh and the format, which only a player in no room may use.

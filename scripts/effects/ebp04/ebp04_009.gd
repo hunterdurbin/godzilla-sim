@@ -21,7 +21,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var selected := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool: return CardUtils.is_strategy(card),
-		tr("STR_EFF_EBP04_009_PROMPT"),
+		"STR_EFF_EBP04_009_PROMPT",
 		true)
 	if selected.is_empty():
 		return

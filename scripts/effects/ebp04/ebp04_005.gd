@@ -34,7 +34,7 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
 			return CardUtils.is_strategy_of_rank(card, 1),
-		tr("STR_EFF_EBP04_005_SEARCH"))
+		"STR_EFF_EBP04_005_SEARCH")
 
 	if found.is_empty():
 		return

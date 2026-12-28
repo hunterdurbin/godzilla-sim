@@ -24,9 +24,9 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, e
 func get_bot_choice(owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, effect_handler: EffectHandler = null) -> int:
 	# Skip, over destroying this card for a Rage reduction that would take
 	# nothing.
-	if prompt != tr("STR_EFF_EBP04_064_PROMPT") or opponent_rage_reducible_now(owner, opponent, effect_handler):
+	if prompt != "STR_EFF_EBP04_064_PROMPT" or opponent_rage_reducible_now(owner, opponent, effect_handler):
 		return -1
-	return options.find(tr("STR_EFF_BTN_SKIP"))
+	return options.find("STR_EFF_BTN_SKIP")
 
 
 static func _has_ten_green_battle_cards(owner: PlayerState) -> bool:
@@ -47,8 +47,8 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 
 	var selected := await ctx.effect_handler.select_choice(
 		ctx.owner.player_id,
-		[tr("STR_EFF_EBP04_064_CHOICE"), tr("STR_EFF_BTN_SKIP")],
-		tr("STR_EFF_EBP04_064_PROMPT"), [], -1,
+		["STR_EFF_EBP04_064_CHOICE", "STR_EFF_BTN_SKIP"],
+		"STR_EFF_EBP04_064_PROMPT", [], -1,
 		[{"destroys_self": true, "reduces_opponent_rage": 3}, {}])
 	if selected != 0:
 		return

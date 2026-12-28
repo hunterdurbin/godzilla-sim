@@ -109,14 +109,14 @@ func test_a_player_who_leaves_takes_their_deck_with_them(path: String, mode: int
 	assert_bool(DecklistManager.has_player_deck(1)).is_false()
 
 
-## The room outlives its joiner: with the next one connected the lobby is as
-## it was for the first, so Host and Join can't replace the connection.
+## The room outlives its joiner: Host and Join stay locked for the next one,
+## so they can't replace the connection.
 func test_the_next_player_to_join_finds_the_lobby_locked(path: String, mode: int,
 		_test_parameters := [[LAN, NetworkManager.Mode.HOST], [PRIVATE, NetworkManager.Mode.ONLINE_HOST]]) -> void:
 	_host(path, mode)
 	NetworkManager.opponent_connected = false
 	_lobby.scene._on_player_disconnected(2)
-	assert_array(_locks()).not_contains([true])
+	assert_array(_locks()).not_contains([false])
 
 	NetworkManager.opponent_connected = true
 	_lobby.scene._on_player_connected(3)
@@ -129,7 +129,8 @@ func test_the_next_player_to_join_finds_the_lobby_locked(path: String, mode: int
 
 	NetworkManager.opponent_connected = false
 	_lobby.scene._on_player_disconnected(3)
-	assert_array(_locks()).not_contains([true])
+	assert_array(_locks()).not_contains([false])
+	assert_bool(_lobby.scene.start_button.visible).is_false()
 
 
 func test_a_clients_legal_deck_is_sent(path: String, mode: int,
@@ -195,12 +196,14 @@ func test_a_client_of_a_resumed_match_is_not_refused(path: String, mode: int,
 	assert_str(_lobby.status()).is_equal(tr("STR_LAN_DECK_SENT_FMT") % SMALL)
 
 
-## Every way out of a room ends with Host and Join usable and no Start.
+## Every way out of a room ends with Host and Join usable and no Start. A
+## host whose joiner left is still in its room
+## (test_lobby_after_a_joiner_leaves.gd).
 func test_every_way_out_of_a_room_opens_the_lobby(path: String, mode: int, way: String, _test_parameters := [
-		[LAN, NetworkManager.Mode.HOST, "left"], [LAN, NetworkManager.Mode.CLIENT, "left"],
+		[LAN, NetworkManager.Mode.CLIENT, "left"],
 		[LAN, NetworkManager.Mode.HOST, "mismatch"], [LAN, NetworkManager.Mode.CLIENT, "mismatch"],
 		[LAN, NetworkManager.Mode.CLIENT, "failed"],
-		[PRIVATE, NetworkManager.Mode.ONLINE_HOST, "left"], [PRIVATE, NetworkManager.Mode.ONLINE_CLIENT, "left"],
+		[PRIVATE, NetworkManager.Mode.ONLINE_CLIENT, "left"],
 		[PRIVATE, NetworkManager.Mode.ONLINE_HOST, "mismatch"],
 		[PRIVATE, NetworkManager.Mode.ONLINE_CLIENT, "mismatch"],
 		[PRIVATE, NetworkManager.Mode.ONLINE_CLIENT, "failed"]]) -> void:
@@ -233,7 +236,8 @@ func test_a_mismatch_is_forgotten_when_hosting_or_joining_again(path: String, mo
 	_lobby.connect_as(mode as NetworkManager.Mode)
 	_lobby.scene._on_player_connected(3)
 
-	_assert_lobby_open(_leave_by("left"))
+	var message := _leave_by("left")
+	assert_str(_lobby.status()).starts_with(message)
 
 
 ## The same through the real Host button.
@@ -248,9 +252,10 @@ func test_hosting_again_after_a_mismatch_with_the_button() -> void:
 	_lobby.connect_as(NetworkManager.Mode.HOST)
 	_lobby.scene._on_player_connected(3)
 	var message := _leave_by("left")
+	var shown := _lobby.status()
 	NetworkManager.disconnect_game()
 
-	_assert_lobby_open(message)
+	assert_str(shown).is_equal(message + "\n" + _lobby.scene._hosting_text)
 
 
 ## A closed room's code is not offered for sharing; one whose joiner left is.
@@ -342,6 +347,7 @@ func test_a_waiting_host_keeps_seeing_where_to_join() -> void:
 func _host(path: String, mode: int) -> void:
 	_lobby = LobbySetup.new(self, path)
 	_lobby.connect_as(mode as NetworkManager.Mode)
+	_lobby.scene._set_buttons_locked(true)
 	_lobby.scene._on_player_connected(2)
 	_lobby.pick(LEGAL)
 

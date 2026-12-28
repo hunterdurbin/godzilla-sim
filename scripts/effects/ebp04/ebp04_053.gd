@@ -25,7 +25,7 @@ func on_enter(ctx: EffectContext) -> void:
 
 	var zone_a: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, occupied,
-		tr("STR_EFF_SWAP_FIRST_OR_SKIP"), true)
+		"STR_EFF_SWAP_FIRST_OR_SKIP", true)
 	if zone_a < 0:
 		return
 
@@ -35,7 +35,7 @@ func on_enter(ctx: EffectContext) -> void:
 
 	var zone_b: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, remaining,
-		tr("STR_EFF_SWAP_SECOND"))
+		"STR_EFF_SWAP_SECOND")
 	if zone_b < 0:
 		return
 

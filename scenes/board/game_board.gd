@@ -263,7 +263,7 @@ func _ready() -> void:
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
 	log_view.viewer_seat = GameLog.NO_VIEWER if session.table.plays_every_seat() else session.table.viewer()
-	log_view.string_resolver = translated_text
+	log_view.string_resolver = PromptText.shown
 
 	# Wire hand CardManagers to PlayerBoards; each board lays itself out for
 	# the view's viewer (hunterdurbin/godzilla-sim-issue-tracker#286).
@@ -285,7 +285,6 @@ func _ready() -> void:
 
 	# Effect prompt router: hooks + per-prompt handlers must be registered
 	# BEFORE the session starts so the router binds them on session_started.
-	effect_router.translate_prompt = translated_text
 	effect_router.on_pre_remote_dispatch = _sync.flush_broadcast
 	effect_router.on_view_board_request = look.minimize_prompt
 	effect_router.card_zoom_request = look.show_card_zoom
@@ -658,7 +657,7 @@ func show_advance_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
 	_confirmation_seat = seat
 	action_offers.disable_action_buttons()
-	btn_confirm.text = translated_text(prompt)
+	btn_confirm.text = PromptText.shown(prompt).strip_edges() # the turn tracker's texts are indented
 	layout.fit_button_text(btn_confirm)
 	_apply_confirmation_offer()
 
@@ -678,25 +677,6 @@ func close_advance_confirmation() -> void:
 	_confirmation_seat = -1
 	btn_confirm.disabled = true
 	btn_confirm.add_theme_font_size_override("font_size", 18)
-
-
-## An engine prompt's or log line's text as shown: a `STR_` key translated,
-## else as is. A defensive client-side fallback: log lines and prompts ship
-## from the host as already-translated strings (host's `tr()` baked the
-## result into the RPC payload). If the host's `tr()` ever returns the key
-## literally — e.g. a transient TranslationServer state or a build/version
-## drift — the client otherwise displays "STR_..." verbatim. Re-running
-## `tr()` on the local side resolves it when the key exists in our
-## translation table.
-func translated_text(text: String) -> String:
-	if not text.begins_with("STR_"):
-		return text
-	# tr() expects no leading/trailing whitespace to find a match
-	var stripped := text.strip_edges()
-	var translated := tr(stripped)
-	if translated == stripped:
-		return text
-	return text.replace(stripped, translated)
 
 
 # --- Action handler visual feedback ---

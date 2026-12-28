@@ -39,7 +39,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if not ctx.owner.discard_pile.any(_is_gvd):
 		return
 	var selected := await ctx.effect_handler.search_discard(
-		ctx.owner.player_id, _is_gvd, tr("STR_EFF_ESD04_003_ENTER_PROMPT"), false)
+		ctx.owner.player_id, _is_gvd, "STR_EFF_ESD04_003_ENTER_PROMPT", false)
 	if not selected.is_empty():
 		ctx.effect_handler.return_discard_to_hand(ctx.owner.player_id, selected)
 
@@ -49,7 +49,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 		return
 	var selected := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id, _is_destoroyah_battle,
-		tr("STR_EFF_ESD04_003_INVADE_PROMPT"), false)
+		"STR_EFF_ESD04_003_INVADE_PROMPT", false)
 	if not selected.is_empty():
 		ctx.effect_handler.put_card_on_bottom_of_deck(ctx.owner.player_id, selected)
 

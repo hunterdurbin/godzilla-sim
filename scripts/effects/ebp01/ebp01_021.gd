@@ -22,4 +22,4 @@ func on_enter(ctx: EffectContext) -> void:
 		return
 
 	await ctx.effect_handler.arrange_deck_top(
-		ctx.owner.player_id, 2, tr("STR_EFF_DECK_ARRANGE_TOP"))
+		ctx.owner.player_id, 2, "STR_EFF_DECK_ARRANGE_TOP")

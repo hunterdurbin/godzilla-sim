@@ -46,7 +46,7 @@ func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionar
 	# zone pick (get_bot_zone_target's) would destroy at most one card (a
 	# Destoroyah battle card is rank 6+, out of the zone mode's reach); else
 	# the zone mode.
-	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_057_CHOICE"):
+	if options.size() != 2 or prompt != "STR_EFF_EBP05_057_CHOICE":
 		return -1
 	if not opponent.has_battle_card_matching(func(card: Dictionary) -> bool:
 			return CardUtils.has_trait(card, CardEnums.CardTrait.DESTOROYAH)):
@@ -60,7 +60,7 @@ func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionar
 func get_bot_zone_target(owner: PlayerState, opponent: PlayerState, _card: Dictionary, target_player_id: int, valid_zones: Array[int], prompt: String) -> int:
 	# The zone mode's pick: where it destroys the most cards, an empty zone
 	# included (the mode choice counted the same).
-	if target_player_id == owner.player_id or prompt != tr("STR_EFF_EBP05_057_ZONE_PROMPT"):
+	if target_player_id == owner.player_id or prompt != "STR_EFF_EBP05_057_ZONE_PROMPT":
 		return -1
 	var best: int = -1
 	var best_hits: int = -1
@@ -86,15 +86,15 @@ static func bot_zone_mode_hits(opponent: PlayerState, zone_idx: int) -> int:
 
 func on_enter(ctx: EffectContext) -> void:
 	var handler := ctx.effect_handler
-	var options: Array[String] = [tr("STR_EFF_EBP05_057_ZONE"), tr("STR_EFF_EBP05_057_DESTOROYAH")]
-	var mode: int = await handler.select_choice(ctx.owner.player_id, options, tr("STR_EFF_EBP05_057_CHOICE"))
+	var options: Array[String] = ["STR_EFF_EBP05_057_ZONE", "STR_EFF_EBP05_057_DESTOROYAH"]
+	var mode: int = await handler.select_choice(ctx.owner.player_id, options, "STR_EFF_EBP05_057_CHOICE")
 	if mode == 1:
 		await handler.destroy_zone_target(
 			ctx.owner.player_id, ctx.opponent,
 			func(card: Dictionary) -> bool: return CardUtils.has_trait(card, CardEnums.CardTrait.DESTOROYAH),
-			tr("STR_EFF_EBP05_057_DESTOROYAH_PROMPT"))
+			"STR_EFF_EBP05_057_DESTOROYAH_PROMPT")
 		return
 	var all_zones: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7]
 	await handler.destroy_zone_and_adjacent(
-		ctx.owner.player_id, ctx.opponent, all_zones, tr("STR_EFF_EBP05_057_ZONE_PROMPT"),
+		ctx.owner.player_id, ctx.opponent, all_zones, "STR_EFF_EBP05_057_ZONE_PROMPT",
 		CardEnums.Whose.OPPONENTS, MAX_RANK)

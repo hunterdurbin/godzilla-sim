@@ -49,7 +49,7 @@ func on_discard_from_hand(ctx: EffectContext) -> void:
 		await ctx.effect_handler.destroy_zone_target(
 			ctx.owner.player_id, ctx.opponent,
 			func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) == lowest_rank,
-			tr("STR_EFF_DESTROY_OPP_LOWEST_OR_SKIP"))
+			"STR_EFF_DESTROY_OPP_LOWEST_OR_SKIP")
 
 
 func get_variable_counter_power(ctx: EffectContext) -> int:

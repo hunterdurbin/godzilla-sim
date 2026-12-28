@@ -2136,7 +2136,7 @@ func test_esd05_005_revenge_resolves_after_play_back() -> void:
 	assert_array(order).contains_exactly(["play", "revenge"])
 	var searches := _calls(s["input"], "search_cards")
 	assert_int(searches.size()).is_equal(2)
-	assert_str(str(searches[0]["prompt"])).is_equal(tr("STR_EFF_ESD05_005_PLAY_PROMPT"))
+	assert_str(str(searches[0]["prompt"])).is_equal("STR_EFF_ESD05_005_PLAY_PROMPT")
 
 
 # 10b. Opponent's "whenever destroyed" watcher (EBP04-002: column destroy →

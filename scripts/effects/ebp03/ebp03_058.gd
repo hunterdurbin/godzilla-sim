@@ -52,7 +52,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if not valid.is_empty():
 		var dest := await ctx.effect_handler.select_zone_target(
 			ctx.owner.player_id, ctx.owner.player_id, valid,
-			tr("STR_EFF_EBP03_058_PROMPT"))
+			"STR_EFF_EBP03_058_PROMPT")
 		if dest >= 0:
 			ctx.effect_handler.move_zone_stack(ctx.owner, zone_idx, dest)
 

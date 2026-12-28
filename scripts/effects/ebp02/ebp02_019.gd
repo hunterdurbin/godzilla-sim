@@ -32,11 +32,11 @@ func on_enter(ctx: EffectContext) -> void:
 	if not occupied.is_empty() and not empty.is_empty():
 		var source: int = await ctx.effect_handler.select_zone_target(
 			ctx.owner.player_id, ctx.owner.player_id, occupied,
-			tr("STR_EFF_MOVE_BATTLE"))
+			"STR_EFF_MOVE_BATTLE")
 		if source >= 0:
 			var dest: int = await ctx.effect_handler.select_zone_target(
 				ctx.owner.player_id, ctx.owner.player_id, empty,
-				tr("STR_EFF_MOVE_UNOCCUPIED"))
+				"STR_EFF_MOVE_UNOCCUPIED")
 			if dest >= 0:
 				ctx.effect_handler.move_zone_stack(ctx.owner, source, dest)
 

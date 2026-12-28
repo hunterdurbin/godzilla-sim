@@ -34,7 +34,7 @@ func _make_bot() -> BotPlayer:
 func _pick(bot: BotPlayer, card_id: String, prompt: String) -> int:
 	var out := {"pick": -1}
 	await bot.effect_handler.check_timing.run_effect(1, Real.instance(card_id),
-		func() -> void: out["pick"] = bot.pick_zone_target(0, [0, 1, 2, 3, 4, 5, 6, 7] as Array[int], tr(prompt)))
+		func() -> void: out["pick"] = bot.pick_zone_target(0, [0, 1, 2, 3, 4, 5, 6, 7] as Array[int], prompt))
 	return out["pick"]
 
 
