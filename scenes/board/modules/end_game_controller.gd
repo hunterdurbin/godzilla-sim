@@ -31,8 +31,9 @@ var _sync: MultiplayerSync
 
 var rematch_requested: bool = false
 var opponent_rematch_requested: bool = false
-## The match ended on the opponent's disconnect: no rematch is possible
-## (written by ReconnectController too).
+## The match ended on the opponent's disconnect: no rematch is possible, a
+## concession comes too late and nobody is there to take the replays.
+## end_by_disconnect sets it before the match end runs.
 var game_ended_by_disconnect: bool = false
 var rematch_deck_select: VBoxContainer = null
 ## Where the rematch deck pick stands on a board without Save Game.
@@ -103,10 +104,17 @@ func _win_label() -> Label:
 
 
 ## A LAN game whose opponent dropped mid-match: no reconnect is possible, so
-## the match ends here (no engine game over) with the end panel saying so
-## and no Rematch. No replay and no stats: MatchHost's match end does not run.
+## the match ends here, with the end panel saying so and no Rematch. On a host
+## whose match had started, the engine ends too, this screen's player winning
+## by the disconnect (MatchHost.claim_win), so the match end saves the replay
+## (hunterdurbin/godzilla-sim-issue-tracker#396); a LAN match is not reported
+## to the stats. A match with no first player yet keeps no replay, and a
+## client, whose host kept the record, has none.
 func end_by_disconnect() -> void:
 	game_ended_by_disconnect = true
+	var host := _session.match_host
+	if host != null and host.has_first_player():
+		host.claim_win(_table.viewer())
 	_board.end_game_panel.visible = true
 	var win_label := _win_label()
 	if win_label:
@@ -157,10 +165,12 @@ func _on_match_reset() -> void:
 
 ## MatchHost ran the match end (a host's or solo board): the end panel comes
 ## up. What goes to the client, the replay and the stats are done by then.
+## Nothing for a LAN drop's end: end_by_disconnect shows that one.
 func on_match_ended(winner_id: int, reason_key: String) -> void:
+	if game_ended_by_disconnect:
+		return
 	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
 	_board.clear_action_pending()
-	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
 	# Nothing of the last prompt stays on the end screen: at an All Together
 	# table its previews would keep the log short beside the rematch pick
@@ -233,8 +243,11 @@ func _counter_points_line() -> String:
 ## BoardInputRouter's CONCEDE executor: seat `loser_id` gives up. A client
 ## sends the concession; the host applies it to the seat it came from.
 ## TurnManager.concede decides the outcome (the opponent wins at
-## Head-to-head; no winner at an All Together table).
+## Head-to-head; no winner at an All Together table). Nothing once the match
+## ended on a disconnect.
 func concede(loser_id: int) -> void:
+	if game_ended_by_disconnect:
+		return
 	if _table.has_remote_seats() and not NetworkManager.is_host():
 		_sync.send_to_host(_sync._rpc_concede)
 	elif _session.turn_manager:
@@ -407,9 +420,8 @@ func reoffer_rematch() -> void:
 ## change, execute and decline; a host hears only the decline here, from
 ## MatchHost (its requests are MatchHost's, which checks the engine's game
 ## over). A client runs no engine, so the end-game panel is its signal: it
-## is where a player presses Rematch. (A relay host's claimed win now ends
-## the engine too; only a LAN disconnect shows the panel with no game over,
-## and offers no Rematch.)
+## is where a player presses Rematch. (Only a LAN disconnect before the first
+## player is chosen shows the panel with no game over, and offers no Rematch.)
 func _rematch_open() -> bool:
 	if _board.end_game_panel.visible:
 		return true
@@ -502,10 +514,11 @@ func lock_for_leaving() -> void:
 ## replays are still on their way between the two: the caller stays connected
 ## until handover_finished. A host sends what it holds; a player-hosted
 ## client's decline has asked the host for it. False when nothing is owed:
-## nobody is there, they already arrived, or the match is on the dedicated
-## server, which keeps no replay.
+## nobody is there (whoever connects to a LAN host after its opponent dropped
+## is not in this match), they already arrived, or the match is on the
+## dedicated server, which keeps no replay.
 func start_handover() -> bool:
-	if not NetworkManager.opponent_connected:
+	if game_ended_by_disconnect or not NetworkManager.opponent_connected:
 		return false
 	if NetworkManager.is_host():
 		if _sync.has_held_replays():
