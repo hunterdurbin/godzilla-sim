@@ -6,10 +6,27 @@
 # UI; they play full games and the rematches, then the runner greps every
 # log.
 #
-# Usage: ./tests/harness/run_listen.sh [rematches] [godot_binary]
+# Usage: ./tests/harness/run_listen.sh [rematches] [godot_binary] [drill]
 #   rematches  default 2 — the fewest that reach both host rematch starts
 #              (the client asks first, then the host; and the reverse) and
 #              both rematch-with-deck directions.
+#   drill      drop — one match, in which the client's process dies (with
+#              LEAVER=host the host's). The side left must read the
+#              disconnect's end panel with no Rematch; a host left alone must
+#              have saved one replay, which plays to its end in the replay
+#              viewer with the host as winner; a client left alone saves none
+#              (hunterdurbin/godzilla-sim-issue-tracker#396). `rematches` is
+#              ignored, and the contract below is replaced by these checks,
+#              the host's leak count (when it is the side left) and the log
+#              greps. LAN only.
+#              load-drop — one match, in which the client's process dies in
+#              place of loading its board (needs FREEZE_CLIENT_S). The host
+#              must get to the end panel with no first player chosen: by
+#              itself on LAN, where no replay is saved, and by claiming the
+#              win over a relay.
+#              load-return — the client's link drops while its board loads
+#              (needs FREEZE_CLIENT_S and RELAY_DIR); it reconnects and the
+#              games are played.
 # LEAVER=host: the host presses Main Menu first after the last match
 #   (default: the client). Either way the client must end with every match's
 #   replay, saved after the last rematch, and the leaver must not have left
@@ -23,12 +40,6 @@
 # RELAY_DIR=<dir>: over a WebSocket relay instead of LAN, a private room
 #   through OnlineLobby. <dir> is a checkout of the relay server (its own
 #   repo): `node <dir>/server.js` runs on $PORT (TCP) for this run.
-# DRILL=load-drop (one game, no rematch): the client's process dies in place
-#   of loading its board (needs FREEZE_CLIENT_S). The host must get to the end
-#   panel, by itself on LAN and by claiming the win over a relay, with no
-#   first player chosen.
-# DRILL=load-return (needs RELAY_DIR and FREEZE_CLIENT_S): the client's link
-#   drops while its board loads; it reconnects and the games are played.
 # Port: $PORT if set (a UDP port: ENet), else the first free one from 12091.
 # Logs: $LOGDIR if set, else a fresh /tmp/godzilla_listen.XXXXXX. Only the
 # processes this run starts are killed (tests/harness/lib.sh).
@@ -49,25 +60,60 @@
 set -u
 
 main() {
+	# The drop drill's checks, in place of a full run's; ends the run.
+	drop_verdict() {
+		local side line left=host saves
+		[ "${LEAVER:-client}" = "host" ] && left=client
+		for side in host client; do
+			line=$(grep -m 1 -hE "$HARNESS_VERDICT_RE" "$LOGDIR/$side.log")
+			echo "  $side: ${line:-NO VERDICT}"
+			echo "$line" | grep -q "] PASS" || FAIL=1
+		done
+		grep -h "drill: \(end panel\|replay stepped\)" "$LOGDIR/$left.log" | sed 's/^/  /'
+		grep -q "drill: end panel reads" "$LOGDIR/$left.log" || { echo "  the $left never showed its end panel"; FAIL=1; }
+		saves=$(cat "$LOGDIR/host.log" "$LOGDIR/client.log" | grep -cE "\[Replay\] (Saved to|Client saved)")
+		echo "  replays saved: $saves"
+		if [ "$left" = "host" ]; then
+			[ "$saves" -eq 1 ] || FAIL=1
+			if harness_wait_exit "$HOST_PID" 30; then
+				harness_count_leaks "$LOGDIR/host.log"
+				echo "  leaked=$LEAKED (LEAK_MAX=$LEAK_MAX) coroutines=$COROUTINES"
+				[ "$LEAKED" -le "$LEAK_MAX" ] || { harness_print_leaks "$LOGDIR/host.log"; FAIL=1; }
+			else
+				echo "  leaks: the host had not exited 30s after its verdict"
+				FAIL=1
+			fi
+		else
+			[ "$saves" -eq 0 ] || FAIL=1
+		fi
+		harness_log_errors "$LOGDIR" "listen host, drill=drop" "logs + shots" || FAIL=1
+		[ "$FAIL" -eq 0 ] && echo "LISTEN PASS" || echo "LISTEN FAIL"
+		exit $FAIL
+	}
+
 	cd "$(dirname "$0")/../.." || exit 1
 	source tests/harness/lib.sh
 	agent_user_dir_ensure . || exit 1
 	REMATCHES="${1:-2}"
 	GODOT="${2:-godot}"
+	DRILL="${3:-}"
 	SEED="${SEED:-11}"
 	TIMEOUT_S="${TIMEOUT_S:-900}"
 	LEAK_MAX="${LEAK_MAX:-0}"
 	FREEZE_CLIENT_S="${FREEZE_CLIENT_S:-}"
 	RELAY_DIR="${RELAY_DIR:-}"
-	DRILL="${DRILL:-}"
 	case "$DRILL" in
 		"") ;;
+		drop)
+			REMATCHES=0
+			[ -z "$RELAY_DIR" ] || { echo "FAIL: the drop drill is LAN only: unset RELAY_DIR" >&2; exit 1; }
+			;;
 		load-drop) REMATCHES=0 ;;
-		load-return) [ -n "$RELAY_DIR" ] || { echo "FAIL: DRILL=load-return needs RELAY_DIR" >&2; exit 1; } ;;
-		*) echo "FAIL: unknown DRILL=$DRILL" >&2; exit 1 ;;
+		load-return) [ -n "$RELAY_DIR" ] || { echo "FAIL: the load-return drill needs RELAY_DIR" >&2; exit 1; } ;;
+		*) echo "FAIL: unknown drill: $DRILL" >&2; exit 1 ;;
 	esac
-	if [ -n "$DRILL" ] && [ -z "$FREEZE_CLIENT_S" ]; then
-		echo "FAIL: DRILL=$DRILL needs FREEZE_CLIENT_S" >&2
+	if [[ "$DRILL" == load-* ]] && [ -z "$FREEZE_CLIENT_S" ]; then
+		echo "FAIL: the $DRILL drill needs FREEZE_CLIENT_S" >&2
 		exit 1
 	fi
 	if [ -n "$RELAY_DIR" ]; then harness_port 12091 tcp || exit 1; else harness_port 12091 udp || exit 1; fi
@@ -129,6 +175,7 @@ main() {
 
 	harness_wait_verdicts "$TIMEOUT_S" "$LOGDIR/host.log" "$LOGDIR/client.log" || FAIL=1
 
+	[ "$DRILL" = "drop" ] && drop_verdict
 	[ -n "$DRILL" ] && { grep -h "drill: " "$LOGDIR/client.log" | sed 's/^/  /'; }
 	if [ -n "$FREEZE_CLIENT_S" ] && ! grep -q "lobby: frozen" "$LOGDIR/client.log"; then
 		echo "  freeze: the client never froze"
@@ -143,6 +190,13 @@ main() {
 		LINE=$(grep -m 1 -hE "$HARNESS_VERDICT_RE" "$LOGDIR/host.log")
 		echo "  host: ${LINE:-NO VERDICT}"
 		echo "$LINE" | grep -q "] PASS (matches=1 actions=0 .*first_player_choices=0 " || FAIL=1
+		if [ -z "$RELAY_DIR" ]; then
+			grep -h "drill: end panel reads" "$LOGDIR/host.log" | sed 's/^/  /'
+			SAVES=$(grep -cE "\[Replay\] Saved to" "$LOGDIR/host.log")
+			echo "  replays saved: $SAVES"
+			[ "$SAVES" -eq 0 ] || FAIL=1
+			grep -q "drill: end panel reads" "$LOGDIR/host.log" || { echo "  the host never showed its end panel"; FAIL=1; }
+		fi
 		harness_log_errors "$LOGDIR" "listen host, $DRILL" "logs + shots" || FAIL=1
 		[ "$FAIL" -eq 0 ] && echo "LISTEN PASS" || echo "LISTEN FAIL"
 		exit $FAIL

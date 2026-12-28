@@ -6,7 +6,8 @@ extends Node
 ## once the peer returns.
 ##
 ## Three flavors:
-## - LAN: disconnect ends the game immediately.
+## - LAN: disconnect ends the game immediately, for good
+##   (EndGameController.end_by_disconnect).
 ## - Relay (legacy): host shows claim-win countdown; client retries the relay.
 ## - Dedicated server (Mode.ONLINE): symmetric. Your own drop runs the
 ##   reconnect loop (token re-seat + resync); your opponent's drop arrives as
@@ -33,7 +34,7 @@ var waiting_for_reconnect: bool = false
 var attempting: bool = false # Guard for client reconnect loop
 var cumulative_seconds: float = 0.0 # Cumulative across all disconnects
 var _current_start_ms: int = 0
-## This screen's player is leaving (stand_down): a drop changes nothing here.
+## A drop or a return changes nothing here any more (stand_down).
 var _standing_down: bool = false
 
 # Overlay nodes (built in code)
@@ -97,8 +98,9 @@ func is_overlay_active() -> bool:
 	return waiting_for_reconnect and overlay and overlay.visible
 
 
-## This screen's player is leaving for the menu: the overlay goes, and a
-## peer that drops or returns from here on is ignored.
+## This screen's player is leaving for the menu, or the opponent dropped out
+## of a LAN match for good: the overlay goes, and a peer that drops or
+## returns from here on is ignored.
 func stand_down() -> void:
 	_standing_down = true
 	hide_overlay()
@@ -257,6 +259,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 
 
 func _handle_final_disconnect() -> void:
+	stand_down()
 	_board.end_game.end_by_disconnect()
 
 

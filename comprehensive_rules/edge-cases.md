@@ -125,3 +125,36 @@ Sources:
   For example, a “Red/Blue” card is treated as both Red and Blue." Japanese:
   「「その両方の色」を持っています。 例えば「赤青」であれば、「赤」としても「青」としても扱われます。」
   They do not say whether such a card uses up one of the two picks or both.
+
+## EC-5: Mothra(imago)(1992) when one effect discards several cards
+
+- **Status:** Open
+- **Cards:** EBP04-052 Mothra(imago)(1992), with any opponent's effect that
+  discards more than 1 card from your hand, such as EBP01-079
+- **Ask:** Mothra is in zone 8, and one effect of my opponent makes me discard
+  3 cards. Does my monster card's Rage increase by 2, or by 2 for each card (6)?
+- **Assumed:** By 2 for each card.
+- **In the simulator:** as assumed
+  (hunterdurbin/godzilla-sim-issue-tracker#402).
+
+Sources:
+- Card text: "Whenever your opponent’s effect causes you to discard cards from
+  your hand, if this card is in zone 8, increase your monster card’s <Rage> by
+  2." Japanese: 「相手の効果であなたが手札を捨てるたび、これがエリア８にいるなら、
+  あなたの怪獣カードの<怒り>を２増やす。」 The Japanese does not say whether the
+  event is one card or the whole discard; the English "cards" could be read as
+  the whole discard.
+- Q455 (EBP03-015, EBP03-016, EBP03-017): "Q: If you discard multiple cards, does
+  it trigger that many times? A: Yes, they do." Japanese: 「Q: 複数の手札を捨てた場合、
+  その枚数分発動しますか？ A: はい、発動します。」 Those cards say "Whenever you discard a
+  battle card from your hand" (「あなたが手札から交戦カードを捨てるたび」), with the
+  same たび. The ruling is not linked to Mothra.
+- Rule 10.6.2.1: "If an automatic ability’s trigger condition is fulfilled
+  multiple times, that automatic ability enters standby that many times." It
+  does not say what counts as one time here.
+- EBP05-046, for a similar wording, explains itself: 「相手が交戦カードの効果でカードを
+  引くたび、あなたの怪獣カードの<怒り>を１増やす。(例えば２枚引いて２枚捨てたら<怒り>を
+  ２増やす)」, so 2 cards drawn give Rage 2. It is about draws, which happen one at a
+  time (rule 5.4.3).
+- Q573 and Q598, the rulings linked to Mothra, are about playing into an occupied
+  zone and who activates the effect.

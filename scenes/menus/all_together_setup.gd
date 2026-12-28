@@ -5,8 +5,9 @@ extends Control
 ## (hunterdurbin/godzilla-sim-issue-tracker#234;
 ## hunterdurbin/godzilla-sim-issue-tracker#211 rows 5, 20, 22, 26;
 ## GLOSSARY: All Together), opened by the main menu's All Together button
-## (absent on the mobile layout). One seat per player, in the order added:
-## yours first, then two or three bots, each with a deck and a difficulty
+## (absent on the mobile layout and where `is_offered` says no). One seat per
+## player, in the order added: yours first, then two or three bots, each with
+## a deck and a difficulty
 ## (KAIJU is not offered: it plays Head-to-head only). The table plays the
 ## chosen format; a deck not legal in it is flagged, not refused, as Solo v
 ## Bot plays any deck (per-table deck validation is
@@ -58,6 +59,20 @@ var _hint_row: OverlayHintRow
 @onready var back_button: Button = $Margin/VBox/Footer/BackButton
 @onready var add_bot_button: Button = $Margin/VBox/Footer/AddBotButton
 @onready var start_button: Button = $Margin/VBox/Footer/StartButton
+
+
+## Whether this build offers All Together: not in a stable release until the
+## mode is ready (hunterdurbin/godzilla-sim-issue-tracker#406). `return true`
+## here offers it in every build (hunterdurbin/godzilla-sim-issue-tracker#211).
+static func is_offered() -> bool:
+	return UpdateChecker.is_unstable_build()
+
+
+## Whether this build may start the match in `save` (a save, or its
+## GameSerializer.save_metadata): an All Together one only where the mode is
+## offered. Asked before a save is staged for the board.
+static func can_open(save: Dictionary) -> bool:
+	return is_offered() or not GameSerializer.is_all_together_save(save)
 
 
 func _ready() -> void:

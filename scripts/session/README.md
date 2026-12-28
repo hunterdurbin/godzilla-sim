@@ -183,8 +183,11 @@ MatchHost stays for the next start.
   (`host_match`'s last argument, a `() -> Dictionary`; {} = not reported: any
   GameBoard but a relay host's, a server or room without stats); the format
   and the decks from the match's config. MatchHost never reads the network
-  mode. A LAN opponent's drop ends no match in the engine, so none of this
-  runs (`EndGameController.end_by_disconnect`).
+  mode. A LAN opponent's drop ends a started match the same way, through
+  `claim_win` with the board's own end panel
+  (`EndGameController.end_by_disconnect`;
+  hunterdurbin/godzilla-sim-issue-tracker#396); before a first player is
+  chosen it ends nothing in the engine, so none of this runs.
   Every host sends the result through
   `MultiplayerSync.send_game_ended`, which records it; a resync after game
   over re-sends that peer the recorded result instead of a prompt, so
@@ -246,7 +249,9 @@ MatchHost stays for the next start.
   The port's signatures are unchanged.
 - **Claim-win:** `claim_win(seat)` ends a live match in the engine
   (`TurnManager.claim_win`, reason `STR_LOG_REASON_OPPONENT_DISCONNECTED`):
-  a relay host's own, from its reconnect overlay (ReconnectController). A
+  a relay host's own, from its reconnect overlay (ReconnectController), and
+  a LAN host's when its opponent drops, for whom there is no reconnect
+  (`EndGameController.end_by_disconnect`). A
   remote claimant's goes to the same `TurnManager.claim_win` from
   MultiplayerSync's `_rpc_claim_win`, once `can_claim_win` allowed it. The engine is the one source of "match over", so
   the game-over path runs as for any other end and a rematch is negotiated

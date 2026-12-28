@@ -14,6 +14,8 @@ var later_dismissed: bool = false
 
 var _http: HTTPRequest
 var _current_version: String = ""
+## True for a run from the editor, or of the project by an editor binary.
+var _from_editor: bool = OS.has_feature("editor")
 var _has_checked: bool = false
 
 
@@ -37,6 +39,13 @@ func recheck() -> void:
 ## "Receive Unstable Updates" option applies to.
 func is_release_build() -> bool:
 	return parse_version(_current_version).get("channel", "") == "release"
+
+
+## True for an -unstable.N build and for any run from the editor: what may
+## offer modes that are not ready. A version the updater can't read is a stable
+## release, as release.yml publishes it (docs/agents/releasing.md).
+func is_unstable_build() -> bool:
+	return _from_editor or parse_version(_current_version).get("channel", "") == "unstable"
 
 
 ## Platforms that get update prompts at all (iOS updates via SideStore).

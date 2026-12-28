@@ -40,7 +40,8 @@ func _ready() -> void:
 	all_together_button.pressed.connect(_on_all_together_pressed)
 	# The mobile layout has no All Together board yet
 	# (hunterdurbin/godzilla-sim-issue-tracker#211 row 22).
-	all_together_button.visible = not GameSettings.use_mobile_layout
+	all_together_button.visible = AllTogetherSetup.is_offered() \
+			and not GameSettings.use_mobile_layout
 	lan_button.pressed.connect(_on_lan_pressed)
 	online_button.pressed.connect(_on_online_pressed)
 	deck_builder_button.pressed.connect(_on_deck_builder_pressed)
@@ -108,7 +109,7 @@ func _wire_pad_mesh() -> void:
 	_wire_neighbors(sound_button, p2_picker, sound_button, options_button, music_button)
 	_wire_neighbors(music_button, p2_picker, music_button, sound_button, extras_button)
 
-	# All Together sits below Solo v Bot, absent on the mobile layout.
+	# All Together sits below Solo v Bot where it is shown (_ready).
 	var below_bot: Control = all_together_button if all_together_button.visible else lan_button
 	_wire_neighbors(start_button, discord_button, extras_button, p1_picker, solo_bot_button)
 	_wire_neighbors(solo_bot_button, discord_button, bot_config_button, start_button, below_bot)
