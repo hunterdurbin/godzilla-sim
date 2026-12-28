@@ -2,7 +2,10 @@ extends Control
 
 ## Replay viewer: renders state snapshots with PlayerBoard.sync_to_state().
 ## Snapshots are captured per-interaction (every board state change), so
-## stepping forward/back shows each card play, draw, etc.
+## stepping forward/back shows each card play, draw, etc. The CP and threat
+## labels show the totals each snapshot recorded (ReplayData.totals_of), the
+## printed ones in a replay recorded before them
+## (hunterdurbin/godzilla-sim-issue-tracker#359).
 ##
 ## Head-to-head: seat 1's board mirrored on top, seat 0's below, both hands
 ## face up in their own panels, watched from seat 0. All Together
@@ -414,7 +417,7 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 		for pboard in player_boards:
 			pboard.reset_visuals()
 		for seat in range(player_boards.size()):
-			board_for(seat).sync_to_state(_player_states[seat])
+			board_for(seat).sync_to_state(_player_states[seat], ReplayData.totals_of(snap, seat))
 
 		# Where this step's flights leaving a hand take off: the hand panels
 		# as the step before showed them.

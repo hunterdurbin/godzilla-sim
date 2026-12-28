@@ -446,7 +446,8 @@ GameSession's `current_seat()`), `turn_number()`, `phase()`,
 `PlayerBoard.sync_to_display` draws — the seat's Total breakdowns
 (`cp_shares` / `threat_shares`, TotalBreakdown Shares in the board's views:
 the labels sum them, the CP / threat badges and the chips read them;
-`cp_total()` / `threat_total()`), the zone rank modifiers, the hand's cost
+`cp_total()` / `threat_total()`; `recorded_totals` is a replay step's, in
+place of the sums), the zone rank modifiers, the hand's cost
 modifiers and CP previews), `threat_shares(seat)` / `threat_total(seat)`,
 `zoom_entries(seat, location, index)`, `counter_opponent()` and
 `is_isolated(seat)` (All Together's counter phase: the turn seat's counter

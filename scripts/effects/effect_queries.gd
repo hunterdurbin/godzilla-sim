@@ -9,6 +9,8 @@ extends EffectModule
 ## Player whose counter phase the passive queries evaluate in, or -1 for the
 ## live turn and phase. Set only by in_counter_view.
 var _counter_view_pid: int = -1
+## Set by before_counter_phase_start for the length of its query.
+var _counter_phase_start_due: bool = false
 ## True while ability_remover asks the sources (its re-entry guard).
 var _asking_abilities: bool = false
 
@@ -29,6 +31,21 @@ func in_counter_view(counterer_id: int, query: Callable) -> Variant:
 	_counter_view_pid = counterer_id
 	var result: Variant = query.call()
 	_counter_view_pid = previous
+	return result
+
+
+func before_counter_phase_start(query: Callable) -> Variant:
+	## Run `query` with the live counter phase's "at the beginning of the
+	## counter phase" abilities counted as still to resolve, and return its
+	## result: a counter view then projects EBP02-029's doubling as it did
+	## before the phase (_projects_counter_phase_start). For the phase's first
+	## step only, before they resolve (ReplayRecorder's boundary snapshot;
+	## hunterdurbin/godzilla-sim-issue-tracker#359): later the applied
+	## increase would count twice. The game state is not touched.
+	var previous := _counter_phase_start_due
+	_counter_phase_start_due = true
+	var result: Variant = query.call()
+	_counter_phase_start_due = previous
 	return result
 
 
@@ -665,9 +682,11 @@ func _projects_counter_phase_start() -> bool:
 	## phase" 5.19.1 doubling (get_opponent_doubled_zones): only in a counter
 	## view, and only while that counter phase has not begun yet — from its
 	## start the ability has resolved (or is about to), and the increase it
-	## applied is what counts.
+	## applied is what counts (but see before_counter_phase_start).
 	if _counter_view_pid < 0:
 		return false
+	if _counter_phase_start_due:
+		return true
 	return not (game_state.current_player_id == _counter_view_pid
 			and game_state.current_phase >= CardEnums.GamePhase.COUNTER)
 
