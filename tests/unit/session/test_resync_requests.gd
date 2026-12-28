@@ -12,6 +12,7 @@ const SessionTree := preload("res://tests/fixtures/session_tree.gd")
 const PEER := 21
 const OTHER := 20
 const STATE := &"state"
+const NUMBER := &"_rpc_prompt_number" # just ahead of each prompt
 const DISCARD := &"_rpc_hand_discard_requested"
 const ZONE := &"_rpc_strategy_target_requested"
 const RESULT := &"_rpc_receive_game_ended"
@@ -106,7 +107,7 @@ func test_the_first_request_is_answered_at_once_with_the_open_prompt() -> void:
 	_sync.sent.clear()
 	_request()
 
-	assert_array(_sent()).is_equal([STATE, DISCARD])
+	assert_array(_sent()).is_equal([STATE, NUMBER, DISCARD])
 
 
 func test_a_held_request_gets_the_state_once_and_its_prompt_is_left_alone() -> void:
@@ -114,10 +115,10 @@ func test_a_held_request_gets_the_state_once_and_its_prompt_is_left_alone() -> v
 	_sync.sent.clear()
 	for i in 5:
 		_request()
-	assert_array(_sent()).is_equal([STATE, DISCARD])
+	assert_array(_sent()).is_equal([STATE, NUMBER, DISCARD])
 
 	await _wait_out_the_interval()
-	assert_array(_sent()).is_equal([STATE, DISCARD, STATE])
+	assert_array(_sent()).is_equal([STATE, NUMBER, DISCARD, STATE])
 
 
 func test_a_prompt_opened_while_a_request_is_held_goes_out_once() -> void:
@@ -128,7 +129,7 @@ func test_a_prompt_opened_while_a_request_is_held_goes_out_once() -> void:
 	_ask_strategy()
 
 	await _wait_out_the_interval()
-	assert_array(_sent()).is_equal([STATE, DISCARD, ZONE, STATE])
+	assert_array(_sent()).is_equal([STATE, NUMBER, DISCARD, NUMBER, ZONE, STATE])
 
 
 func test_a_request_after_the_interval_is_answered_at_once_and_in_full() -> void:
@@ -138,7 +139,7 @@ func test_a_request_after_the_interval_is_answered_at_once_and_in_full() -> void
 	await _wait_out_the_interval()
 	_request()
 
-	assert_array(_sent()).is_equal([STATE, DISCARD, STATE, DISCARD])
+	assert_array(_sent()).is_equal([STATE, NUMBER, DISCARD, STATE, NUMBER, DISCARD])
 
 
 ## Under its old peer id or a new one: what was asked while it was away reaches
@@ -152,10 +153,10 @@ func test_a_returning_client_gets_the_open_prompt(back_as: int, test_parameters 
 	_sync.sent.clear()
 	_return_as(back_as)
 	_request(back_as)
-	assert_array(_sent(back_as)).is_equal([STATE, ZONE])
+	assert_array(_sent(back_as)).is_equal([STATE, NUMBER, ZONE])
 
 	await _wait_out_the_interval()
-	assert_array(_sent(back_as)).is_equal([STATE, ZONE])
+	assert_array(_sent(back_as)).is_equal([STATE, NUMBER, ZONE])
 
 
 func test_another_clients_request_is_not_held() -> void:
