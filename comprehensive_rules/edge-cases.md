@@ -158,3 +158,29 @@ Sources:
   time (rule 5.4.3).
 - Q573 and Q598, the rulings linked to Mothra, are about playing into an occupied
   zone and who activates the effect.
+
+## EC-6: All Together: a sweep of each player's cards on another player's turn
+
+- **Status:** Open
+- **Cards:** EBP01-004 Godzilla(1954), with an effect of the turn player that
+  advances it to zone 8, such as EBP05-067
+- **Ask:** At a table of 3 or more, the turn player's effect moves my
+  Godzilla(1954) to zone 8 during their main phase. Does "<Destroy> all battle
+  cards in each player's zones" destroy every player's battle cards, or only
+  mine and the turn player's?
+- **Assumed:** Mine and the turn player's. On my own turn it is every
+  player's.
+- **In the simulator:** as assumed: a sweep covers the opponent pool
+  (`EffectContext.opponents`), which on an opponent's turn is the turn player
+  (hunterdurbin/godzilla-sim-issue-tracker#211 row 6).
+
+Sources:
+- AT-6.2: 「相手を選ばずに、各プレイヤーに効果を及ぼすカードは全員に効果を及ぼせる。」 (cards
+  that affect each player without choosing an opponent affect everyone), and
+  AT-6.2.1: 「決着」 destroys every player's battle cards. Neither says on whose
+  turn; read alone they favour every player.
+- AT-6.1.1: 「対戦相手のターン中：そのターンプレイヤーを自動的に選ぶ」 (on an opponent's
+  turn, the turn player is chosen). It is about effects that choose an
+  opponent, which this one does not.
+- In a counter phase there is no question: the opponents who are not the
+  counter opponent are treated as not there (AT-5.4.2).

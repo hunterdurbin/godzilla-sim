@@ -214,6 +214,38 @@ func test_single_ability_takes_the_counter_opponent_in_your_counter_phase() -> v
 	assert_array(recorder.seen).contains_exactly([{"opponent": 3, "pool": [3]}])
 
 
+func test_a_pool_of_one_is_the_opponent_whatever_the_scope() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#421: seat 3's opponent on seat
+	# 1's turn, and seat 0's in its counter phase against seat 2.
+	for case: Array in [[3, 1, -1, 1], [0, 0, 2, 2]]:
+		for id: String in [SINGLE_ID, NONE_ID, "EBP01-006", "EBP02-071"]:
+			var state := States.make_table(4, {"current_player_id": case[1]})
+			state.current_phase = CardEnums.GamePhase.COUNTER
+			state.counter_opponent_id = case[2]
+			var ctx := EffectContext.create(state, case[0], Cards.battle(1, 1000, id), null)
+			assert_int(ctx.opponent.player_id).is_equal(case[3])
+
+
+func test_ctx_opponent_follows_the_view_it_is_evaluated_in() -> void:
+	# On seat 2's turn: seat 0's opponent is seat 2, but in a view of seat 0's
+	# own counter phase the pool holds everyone, so it is left to the scope
+	# (the previous player), and in a view of seat 1's it is seat 1.
+	var state := States.make_table(4, {"current_player_id": 2})
+	var ctx := EffectContext.create(state, 0, Cards.battle(1), null)
+	assert_int(ctx.opponent.player_id).is_equal(2)
+	ctx.counter_view_pid = 0
+	assert_int(ctx.opponent.player_id).is_equal(3)
+	ctx.counter_view_pid = 1
+	assert_int(ctx.opponent.player_id).is_equal(1)
+
+
+func test_a_named_opponent_is_kept_whatever_the_pool() -> void:
+	var state := States.make_table(4, {"current_player_id": 1})
+	var ctx := EffectContext.create(state, 0, Cards.battle(1), null)
+	ctx.name_opponent(state.players[2])
+	assert_int(ctx.opponent.player_id).is_equal(2)
+
+
 func test_a_card_with_no_ledger_row_resolves_as_single() -> void:
 	var state := States.make_table(3)
 	var input := ScriptedPlayerInput.new()
