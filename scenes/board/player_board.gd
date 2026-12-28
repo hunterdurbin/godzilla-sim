@@ -80,7 +80,8 @@ const VISIBLE_ASPECT := SVG_W / SVG_H / 0.79
 ## `_META_TEXT_BASE`. The board's cards are card images (their names are in
 ## the art); a card's full face shows in the hover preview.
 const _META_TEXT_BASE := &"text_base"
-## The smallest font a CP / Threat value autofits down to.
+## The smallest font a CP / Threat value autofits down to, except where even
+## the board's edge leaves it too little room (`_fit_totals`).
 const AUTOFIT_MIN_FONT := BoardTextScale.FLOOR
 ## Font sizes at the reference height (the cards' badges: CardBadges).
 const COUNT_BADGE_FONT := 14
@@ -106,8 +107,11 @@ class BoardTitle:
 
 ## The titles with a short form or none (`_add_title`).
 var _titles: Array[BoardTitle] = []
-## The LayoutContainer's width the titles were fitted to (`_update_layout`).
-var _lc_width: float = 0.0
+## The LayoutContainer's size the text is fitted to (`_update_layout`).
+var _lc_size: Vector2 = Vector2.ZERO
+## How far the playmat is drawn past the CP and rage boxes' outer edge (the
+## one away from the front row), in px (`_update_layout`).
+var _total_edge_room: float = 0.0
 ## Whether the empty-discard placeholder fits its box (hidden when not).
 var _discard_label_fits: bool = true
 ## Isolation (hunterdurbin/godzilla-sim-issue-tracker#233): the playmat's
@@ -126,6 +130,8 @@ var _cp_rows: VBoxContainer = null
 var _board_bg: TextureRect = null
 var _cp_scene_alignment: BoxContainer.AlignmentMode = BoxContainer.ALIGNMENT_BEGIN
 var _scene_board_bg: Texture2D = null
+## The gap between two rows of the CP and rage boxes, the theme's.
+var _rows_gap: int = 0
 ## The CP / Threat values' base size (the scene's, read at setup).
 var _value_font_base: int = 14
 
@@ -402,7 +408,9 @@ func _update_layout() -> void:
 	if not Engine.is_editor_hint():
 		if GameSettings.use_mobile_layout:
 			_apply_mobile_labels()
-		_lc_width = actual_width
+		_lc_size = Vector2(actual_width, lc_height)
+		_total_edge_room = lc_height * ((content_bottom - _cp_rows.anchor_bottom) if is_mirrored \
+				else (_cp_rows.anchor_top - content_top)) if _cp_rows else 0.0
 		_apply_text_scale(visible_height)
 
 
@@ -572,6 +580,7 @@ func _apply_text_scale(drawn_height: float) -> void:
 		choices.append(choice)
 		key.append(choice)
 	if key == _text_key:
+		_fit_totals() # their room follows the board's size, whatever the fonts
 		return
 	_text_key = key
 	for node: Node in find_children("*", "Label", true, false):
@@ -580,12 +589,77 @@ func _apply_text_scale(drawn_height: float) -> void:
 	for i in _titles.size():
 		_apply_title(_titles[i], choices[i])
 	_target_value_font_size = BoardTextScale.px(_value_font_base, drawn_height)
+	_fit_totals()
+
+
+## Whether the board is drawn under the reference height, where text held at
+## the floor can outgrow its place.
+func _is_small() -> bool:
+	return text_scale() < BoardTextScale.AT_REFERENCE
+
+
+## The CP and Threat totals in full at the board's size
+## (hunterdurbin/godzilla-sim-issue-tracker#422). On a board under the
+## reference height text held at the floor can outgrow the CP and rage
+## boxes, which shrink with the board; there
+##   - a box grows sideways by what its rows lack, as far as the playmat's
+##     edge or Zone 8 (whose slot is drawn over it), and a value takes a
+##     smaller font than the floor only when that is still too narrow;
+##   - the rows stand clear of the zones beside them: down to the playmat's
+##     edge, then closer together (`_fit_rows`).
+## A box its rows fit stays as the scene has it.
+func _fit_totals() -> void:
+	if _cp_rows:
+		# Away from Zone 8; the rage box always grows to the right.
+		_cp_rows.grow_horizontal = Control.GROW_DIRECTION_BEGIN if is_mirrored else Control.GROW_DIRECTION_END
 	for label: Label in [cp_label, threat_label]:
 		if label:
-			# Under the reference, a value held at the floor can outgrow its
-			# row: clip rather than push the row wider (mobile always clips).
-			label.clip_text = GameSettings.use_mobile_layout or BoardTextScale.ratio(drawn_height) < BoardTextScale.AT_REFERENCE
-			_apply_autofit(label, AUTOFIT_MIN_FONT)
+			label.clip_text = GameSettings.use_mobile_layout or _is_small()
+			_apply_autofit(label)
+	if _cp_rows and _rage_rows and zone_slots[1] and zone_slots[6]:
+		_fit_rows(_cp_rows, zone_slots[6])
+		_fit_rows(_rage_rows, zone_slots[1])
+
+
+## The width `label` (the CP or Threat value) can take before its row passes
+## what its box can grow to (`_fit_totals`): the title and the gap beside it
+## come off.
+func _value_room(label: Label) -> float:
+	var row := label.get_parent() as HBoxContainer
+	var box := row.get_parent() as Control
+	var row_room := box.anchor_right
+	if box.grow_horizontal != Control.GROW_DIRECTION_BEGIN:
+		var zone_8 := zone_slots[7].anchor_left if zone_slots[7] else 1.0
+		row_room = (zone_8 if zone_8 > box.anchor_left else 1.0) - box.anchor_left
+	var title := row.get_child(0) as Control
+	return _lc_size.x * row_room - title.get_combined_minimum_size().x - row.get_theme_constant("separation")
+
+
+## `rows` (the CP or rage box) between `zone`, the nearest slot drawn over
+## them, and the playmat's outer edge.
+func _fit_rows(rows: VBoxContainer, zone: Slot) -> void:
+	var needed := 0.0
+	var count := 0
+	for row: Control in rows.get_children():
+		if row.visible:
+			needed += row.get_combined_minimum_size().y
+			count += 1
+	var gap := _rows_gap
+	var past_edge := 0.0
+	if _is_small() and count > 0:
+		var room := _lc_size.y * (rows.anchor_bottom - zone.anchor_bottom if is_mirrored \
+				else zone.anchor_top - rows.anchor_top)
+		var lacking := needed + _rows_gap * (count - 1) - room
+		# Half a line's descent may hang over the edge: digits have none.
+		var overhang := cp_label.get_theme_font("font").get_descent(BoardTextScale.FLOOR) / 2.0
+		past_edge = clampf(lacking, 0.0, _total_edge_room + overhang)
+		if count > 1 and lacking > past_edge:
+			gap -= ceili((lacking - past_edge) / (count - 1))
+	if rows.get_theme_constant("separation") != gap:
+		rows.add_theme_constant_override("separation", gap)
+	rows.offset_top = past_edge if is_mirrored else -past_edge
+	rows.offset_bottom = rows.offset_top
+	rows.grow_vertical = Control.GROW_DIRECTION_BEGIN if is_mirrored else Control.GROW_DIRECTION_END
 
 
 ## `label` as a board label of base size `base`, sized for the board's
@@ -634,7 +708,7 @@ func _title_choice(title: BoardTitle) -> BoardTextScale.Title:
 	var label := title.label
 	var area := title.area
 	var size_px := BoardTextScale.px(label.get_meta(_META_TEXT_BASE), _text_height)
-	var available := _lc_width * (area.anchor_right - area.anchor_left) + area.offset_right - area.offset_left
+	var available := _lc_size.x * (area.anchor_right - area.anchor_left) + area.offset_right - area.offset_left
 	if title.half:
 		var row := label.get_parent() as Control
 		available = (available - row.get_theme_constant("separation")) / 2.0
@@ -753,7 +827,7 @@ func _capture_text_bases() -> void:
 		_value_font_base = cp_label.get_theme_font_size("font_size")
 	for label: Label in [cp_label, threat_label]:
 		if label:
-			label.resized.connect(_apply_autofit.bind(label, AUTOFIT_MIN_FONT))
+			label.resized.connect(_apply_autofit.bind(label))
 
 
 func _setup_references() -> void:
@@ -769,6 +843,7 @@ func _setup_references() -> void:
 	_cp_rows = $LayoutContainer.find_child("CPDisplay", false, false) as VBoxContainer
 	if _cp_rows:
 		_cp_scene_alignment = _cp_rows.alignment
+		_rows_gap = _cp_rows.get_theme_constant("separation")
 	_board_bg = $BoardBg as TextureRect
 	if _board_bg:
 		_scene_board_bg = _board_bg.texture
@@ -2169,13 +2244,27 @@ func _draw_border(control: Control) -> void:
 
 # --- Formatting helpers ---
 
-func _set_label_autofit(label: Label, text: String, min_size: int = AUTOFIT_MIN_FONT) -> void:
+func _set_label_autofit(label: Label, text: String) -> void:
 	label.text = text
-	_apply_autofit(label, min_size)
+	_apply_autofit(label)
 
 
-func _apply_autofit(label: Label, min_size: int) -> void:
+## `label` (the CP or Threat value) at the largest font its row has room for,
+## from its size on this board down to the floor. On a small board the row is
+## first made wide enough for the floor, as far as the playmat's edge
+## (`_value_room`); only text wider than that goes under the floor.
+func _apply_autofit(label: Label) -> void:
 	var available := label.size.x
+	var min_size := AUTOFIT_MIN_FONT
+	var row_min := 0.0
+	if _is_small():
+		row_min = ceilf(BoardTextScale.text_width(label, AUTOFIT_MIN_FONT))
+		var room := floorf(_value_room(label))
+		if row_min > room:
+			row_min = maxf(room, 0.0)
+			min_size = 1
+	label.custom_minimum_size.x = row_min
+	available = maxf(available, row_min)
 	if available <= 0.0:
 		return
 	label.add_theme_font_size_override("font_size",

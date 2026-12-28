@@ -49,6 +49,7 @@ main() {
 		"AutoStepsTest|AUTO_STEPS_TEST_PASS|--verbose"
 		"BoardIntentTraceTest|BOARD_INTENT_TRACE_PASS|--quit-after 3000"
 		"BoardTargetsTest|BOARD_TARGETS_TEST_PASS|--quit-after 6000"
+		"BoardTotalsFitTest|BOARD_TOTALS_FIT_PASS|--quit-after 12000"
 		"ChoicePanelGeometryTest|CHOICE_GEOM_TEST_PASS|--quit-after 1800"
 		"DeckBuilderPadNavTest|DECK_BUILDER_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"ExtrasPadNavTest|EXTRAS_PAD_NAV_TEST_PASS|--quit-after 3000"
