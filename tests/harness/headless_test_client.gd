@@ -292,9 +292,7 @@ func _on_prompt(kind: String, args: Array) -> void:
 		"deck_search":
 			var matching: Array[Dictionary] = args[0]
 			var allow_skip: bool = args[3]
-			if args[4] != PlayerInput.SearchDecline.NONE and rng.randf() < 0.3:
-				sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify(PlayerInput.DECLINED_SEARCH))
-			elif matching.is_empty() or (allow_skip and rng.randf() < 0.2):
+			if matching.is_empty() or (allow_skip and rng.randf() < 0.2):
 				sync_node._rpc_deck_search_resolved.rpc_id(1, "{}")
 			else:
 				sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify({"id": matching[rng.randi() % matching.size()]["id"]}))

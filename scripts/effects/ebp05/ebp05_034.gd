@@ -1,9 +1,9 @@
 extends CardEffect
 
 ## EBP05-034: Destoroyah Aggregate Form - Battle Rank 4 (Blue)
-## When this card is <Destroy> by your opponent's effect, you may search your
-## deck for up to 1 card identical to this card, play it in any of zones
-## 1–5, then shuffle your deck.
+## When this card is <Destroy> by your opponent's effect, search your deck
+## for up to 1 card identical to this card, play it in any of zones 1–5,
+## then shuffle your deck.
 ##
 ## Tested: Yes
 ## Known issues: None
@@ -11,6 +11,8 @@ extends CardEffect
 ##   A replacement that moves it instead (not destroyed) does not trigger.
 ##   No copy left in the deck: nothing is played, but the deck is still
 ##   shuffled (Q799).
+##   The text has no "you may": you always search and shuffle, and may take
+##   no card.
 ## Rules: "Identical" = the same card (base id).
 ##   Official Q&A: Q798 "Q: If a valid card exists in the deck when searching,
 ##   can you choose not to find it? A: Yes, you may." Q799: with no valid
@@ -39,7 +41,7 @@ func on_destroy(ctx: EffectContext, _zone_idx: int) -> void:
 			zones.append(zone_idx)
 	# Q799: the search shuffles the deck even when no copy is left.
 	var found := await ctx.effect_handler.search_deck(
-		ctx.owner.player_id, is_copy, "STR_EFF_EBP05_034_SEARCH", true)
+		ctx.owner.player_id, is_copy, "STR_EFF_EBP05_034_SEARCH")
 	if found.is_empty():
 		return
 	if zones.is_empty():

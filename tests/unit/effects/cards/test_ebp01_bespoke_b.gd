@@ -106,7 +106,7 @@ func test_ebp01_048_main_phase_evolves_into_rank_7_biollante() -> void:
 
 	assert_str(str(state.players[0].get_zone_top_card(3).get("id"))).is_equal(str(target.get("id")))
 	assert_int(state.players[0].get_zone_stack(3).size()).is_equal(2)
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 # --- EBP01-049: Destoroyah Aggregate Form — main phase: Evolution6 ---
@@ -133,7 +133,7 @@ func test_ebp01_049_main_phase_evolves_into_rank_6_destoroyah() -> void:
 
 	assert_str(str(state.players[0].get_zone_top_card(1).get("id"))).is_equal(str(target.get("id")))
 	assert_int(state.players[0].get_zone_stack(1).size()).is_equal(2)
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 # --- EBP01-050: Mothra(larva)(1992) — main phase: Evolution7 <Mothra> ---
@@ -160,7 +160,7 @@ func test_ebp01_050_main_phase_evolves_into_rank_7_mothra() -> void:
 
 	assert_str(str(state.players[0].get_zone_top_card(2).get("id"))).is_equal(str(target.get("id")))
 	assert_int(state.players[0].get_zone_stack(2).size()).is_equal(2)
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 # --- EBP01-054: Destoroyah Flying Form — Evolution8 + enter-through-evolution
@@ -414,7 +414,7 @@ func test_ebp01_060_evolution_enter_replays_godzilla_vs_destoroyah_from_discard(
 	assert_bool(state.players[1].zone_has_cards(1)).is_false()
 	assert_bool(state.players[1].zone_has_cards(6)).is_true()
 	# Only name+type matched cards were offered.
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 func test_ebp01_060_requires_evolution_play_and_free_strategy_room() -> void:
@@ -500,7 +500,8 @@ func test_ebp01_063_enter_evolves_all_rank_4_evolution_cards_in_chosen_order() -
 	# Rank 6 evolution card: ineligible, untouched.
 	assert_int(p0.get_zone_stack(7).size()).is_equal(1)
 	# Order was only asked once (the final evolution auto-resolves).
-	assert_int(input.count_calls("choose_option")).is_equal(1)
+	assert_array(input.calls_of("choose_option").filter(func(ask: Dictionary) -> bool:
+			return ask["prompt"] == "STR_EFF_CHOOSE_EVOLVE_ZONE")).has_size(1)
 
 
 # --- EBP01-064: Godzilla vs. Megaguirus — choose: destroy 1 rank<=4 OR

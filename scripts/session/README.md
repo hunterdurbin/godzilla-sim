@@ -648,7 +648,7 @@ choice are not remote prompts.
 - An answer's JSON may hold any value: `_parse`, `_index`, `_distinct_indices`
   and `_is_id_list` read it without a script error, and what they can't read
   is refused, never taken as a skip. A list's length is checked before its
-  entries, and a warning never quotes the whole answer. A skip or a decline is
+  entries, and a warning never quotes the whole answer. A skip is
   legal only where the prompt offers one. A strategy target and a rank-up have
   none (5.15.1.2: the countered player chooses a monster card).
 - An action is taken only while the engine awaits one, and is checked with

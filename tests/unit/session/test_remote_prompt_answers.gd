@@ -49,16 +49,13 @@ var ROWS := {
 		"refused": [], # an answer without content
 	},
 	&"deck_search": {
-		"facts": {&"matching": [RED_A], &"all_cards": [RED_A, BLUE_A], &"prompt": "P", &"allow_skip": true,
-				&"decline": PlayerInput.SearchDecline.EVOLVE},
+		"facts": {&"matching": [RED_A], &"all_cards": [RED_A, BLUE_A], &"prompt": "P", &"allow_skip": true},
 		"legal": [
 			["resolve_deck_search", [{"id": RED_A, "name": "sent whole"}], {"id": RED_A}],
 			["resolve_deck_search", [{}], {}],
-			["resolve_deck_search", [PlayerInput.DECLINED_SEARCH], PlayerInput.DECLINED_SEARCH],
 		],
 		"refused": [[""], ["nope"], ["null"], ["[]"], ["5"], ["\"%s\"" % RED_A], ['{"id":"%s"}' % BLUE_A],
-				['{"id":["%s"]}' % RED_A], ['{"id":null}'], ['{"name":"x"}'], ['{"declined":false}'],
-				['{"declined":"true"}'], ['{"declined":1}'], ['{"declined":[]}']],
+				['{"id":["%s"]}' % RED_A], ['{"id":null}'], ['{"name":"x"}'], ['{"declined":true}']],
 	},
 	&"deck_arrange": {
 		"facts": {&"cards": [RED_A, RED_B], &"prompt": "P"},
@@ -134,7 +131,7 @@ var ROWS := {
 ## Prompts that offer no skip (or an exact count): kind -> [changed facts,
 ## the answers refused then].
 const NO_SKIP := {
-	&"deck_search": [{&"allow_skip": false, &"decline": PlayerInput.SearchDecline.NONE}, [["{}"], ['{"declined":true}']]],
+	&"deck_search": [{&"allow_skip": false}, [["{}"]]],
 	&"hand_card_selection": [{&"allow_skip": false}, [[-1]]],
 	&"zone_target": [{&"allow_skip": false}, [[-1]]],
 	&"zones_target": [{&"up_to": false}, [["[]"], ["[1]"]]],
@@ -170,8 +167,8 @@ class RecordingPort extends ClientBoard:
 	func show_confirmation(prompt: String, setting: String) -> void:
 		shown.append([&"confirmation", [prompt, setting]])
 
-	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: PlayerInput.SearchDecline) -> void:
-		shown.append([&"deck_search", [matching, all_cards, prompt, allow_skip, decline]])
+	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> void:
+		shown.append([&"deck_search", [matching, all_cards, prompt, allow_skip]])
 
 	func show_deck_arrange(cards: Array[Dictionary], prompt: String) -> void:
 		shown.append([&"deck_arrange", [cards, prompt]])

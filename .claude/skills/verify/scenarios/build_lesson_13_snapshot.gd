@@ -4,7 +4,7 @@ extends RefCounted
 ## assets/tutorial/lessons/13_evolution.json), through the F4 board editor
 ## with the shared builder (../lesson_board_builder.gd: the flow, the spec).
 ## The board starts at the beginning of P1's main phase (sub-phase 0), so
-## Mothra(larva)'s 【Evolution】 opens its deck search as the lesson loads.
+## Mothra(larva)'s 【Evolution】 asks to search the deck as the lesson loads.
 ## Run: .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/build_lesson_13_snapshot.gd
 
 ## Deck top → bottom: [id, copies] in card-id order.

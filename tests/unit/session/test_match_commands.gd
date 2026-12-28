@@ -198,17 +198,15 @@ func test_remote_sends_each_engine_choice_answer_to_the_host() -> void:
 	])
 
 
-## A skip and "don't evolve" name no card.
-func test_remote_sends_a_deck_search_skip_and_decline_as_they_are() -> void:
+## A skip names no card.
+func test_remote_sends_a_deck_search_skip_as_it_is() -> void:
 	var sync: RecordingSync = auto_free(RecordingSync.new())
 	var commands := RemoteMatchCommands.new(sync)
 
 	commands.resolve_deck_search(1, {})
-	commands.resolve_deck_search(1, PlayerInput.DECLINED_SEARCH)
 
 	assert_array(sync.sent).contains_exactly([
 		["_rpc_deck_search_resolved", "{}"],
-		["_rpc_deck_search_resolved", '{"declined":true}'],
 	])
 
 

@@ -119,11 +119,11 @@ func allows_answer(entry: Dictionary) -> bool:
 
 ## Two answers in the script-entry shape are the same: same choice and the
 ## same value / card / cards (order-free) / keep (in order) and discard
-## (order-free) / skip / decline. Numbers compare as ints (parsed data gives floats).
+## (order-free) / skip. Numbers compare as ints (parsed data gives floats).
 static func same_answer(a: Dictionary, b: Dictionary) -> bool:
 	if str(a.get("choice", "")) != str(b.get("choice", "")):
 		return false
-	for key: String in ["card", "skip", "decline", "keep"]:
+	for key: String in ["card", "skip", "keep"]:
 		if not same_value(a.get(key), b.get(key)):
 			return false
 	var unordered: Array[String] = ["cards", "discard"]
