@@ -132,7 +132,7 @@ func when_invading_copy_variant(_ctx: EffectContext, _from_zone: int, _to_zone: 
 	## on_when_invading reads its zones or ctx.metadata (the step's crush)
 	## returns what it reads. Read at the order prompt, after the step's
 	## crush outcome is stamped. The prompt shows it next to the copy, so
-	## return a short translated phrase (tr) naming that step.
+	## return a short prompt text (PromptText) naming that step.
 	return ""
 
 

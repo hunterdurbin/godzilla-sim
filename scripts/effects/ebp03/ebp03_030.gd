@@ -38,7 +38,7 @@ func on_enter(ctx: EffectContext) -> void:
 
 	var source := await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, occupied,
-		tr("STR_EFF_MOVE_BATTLE_OR_SKIP"), true)
+		"STR_EFF_MOVE_BATTLE_OR_SKIP", true)
 	if source < 0:
 		return
 
@@ -48,7 +48,7 @@ func on_enter(ctx: EffectContext) -> void:
 
 	var dest := await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, empty,
-		tr("STR_EFF_MOVE_DEST_ZONE"))
+		"STR_EFF_MOVE_DEST_ZONE")
 	if dest < 0:
 		return
 

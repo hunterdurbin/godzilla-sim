@@ -191,7 +191,7 @@ func _declines(card_id: String, player_id: int, prompt: String, allow_skip: bool
 
 
 func test_declines_only_the_cards_own_optional_prompt() -> void:
-	var own := tr("STR_EFF_EBP03_034_PROMPT")
+	var own := "STR_EFF_EBP03_034_PROMPT"
 	assert_bool(await _declines(JET_JAGUAR_034, 1, own, true)).is_true()
 	assert_bool(await _declines(JET_JAGUAR_034, 1, own, false)).is_false()
 	assert_bool(await _declines(JET_JAGUAR_034, 1, "another prompt", true)).is_false()
@@ -203,7 +203,7 @@ func test_declines_only_the_cards_own_optional_prompt() -> void:
 
 func test_declines_nothing_while_no_ability_resolves() -> void:
 	var bot := _bot_with(JET_JAGUAR_034, _open_opp(0))
-	assert_bool(bot.declines_hand_card(tr("STR_EFF_EBP03_034_PROMPT"), true)).is_false()
+	assert_bool(bot.declines_hand_card("STR_EFF_EBP03_034_PROMPT", true)).is_false()
 
 
 # --- A discard that pays off by itself ----------------------------------------

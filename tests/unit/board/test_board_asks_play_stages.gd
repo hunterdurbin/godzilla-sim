@@ -101,9 +101,6 @@ class FakeContext:
 	func show_prompt_row(text: String) -> void:
 		prompt_text = text
 
-	func translate(text: String) -> String:
-		return text
-
 	func disable_actions() -> void:
 		actions_disabled += 1
 
@@ -186,7 +183,7 @@ func test_a_begin_action_opens_the_card_pick_with_the_playable_cards() -> void:
 	assert_int(view.hand_pid).is_equal(0)
 	assert_array(view.offered).contains_exactly_in_any_order([3, 2]) # c0, c1 in fan order
 	assert_array(_ctx.lit_hand[0]).is_equal(view.offered)
-	assert_str(_ctx.prompt_text).is_equal("STR_GB_SELECT_BATTLE_TO_PLAY")
+	assert_str(_ctx.prompt_text).is_equal(Loc.t("STR_GB_SELECT_BATTLE_TO_PLAY"))
 	assert_bool(_ctx.cancel_enabled).is_true()
 	assert_int(_ctx.actions_disabled).is_equal(1)
 	assert_bool(view.can_skip or view.mandatory).is_false()
@@ -321,7 +318,7 @@ func test_the_zone_slot_pick_offers_the_rules_zones_the_policy_allows() -> void:
 	assert_array(view.offered).is_equal([0, 2])
 	assert_array(_ctx.lit_zones[0]).is_equal([0, 2])
 	assert_bool(view.takes_zone_slots and view.takes_strategy_slots).is_true()
-	assert_str(_ctx.prompt_text).is_equal("STR_GB_SELECT_ZONE")
+	assert_str(_ctx.prompt_text).is_equal(Loc.t("STR_GB_SELECT_ZONE"))
 
 
 func test_a_press_on_a_zone_plays_the_card_there_and_closes() -> void:
@@ -413,7 +410,7 @@ func test_a_begin_end_main_opens_the_confirmation_and_confirm_ends_main() -> voi
 	_ctx.submit(BoardIntent.begin_end_main(0, &"end_main_button"))
 
 	assert_bool(_asks.is_open(EndMainConfirmStage.KIND)).is_true()
-	assert_str(_ctx.prompt_text).is_equal("STR_GB_END_MAIN_QUESTION")
+	assert_str(_ctx.prompt_text).is_equal(Loc.t("STR_GB_END_MAIN_QUESTION"))
 	assert_bool(_ctx.confirm_enabled and _ctx.cancel_enabled).is_true()
 
 	assert_bool(_asks.confirm(&"confirm_button")).is_true()

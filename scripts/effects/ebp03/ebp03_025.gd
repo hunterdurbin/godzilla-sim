@@ -37,7 +37,7 @@ func on_enter(ctx: EffectContext) -> void:
 	var selected: Dictionary = await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool: return CardUtils.is_monster(card),
-		tr("STR_EFF_EBP03_025_PROMPT"))
+		"STR_EFF_EBP03_025_PROMPT")
 
 	if selected.is_empty():
 		return

@@ -766,7 +766,7 @@ func reveal_deck_top(player_id: int, count: int, title_key: String = "STR_EFF_RE
 	var revealed := take_deck_top(player_id, count)
 	if revealed.is_empty():
 		return revealed
-	await h.reveal_cards(player_id, revealed, tr(title_key))
+	await h.reveal_cards(player_id, revealed, title_key)
 	return revealed
 
 
@@ -870,7 +870,7 @@ func perform_evolution(player_id: int, zone_idx: int) -> bool:
 	var evo_trait: int = zone_card.get("evolution_trait", -1)
 	if evo_rank < 0 or evo_trait < 0:
 		return false
-	var search_prompt: String = tr("STR_EFF_SEARCH_EVOLVE_FMT") % evo_rank
+	var search_prompt: String = PromptText.of("STR_EFF_SEARCH_EVOLVE_FMT", [evo_rank])
 	if not enter_zone.can_enter(player_id, {}, zone_idx):
 		await _search_for_blocked_evolve(player_id, zone_idx)
 		return false
@@ -922,7 +922,7 @@ func _search_for_blocked_evolve(player_id: int, zone_idx: int) -> void:
 	## played); skip shuffles, "don't evolve" (Q124, perform_evolution) leaves
 	## the deck unshuffled.
 	await search_deck(player_id, func(_card: Dictionary) -> bool: return false,
-			tr("STR_EFF_EVOLVE_BLOCKED_FMT") % (zone_idx + 1), true,
+			PromptText.of("STR_EFF_EVOLVE_BLOCKED_FMT", [zone_idx + 1]), true,
 			PlayerInput.SearchDecline.EVOLVE_BLOCKED)
 
 
@@ -941,11 +941,11 @@ func evolve_zones_in_order(player_id: int, eligible_zones: Array[int]) -> void:
 			var facts: Array[Dictionary] = []
 			for ez in remaining:
 				var card := player.get_zone_top_card(ez)
-				options.append(tr("STR_EFF_ZONE_OPTION_FMT") % [ez + 1, card.get("name", "?")])
+				options.append(PromptText.of("STR_EFF_ZONE_OPTION_FMT", [ez + 1, PromptText.card(card)]))
 				option_card_ids.append(CardUtils.base_id(card))
 				facts.append({"evolves_zone": ez})
 			var chosen: int = await h.select_choice(
-				player_id, options, tr("STR_EFF_CHOOSE_EVOLVE_ZONE"), option_card_ids, -1, facts)
+				player_id, options, "STR_EFF_CHOOSE_EVOLVE_ZONE", option_card_ids, -1, facts)
 			zi = remaining.pop_at(chosen)
 		await perform_evolution(player_id, zi)
 
@@ -1001,7 +1001,7 @@ func create_tokens_in_zones(player: PlayerState, token_id: String, count: int, c
 	## Let the player select zones to place up to count tokens. Tokens can overload
 	## occupied zones; when placing multiple from one effect each must go to a different
 	## zone (rule 5.11.1.3). candidate_zones restricts the offered zones (e.g. adjacency);
-	## when empty, any legal zone is allowed. prompt_key is a tr() key formatted with
+	## when empty, any legal zone is allowed. prompt_key is a `STR_` key whose %d is
 	## the number of tokens still to place. Returns the number of tokens actually placed.
 	var token: Dictionary = {"id": token_id}
 	var place := func(z: int) -> bool: return create_token_in_zone(player, token_id, z)
@@ -1009,7 +1009,7 @@ func create_tokens_in_zones(player: PlayerState, token_id: String, count: int, c
 	var used_zones: Array[int] = []
 	for _i in range(count):
 		var zone_idx: int = await _prompt_zone_and_enter(player.player_id, token, candidate_zones,
-				used_zones, tr(prompt_key) % (count - placed), false, place)
+				used_zones, PromptText.of(prompt_key, [count - placed]), false, place)
 		if zone_idx < 0:
 			break
 		used_zones.append(zone_idx)
@@ -1054,7 +1054,7 @@ func play_battle_cards_in_zones(player: PlayerState, cards: Array[Dictionary], p
 			waiting = remaining
 		var avoid := _zones_to_avoid(pid, card, waiting, candidate_zones, used_zones)
 		var zone_idx: int = await _prompt_zone_and_enter(pid, card, candidate_zones, avoid,
-				tr("STR_EFF_PLAY_ZONES_FMT") % card.get("name", "card"), false, _enter_at(pid, card, source))
+				PromptText.of("STR_EFF_PLAY_ZONES_FMT", [PromptText.card(card)]), false, _enter_at(pid, card, source))
 		if zone_idx < 0:
 			# Not played; the caller decides its fate — unless a refused deck
 			# entry already put it back on the deck bottom (EnterZone).
@@ -1112,7 +1112,8 @@ func _prompt_zone_and_enter(player_id: int, card: Dictionary, candidate_zones: A
 	var open := _open_zones(player_id, card, candidate_zones, used_zones)
 	if open.is_empty():
 		return -1
-	prompt += " " + tr("STR_EFF_AVAILABLE_ZONES_FMT") % _format_zone_list(open)
+	prompt = PromptText.of("STR_EFF_WITH_ZONES_FMT", [
+			prompt, PromptText.of("STR_EFF_AVAILABLE_ZONES_FMT", [_format_zone_list(open)])])
 	_card_asking_zone = card
 	var zone_idx: int = await h.select_zone_target(
 		player_id, player_id, open, prompt, can_skip, CardUtils.base_id(card))
@@ -1230,7 +1231,7 @@ func play_from_discard(player_id: int, card_data: Dictionary, zone_idx: int = -1
 	if zone_idx >= 0:
 		return zone_idx if enter_at.call(zone_idx) else -1
 	var placed: int = await _prompt_zone_and_enter(player_id, card_data, [], [],
-			tr("STR_EFF_PLAY_FROM_DISCARD_ZONE_FMT") % card_data.get("name", "card"), false, enter_at)
+			PromptText.of("STR_EFF_PLAY_FROM_DISCARD_ZONE_FMT", [PromptText.card(card_data)]), false, enter_at)
 	if placed < 0:
 		enter_zone.return_unplayed(player_id, card_data)
 	return placed
@@ -1529,7 +1530,7 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 			for s: Array in remaining:
 				tops.append(s[0])
 			var picked: Dictionary = await select_from_cards(pid, tops, tops,
-					tr("STR_EFF_PLAY_STACK_PICK"), false)
+					"STR_EFF_PLAY_STACK_PICK", false)
 			for s: Array in remaining:
 				if not picked.is_empty() and s[0].get("id", "") == picked.get("id", ""):
 					stack = s
@@ -1551,7 +1552,7 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 			avoid = _zones_to_avoid(pid, top, waiting, [], used_zones)
 		var enter_at := func(z: int) -> bool: return enter_zone.enter_stack(pid, stack, z, strat_idx)
 		var zone_idx: int = await _prompt_zone_and_enter(pid, top, [], avoid,
-				tr("STR_EFF_PLAY_ZONES_FMT") % top.get("name", "card"), false, enter_at)
+				PromptText.of("STR_EFF_PLAY_ZONES_FMT", [PromptText.card(top)]), false, enter_at)
 		if zone_idx < 0:
 			banish_or_discard(player, stack)
 			# Settled as PILE traffic (ChangeFinish, ADR 0013): the line, then

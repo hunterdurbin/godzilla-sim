@@ -35,7 +35,7 @@ func on_enter(ctx: EffectContext) -> void:
 			if card.get("rank", 0) > 3:
 				return false
 			return card.has("evolution_rank"),
-		tr("STR_EFF_ESC01_002_PROMPT")
+		"STR_EFF_ESC01_002_PROMPT"
 	)
 	if selected.is_empty():
 		return

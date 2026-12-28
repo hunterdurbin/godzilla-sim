@@ -39,7 +39,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		func(card: Dictionary) -> bool:
 			return CardUtils.is_battle(card) and card.get("name", "") == "Chibi Godzilla" \
 				and ctx.effect_handler.can_card_be_played(ctx.owner.player_id, card),
-		tr("STR_EFF_EBP02_T04_DISCARD_PROMPT"),
+		"STR_EFF_EBP02_T04_DISCARD_PROMPT",
 		false)
 
 	if selected.is_empty():

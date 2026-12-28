@@ -1042,6 +1042,7 @@ STR_EFF_PLACE_DISCARD_FMT,Play %s from discard to a zone (or skip):,%sを捨て�
 STR_EFF_TOKEN_ZONE_FMT,Choose a zone for a token (%d remaining):,トークンを置くエリアを選ぶ (残り%d):
 STR_EFF_PLAY_ZONES_FMT,Play %s — choose a zone:,%sを置く — エリアを選ぶ:
 STR_EFF_PLAY_STACK_PICK,Choose the next stack to play,次に出現させるカードを選ぶ
+STR_EFF_WITH_ZONES_FMT,%s %s,%s %s
 STR_EFF_AVAILABLE_ZONES_FMT,(available: %s),（空き: %s）
 STR_EFF_SEARCH_EVOLVE_FMT,Search for a rank %d or lower battle card to evolve into:,進化先の等級%d以下の交戦カードを探す:
 STR_EFF_SEARCH_DECK_OR_SKIP,Search your deck for a card to add to your hand (or skip):,山札からカードを探して手札に加える (またはスキップ):
@@ -1259,6 +1260,8 @@ STR_EFF_EBP04_089_MILESTONE_15,Inherited Life: 15 rage cards — destroying all 
 STR_EFF_EBP04_089_MILESTONE_22,Inherited Life: 22 rage cards — opponent discards entire hand!,「受け継がれる命」: <怒り>カード22枚 — 相手は手札をすべて捨てる!
 STR_EFF_EBP04_089_MILESTONE_30,Inherited Life: 30 rage cards — you win the game!,「受け継がれる命」: <怒り>カード30枚 — あなたの勝利!
 STR_AH_CHOOSE_RANKUP_FMT,Choose a Rank %d monster to rank up to.,等級%dの怪獣を選んで等級アップ。
+STR_STEP_DRAW_FMT,Draw %d card(s),%d枚ドロー
+STR_STEP_NEXT_TURN,Next Turn,
 STR_AH_CHOOSE_COUNTER_OPPONENT,Choose your counter opponent from the most advanced opponents.,最も進んでいる対戦相手から撃退フェイズの相手を1人選ぶ。
 STR_AH_END_PHASE_DRAW_BLOCKED,End phase draw blocked by opponent's effect.,相手の効果でエンドフェイズのドローが妨げられました。
 STR_AH_INVADE1_BLOCKED,Invasion blocked: opponent prevents using Invade 1 cards as cost.,進攻不可: 相手が<足1>カードのコスト使用を阻止しています。

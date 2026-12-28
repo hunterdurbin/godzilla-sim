@@ -28,7 +28,7 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.owner.player_id,
 		func(card): return CardUtils.is_battle(card) \
 			and CardUtils.has_trait(card, CardEnums.CardTrait.MOTHRA),
-		tr("STR_EFF_EBP03_055_PROMPT")
+		"STR_EFF_EBP03_055_PROMPT"
 	)
 	if not selected.is_empty():
 		ctx.effect_handler.put_card_on_top_of_deck(ctx.owner.player_id, selected)

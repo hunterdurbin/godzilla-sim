@@ -41,7 +41,9 @@ strings.csv  (hand-edited)
   these rows are the **only** copy of a shipped lesson's step text, the
   `docs/tutorial/NN-*.md` script names the key and
   `scripts/tools/check_tutorial_step_keys.py` enforces it),
-  reference it via `tr()` / `Loc.t()`. Game-log events also need a token
+  reference it via `tr()` / `Loc.t()`; a prompt of the engine or a card passes
+  the key itself (`PromptText`, `scripts/localization/README.md`), its
+  placeholders `%s` / `%d` in the same order in both languages. Game-log events also need a token
   constructor in `scripts/replay/game_log.gd`.
 - **Adding/changing card text:** edit the card in its set file under
   `scripts/cards/sets/` (and the JP source file if applicable), then run

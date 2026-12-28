@@ -14,4 +14,4 @@ extends CardEffect
 
 func on_enter(ctx: EffectContext) -> void:
 	await ctx.effect_handler.arrange_deck_top(
-		ctx.owner.player_id, 1, tr("STR_EFF_DECK_LOOK_TOP"))
+		ctx.owner.player_id, 1, "STR_EFF_DECK_LOOK_TOP")

@@ -35,12 +35,11 @@ func can_intercept_strategy_discard(ctx: EffectContext) -> bool:
 func should_intercept_strategy_discard(ctx: EffectContext, discarded_card: Dictionary) -> bool:
 	# "May" — prompt the controller to place the strategy under this card or
 	# let it go to discard.
-	var card_name: String = ctx.card_data.get("name", "card")
-	var strategy_name: String = discarded_card.get("name", "card")
 	var chosen: int = await ctx.effect_handler.select_choice(
 		ctx.owner.player_id,
-		[tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
-		tr("STR_EFF_EBP02_012_PROMPT_FMT") % [strategy_name, card_name], [], -1, [],
+		["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"],
+		PromptText.of("STR_EFF_EBP02_012_PROMPT_FMT",
+			[PromptText.card(discarded_card), PromptText.card(ctx.card_data)]), [], -1, [],
 		[CardUtils.base_id(discarded_card), CardUtils.base_id(ctx.card_data)])
 	return chosen == 0
 

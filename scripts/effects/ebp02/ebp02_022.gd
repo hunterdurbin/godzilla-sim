@@ -38,4 +38,4 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 
 	await ctx.effect_handler.play_from_discard_or_skip(
 		ctx.owner.player_id, invasion_card,
-		tr("STR_EFF_PLACE_DISCARD_FMT") % invasion_card.get("name", "card"))
+		PromptText.of("STR_EFF_PLACE_DISCARD_FMT", [PromptText.card(invasion_card)]))

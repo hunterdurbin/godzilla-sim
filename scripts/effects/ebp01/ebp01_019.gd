@@ -32,14 +32,14 @@ func on_enter(ctx: EffectContext) -> void:
 				if not CardUtils.is_battle(card):
 					return false
 				return CardUtils.has_trait(card, CardEnums.CardTrait.KAMACURAS),
-			tr("STR_EFF_EBP01_019_SEARCH")
+			"STR_EFF_EBP01_019_SEARCH"
 		)
 		if selected.is_empty():
 			break
 
 		var target_zone: int = await ctx.effect_handler.select_zone_target(
 			ctx.owner.player_id, ctx.owner.player_id, valid_zones,
-			tr("STR_EFF_PLAY_SEARCHED_ZONE"), false, CardUtils.base_id(selected))
+			"STR_EFF_PLAY_SEARCHED_ZONE", false, CardUtils.base_id(selected))
 		if target_zone < 0:
 			break
 

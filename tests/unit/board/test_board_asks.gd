@@ -126,9 +126,6 @@ class FakeContext:
 	func light_strategy_slots(seat: int, slots: Array[int]) -> void:
 		lit_slots[seat] = slots.duplicate()
 
-	func translate(text: String) -> String:
-		return text
-
 	func disable_actions() -> void:
 		pass
 

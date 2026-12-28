@@ -26,4 +26,4 @@ const ON_BATTLE_CARD_PLAYED_ABILITIES := [
 	{"played_by_opponent": false, "subject_trait": CardEnums.CardTrait.GODZILLA},
 ]
 func on_battle_card_played(ctx: EffectContext, _zone_index: int, _played_from_deck: bool = false) -> void:
-	await ctx.effect_handler.arrange_deck_top(ctx.owner.player_id, 3, tr("STR_EFF_EBP05_024_PROMPT"))
+	await ctx.effect_handler.arrange_deck_top(ctx.owner.player_id, 3, "STR_EFF_EBP05_024_PROMPT")

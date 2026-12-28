@@ -239,7 +239,7 @@ func on_bug_report_pressed() -> void:
 func on_export_log_pressed() -> void:
 	SfxManager.play("ui_click")
 	var path := GameLogExport.export_log(_board.log_chat.log_tokens, _board.log_view.viewer_seat,
-			_board.translated_text)
+			PromptText.shown)
 	if path.is_empty():
 		_board.log_chat.append_local_entry("STR_LOG_EXPORT_FAILED")
 		return

@@ -149,7 +149,7 @@ func on_enter(ctx: EffectContext) -> void:
 	var count: int = mini(DESTROY_COUNT, zones.size())
 
 	var picked: Array[int] = await handler.select_zones_target(
-		pid, pid, zones, count, tr("STR_EFF_ESD05_005_DESTROY_PROMPT"), false, constraints)
+		pid, pid, zones, count, "STR_EFF_ESD05_005_DESTROY_PROMPT", false, constraints)
 	if not _is_legal_pick(picked, zones, count, constraints):
 		picked = _forced_pick(zones, count, constraints)  # Defensive
 
@@ -166,7 +166,7 @@ func _play_highest_from_discard(ctx: EffectContext) -> void:
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
 			return _can_play_back(card, top_rank, ctx.owner.player_id, ctx.effect_handler),
-		tr("STR_EFF_ESD05_005_PLAY_PROMPT"),
+		"STR_EFF_ESD05_005_PLAY_PROMPT",
 		false)
 	if found.is_empty():
 		return

@@ -22,7 +22,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
 			return CardUtils.is_strategy(card),
-		tr("STR_EFF_EBP02_001_PROMPT"),
+		"STR_EFF_EBP02_001_PROMPT",
 		true)
 
 	if not selected.is_empty():

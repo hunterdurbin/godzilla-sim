@@ -81,19 +81,19 @@ func clear(ctx: AskContext) -> void:
 	ctx.hide_choice_panel()
 
 
-## The prompt as shown: the cards it names in the UI's language.
+## The prompt as shown, in this player's language.
 func _shown_prompt() -> String:
-	var shown := _prompt
+	var shown := PromptText.shown(_prompt)
 	for card_id in _named_ids:
 		shown = CardNames.in_text(shown, card_id)
 	return shown
 
 
-## The options as shown: each one's card named in the UI's language.
+## The options as shown, in this player's language.
 func _shown_options() -> Array[String]:
 	var shown: Array[String] = []
 	for i in range(options.size()):
-		shown.append(CardNames.in_label(options[i], _card_ids[i] if i < _card_ids.size() else ""))
+		shown.append(CardNames.in_label(PromptText.shown(options[i]), _card_ids[i] if i < _card_ids.size() else ""))
 	return shown
 
 
