@@ -65,7 +65,9 @@ Head-to-head.
 1. `release_check.py` for that kind reports nothing but the version.
 2. Read the open reports in `hunterdurbin/godzilla-sim`: the game's Report Bug
    button opens them there, where no label is checked. A real problem gets a
-   tracker ticket, judged like any other.
+   tracker ticket, judged like any other. If the script says the last Nightly
+   Sim is red, read that too (`tests/sim/README.md` § Nightly sweep): changed
+   results are fine when intended, a crash or stall gets a ticket.
 3. Raise the version in a PR: `config/version` in `project.godot` and every
    version field in `export_presets.cfg`. Only the version keeps different
    builds from playing each other online.
@@ -77,3 +79,8 @@ Head-to-head.
 6. The user says go. Tag that commit, not whatever `main` is by then:
    `git tag v<version> <commit>`. Pushing the tag builds and publishes the
    release. To ship something merged later, go back to step 4.
+7. iPhone and iPad: the workflow builds no `.ipa`. Build it on a Mac with
+   `build_ios.sh` (`--unstable` for an unstable build), upload it to the GitHub
+   release, then run `gh workflow run update-sidestore-source.yml`. Without it
+   SideStore offers nothing new and those players can't join updated ones
+   online.

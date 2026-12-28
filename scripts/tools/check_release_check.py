@@ -27,6 +27,8 @@ PROJECT = 'config/name="x"\nconfig/version="0.2.0-unstable.1"\n'
 PRESETS = 'application/short_version="0.2.0-unstable.1"\nversion/name="0.2.0-unstable.1"\nversion/code=4\n'
 RELEASE = PROJECT.replace("unstable.1", "release"), PRESETS.replace("unstable.1", "release")
 
+GREEN = [{"conclusion": "success", "url": ""}]
+
 
 CASES = [
     ("only its own tickets hold back unstable",
@@ -83,10 +85,14 @@ CASES = [
          ("v0.1.11-release", False, "2026-03-01"), ("v0.1.12-unstable.16", False, "2026-10-17"),
          ("v0.1.13-release", True, "2026-12-01"), ("v0.1.10-unstable.9.testing", False, "2026-12-02"),
          ("sim-nightly", False, "2026-12-03"))]), ["v0.1.12-unstable.16", "v0.1.11-release"]),
-    ("two machines: stable always", len(rc.steps_by_hand("stable", "v1", False, [])), 2),
+    ("two machines: stable always", len(rc.steps_by_hand("stable", "v1", False, [], GREEN)), 2),
     ("two machines: unstable when online code changed",
-     [len(rc.steps_by_hand("unstable", "v1", changed, [])) for changed in (False, True)], [1, 2]),
-    ("player reports are listed", "#5, #6" in rc.steps_by_hand("unstable", "v1", False, [{"number": 5}, {"number": 6}])[0],
+     [len(rc.steps_by_hand("unstable", "v1", changed, [], GREEN)) for changed in (False, True)], [1, 2]),
+    ("a red nightly is listed",
+     ["Nightly" in rc.steps_by_hand("unstable", "v1", False, [], runs)[0]
+      for runs in (GREEN, [{"conclusion": "failure", "url": "u"}], [])], [False, True, True]),
+    ("the deck pick of the lobbies is online code", any("deck_builder" in p for p in rc.NOT_ONLINE), False),
+    ("player reports are listed", "#5, #6" in rc.steps_by_hand("unstable", "v1", False, [{"number": 5}, {"number": 6}], GREEN)[0],
      True),
 ]
 
