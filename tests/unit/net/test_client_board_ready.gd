@@ -272,3 +272,32 @@ func test_a_failed_reconnect_forgets_the_match() -> void:
 
 	assert_int(err).is_not_equal(OK)
 	assert_bool(_net._match_started).is_false()
+
+
+# --- Whether the opponent is there ---
+
+func test_a_hosts_opponent_is_there_once_their_board_is_ready() -> void:
+	_host(NetworkManager.Mode.ONLINE_HOST)
+	_net.start_lan_game()
+	assert_bool(_net.opponent_is_there()).is_false()
+
+	_ready_from(CLIENT)
+	assert_bool(_net.opponent_is_there()).is_true()
+
+	_net._on_peer_disconnected(CLIENT)
+	assert_bool(_net.opponent_is_there()).is_false()
+
+	_seat_client()
+	assert_bool(_net.opponent_is_there()).is_false()
+
+
+## A client, and a player on the dedicated server, go by the connection.
+@warning_ignore("unused_parameter")
+func test_any_other_players_opponent_is_there_while_connected(mode: NetworkManager.Mode, test_parameters := [
+		[NetworkManager.Mode.CLIENT], [NetworkManager.Mode.ONLINE_CLIENT], [NetworkManager.Mode.ONLINE]]) -> void:
+	_client(mode)
+	_net._match_started = true
+	assert_bool(_net.opponent_is_there()).is_true()
+
+	_net.opponent_connected = false
+	assert_bool(_net.opponent_is_there()).is_false()

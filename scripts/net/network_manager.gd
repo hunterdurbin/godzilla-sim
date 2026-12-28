@@ -517,6 +517,14 @@ func other_player_is_gone() -> bool:
 	return _match_started and not opponent_connected
 
 
+## The opponent can take this board's messages: accept a rematch, receive the
+## replays. On a LAN or relay host their board must be ready: a connected peer
+## may be loading, or someone else in a public room's lobby. Everyone else goes
+## by the connection.
+func opponent_is_there() -> bool:
+	return opponent_connected and not awaits_client_board()
+
+
 # --- Online (dedicated server) ---
 
 ## Connect the control-plane bridge to the dedicated server. The server
