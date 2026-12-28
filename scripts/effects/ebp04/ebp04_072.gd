@@ -32,6 +32,6 @@ func on_battle_card_played(ctx: EffectContext, _zone_index: int, _played_from_de
 	var found := await ctx.effect_handler.search_deck(
 		ctx.owner.player_id,
 		func(_card): return true,
-		tr("STR_EFF_SEARCH_DECK_OR_SKIP"))
+		"STR_EFF_SEARCH_DECK_OR_SKIP")
 	if not found.is_empty():
 		ctx.effect_handler.add_card_to_hand(ctx.owner.player_id, found)

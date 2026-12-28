@@ -32,6 +32,6 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
 			return CardUtils.has_color(card, CardEnums.CardColor.GREEN),
-		tr("STR_EFF_EBP04_061_PROMPT"))
+		"STR_EFF_EBP04_061_PROMPT")
 	if not found.is_empty():
 		ctx.effect_handler.discard_cards(ctx.owner.player_id, [found])

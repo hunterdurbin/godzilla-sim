@@ -43,7 +43,7 @@ var count: int = 0
 ## "Up to": a multi-pick ask answers with any number of picks up to `count`
 ## (none declines).
 var up_to: bool = false
-## An option ask (the choice): its options' texts, untranslated, in the
+## An option ask (the choice): its options' prompt texts, in the
 ## engine's order (`offered` holds the indices of those pressable now).
 ## Empty for every other ask.
 var options: Array[String] = []

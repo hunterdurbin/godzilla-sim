@@ -23,7 +23,7 @@ func on_enter(ctx: EffectContext) -> void:
 	var selected := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
 		func(c: Dictionary) -> bool: return CardUtils.is_strategy(c) and CardUtils.is_base(c),
-		tr("STR_EFF_EBP03_021_PROMPT"),
+		"STR_EFF_EBP03_021_PROMPT",
 		false  # mandatory: no optional wording
 	)
 	if not selected.is_empty():

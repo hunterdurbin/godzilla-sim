@@ -54,7 +54,7 @@ func on_enter(ctx: EffectContext) -> void:
 		func(card): return CardUtils.is_strategy(card) \
 			and CardUtils.has_color(card, CardEnums.CardColor.BLUE) \
 			and CardUtils.rank_at_most(card, 6),
-		tr("STR_EFF_EBP03_012_PROMPT"),
+		"STR_EFF_EBP03_012_PROMPT",
 		true
 	)
 	if selected.is_empty():

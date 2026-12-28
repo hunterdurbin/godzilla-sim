@@ -25,7 +25,7 @@ const ON_DISCARD_FROM_HAND_ABILITIES := [{"caused_by_opponent": true}]
 func on_discard_from_hand(ctx: EffectContext) -> void:
 	await ctx.effect_handler.play_from_discard_or_skip(
 		ctx.owner.player_id, ctx.card_data,
-		tr("STR_EFF_PLACE_DISCARD_FMT") % ctx.card_data.get("name", "card"))
+		PromptText.of("STR_EFF_PLACE_DISCARD_FMT", [PromptText.card(ctx.card_data)]))
 
 
 func get_counter_power_modifier(ctx: EffectContext) -> int:

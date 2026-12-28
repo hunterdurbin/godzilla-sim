@@ -31,13 +31,13 @@ func on_enter(ctx: EffectContext) -> void:
 	# Q333: mandatory — the prompts cannot be declined.
 	var source: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.opponent.player_id, targetable,
-		tr("STR_EFF_MOVE_OPP_SAME_COLUMN"))
+		"STR_EFF_MOVE_OPP_SAME_COLUMN")
 	if source < 0:
 		return
 
 	var dest: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.opponent.player_id, empty,
-		tr("STR_EFF_MOVE_UNOCCUPIED"))
+		"STR_EFF_MOVE_UNOCCUPIED")
 	if dest < 0:
 		return
 

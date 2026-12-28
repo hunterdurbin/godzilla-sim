@@ -26,7 +26,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 			if not CardUtils.is_battle(card):
 				return false
 			return CardUtils.has_any_trait(card, [CardEnums.CardTrait.WEAPON, CardEnums.CardTrait.MECH]),
-		tr("STR_EFF_EBP03_070_SEARCH")
+		"STR_EFF_EBP03_070_SEARCH"
 	)
 	if not found.is_empty():
 		ctx.effect_handler.reveal([found])

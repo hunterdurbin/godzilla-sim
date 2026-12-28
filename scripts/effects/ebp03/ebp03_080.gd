@@ -42,7 +42,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 			if not CardUtils.has_trait(card, CardEnums.CardTrait.GODZILLA):
 				return false
 			return ctx.effect_handler.can_card_be_played(ctx.owner.player_id, card),
-		tr("STR_EFF_EBP03_080_PROMPT"),
+		"STR_EFF_EBP03_080_PROMPT",
 		true
 	)
 	if selected.is_empty():
@@ -51,7 +51,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var valid_zones: Array[int] = ctx.effect_handler.legal_play_zones(ctx.owner.player_id, selected)
 	var dest := await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, valid_zones,
-		tr("STR_EFF_PLAY_BATTLE_ZONE"), false, CardUtils.base_id(selected))
+		"STR_EFF_PLAY_BATTLE_ZONE", false, CardUtils.base_id(selected))
 	if dest < 0:
 		return
 

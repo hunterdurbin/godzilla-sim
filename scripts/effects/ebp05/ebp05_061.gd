@@ -38,7 +38,7 @@ func on_enter(ctx: EffectContext) -> void:
 		return
 	var chosen: Dictionary = await ctx.effect_handler.select_from_cards(
 		ctx.owner.player_id, eligible, ctx.owner.discard_pile.duplicate(),
-		tr("STR_EFF_EBP05_061_PROMPT"), false)
+		"STR_EFF_EBP05_061_PROMPT", false)
 	if chosen.is_empty():
 		chosen = eligible[0]
 	await ctx.effect_handler.play_from_discard(ctx.owner.player_id, chosen)

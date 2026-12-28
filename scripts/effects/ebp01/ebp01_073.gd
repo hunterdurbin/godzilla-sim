@@ -57,7 +57,7 @@ func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zo
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
 			return CardUtils.is_monster(card),
-		tr("STR_EFF_EBP01_073_PROMPT")
+		"STR_EFF_EBP01_073_PROMPT"
 	)
 	if selected.is_empty():
 		return

@@ -28,7 +28,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if count <= 0:
 		return
 	await ctx.effect_handler.reveal_deck_top_add_to_hand(
-		ctx.owner.player_id, count, _is_red_godzilla_monster, tr("STR_EFF_ESD03_004_SELECT"))
+		ctx.owner.player_id, count, _is_red_godzilla_monster, "STR_EFF_ESD03_004_SELECT")
 
 
 func _is_red_godzilla_monster(card: Dictionary) -> bool:

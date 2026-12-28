@@ -39,7 +39,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var card := await ctx.effect_handler.take_hand_card(
 		ctx.owner.player_id,
 		CardUtils.is_battle,
-		tr("STR_EFF_ESD04_001_PROMPT"),
+		"STR_EFF_ESD04_001_PROMPT",
 		true)
 	if card.is_empty():
 		return

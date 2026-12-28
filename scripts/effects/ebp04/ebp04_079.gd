@@ -33,7 +33,7 @@ func on_enter(ctx: EffectContext) -> void:
 	# overload occupied zones, but no zone is reused within this effect. If zones
 	# run out before cards do, the leftover cards stay unplayed.
 	var unplayed: Array[Dictionary] = await ctx.effect_handler.play_battle_cards_in_zones(
-		ctx.owner, final_wars_cards, tr("STR_EFF_EBP04_079_PICK"))
+		ctx.owner, final_wars_cards, "STR_EFF_EBP04_079_PICK")
 
 	# Discard everything that wasn't played — the non-matching cards plus any Final
 	# Wars cards that couldn't be placed — together, after the battle cards are played.

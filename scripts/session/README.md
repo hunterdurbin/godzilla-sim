@@ -609,6 +609,10 @@ choice are not remote prompts.
   just before a gallery prompt. The caller flushes the state broadcast first.
 - `resend(peer_id)` sends the same messages again to the returning client
   (`resync_client`); a prompt opened while its player was away goes out then.
+- **Language.** Prompts, options and reveal titles cross the wire as prompt
+  texts (GLOSSARY; `PromptText`, `scripts/localization/README.md`): keys and
+  values, never a sentence. The asks, EffectUIRouter's `show_*` and the
+  advance confirmation put them into the language of the player who reads them.
 - `clear()` once it is answered, the match ended (dedicated server) or the
   session reset. `is_open()`, `kind()`, `seat()` and `describe()` read it.
 - `answer(kind, from_seat, args)` takes what an answer RPC brought

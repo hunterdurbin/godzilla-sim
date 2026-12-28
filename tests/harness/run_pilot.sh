@@ -13,6 +13,9 @@
 #          nodraw — simulates a window that stops drawing: each pilot's
 #          first board screenshot has its drawn-frame signal withheld; both must
 #          still PASS, each logging `shot skipped: window not drawing`.
+# PILOT_LANGS=<creator>,<joiner> (each en or ja): the pilots play in these
+#   languages, and one FAILs when a prompt it was shown reads in another
+#   (hunterdurbin/godzilla-sim-issue-tracker#403).
 # Port: $PORT if set, else the first free one from 12091 (retried if a
 # concurrent run takes it first). Only the processes this run starts are
 # killed (tests/harness/lib.sh).
@@ -62,10 +65,10 @@ main() {
 
   # Both pilots give the focus back to the app in front now (tests/headful_launch.sh).
   export HEADFUL_RESTORE_APP="$(tests/headful_launch.sh --frontmost)"
-  tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_creator" > "$LOGDIR/a.log" 2>&1 &
+  tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" ${PILOT_LANGS:+--lang="${PILOT_LANGS%,*}"} --shots="$LOGDIR/shots_creator" > "$LOGDIR/a.log" 2>&1 &
   harness_track $!
   sleep 3
-  tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_joiner" > "$LOGDIR/b.log" 2>&1 &
+  tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" ${PILOT_LANGS:+--lang="${PILOT_LANGS#*,}"} --shots="$LOGDIR/shots_joiner" > "$LOGDIR/b.log" 2>&1 &
   harness_track $!
 
   WAIT_LOGS=()

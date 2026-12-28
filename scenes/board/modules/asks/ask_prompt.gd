@@ -29,7 +29,7 @@ func _init(prompt_text: String, source_id: String = "", placed_id: String = "") 
 ## previews only on the first call.
 func render(ctx: AskContext, status: String = "") -> void:
 	ctx.disable_actions()
-	var row := CardNames.in_text(ctx.translate(_text), _placed_id)
+	var row := CardNames.in_text(PromptText.shown(_text), _placed_id)
 	if status.is_empty():
 		ctx.show_prompt_row(row)
 	else:
