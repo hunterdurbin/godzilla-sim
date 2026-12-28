@@ -18,6 +18,7 @@ const GAME_BOARD_SCENE := "res://scenes/board/GameBoard.tscn"
 const POOL_RESULT_CAP := 60
 const POOL_COLUMNS := 3
 const SCROLLBAR_RESERVE := 14.0
+const EFFECT_OPEN := "An effect prompt is in flight — resolve it first."
 
 var _editor: BoardEditor
 var _board: GameBoard
@@ -603,7 +604,7 @@ func intercept_board_click(kind: String, pid: int, index: int) -> bool:
 	if _placing.is_empty():
 		return false
 	if not _edits_allowed():
-		_set_status("An effect prompt is in flight — resolve it first.")
+		_set_status(EFFECT_OPEN)
 		return true
 	var options := placement_options(_placing.get("card_type", -1), kind)
 	if options.is_empty():
@@ -898,7 +899,7 @@ func _commit_ok() -> bool:
 	if _editor == null:
 		return false
 	if not _edits_allowed():
-		_set_status("An effect prompt is in flight — resolve it first.")
+		_set_status(EFFECT_OPEN)
 		return false
 	return true
 
@@ -938,16 +939,13 @@ func _do_bot_refresh() -> void:
 # Snapshots
 # ------------------------------------------------------------------
 
+## The match as an editor snapshot; {} with a status line while a save would
+## lose part of it (GameSession.save_data).
 func _serialize_current() -> Dictionary:
-	var mode_str: String = "solo"
-	match NetworkManager.mode:
-		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
-		NetworkManager.Mode.LESSON: mode_str = GameSerializer.MODE_LESSON
-	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _table.has_kind(TableView.SeatKind.BOT) else ""
-	var d_names := DecklistManager.get_player_deck_names(_session.game_state.seat_count())
-	var data := GameSerializer.serialize_game_state(
-			_session.game_state, _session.first_player_id, mode_str,
-			diff_str, d_names, randi(), _session.turn_manager.session_config, _table.viewer())
+	var data := _session.save_data()
+	if data.is_empty():
+		_set_status(EFFECT_OPEN)
+		return {}
 	data["editor_snapshot"] = true
 	return data
 
@@ -955,7 +953,10 @@ func _serialize_current() -> Dictionary:
 func _on_save_pressed() -> void:
 	if _board == null or _session.turn_manager == null:
 		return
-	var path := GameSerializer.save_game_to_file(_serialize_current())
+	var data := _serialize_current()
+	if data.is_empty():
+		return
+	var path := GameSerializer.save_game_to_file(data)
 	_set_status("Saved snapshot: %s" % path.get_file() if not path.is_empty() else "Save failed.")
 
 
@@ -979,9 +980,11 @@ func _on_save_lesson_pressed() -> void:
 	seed_spin.tooltip_text = "Seeds every shuffle after the load; Restart repeats them"
 	vbox.add_child(_labeled("Game seed", seed_spin))
 	dialog.confirmed.connect(func() -> void:
+		var current := _serialize_current()
+		if current.is_empty():
+			return
 		var data := BoardEditor.lesson_snapshot(
-				BoardEditor.patch_snapshot(_serialize_current(), flow_patch.call()),
-				int(seed_spin.value))
+				BoardEditor.patch_snapshot(current, flow_patch.call()), int(seed_spin.value))
 		var path := GameSerializer.save_game_to_file(data)
 		_set_status("Saved lesson snapshot: %s" % path.get_file() if not path.is_empty() else "Save failed."))
 	_free_when_hidden(dialog)
@@ -1037,7 +1040,9 @@ func _on_turn_pressed() -> void:
 	dialog.add_child(vbox)
 	var flow_patch: Callable = _add_flow_controls(vbox)
 	dialog.confirmed.connect(func() -> void:
-		_play_snapshot(BoardEditor.patch_snapshot(_serialize_current(), flow_patch.call())))
+		var current := _serialize_current()
+		if not current.is_empty():
+			_play_snapshot(BoardEditor.patch_snapshot(current, flow_patch.call())))
 	_free_when_hidden(dialog)
 	add_child(dialog)
 	dialog.popup_centered(Vector2i(340, 260))

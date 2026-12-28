@@ -53,6 +53,9 @@ var session_config: SessionConfig
 var first_player_id: int = 0
 var is_game_over: bool = false
 var flow_state: FlowState = FlowState.IDLE
+## The loop waits at a phase step whose work is still to come
+## (_await_confirmation, _await_step), so a load can start it: can_save.
+var _at_phase_step: bool = false
 ## Instance ids of the hand cards whose opponent's lock (_note_strategy_locks)
 ## or rank raise ("raise:<id>", _note_hand_rank_raises) was noted this main
 ## phase: one note per card per phase.
@@ -155,8 +158,9 @@ func resume_game() -> void:
 	## Boundary snapshots are captured at sub-phase ENTRY, before the step
 	## runs — resume executes the saved sub-phase's step and everything after,
 	## then flows naturally into later phases/turns.
-	## Saves taken mid-sub-phase re-run that sub-phase from its entry, so
-	## partially resolved effects may re-apply. "Until end of turn"
+	## Saves taken mid-sub-phase (none are made since can_save, but old ones
+	## load) re-run that sub-phase from its entry, so partially resolved
+	## effects may re-apply. "Until end of turn"
 	## modifiers ride on the saved cards (GameSerializer.per_copy_state_to_dict).
 	var from_sub: int = game_state.current_sub_phase
 	flow_state = FlowState.ADVANCING_PHASES
@@ -252,16 +256,39 @@ func execute_action(action: CardEnums.ActionType, params: Dictionary) -> int:
 	return rules_engine.check_win_condition(game_state)
 
 
+## Whether a save taken now holds the whole match. False while a card effect,
+## or the action or phase step around it, is unfinished: the open effect and a
+## card it holds are in no saved area
+## (hunterdurbin/godzilla-sim-issue-tracker#411). So too during the counter's
+## rank-up and the counter opponent's choice, at a pause after a step's work
+## (a load would run it again: the counter twice), and before the first turn
+## (a load would not ask who goes first). True while the turn player may act,
+## at a phase confirmation before its step, and once the match has ended,
+## unless it ended with an effect still waiting. The one home of that
+## question: GameSession.save_data and the Save Game button ask it.
+func can_save() -> bool:
+	if player_input == null:
+		return false # torn down
+	if _at_phase_step:
+		return true
+	return flow_state in [FlowState.AWAITING_ACTION, FlowState.GAME_OVER] \
+			and not player_input.has_open_decision()
+
+
 # --- Internal phase machine ---
 
-func _await_confirmation(prompt: String, setting: String) -> bool:
+func _await_confirmation(prompt: String, setting: String, step_done: bool = false) -> bool:
 	## A phase step's pause (PlayerInput.confirm_step). False when the match
 	## is over once it returns: teardown can resume it (LessonPlayerInput
 	## releases its holds so no coroutine is left suspended), and a caller
-	## that runs a step after it then returns at once.
+	## that runs a step after it then returns at once. `step_done`: the pause
+	## follows the sub-phase's work, which a save taken now would run again
+	## (resume_game starts a sub-phase from its entry; can_save).
+	_at_phase_step = not step_done
 	# Not redundant: SignalPlayerInput's confirm_step override is a coroutine.
 	@warning_ignore("redundant_await")
 	await player_input.confirm_step(game_state.current_player_id, prompt, setting)
+	_at_phase_step = false
 	return not is_game_over
 
 
@@ -269,9 +296,11 @@ func _await_step(step: StringName) -> bool:
 	## A phase step that asks nothing (PlayerInput.step_reached): a lesson
 	## may hold the engine here. False when the match is over once it
 	## returns, as _await_confirmation.
+	_at_phase_step = true
 	# Not redundant: LessonPlayerInput's step_reached override is a coroutine.
 	@warning_ignore("redundant_await")
 	await player_input.step_reached(game_state.current_player_id, step)
+	_at_phase_step = false
 	return not is_game_over
 
 
@@ -332,7 +361,7 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 	# pool with that phase's start abilities. END's resolve before 7.5.5.
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.START)
 	phase_ended.emit(CardEnums.GamePhase.START)
-	await _await_confirmation("Main Phase", "auto_phase_advance")
+	await _await_confirmation("Main Phase", "auto_phase_advance", true)
 	_begin_main_phase()
 
 
@@ -494,7 +523,7 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 	# The counter phase ends: the isolation with it (AT-5.4.2).
 	game_state.counter_opponent_id = -1
 	phase_ended.emit(CardEnums.GamePhase.COUNTER)
-	await _await_confirmation("End Phase", "auto_phase_advance")
+	await _await_confirmation("End Phase", "auto_phase_advance", true)
 	_begin_end_phase()
 
 
@@ -595,7 +624,7 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 	turn_ended.emit(game_state.current_player_id)
 
 	# Switch turns
-	await _await_confirmation("Next Turn", "auto_phase_advance")
+	await _await_confirmation("Next Turn", "auto_phase_advance", true)
 	# Turns go clockwise (AT-4.2.2, AT-5.2; hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
 	_begin_turn(game_state.next_player(game_state.current_player_id))
 
