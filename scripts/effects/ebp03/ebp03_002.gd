@@ -47,7 +47,7 @@ func _try_discard_for_rage(ctx: EffectContext, rage_gain: int) -> void:
 	var selected := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,
 		func(card): return CardUtils.is_battle(card) and CardUtils.rank_at_least(card, 5),
-		tr("STR_EFF_EBP03_002_PROMPT_FMT") % rage_gain,
+		PromptText.of("STR_EFF_EBP03_002_PROMPT_FMT", [rage_gain]),
 		true
 	)
 	if not selected.is_empty():

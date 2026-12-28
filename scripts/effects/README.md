@@ -120,6 +120,11 @@ ends it. A card script keeps no state of its own — one effect instance
 serves every copy for both players
 (`scripts/tools/check_card_lasting_state.py`: no script-level `var`, no
 card-dict turn stamp; its `ALLOWED` names the exceptions).
+**A prompt is a key, not a sentence**: a script passes `"STR_EFF_…"`, or
+`PromptText.of("STR_EFF_…_FMT", [n, PromptText.card(card)])` when it holds
+values, for every prompt, option and reveal title, and compares prompts with
+keys (`get_bot_choice`); the reader's screen translates
+(`scripts/localization/README.md`, `scripts/tools/check_prompt_texts.py`).
 **An effect is mandatory unless its text says otherwise** (Q333 "Q: Is this
 effect mandatory? A: Yes."). A prompt offers a skip (`allow_skip`, `up_to`,
 a `min_count` of 0) only when the card says "may" / "up to" (JA てよい /

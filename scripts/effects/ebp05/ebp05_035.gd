@@ -39,7 +39,7 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, e
 func get_bot_choice(owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, effect_handler: EffectHandler = null) -> int:
 	# Yes / No: spend the cards under it only when the decrease would lower
 	# the opponent's Rage — not prevented, not held at a floor.
-	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_035_CONFIRM"):
+	if options.size() != 2 or prompt != "STR_EFF_EBP05_035_CONFIRM":
 		return -1
 	return 0 if opponent_rage_reducible_now(owner, opponent, effect_handler) else 1
 
@@ -49,7 +49,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if zone_idx < 0:
 		return
 	var maser: Dictionary = await ctx.effect_handler.take_hand_card(
-		ctx.owner.player_id, _is_freezing_maser, tr("STR_EFF_EBP05_035_PLACE"), true)
+		ctx.owner.player_id, _is_freezing_maser, "STR_EFF_EBP05_035_PLACE", true)
 	if not maser.is_empty():
 		ctx.effect_handler.place_card_under_zone(ctx.owner, maser, zone_idx)
 
@@ -60,8 +60,8 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if zone_idx < 0 or ctx.effect_handler.get_cards_under_top(ctx.owner, zone_idx).is_empty():
 		return
 	var choice: int = await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, [tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
-		tr("STR_EFF_EBP05_035_CONFIRM"))
+		ctx.owner.player_id, ["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"],
+		"STR_EFF_EBP05_035_CONFIRM")
 	if choice != 0:
 		return
 	if ctx.effect_handler.send_cards_under_top_to_discard(ctx.owner, zone_idx).is_empty():

@@ -34,6 +34,13 @@ MALICIOUS=1 ./tests/harness/run_harness.sh 1 <godot>
 # HEADFUL listen server, no dedicated server: a real GameBoard HOSTS
 # (Mode.HOST) and a real client GameBoard joins it, R rematches (default 2):
 ./tests/harness/run_listen.sh 2 <godot>
+
+# Two languages, either headful runner (creator / host first): each pilot
+# FAILs when a prompt it was shown is not in its own language, and logs every
+# prompt text it read ("prompt reads", "prompt NOT IN ja"):
+PILOT_LANGS=en,ja ./tests/harness/run_listen.sh 0 <godot>
+PILOT_LANGS=ja,en ./tests/harness/run_pilot.sh 0 <godot>
+
 # One match in which the client's process dies (LEAVER=host: the host's):
 ./tests/harness/run_listen.sh 0 <godot> drop
 # A client whose board loads late, or a match over a relay

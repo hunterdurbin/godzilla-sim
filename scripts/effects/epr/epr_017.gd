@@ -29,7 +29,7 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
 			return CardUtils.has_trait(card, CardEnums.CardTrait.GODZILLA_THE_RIDE),
-		tr("STR_EFF_EPR_017_PROMPT"),
+		"STR_EFF_EPR_017_PROMPT",
 		false)
 
 	if selected.is_empty():

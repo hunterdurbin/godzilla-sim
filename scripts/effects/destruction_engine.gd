@@ -434,23 +434,21 @@ func _pick_zone_refs(player_id: int, valid: Dictionary, count: int, prompt: Stri
 
 
 
-func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budget: int, prompt_fmt: String = "", filter: Callable = Callable()) -> Array[Dictionary]:
+func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budget: int, prompt_key: String = "STR_EFF_DESTROY_RANK_BUDGET_FMT", filter: Callable = Callable()) -> Array[Dictionary]:
 	## "<Destroy> any number of battle cards whose total ranks add up to
 	## `budget` or less" (EBP04-024, ESD05-002). One multi-select prompt: the
 	## player toggles cards on/off (each costs its effective field rank) and
 	## confirms; the UI/bot/MP host keep the selected total within `budget`
 	## (ZoneSelectConstraints). Confirming nothing declines. The confirmed
 	## cards are destroyed together in one destroy_zones batch — a single
-	## <Destroy> action (revenge etc. deferred per 10.4.3). `prompt_fmt` takes
-	## the budget as its single %d (defaults to the shared rank-budget prompt);
+	## <Destroy> action (revenge etc. deferred per 10.4.3). `prompt_key` is
+	## a `STR_` key whose single %d is the budget;
 	## `filter` (card_data) -> bool narrows the eligible cards further. A card
 	## that cannot be destroyed is eligible too (_destroy_target_prompt_open,
 	## Q804) and,
 	## chosen, takes its rank from the budget: the total is of the cards
 	## chosen, and choosing it destroys nothing.
 	## Returns the destroyed cards ([] when none).
-	if prompt_fmt.is_empty():
-		prompt_fmt = tr("STR_EFF_DESTROY_RANK_BUDGET_FMT")
 	var eligible: Array[int] = []
 	var weights: Dictionary = {}
 	for i in range(8):
@@ -469,7 +467,7 @@ func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budge
 
 	var constraints := ZoneSelectConstraints.rank_budget(weights, budget)
 	var chosen: Array[int] = await _select_target_zones(
-		player_id, target.player_id, eligible, eligible.size(), prompt_fmt % budget, true, constraints)
+		player_id, target.player_id, eligible, eligible.size(), PromptText.of(prompt_key, [budget]), true, constraints)
 
 	# Defensive re-validation (the UI/RPC layer validates too): membership,
 	# dedupe, and the budget — an over-budget answer destroys nothing.

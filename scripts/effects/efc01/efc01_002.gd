@@ -39,7 +39,7 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
 			return CardUtils.is_monster(card),
-		tr("STR_EFF_EFC01_002_PROMPT"))
+		"STR_EFF_EFC01_002_PROMPT")
 
 	if not selected.is_empty():
 		ctx.effect_handler.return_discard_to_hand(ctx.owner.player_id, selected)

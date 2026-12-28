@@ -44,7 +44,7 @@ func on_enter(ctx: EffectContext) -> void:
 
 		var chosen: int = await ctx.effect_handler.select_zone_target(
 			ctx.owner.player_id, ctx.opponent.player_id, valid_zones,
-			tr("STR_EFF_EBP04_087_PROMPT"), true)
+			"STR_EFF_EBP04_087_PROMPT", true)
 		if chosen < 0:
 			break
 

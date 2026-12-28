@@ -26,7 +26,7 @@ func on_enter(ctx: EffectContext) -> void:
 		# Choose first card to swap
 		var first: int = await ctx.effect_handler.select_zone_target(
 			ctx.owner.player_id, ctx.owner.player_id, occupied,
-			tr("STR_EFF_SWAP_FIRST"), true)
+			"STR_EFF_SWAP_FIRST", true)
 		if first >= 0:
 			var second_choices: Array[int] = []
 			for zi in occupied:
@@ -35,7 +35,7 @@ func on_enter(ctx: EffectContext) -> void:
 			if not second_choices.is_empty():
 				var second: int = await ctx.effect_handler.select_zone_target(
 					ctx.owner.player_id, ctx.owner.player_id, second_choices,
-					tr("STR_EFF_SWAP_SECOND"), true)
+					"STR_EFF_SWAP_SECOND", true)
 				if second >= 0:
 					ctx.effect_handler.swap_zones(ctx.owner, first, second)
 

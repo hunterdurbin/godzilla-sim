@@ -370,6 +370,13 @@ It stays open until the seat gives a legal answer, and is sent again when that
 player reconnects.
 _Avoid_: Pending interaction, remote request
 
+**Prompt text**:
+What the engine writes for a player to read: a prompt, a choice's options, a
+reveal's title, a phase step's button. It names the string and the values in
+it, a card by its number, in no language; the screen that shows it puts it
+into its own player's language.
+_Avoid_: Message, translated prompt
+
 **Declining a rematch**:
 Leaving the room once the match is over. There is no other way to refuse: a
 player who declines does not return to that room, so no rematch follows.

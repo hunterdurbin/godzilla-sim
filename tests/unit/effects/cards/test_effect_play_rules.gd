@@ -260,7 +260,7 @@ func _run_blocked_evolve(blocker: String, answer: Dictionary) -> Dictionary:
 		assert_int(searches[0]["decline"]).override_failure_message(blocker) \
 			.is_equal(PlayerInput.SearchDecline.EVOLVE_BLOCKED)
 		assert_str(searches[0]["prompt"]).is_equal(
-				tr("STR_EFF_EVOLVE_BLOCKED_FMT") % (zone + 1))
+				PromptText.of("STR_EFF_EVOLVE_BLOCKED_FMT", [zone + 1]))
 	assert_array(p0.zones[zone]).contains_exactly([built["base"]])
 	assert_array(p0.main_deck).contains_exactly_in_any_order([filler, target])
 	return {"s": s, "shuffles": shuffles[0]}

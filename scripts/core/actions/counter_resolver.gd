@@ -165,7 +165,7 @@ func _rank_up_monster(state: GameState, opponent: PlayerState, winner_player_id:
 		return
 
 	# Request player selection via the input layer (UI/RPC/bot or test script)
-	var prompt := tr("STR_AH_CHOOSE_RANKUP_FMT") % next_rank
+	var prompt := PromptText.of("STR_AH_CHOOSE_RANKUP_FMT", [next_rank])
 	var monsters: Array[Dictionary] = []
 	monsters.assign(opponent.monster_deck)
 	# Not redundant: SignalPlayerInput's override is a coroutine.

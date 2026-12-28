@@ -42,4 +42,4 @@ func on_enter(ctx: EffectContext) -> void:
 	await ctx.effect_handler.destroy_zone_targets(
 		ctx.owner.player_id, ctx.opponent,
 		func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) <= 6,
-		strategy_count, tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 6)
+		strategy_count, PromptText.of("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT", [6]))

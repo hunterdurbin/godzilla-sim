@@ -53,8 +53,8 @@ func _connect_nav() -> void:
 		nav.nav_state_changed.connect(_refresh_select_hint)
 
 
-## Shows the panel for `options` under the header `prompt` (as the engine
-## sent them), in place of an open one: `card_ids` each option's card (""
+## Shows the panel for `options` under the header `prompt` (as the
+## player reads them), in place of an open one: `card_ids` each option's card (""
 ## for none), `source_refs` each option's board location (card_location_ref
 ## dict, {} for none). The action button rows hide so only the options
 ## show; the prompt row stays the caller's (the header is in the panel).
@@ -174,7 +174,7 @@ func _build(prompt: String, options: Array[String]) -> void:
 
 	var header := Label.new()
 	header.name = "ChoiceHeader"
-	header.text = _board.translated_text(prompt)
+	header.text = prompt
 	header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	header.add_theme_font_size_override("font_size", 15)
 	header.add_theme_color_override("font_color", Color(1.0, 1.0, 0.5))
@@ -199,7 +199,7 @@ func _build(prompt: String, options: Array[String]) -> void:
 
 	for i in range(options.size()):
 		var btn := Button.new()
-		btn.text = _board.translated_text(options[i])
+		btn.text = options[i]
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.custom_minimum_size.x = 340
 		btn.custom_minimum_size.y = 60 if mobile else 0

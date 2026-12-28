@@ -508,8 +508,8 @@ func _rankup_score(monster: Dictionary, player: PlayerState, opponent: PlayerSta
 func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 	## The index of the option the bot takes. Decided by the resolving card's
 	## own answer, else by what the options do (EffectHandler.
-	## choice_option_facts) and the game state. The option texts are
-	## translated: they are only handed to the card's hint.
+	## choice_option_facts) and the game state. The option texts
+	## (PromptText) are only handed to the card's hint.
 	var player := _bot.game_state.players[_bot.bot_player_id]
 	var opponent := _bot.primary_opponent()
 

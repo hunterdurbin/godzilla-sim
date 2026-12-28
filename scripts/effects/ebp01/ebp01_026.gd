@@ -29,7 +29,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		func(card: Dictionary) -> bool:
 			return CardUtils.has_trait(card, CardEnums.CardTrait.GIGAN) \
 				and CardUtils.has_trait(card, CardEnums.CardTrait.FEST),
-		tr("STR_EFF_EBP01_026_PROMPT")
+		"STR_EFF_EBP01_026_PROMPT"
 	)
 
 	if not selected.is_empty():

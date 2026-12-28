@@ -38,7 +38,7 @@ func get_bot_choice(owner: PlayerState, _opponent: PlayerState, card: Dictionary
 	# Yes / No: mill only while it can still pay — nothing underneath yet
 	# (a second card adds no counter power) and a <Step 2> card left in the
 	# deck (own deck contents are fair knowledge; their order is not).
-	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_025_CONFIRM"):
+	if options.size() != 2 or prompt != "STR_EFF_EBP05_025_CONFIRM":
 		return -1
 	for i in range(8):
 		if owner.get_zone_top_card(i).get("id", "") == card.get("id", "") \
@@ -59,8 +59,8 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if ctx.owner.main_deck.is_empty():
 		return
 	var choice: int = await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, [tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
-		tr("STR_EFF_EBP05_025_CONFIRM"))
+		ctx.owner.player_id, ["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"],
+		"STR_EFF_EBP05_025_CONFIRM")
 	if choice != 0:
 		return
 	var sent: Dictionary = await ctx.mill_one()

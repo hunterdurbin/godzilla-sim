@@ -44,7 +44,7 @@ func bot_wants_invasion(owner: PlayerState, opponent: PlayerState) -> bool:
 
 func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, _effect_handler: EffectHandler = null) -> int:
 	# Yes / No: pay the Rage only for an advance worth arming the trigger for.
-	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_001_CONFIRM"):
+	if options.size() != 2 or prompt != "STR_EFF_EBP05_001_CONFIRM":
 		return -1
 	return 0 if _bot_wants_advance(opponent) else 1
 
@@ -67,8 +67,8 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if not ctx.has_rage():
 		return
 	var choice: int = await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, [tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
-		tr("STR_EFF_EBP05_001_CONFIRM"))
+		ctx.owner.player_id, ["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"],
+		"STR_EFF_EBP05_001_CONFIRM")
 	if choice != 0:
 		return
 	if ctx.effect_handler.reduce_rage(ctx.owner.player_id, 1) < 1:

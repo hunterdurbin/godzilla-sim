@@ -25,7 +25,7 @@ func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effec
 func on_enter(ctx: EffectContext) -> void:
 	# Q799: the search shuffles the deck even when nothing matches.
 	var selected := await ctx.effect_handler.search_deck(
-		ctx.owner.player_id, _is_king_ghidorah, tr("STR_EFF_EBP05_014_PROMPT"), false)
+		ctx.owner.player_id, _is_king_ghidorah, "STR_EFF_EBP05_014_PROMPT", false)
 	if selected.is_empty():
 		return
 	var sent: Array[Dictionary] = [selected]

@@ -492,9 +492,8 @@ func _resolve_discard_play(player_id: int, card_data: Dictionary, is_optional: b
 	## the "when played" watchers: one play meets their condition once
 	## (10.6.2), so nothing is reported here.
 	if is_optional:
-		var card_name: String = card_data.get("name", "Unknown")
 		await mover.play_from_discard_or_skip(
-			player_id, card_data, tr("STR_EFF_PLACE_DISCARD_FMT") % card_name)
+			player_id, card_data, PromptText.of("STR_EFF_PLACE_DISCARD_FMT", [PromptText.card(card_data)]))
 	else:
 		await mover.play_from_discard(player_id, card_data)
 

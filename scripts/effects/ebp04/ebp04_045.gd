@@ -37,7 +37,7 @@ func apply_play_cost(ctx: EffectContext, _zone_index: int) -> bool:
 	var selected := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,
 		_is_non_blue_battle,
-		tr("STR_EFF_EBP04_045_PROMPT"),
+		"STR_EFF_EBP04_045_PROMPT",
 		true)
 	return not selected.is_empty()
 

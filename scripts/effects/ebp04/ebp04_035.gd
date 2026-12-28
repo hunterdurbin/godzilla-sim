@@ -41,8 +41,8 @@ func on_enter(ctx: EffectContext) -> void:
 		zone_labels.append(str(zone_idx + 1))
 	var chosen: int = await ctx.effect_handler.choose_up_to_count(
 		ctx.owner.player_id, max_count,
-		tr("STR_EFF_EBP04_035_OPTION_FMT"),
-		tr("STR_EFF_EBP04_035_PROMPT_FMT") % ", ".join(zone_labels))
+		"STR_EFF_EBP04_035_OPTION_FMT",
+		PromptText.of("STR_EFF_EBP04_035_PROMPT_FMT", [", ".join(zone_labels)]))
 	if chosen == 0:
 		return
 

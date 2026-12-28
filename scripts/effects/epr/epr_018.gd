@@ -29,7 +29,7 @@ func on_enter(ctx: EffectContext) -> void:
 	var discarded: Dictionary = await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,
 		func(_card: Dictionary) -> bool: return true,
-		tr("STR_EFF_EPR_018_DISCARD"))
+		"STR_EFF_EPR_018_DISCARD")
 	if discarded.is_empty():
 		return
 
@@ -43,7 +43,7 @@ func on_enter(ctx: EffectContext) -> void:
 				CardEnums.CardTrait.WEAPON,
 				CardEnums.CardTrait.GODZILLA_THE_RIDE,
 			]),
-		tr("STR_EFF_EPR_018_SEARCH"))
+		"STR_EFF_EPR_018_SEARCH")
 	if not found.is_empty():
 		ctx.effect_handler.reveal([found])
 		ctx.effect_handler.add_card_to_hand(ctx.owner.player_id, found)

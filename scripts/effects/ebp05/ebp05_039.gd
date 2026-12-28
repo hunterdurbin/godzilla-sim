@@ -42,6 +42,6 @@ func on_enter(ctx: EffectContext) -> void:
 			await ctx.effect_handler.destroy_strategy_zone(ctx.opponent, strat_idx)
 		return
 	var chosen: int = await ctx.effect_handler.select_strategy_target(
-		ctx.owner.player_id, ctx.opponent.player_id, occupied, tr("STR_EFF_DESTROY_OPP_STRATEGY"))
+		ctx.owner.player_id, ctx.opponent.player_id, occupied, "STR_EFF_DESTROY_OPP_STRATEGY")
 	if chosen >= 0:
 		await ctx.effect_handler.destroy_strategy_zone(ctx.opponent, chosen)

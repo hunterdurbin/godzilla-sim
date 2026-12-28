@@ -35,7 +35,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 
 	var chosen: Dictionary = await ctx.effect_handler.select_from_cards(
 		ctx.owner.player_id, valid, revealed,
-		tr("STR_EFF_EBP03_007_SELECT"), false)
+		"STR_EFF_EBP03_007_SELECT", false)
 
 	# Add chosen to hand, discard rest
 	var rest: Array[Dictionary] = []

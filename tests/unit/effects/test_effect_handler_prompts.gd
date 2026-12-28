@@ -181,7 +181,7 @@ func test_choose_up_to_count_publishes_each_count() -> void:
 	var input := _FactsInput.new()
 	var handler := _make_handler(States.make_state(), input)
 	input.handler = handler
-	await handler.choose_up_to_count(0, 2, "take %d", "choose")
+	await handler.choose_up_to_count(0, 2, "STR_EFF_DESTROY_OPP_RANK_LOWER_FMT", "choose")
 	assert_array(input.seen).is_equal([{"count": 2}, {"count": 1}, {"count": 0}])
 	input.handler = null
 
@@ -265,14 +265,14 @@ func test_destroy_zones_within_rank_budget_is_one_multi_select_with_budget() -> 
 	var handler := _make_handler(state, input)
 
 	var destroyed: Array[Dictionary] = await handler.destroy_zones_within_rank_budget(
-		0, state.players[1], 5, "budget %d")
+		0, state.players[1], 5, "STR_EFF_DESTROY_OPP_RANK_LOWER_FMT")
 
 	assert_int(input.calls.size()).is_equal(1)
 	var prompt_call: Dictionary = input.calls[0]
 	assert_str(prompt_call["kind"]).is_equal("select_zones")
 	assert_array(prompt_call["valid"]).contains_exactly([0, 1, 2])  # rank 6 never fits
 	assert_bool(prompt_call["up_to"]).is_true()
-	assert_str(str(prompt_call["prompt"])).is_equal("budget 5")
+	assert_str(str(prompt_call["prompt"])).is_equal("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT[5]")
 	assert_dict(prompt_call["constraints"]).is_equal({"weights": {0: 3, 1: 2, 2: 4}, "budget": 5})
 	assert_int(destroyed.size()).is_equal(2)
 	assert_array(state.players[1].get_battle_card_zone_indices()).contains_exactly([2, 3])

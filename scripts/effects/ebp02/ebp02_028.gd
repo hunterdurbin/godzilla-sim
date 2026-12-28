@@ -44,4 +44,4 @@ func on_enter(ctx: EffectContext) -> void:
 	# Play as many as possible (max 3) from discard into adjacent zones, each in a
 	# different zone per rule 5.11.1.3.
 	await ctx.effect_handler.play_battle_cards_in_zones(
-		ctx.owner, matching, tr("STR_EFF_EBP02_028_SELECT"), adjacent, true, 3)
+		ctx.owner, matching, "STR_EFF_EBP02_028_SELECT", adjacent, true, 3)

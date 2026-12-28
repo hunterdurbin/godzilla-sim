@@ -3,7 +3,7 @@ r"""Nothing outside GameBoard reads a private GameBoard member through the board
 
 A module reaches another module through GameBoard's public module fields
 (`asks`, `look`, `action_offers`, ...), the board's own public members
-(`action_pending`, `translated_text`, ...), the session
+(`action_pending`, `board_for`, ...), the session
 (`BoardModule.find_session`) or the board's MultiplayerSync
 (`BoardModule.find_multiplayer_sync`), never through a private GameBoard
 member (hunterdurbin/godzilla-sim-issue-tracker#280;
@@ -84,9 +84,9 @@ def self_test():
         "\t_board._action_pending = false": ["_board._action_pending"],
         "\tif _board._awaiting_confirmation:": ["_board._awaiting_confirmation"],
         "\t_board._update_tracker_collapse()": ["_board._update_tracker_collapse"],
-        "\tvar f := _board._resolve_translated_text": ["_board._resolve_translated_text"],
+        "\tvar f := _board._resolve_board": ["_board._resolve_board"],
         "\t_board._sync.send_to_peers(_board._sync._rpc_x)": ["_board._sync", "_board._sync"],
-        "\tboard._resolve_translated_text": ["board._resolve_translated_text"],
+        "\tboard._resolve_board": ["board._resolve_board"],
         # A cast, a line continuation, a member named by string.
         "\t(_board as GameBoard)._sync.flush_broadcast()": ["_board._sync"],
         "\tvar s = (board as GameBoard)._leave_dialog": ["board._leave_dialog"],

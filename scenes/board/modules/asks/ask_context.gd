@@ -221,11 +221,6 @@ func clear_previews() -> void:
 	_board.card_previews.clear_row()
 
 
-## An engine prompt's text as shown: a `STR_` key translated, else as is.
-func translate(text: String) -> String:
-	return _board.translated_text(text)
-
-
 ## Locks every action button while the ask is open.
 func disable_actions() -> void:
 	_board.action_offers.disable_action_buttons()

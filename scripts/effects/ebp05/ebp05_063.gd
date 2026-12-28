@@ -39,4 +39,4 @@ func on_enter(ctx: EffectContext) -> void:
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
 		func(card: Dictionary) -> bool: return ctx.field_rank(card, opp_id) == lowest,
-		tr("STR_EFF_EBP05_063_PROMPT"))
+		"STR_EFF_EBP05_063_PROMPT")

@@ -28,7 +28,8 @@ func on_enter(ctx: EffectContext) -> void:
 
 	if not to_stack.is_empty():
 		ctx.effect_handler.place_cards_under_monster(ctx.owner.player_id, to_stack)
-		await ctx.effect_handler.reveal_cards(ctx.owner.player_id, to_stack, tr("STR_EFF_EBP02_046_TITLE_FMT") % my_name)
+		await ctx.effect_handler.reveal_cards(ctx.owner.player_id, to_stack,
+			PromptText.of("STR_EFF_EBP02_046_TITLE_FMT", [PromptText.card(ctx.card_data)]))
 
 
 func get_threat_level_modifier(ctx: EffectContext) -> int:

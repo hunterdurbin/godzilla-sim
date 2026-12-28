@@ -51,7 +51,7 @@ func on_enter(ctx: EffectContext) -> void:
 
 	var chosen: Array[Dictionary] = await ctx.effect_handler.select_cards_from_pool(
 		ctx.owner.player_id, valid, revealed,
-		tr("STR_EFF_EBP03_011_SELECT"), 0, 2)
+		"STR_EFF_EBP03_011_SELECT", 0, 2)
 
 	var chosen_ids: Array[String] = []
 	for card in chosen:

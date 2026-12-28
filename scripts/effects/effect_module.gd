@@ -112,7 +112,7 @@ func resolve_opponent(ctx: EffectContext) -> void:
 	var candidates: Array[int] = []
 	for player in pool:
 		candidates.append(player.player_id)
-	var chosen := await choose_opponent(ctx.owner.player_id, candidates, tr("STR_EFF_CHOOSE_OPPONENT"),
+	var chosen := await choose_opponent(ctx.owner.player_id, candidates, "STR_EFF_CHOOSE_OPPONENT",
 			PlayerInput.OpponentChoice.PLAYER)
 	if chosen >= 0:
 		ctx.opponent = game_state.players[chosen]

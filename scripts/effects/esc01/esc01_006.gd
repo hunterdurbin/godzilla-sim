@@ -28,11 +28,11 @@ func on_enter(ctx: EffectContext) -> void:
 		return
 
 	var options: Array[String] = [
-		tr("STR_EFF_ESC01_006_CHOICE_A"),
-		tr("STR_EFF_ESC01_006_CHOICE_B"),
+		"STR_EFF_ESC01_006_CHOICE_A",
+		"STR_EFF_ESC01_006_CHOICE_B",
 	]
 	var chosen: int = await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_EFFECT"))
+		ctx.owner.player_id, options, "STR_EFF_CHOOSE_EFFECT")
 	if chosen != 0:
 		return
 

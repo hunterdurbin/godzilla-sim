@@ -82,9 +82,6 @@ class StubBoard extends Control:
 	func set_action_buttons_visible(vis: bool) -> void:
 		action_buttons_shown = vis
 
-	func translated_text(text: String) -> String:
-		return "<%s>" % text
-
 
 var _board: StubBoard
 var _panel: ChoicePanel
@@ -134,8 +131,8 @@ func _pending() -> String:
 func test_opening_hides_the_action_buttons_and_dims_the_log() -> void:
 	_open()
 	assert_bool(_shown().is_visible_in_tree()).is_true()
-	assert_array(_buttons().map(func(b: Button) -> String: return b.text)).is_equal(["<one>", "<two>"])
-	assert_str((_shown().get_node("ChoiceInner/ChoiceHeader") as Label).text).is_equal("<Pick>")
+	assert_array(_buttons().map(func(b: Button) -> String: return b.text)).is_equal(["one", "two"])
+	assert_str((_shown().get_node("ChoiceInner/ChoiceHeader") as Label).text).is_equal("Pick")
 	assert_bool(_board.action_buttons_shown).is_false()
 	assert_bool(_board.log_chat.dimmed).is_true()
 
