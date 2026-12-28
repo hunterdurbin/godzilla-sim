@@ -37,8 +37,10 @@ extends RefCounted
 ##     reserves its eid when the resolution starts but is emitted only just
 ##     before its first child entry — or, when the resolution emitted none,
 ##     when it ends, marked `declined` (a prompt inside it was skipped:
-##     a refused "may", note_declined) or `no_effect` (row 4). An Evolve
-##     that is not allowed marks its card's entry `blocked` (note_blocked).
+##     a refused "may", note_declined) or `no_effect` (row 4; also when an
+##     optional pick from hidden cards took none,
+##     CardMover._note_pick_declined). An Evolve that is not allowed marks its
+##     card's entry `blocked` (note_blocked).
 ##     The log stays append-only and every client sees the final token.
 ##   - rule actions take the scope of the resolution that just finished
 ##     (row 5): CheckTiming reopens it with push / pop around them.
@@ -415,7 +417,10 @@ func close_resolution(eid: int, drop_if_empty: bool = false) -> void:
 
 func note_declined() -> void:
 	## A player declined an optional prompt ("may": No, skip, none chosen)
-	## inside the innermost resolution. The prompt primitives call it.
+	## inside the innermost resolution. The prompt primitives call it; for a
+	## pick from a set of cards, CardMover._note_pick_declined decides (taking
+	## none of the cards in a hidden area is not noted,
+	## hunterdurbin/godzilla-sim-issue-tracker#436).
 	if not _frames.is_empty() and not _frames[-1].resolution_entry.is_empty():
 		_frames[-1].declined = true
 

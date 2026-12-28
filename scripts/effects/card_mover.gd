@@ -240,10 +240,9 @@ func reveal(cards: Array[Dictionary]) -> void:
 	for card in cards:
 		if h.log_scope.is_public(card):
 			continue
-		var id := str(card.get("id", ""))
 		if places.is_empty():
 			places = LogPlace.index_all(game_state.players)
-		var at: Dictionary = places.get(id, _taken_from.get(id, {}))
+		var at := _place_of(card, places)
 		if not LogPlace.is_hidden_area(at):
 			continue
 		var bucket: Array = []
@@ -266,6 +265,28 @@ func _from_public_area(cards: Array[Dictionary]) -> void:
 	## `cards` just left a public area (the discard pile, under a zone card):
 	## both players know them, so the line that moves them on names them.
 	h.log_scope.note_public(cards)
+
+
+func _place_of(card: Dictionary, places: Dictionary[String, Dictionary]) -> Dictionary:
+	## Where `card` is, of `places` (LogPlace.index_all), or the area a
+	## primitive took it out of; {} when neither is known.
+	var id := str(card.get("id", ""))
+	return places.get(id, _taken_from.get(id, {}))
+
+
+func _note_pick_declined(pool: Array[Dictionary]) -> void:
+	## An optional pick from the cards `pool` took none, though one could be
+	## picked. Among cards both players see it is a decline
+	## (CauseScope.note_declined). Among cards in a hidden area that no effect
+	## revealed (a deck search, a hand) nothing is noted: the ability reads
+	## "(no effect)", as when none could be picked, because a log line never
+	## depends on hidden cards (CODING_STANDARDS.md § Game log;
+	## hunterdurbin/godzilla-sim-issue-tracker#436).
+	var places := LogPlace.index_all(game_state.players)
+	for card in pool:
+		if not h.log_scope.is_public(card) and LogPlace.is_hidden_area(_place_of(card, places)):
+			return
+	h.log_scope.note_declined()
 
 
 func _consume_hidden(card: Dictionary) -> bool:
@@ -393,7 +414,7 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 			allow_skip or matching.is_empty())
 	_unhighlight_active_effect()
 	if allow_skip and selected.is_empty() and not matching.is_empty():
-		h.log_scope.note_declined()
+		_note_pick_declined(player.main_deck)
 
 	if not selected.is_empty():
 		# Look up the original card from the deck (the resolved selection may have come
@@ -599,7 +620,7 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	var result: Array[Dictionary] = await input.select_cards(player_id, matching, all_cards, prompt, min_count, max_count)
 	_unhighlight_active_effect()
 	if min_count == 0 and result.is_empty() and not matching.is_empty():
-		h.log_scope.note_declined()
+		_note_pick_declined(all_cards)
 	return _take_picks(matching.duplicate(), result)
 
 
@@ -659,7 +680,7 @@ func choose_discard_card(player_id: int, filter: Callable, prompt: String, allow
 	var selected: Dictionary = await input.search_cards(player_id, matching, player.discard_pile.duplicate(), prompt, effective_skip)
 	_unhighlight_active_effect()
 	if allow_skip and selected.is_empty() and not matching.is_empty():
-		h.log_scope.note_declined()
+		_note_pick_declined(player.discard_pile)
 
 	if selected.is_empty():
 		return {}
@@ -735,7 +756,7 @@ func _pick_hand_index(player_id: int, filter: Callable, prompt: String, allow_sk
 	var chosen_index: int = await input.select_hand_card(player_id, valid_indices, prompt, allow_skip)
 	_unhighlight_active_effect()
 	if allow_skip and chosen_index < 0:
-		h.log_scope.note_declined()
+		_note_pick_declined(player.hand)
 
 	if chosen_index < 0 or chosen_index >= player.hand.size():
 		return -1
@@ -759,7 +780,7 @@ func select_from_cards(player_id: int, options: Array[Dictionary], all_visible: 
 	var selected: Dictionary = await input.search_cards(player_id, options, all_visible, prompt, allow_skip or options.is_empty())
 	_unhighlight_active_effect()
 	if allow_skip and selected.is_empty() and not options.is_empty():
-		h.log_scope.note_declined()
+		_note_pick_declined(all_visible)
 	# Re-map the resolved selection back to the caller's own dict. In
 	# multiplayer the client's pick round-trips through JSON, which converts
 	# enums/ints to floats — the returned dict would no longer == the
