@@ -5,6 +5,7 @@
 #                                    [--pair "deckA|deckB"]... [--pairs-file <file>]...
 #                                    [--bots "P1[:P2],..."] [--tier smoke|fast|full|auto]
 #                                    [--pairs auto] [--cover <id,...>]... [--jobs N] [--no-cache]
+#                                    [--stream] [--evidence <file>]
 #   defaults: main 50 HARD HARD @tests/sim/decks/esd01_starter.deck
 #             @tests/sim/decks/esd02_starter.deck 424242 (committed copies of
 #             the "ESD01 Starter" / "ESD02 Starter" decklists; tests/sim/README.md)
@@ -52,6 +53,14 @@
 #   matchup's pairs print in input order once all have finished.
 #   --no-cache replays every base game instead of reading or writing the
 #   base cache (below).
+#   --stream (the Nightly Sim) prints "STARTED <matchup>, pair i/N: A | B"
+#   when a pair starts and the pair's report block, under
+#   "=== <matchup>, pair i/N ===", as soon as that pair finishes, instead of
+#   each matchup's blocks once all have finished. Verdict unchanged.
+#   --evidence <file> writes the pairs compared and, per pair, the changed
+#   cards it exercised (card_coverage.py --evidence).
+#   A sim still running after SIM_TIMEOUT s (env, default 3600) is stopped;
+#   its pair prints a "STUCK:" line naming it and fails.
 #
 # Base cache: a base run's log is stored under <main repo>/.godot/sim_cache/
 # (env SIM_CACHE_DIR overrides), keyed by everything that feeds it (base
@@ -150,6 +159,8 @@ main() {
 	PAIRS_ARG=""
 	COVER_ARGS=()
 	NO_CACHE=0
+	STREAM=0
+	EVIDENCE=""
 	JOBS_ARG="${SIM_JOBS:-}"
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
@@ -169,6 +180,9 @@ main() {
 			--cover) COVER_ARGS+=("${2-}"); if [ "$#" -ge 2 ]; then shift 2; else shift; fi ;;
 			--cover=*) COVER_ARGS+=("${1#--cover=}"); shift ;;
 			--no-cache) NO_CACHE=1; shift ;;
+			--stream) STREAM=1; shift ;;
+			--evidence) EVIDENCE="${2:?--evidence needs a file}"; shift 2 ;;
+			--evidence=*) EVIDENCE="${1#--evidence=}"; shift ;;
 			*) POS+=("$1"); shift ;;
 		esac
 	done
@@ -716,6 +730,11 @@ main() {
 		sim_fatal "$GW/base$i.log" "$GW/head$i.log" && return 0
 		summary base "$GW/base$i.log"
 		summary head "$GW/head$i.log"
+		local side
+		for side in base head; do
+			grep -q '^TIMEOUT' "$GW/$side$i.log" || continue
+			echo "  STUCK: pair $i $side ($d1 | $d2, $P1 v $P2): stopped after ${TIMEOUT}s at $(grep -c '\[SimResult\]' "$GW/$side$i.log")/$GAMES games"
+		done
 		grep '\[SimResult\]' "$GW/base$i.log" > "$GW/base$i.res"
 		grep '\[SimResult\]' "$GW/head$i.log" > "$GW/head$i.res"
 		if diff "$GW/base$i.res" "$GW/head$i.res" > "$GW/diff$i.txt"; then
@@ -817,7 +836,7 @@ main() {
 		for p in ${pair_pids[@]+"${pair_pids[@]}"}; do
 			i=$((i + 1))
 			wait "$p"
-			cat "$GW/pair$i.out"
+			[ "$STREAM" -eq 1 ] || cat "$GW/pair$i.out"
 			# A pair killed before it wrote its status failed.
 			if read -r n lo 2>/dev/null < "$GW/pair$i.status"; then
 				[ "$n" -eq 0 ] || STATUS=1
@@ -832,6 +851,36 @@ main() {
 		return $STATUS
 	}
 
+	# --stream: until every matchup has ended, print each pair's start and,
+	# once its status file says it finished, its report. The pairs of a
+	# matchup that died without one are printed last.
+	stream_pairs() {
+		local m gd i n="${#PAIRS[@]}" alive=1 gp
+		while :; do
+			[ "$alive" -eq 1 ] && alive=0
+			for gp in "${GROUP_PIDS[@]}"; do
+				kill -0 "$gp" 2>/dev/null && alive=1
+			done
+			for m in "${BOTS[@]}"; do
+				gd="$WORK/${m%%:*}-${m#*:}"
+				for ((i = 1; i <= n; i++)); do
+					[ -s "$gd/pair$i.out" ] || continue
+					if [ ! -f "$gd/pair$i.started" ]; then
+						echo "STARTED ${m%%:*} v ${m#*:}, pair $i/$n: ${PAIRS[$((i - 1))]}"
+						: > "$gd/pair$i.started"
+					fi
+					[ -f "$gd/pair$i.shown" ] && continue
+					[ -f "$gd/pair$i.status" ] || [ "$alive" -eq 0 ] || continue
+					echo "=== ${m%%:*} v ${m#*:}, pair $i/$n ==="
+					cat "$gd/pair$i.out"
+					: > "$gd/pair$i.shown"
+				done
+			done
+			[ "$alive" -eq 1 ] || break
+			sleep 2
+		done
+	}
+
 	rm -f "$PROG"
 	GROUP_DIRS=()
 	for m in "${BOTS[@]}"; do
@@ -839,6 +888,7 @@ main() {
 		( run_group "${m%%:*}" "${m#*:}" "$WORK/${m%%:*}-${m#*:}" ) > "$WORK/${m%%:*}-${m#*:}.out" 2>&1 &
 		GROUP_PIDS+=("$!")
 	done
+	[ "$STREAM" -eq 1 ] && stream_pairs
 	GROUP_STATUS=()
 	for gp in "${GROUP_PIDS[@]}"; do
 		wait "$gp"
@@ -880,7 +930,7 @@ main() {
 	while IFS= read -r -d '' f; do CHANGED+=("$f"); done < <(
 		{ git -C "$HEAD_WT" diff --name-only -z "$BASE_SHA" -- 'scripts/effects/*/*.gd';
 			git -C "$HEAD_WT" ls-files -z --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u -z)
-	if [ "${#CHANGED[@]}" -gt 0 ] || [ "${#COVER[@]}" -gt 0 ]; then
+	if [ "${#CHANGED[@]}" -gt 0 ] || [ "${#COVER[@]}" -gt 0 ] || [ -n "$EVIDENCE" ]; then
 		DECKS=()
 		for pair in "${PAIRS[@]}"; do
 			DECKS+=("$(resolve_deck "${pair%%|*}")" "$(resolve_deck "${pair#*|}")")
@@ -891,9 +941,11 @@ main() {
 			GROUP_ARGS+=(--group "${m%%:*}-${m#*:}" "${GROUP_DIRS[$gi]}")
 			gi=$((gi + 1))
 		done
+		evidence_flags=()
+		[ -n "$EVIDENCE" ] && evidence_flags=(--evidence "$EVIDENCE" --pair-names "${PAIRS[@]}")
 		UNEXERCISED=$(python3 "$HEAD_WT/tests/sim/card_coverage.py" --repo "$HEAD_WT" --base-ref "$BASE_SHA" \
 			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECKS[@]}" --changed ${CHANGED[@]+"${CHANGED[@]}"} \
-			--cover ${COVER[@]+"${COVER[@]}"})
+			--cover ${COVER[@]+"${COVER[@]}"} "${evidence_flags[@]+"${evidence_flags[@]}"}")
 		if [ -n "$UNEXERCISED" ]; then
 			echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
 			{ [ "$STATUS" -eq 0 ] || [ "$STATUS" -eq 3 ]; } && STATUS=2

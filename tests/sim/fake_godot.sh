@@ -20,6 +20,8 @@
 # FAKE_GODOT_WEDGE=1 then hangs instead of exiting (Godot can wedge at exit).
 # FAKE_GODOT_NO_SIMDECK=1 leaves the [SimDeck] lines out (a runner older
 # than them; pass --no-cache).
+# FAKE_GODOT_HANG=base|head: a run on that side whose deck1 holds
+# FAKE_GODOT_HANG_CARD prints no result for its last game and hangs.
 # FAKE_GODOT_EFFECTS fills both sides' [SimEffects] (default empty: no
 # ability resolved; the base cache key does not see it: pass --no-cache).
 # Head-only counts: FAKE_GODOT_HEAD_EVENTS replaces the default
@@ -80,10 +82,16 @@ case "$dir" in */head) [ "${FAKE_GODOT_SPLIT:-0}" = 1 ] && h=$((h + 1)) ;; esac
 [ "${FAKE_GODOT_SCRIPT_ERROR:-0}" = 1 ] && echo "SCRIPT ERROR: fake"
 first=1
 [ -n "$only" ] && { first="$only"; games="$only"; }
+hang=0
+case "$dir" in
+	*/"${FAKE_GODOT_HANG:-none}")
+		grep -q "${FAKE_GODOT_HANG_CARD:-none}" "$(deck_path "$d1")" && hang=1 && games=$((games - 1)) ;;
+esac
 for g in $(seq "$first" "$games"); do
 	echo "[SimTurn] game=$g t=1 active=p1 | h=$h"
 	echo "[SimResult] game=$g winner=$(( (seed + g + h) % 2 )) turns=$(( (seed + h) % 9 + 3 )) p1z=1 p2z=2 reason=invade"
 done
+[ "$hang" -eq 1 ] && exec sleep 120
 events="log:card_played=5 passive_kind:cannot_move=0"
 effects="${FAKE_GODOT_EFFECTS:-}"
 kaiju="[SimKaiju] diverged=0"

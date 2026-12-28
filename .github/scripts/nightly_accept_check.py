@@ -16,6 +16,10 @@ Usage (in a checkout with history, as git resolves the shas):
 
 Accepted only when all hold:
   - it is a completed run of .github/workflows/nightly-sim.yml that failed;
+  - every sweep job is there: "changed" is split into jobs named
+    "Sweep (changed k/N)" (a run from before that has one "Sweep (changed)"),
+    and a split sweep has all its N parts, the jobs listing is whole, and the
+    "Coverage (changed)" job of a split run finished;
   - every sweep leg (a job named "Sweep (...)") ran its sim to the end: the
     job ended success or failure AND its "Sim diff (KAIJU + HARD)" step did
     too. A leg that failed before that step (checkout, apt-get, import)
@@ -31,6 +35,7 @@ github.sha. Games per pair is not checked (the API does not expose dispatch
 inputs): a reduced-games sweep is the operator's call.
 """
 import json
+import re
 import subprocess
 import sys
 
@@ -43,6 +48,10 @@ FINISHED = {"success", "failure"}
 # The sweep job's step that runs the sim (nightly-sim.yml; renaming it there
 # needs this too).
 SIM_STEP = "Sim diff (KAIJU + HARD)"
+# The job that judges card coverage over all the parts of a split run.
+COVERAGE_JOB = "Coverage (changed)"
+# A part of a split sweep: nightly_sim_plan.py's titles.
+PART = re.compile(r"^Sweep \((.+) (\d+)/(\d+)\)$")
 
 
 def sim_finished(job):
@@ -50,6 +59,30 @@ def sim_finished(job):
     return job.get("conclusion") in FINISHED and any(
         st.get("name") == SIM_STEP and st.get("conclusion") in FINISHED
         for st in job.get("steps") or [])
+
+
+def check_parts(jobs):
+    """Raise ValueError unless every sweep job of the run is listed."""
+    listed = jobs.get("jobs", [])
+    if jobs.get("total_count", 0) > len(listed):
+        raise ValueError("only %d of its %d jobs are listed" % (len(listed), jobs["total_count"]))
+    names = [j.get("name", "") for j in listed]
+    parts = {}
+    for m in filter(None, map(PART.match, names)):
+        parts.setdefault(m.group(1), {})[int(m.group(2))] = int(m.group(3))
+    for leg, seen in parts.items():
+        total = max(seen.values())
+        for k in range(1, total + 1):
+            if k not in seen:
+                raise ValueError("Sweep (%s %d/%d) is missing: part of the range was not compared"
+                                 % (leg, k, total))
+    if "changed" not in parts:
+        if "Sweep (changed)" not in names:
+            raise ValueError("no changed sweep listed: the changed cards were not compared")
+        return
+    state = next((j.get("conclusion") for j in listed if j.get("name") == COVERAGE_JOB), "missing")
+    if state not in FINISHED:
+        raise ValueError("%s %s: the changed cards' coverage was not judged" % (COVERAGE_JOB, state))
 
 
 def is_ancestor(a, b):
@@ -74,6 +107,7 @@ def check(tested_run, run, jobs, main, tag, default_branch):
     legs = [j for j in jobs.get("jobs", []) if j.get("name", "").startswith("Sweep (")]
     if all(j.get("conclusion") == "skipped" for j in legs):
         raise ValueError("no sweep leg ran (an accept or a failed plan): nothing was compared")
+    check_parts(jobs)
     for j in legs:
         if j.get("conclusion") not in FINISHED:
             raise ValueError("%s %s: that leg did not compare the whole range"

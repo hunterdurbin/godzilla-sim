@@ -5,16 +5,24 @@ name: Nightly Sim
 # every deck pair of tests/sim/pairs/*.txt, 20 games, KAIJU v KAIJU and
 # HARD v HARD, seed-matched against the commit the last green nightly ran on.
 #
-# Base ref: the tag `sim-nightly`, moved to the tested commit when every leg
-# ends STATUS 0 or 3, or to an accepted run's head (below); nothing else
-# moves it. No tag yet = first run:
+# The plan job splits the sweeps into jobs (.github/scripts/nightly_sim_plan.py):
+# one sweep per pairs file plus "changed" (the changed cards' pairs no pairs
+# file holds), each split so no job holds more than 16 pairs. The "Coverage
+# (changed)" job then judges over all of them that every changed card ran
+# (hunterdurbin/godzilla-sim-issue-tracker#409).
+#
+# Base ref: the tag `sim-nightly`, moved to the tested commit when every sweep
+# job ends STATUS 0, 2 or 3 and the coverage job passes, or to an accepted
+# run's head (below); nothing else moves it. No tag yet = first run:
 # the tag is recorded at today's commit and nothing runs. A red night leaves
 # the tag, so the next night re-covers the same range plus the new commits.
 # (The lesson playthrough job at the end is separate: its failure does not
 # hold the tag.)
 #
-# A red leg (STATUS 1 / 2 / 4, or a crash) fails the run and uploads its
-# report as the artifact `sim-report-<leg>` (also in the job summary).
+# A red job (STATUS 1 / 4 or a crash; for coverage, a changed card that no
+# pair ran) fails the run. Each sweep job prints a pair's report as the pair
+# finishes and uploads its report as the artifact `sim-report-<leg>`, also
+# when cancelled (also in the job summary when it ran to its end).
 # Opening an issue in hunterdurbin/godzilla-sim-issue-tracker would need a
 # token for that repo: GITHUB_TOKEN is scoped to this one, and no PAT is
 # configured. So the failed run is the signal; triage the report by hand.
@@ -28,12 +36,12 @@ name: Nightly Sim
 # it: commits after it were never compared
 # (hunterdurbin/godzilla-sim-issue-tracker#149). The plan job reads the run
 # from the API and .github/scripts/nightly_accept_check.py refuses it unless
-# it is a completed, failed run of this workflow on the default branch whose
-# every sweep leg ran its sim step to the end (a leg that failed before it,
-# or was cancelled, skipped or timed out, compared none or part of the
-# range), with its head on the default branch and strictly past the current
-# sim-nightly (or no tag yet). A refusal fails the
-# run and leaves the tag; else the advance job moves the tag and writes
+# it is a completed, failed run of this workflow on the default branch with
+# every part of every sweep listed, each having run its sim step to the end (a
+# job that failed before it, or was cancelled, skipped or timed out, compared
+# none or part of the range) and the coverage job finished, with its head on
+# the default branch and strictly past the current sim-nightly (or no tag
+# yet). A refusal fails the run and leaves the tag; else the advance job moves the tag and writes
 # old -> new in the job summary.
 #
 # A run's head_sha is the head it swept because plan checks out github.sha.
@@ -76,6 +84,8 @@ jobs:
       base: ${{ steps.base.outputs.base }}
       head: ${{ steps.base.outputs.head }}
       tag: ${{ steps.base.outputs.tag }}
+      matrix: ${{ steps.jobs.outputs.matrix }}
+      changed_pairs: ${{ steps.jobs.outputs.changed_pairs }}
     steps:
       # The triggering commit, not a fresh fetch of the default branch: the
       # run's API head_sha must be the head it sweeps (tested_run relies on
@@ -138,35 +148,37 @@ jobs:
             echo "tag=$tag"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Plan the sweep jobs
+        id: jobs
+        if: steps.base.outputs.run == 'yes'
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          set -o pipefail
+          python3 .github/scripts/nightly_sim_plan.py plan --repo . --base "$BASE" \
+            2> "$RUNNER_TEMP/plan.txt" | tee -a "$GITHUB_OUTPUT"
+          {
+            echo "### Sweep jobs"
+            echo '```'
+            cat "$RUNNER_TEMP/plan.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/plan.txt"
+
   sweep:
-    name: Sweep (${{ matrix.leg }})
+    name: Sweep (${{ matrix.title }})
     needs: plan
     if: needs.plan.outputs.run == 'yes'
     runs-on: ubuntu-latest
-    # One leg = one pairs file (a KAIJU game is ~7 s; the longest leg is the
-    # `changed` one on a day that touched the engine, ~26 pairs). A job may
-    # run 6 h; this stops a wedged Godot well before that.
+    # At most 16 pairs a job (nightly_sim_plan.py PAIRS_PER_JOB): about 205 s
+    # a pair on average, up to 360 s for two coverage decks, so 55 to 96
+    # minutes. SIM_TIMEOUT below stops a stuck sim long before this limit.
     timeout-minutes: 180
     container:
       image: barichello/godot-ci:4.6
     strategy:
       fail-fast: false
-      matrix:
-        include: # one leg per tests/sim/pairs/*.txt: a new pairs file needs a leg here
-          - leg: control
-            args: --pairs-file tests/sim/pairs/control.txt
-          - leg: ebp05
-            args: --pairs-file tests/sim/pairs/ebp05.txt
-          - leg: awakening
-            args: --pairs-file tests/sim/pairs/awakening.txt
-          - leg: coverage_followup
-            args: --pairs-file tests/sim/pairs/coverage_followup.txt
-          # The cards changed since the base, each against a deck that plays
-          # it (plus every set again on a shared-engine change). Only this
-          # leg fails on STATUS 2 (UNEXERCISED): in the set legs a changed
-          # card is "unexercised" just because that set's decks lack it.
-          - leg: changed
-            args: --pairs auto
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -186,47 +198,104 @@ jobs:
         run: godot --headless --path . --import || true
 
       # tested_run checks this step by name (.github/scripts/nightly_accept_check.py
-      # SIM_STEP): rename both together.
+      # SIM_STEP): rename both together. STATUS 2 (UNEXERCISED) is not red
+      # here: one job holds only part of the pairs, so the coverage job judges.
       - name: Sim diff (KAIJU + HARD)
         id: sim
         shell: bash
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          HEAD: ${{ needs.plan.outputs.head }}
+          LEG: ${{ matrix.leg }}
+          TITLE: ${{ matrix.title }}
+          PAIRS: ${{ matrix.pairs }}
+          # Seconds one sim (one side of one pair and bot matchup, 20 games:
+          # normally under 6 minutes) may run before it is stopped and named.
+          SIM_TIMEOUT: "900"
         run: |
           set +e
-          base='${{ needs.plan.outputs.base }}'
-          # shellcheck disable=SC2086
-          ./tests/sim/run_sim_diff.sh godot "$base" "$GAMES" --tier full ${{ matrix.args }} --no-cache > sim-report.txt 2>&1
-          code=$?
+          evidence="sim-evidence-$LEG.json"
+          if [ -z "$PAIRS" ]; then
+            echo "Nothing left to sweep: every pair of this sweep runs in another one of this run." | tee sim-report.txt
+            echo '{"cards": [], "exercised": {}}' > "$evidence"
+            code=0
+          else
+            printf '%s\n' "$PAIRS" > "$RUNNER_TEMP/pairs.txt"
+            ./tests/sim/run_sim_diff.sh godot "$BASE" "$GAMES" --tier full --pairs-file "$RUNNER_TEMP/pairs.txt" \
+              --no-cache --stream --evidence "$evidence" 2>&1 | tee sim-report.txt
+            code=${PIPESTATUS[0]}
+          fi
           echo "exit=$code" >> "$GITHUB_OUTPUT"
+          grep '^  STUCK:' sim-report.txt | sed 's/^ */::error::/'
           {
-            echo "### Sim ${{ matrix.leg }}: exit $code"
-            echo "base \`$base\` -> head \`${{ needs.plan.outputs.head }}\`, $GAMES games"
+            echo "### Sim $TITLE: exit $code"
+            echo "base \`$BASE\` -> head \`$HEAD\`, $GAMES games"
             echo '```'
             tail -c 60000 sim-report.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          tail -3 sim-report.txt
           case "$code" in
-            0|3) ;;                                  # identical / log-only
-            2) [ '${{ matrix.leg }}' = changed ] && exit 1 ;;  # UNEXERCISED
-            *) exit 1 ;;                             # 1 differs, 4 bad args, other: crash
+            0|2|3) exit 0 ;;   # identical / unexercised here / log-only
+            *) exit 1 ;;       # 1 differs, 4 bad args, other: crash
           esac
-          exit 0
 
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sim-report-${{ matrix.leg }}
-          path: sim-report.txt
+          path: |
+            sim-report.txt
+            sim-evidence-${{ matrix.leg }}.json
           if-no-files-found: ignore
 
-  # Moves the base for tomorrow, only when every leg was green, or nothing
+  # Did every changed card run somewhere? A card counts over all the parts of
+  # "changed" and over the pairs it shares with the set sweeps. Also fails when
+  # a job or a planned pair left no result. tested_run checks this job by name
+  # (nightly_accept_check.py COVERAGE_JOB).
+  coverage:
+    name: Coverage (changed)
+    needs: [plan, sweep]
+    if: always() && needs.plan.outputs.run == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.head }}
+
+      - name: Download the sweeps' reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sim-report-*
+          path: reports
+          merge-multiple: true
+
+      - name: Judge the changed cards' coverage
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          CHANGED_PAIRS: ${{ needs.plan.outputs.changed_pairs }}
+        run: |
+          set +e -o pipefail
+          mkdir -p reports
+          python3 .github/scripts/nightly_sim_plan.py verdict --matrix "$MATRIX" \
+            --changed "$CHANGED_PAIRS" --reports reports | tee verdict.txt
+          code=$?
+          {
+            echo "### Coverage (changed): exit $code"
+            echo '```'
+            cat verdict.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+  # Moves the base for tomorrow, only when every job was green, or nothing
   # was swept on purpose: the first run (bootstrap) or an accepted red night
   # (accept). The one step that moves the tag.
   advance:
     name: Move sim-nightly
-    needs: [plan, sweep]
-    if: always() && needs.plan.result == 'success' && (needs.plan.outputs.run == 'bootstrap' || needs.plan.outputs.run == 'accept' || (needs.plan.outputs.run == 'yes' && needs.sweep.result == 'success'))
+    needs: [plan, sweep, coverage]
+    if: always() && needs.plan.result == 'success' && (needs.plan.outputs.run == 'bootstrap' || needs.plan.outputs.run == 'accept' || (needs.plan.outputs.run == 'yes' && needs.sweep.result == 'success' && needs.coverage.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

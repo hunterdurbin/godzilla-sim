@@ -88,7 +88,8 @@ byte-identical across runs — so any diff is a real behavior change.
 ./tests/sim/run_sim_diff.sh <godot> [base_ref=main] [games=50] [p1=HARD] [p2=HARD] \
     [deck1=@tests/sim/decks/esd01_starter.deck] [deck2=@tests/sim/decks/esd02_starter.deck] [seed=424242] \
     [--pair "deckA|deckB"]... [--pairs-file <file>]... [--bots "P1[:P2],..."] \
-    [--tier smoke|fast|full|auto] [--pairs auto] [--jobs N] [--no-cache]
+    [--tier smoke|fast|full|auto] [--pairs auto] [--jobs N] [--no-cache] \
+    [--stream] [--evidence <file>]
 ```
 
 Progress: each run writes `.godot/sim_progress/<pid>` (removed on exit);
@@ -183,6 +184,13 @@ code changed). `--bots KAIJU,HARD` runs every pair for each
 matchup in parallel on one import (one report per matchup, printed when all
 finish; logs in `$WORK/<P1>-<P2>/`; card coverage counted over all
 matchups) — use it instead of a KAIJU run followed by a HARD run.
+
+**Live reports (`--stream`).** The nightly sweep's mode: a
+`STARTED <matchup>, pair i/N` line when a pair starts and its report block
+under `=== <matchup>, pair i/N ===` as soon as it finishes; the closing lines
+and the `STATUS:` verdict are the same. Without it the report is unchanged. A
+sim stopped at `SIM_TIMEOUT` (env, seconds, default 3600) adds a `STUCK:` line
+naming the pair, with or without it.
 
 **Parallel pairs (`--jobs N`, env `SIM_JOBS`).** Within each matchup up to N
 pairs run at once (base and head of a pair already run side by side, so a
@@ -494,21 +502,41 @@ to be meaningful (see `docs/restructure/conventions.md` → RNG rule). The
 with a `games` input; the `tested_run` input is below) runs
 `run_sim_diff.sh godot <base> 20 --tier full`, KAIJU v KAIJU and HARD v HARD,
 in the `barichello/godot-ci:4.6` image (python3 and rsync installed in the
-job). One matrix leg per `pairs/*.txt` file, plus a
-`changed` leg (`--pairs auto`: the cards changed since the base, and every set
-again on an engine change).
+job).
 
+- **Jobs:** the plan job computes them
+  (`.github/scripts/nightly_sim_plan.py plan`): one sweep per `pairs/*.txt`
+  file plus `changed`, the pairs `--pairs auto` picks for the change since the
+  base (the changed cards' pairs, and every set on an engine change) **less the
+  pairs a set file holds** — those run in that set's sweep of the same run,
+  with the same bots, games and seed. A sweep of more than 16 pairs
+  (`PAIRS_PER_JOB`) is split into equal jobs, so more pairs add jobs, not time
+  to one. Set jobs are `Sweep (control)`, or `Sweep (ebp05 1/2)` once split;
+  `changed` is always numbered, `Sweep (changed 1/1)`. With no pair of its own
+  it is one job that says "Nothing left to sweep" and passes.
+  `scripts/tools/check_nightly_plan.py` checks that no pair is lost.
+- **Coverage:** one job holds only part of the pairs, so its STATUS 2 is not
+  red. The `Coverage (changed)` job reads every job's
+  `sim-evidence-<leg>.json` (`run_sim_diff.sh --evidence`) and fails when a
+  changed card was exercised by no pair of `changed` (the ones run in a set
+  sweep included; a card exercised only by another set pair does not count), or
+  when a job or a pair left no result.
+- **Progress:** jobs run with `--stream`: a `STARTED` line when a pair starts
+  and its report as soon as it finishes, in the job log and in the report,
+  which is uploaded also when the job is cancelled. A sim still running after
+  `SIM_TIMEOUT` (900 s) is stopped, its pair prints a `STUCK:` line (an error
+  annotation on the run) and the job fails.
 - **Base ref:** the tag `sim-nightly`, the commit the last fully green nightly
   tested. The `advance` job force-moves it to the tested commit only when every
-  leg ended STATUS 0 or 3, or to an accepted red run's head (trace → accept
-  below). No
+  sweep job ended STATUS 0, 2 or 3 and the coverage job passed, or to an
+  accepted red run's head (trace → accept below). No
   tag: the first run records one and runs nothing. Main unmoved since the
   tag: nothing runs. A red night leaves the tag, so the
   next night re-covers the same range.
-- **Red = STATUS 1 or 4 (or a crash) in any leg, or STATUS 2 in the `changed`
-  leg** (in a set leg a changed card is UNEXERCISED simply because that set's
-  decks lack it, so 2 is not a failure there). The run fails, each leg uploads
-  its report as artifact `sim-report-<leg>` and prints it in the job summary.
+- **Red = STATUS 1 or 4 (or a crash) in any sweep job, or a failed coverage
+  job** (a changed card in a set sweep is judged only there, not per set). The
+  run fails, each sweep job uploads its report as artifact `sim-report-<leg>`
+  and prints it in the job summary.
   Nothing opens a tracker issue: that needs a token for
   `hunterdurbin/godzilla-sim-issue-tracker`, which `GITHUB_TOKEN` is not and no
   PAT is configured. Triage a red run by hand, then accept it (next item).
@@ -522,11 +550,12 @@ again on an engine change).
   nothing: it moves the tag to the head the red run swept, never past it, so
   commits that landed since are compared the next night
   (hunterdurbin/godzilla-sim-issue-tracker#149). It refuses (fails, tag left)
-  unless the run is a completed, failed Nightly Sim run on `main` whose
-  every sweep leg ran its sim step to the end (a leg that failed before it,
-  at checkout or apt-get say, or was cancelled, skipped or timed out,
-  compared none or part of the range; a sim that ran and went red is fine,
-  the trace explains it), with its head on `main` and strictly past the
+  unless the run is a completed, failed Nightly Sim run on `main` with every
+  part of every sweep listed and run to the end of its sim step (a job that
+  failed before it, at checkout or apt-get say, or was cancelled, skipped or
+  timed out, compared none or part of the range; a sim that ran and went red is
+  fine, the trace explains it), the `Coverage (changed)` job finished (a red
+  verdict is fine), with its head on `main` and strictly past the
   current `sim-nightly` (or no tag yet). A night whose legs never finished
   their sims can't be accepted: re-run it instead. The
   checks live in `.github/scripts/nightly_accept_check.py`. Then it moves the
@@ -539,9 +568,9 @@ again on an engine change).
   queued behind a live sweep is cancelled by the next one queued (the
   06:17 schedule included). A cancelled accept moved nothing; dispatch it
   again.
-- **Time:** about 7 s per KAIJU game x 20 games per pair, base and head in
-  parallel, so ~3 minutes per pair; 4-5 min for `control`, ~75 min for a
-  `changed` leg that runs every set. Each leg may run 180 min (a job may run 6 h).
+- **Time:** a pair (KAIJU + HARD, base and head) takes about 205 s on
+  average and up to 360 s for two coverage decks, so a full job of 16 pairs is
+  55 to 96 minutes; its limit is 180 (a job may run 6 h).
 
 ## Acceptance
 
