@@ -108,9 +108,9 @@ left clicks that list a place (main deck included), right clicks that zoom
 its top card, a zoom over a list and Esc closing them in turn; read its
 `RESULT` line.
 `scenarios/replay_totals.gd` (desktop, `SCENARIO_MOBILE=1` and
-`SCENARIO_SEATS=4`) stages totals that are not the printed ones, plays two
-turns and compares the replay viewer's CP and threat labels with the live
-board's at each step (hunterdurbin/godzilla-sim-issue-tracker#359); read its
+`SCENARIO_SEATS=4`) stages totals that are not the printed ones and
+compares the replay viewer's CP and threat labels with the live board's at
+each step (Head-to-head: after a turn change too) (hunterdurbin/godzilla-sim-issue-tracker#359); read its
 `RESULT` line.
 `scenarios/board_layers.gd` (desktop, `SCENARIO_MOBILE=1`, and
 `SCENARIO_SEATS=4 SCENARIO_LOCAL=0`) checks the draw layers (BoardZ,

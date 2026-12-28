@@ -2,8 +2,9 @@ extends RefCounted
 ## The replay viewer's CP and threat totals
 ## (hunterdurbin/godzilla-sim-issue-tracker#359): stages a board whose real
 ## totals are not the printed ones (EBP05-022's "+4,000 to your total",
-## EBP02-017's +5,000, cards EBP01-014 keeps from engaging), notes both labels
-## of every live board after each step (the staging and two real turns), then
+## EBP02-017's +5,000, cards EBP01-014 keeps from engaging, EBP02-002's threat
+## level), notes both labels of every live board after each step (the staging
+## and, Head-to-head, a real turn change), then
 ## opens the match's own replay, through a file, and compares the viewer's
 ## labels at the snapshot each step ended on. `live` / `viewer` / `older` (the
 ## same replay without its totals, as one recorded before them: the printed
@@ -19,6 +20,7 @@ var _steps: Array[Dictionary] = []
 func run(v: Node) -> void:
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	await _step(v, "start")
+	v.ed.set_current_monster(0, v.ed.mint_card("EBP02-002"), "discard")
 	v.ed.set_monster_zone(0, 4)
 	v.ed.add_to_zone(0, 0, v.ed.mint_card("EBP01-055"), true)
 	v.ed.add_to_zone(0, 1, v.ed.mint_card("EBP01-017"), true)
@@ -35,13 +37,14 @@ func run(v: Node) -> void:
 	v.ed.add_to_zone(1, 1, v.ed.mint_card("EBP02-033"), true)
 	v.ed.set_rage(1, 2)
 	await _step(v, "non_engaging")
-	v.shot("live")
+	_shot(v, "live")
 	var staged := _steps.size() - 1
-	for _turn in range(2):
+	if v.gs.players.size() == 2: # All Together asks for a counter opponent first
 		var next: int = v.gs.next_player(v.gs.current_player_id)
 		v.tm.submit_action(CardEnums.ActionType.PASS, {})
-		await v.until_turn(next)
-		await _step(v, "turn_%d" % v.gs.turn_number)
+		if not await v.until_turn(next):
+			_fails += 1
+		await _step(v, "next_turn")
 
 	var recorder: ReplayRecorder = v.board.session.replay_recorder
 	var path := "user://replay_totals_scenario.json"
@@ -49,6 +52,8 @@ func run(v: Node) -> void:
 	v.note("snapshots=%d" % recorder._replay.snapshots.size())
 	# The board under the viewer would draw its HUD over it.
 	v.board.visible = false
+	for layer: CanvasLayer in v.board.find_children("*", "CanvasLayer", true, false):
+		layer.visible = false
 	v.board.process_mode = Node.PROCESS_MODE_DISABLED
 	await _view(v, ReplayData.load_from_file(path), staged, "viewer", true)
 	var older := ReplayData.load_from_file(path)
@@ -82,9 +87,15 @@ func _view(v: Node, replay: ReplayData, staged: int, shot: String, compare: bool
 		if compare and not same:
 			_fails += 1
 		if i == staged:
-			v.shot(shot)
+			_shot(v, shot)
 	viewer.queue_free()
 	await v.wait(0.3)
+
+
+## A shot of the state now, drawn even while the window is covered (macOS).
+func _shot(v: Node, label: String) -> void:
+	RenderingServer.force_draw()
+	v.shot(label)
 
 
 ## Every seat's [CP, threat] label text, by seat.
