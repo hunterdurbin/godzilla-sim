@@ -17,7 +17,8 @@ extends Control
 
 ## Where to join, shown while the host waits for a player.
 var _hosting_text: String = ""
-var _version_mismatch_shown: bool = false
+## Why the last joiner is gone, on a line of its own, "" from the next one on.
+var _joiner_left_text: String = ""
 
 
 func _ready() -> void:
@@ -84,7 +85,7 @@ func _on_join_pressed() -> void:
 
 func _on_player_connected(_peer_id: int) -> void:
 	if NetworkManager.is_host():
-		_set_buttons_locked(true) # unlocked when an earlier joiner left
+		_joiner_left_text = ""
 		decks.opponent_joined()
 	else:
 		deck_select.set_header(tr("STR_DS_SELECT_YOUR_DECK"))
@@ -94,10 +95,22 @@ func _on_player_connected(_peer_id: int) -> void:
 
 
 func _on_player_disconnected(_peer_id: int) -> void:
-	if _version_mismatch_shown:
-		return # the lobby is open already, and keeps saying why
-	_open_lobby(tr("STR_LAN_OPPONENT_DISCONNECTED") if NetworkManager.version_verified
-			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION)
+	if not host_button.disabled:
+		return # out of the room already, and the lobby keeps saying why
+	var message := tr("STR_LAN_OPPONENT_DISCONNECTED") if NetworkManager.version_verified \
+			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
+	if NetworkManager.room_is_open():
+		_wait_for_the_next(message)
+	else:
+		_open_lobby(message)
+
+
+## The host's joiner left and the room is still open: Host and Join stay
+## locked, and `message` goes above what a waiting host reads.
+func _wait_for_the_next(message: String) -> void:
+	_joiner_left_text = message + "\n"
+	decks.opponent_left()
+	_refresh()
 
 
 func _on_connection_failed() -> void:
@@ -105,7 +118,6 @@ func _on_connection_failed() -> void:
 
 
 func _on_version_mismatch(local_version: String, remote_version: String) -> void:
-	_version_mismatch_shown = true
 	_open_lobby(tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_version, remote_version])
 
 
@@ -118,11 +130,9 @@ func _open_lobby(message: String) -> void:
 	status_label.text = message
 
 
-## Host, Join and their fields, locked from Host or Join on. Entering a room
-## forgets an earlier version mismatch.
+## Host, Join and their fields, locked while in a room.
 func _set_buttons_locked(locked: bool) -> void:
-	if locked:
-		_version_mismatch_shown = false
+	_joiner_left_text = ""
 	host_button.disabled = locked
 	join_button.disabled = locked
 	ip_edit.editable = not locked
@@ -170,7 +180,7 @@ func _refresh() -> void:
 	elif NetworkManager.is_host():
 		var waiting := not NetworkManager.opponent_connected
 		decks.show_status(status_label,
-				_hosting_text if waiting else tr("STR_LAN_OPPONENT_CONNECTED_HOST"), waiting)
+				_joiner_left_text + _hosting_text if waiting else tr("STR_LAN_OPPONENT_CONNECTED_HOST"), waiting)
 	elif decks.own_state() == DeckCheck.State.NONE:
 		decks.show_status(status_label, tr("STR_LAN_CONNECTED_SELECT_DECK"))
 	else:
