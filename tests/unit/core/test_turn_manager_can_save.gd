@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
+const Probe := preload("res://tests/fixtures/effects/monster_movement_probe.gd")
 const ASKING := "test://asks_on_enter"
 
 
@@ -26,6 +27,14 @@ class AsksInPhase:
 
 	func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		await ctx.effect_handler.select_choice(ctx.owner.player_id, ["a", "b"] as Array[String], "?")
+
+
+## An end-of-phase ability that asks nothing.
+class ActsAtPhaseEnd:
+	extends CardEffect
+
+	func on_phase_end(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
+		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
 
 
 ## An <Enter> that wins its owner the game, then asks.
@@ -164,6 +173,109 @@ func test_a_phase_confirmation_can_be_saved_only_before_its_step() -> void:
 		"Counter Phase": true, "Counter Check": true, "End Phase": false,
 		"Advance": true, "Draw 4 card(s)": true, "Next Turn": false,
 	})
+	tm.teardown()
+
+
+## Pass `tm`'s confirmations until the one that reads `prompt`; false when it
+## never comes.
+func _confirm_until(tm: TurnManager, pin: SignalPlayerInput, prompts: Array, prompt: String) -> bool:
+	for i in range(20):
+		if pin.pending_kinds() != ["confirmation"]:
+			return false
+		if prompts[-1] == prompt:
+			return true
+		pin.resolve_confirmation(tm.game_state.current_player_id)
+	return false
+
+
+## 7.2.3 clears the strategies; the abilities that triggers wait in standby
+## for the 7.2.5 check timing, past the "Reset Rage" pause, and are in no save.
+func test_not_at_reset_rage_while_a_cleared_strategys_ability_waits(case: String,
+		_test_parameters := [["EBP03-039"], ["EBP04-085"], ["EBP05-058"]]) -> void:
+	var pin := _pin(true)
+	var prompts: Array = []
+	pin.confirmation_requested.connect(func(_seat: int, text: String, _s: String) -> void: prompts.append(text))
+	var state := _state()
+	var p0 := state.players[0]
+	var strategy := Real.instance("EBP04-085" if case == "EBP03-039" else case)
+	p0.strategy_zones[0] = strategy
+	match case:
+		"EBP03-039":
+			p0.push_zone_card(4, Real.instance("EBP03-039"))
+		"EBP04-085":
+			for zone in [3, 4]:
+				var green := Cards.battle(1, 0, "GREEN-%d" % zone)
+				green["colors"] = [CardEnums.CardColor.GREEN]
+				p0.push_zone_card(zone, green)
+		"EBP05-058":
+			p0.stacks_under_strategy[strategy["id"]] = [[Cards.battle(1, 0, "UNDER")]]
+	var tm := States.make_turn_manager(state, pin)
+	tm.start_game(0)
+	assert_bool(_confirm_until(tm, pin, prompts, "Discard Strategies")).is_true()
+	assert_bool(tm.can_save()).is_true()
+	pin.resolve_confirmation(0)
+	assert_str(prompts[-1]).is_equal("Reset Rage")
+	assert_bool(tm.effect_handler.check_timing.has_pending()).is_true()
+	assert_bool(tm.can_save()).is_false()
+
+	pin.resolve_confirmation(0)
+	for i in range(5):
+		for kind: String in pin.pending_kinds():
+			if kind != "confirmation":
+				assert_bool(tm.can_save()).is_false()
+			match kind:
+				"choice":
+					pin.resolve_choice(0, 0)
+				"zone_target":
+					pin.resolve_zone_target(0, 2)
+				"confirmation":
+					pin.resolve_confirmation(0)
+	assert_int(tm.flow_state).is_equal(TurnManager.FlowState.AWAITING_ACTION)
+	assert_bool(tm.can_save()).is_true()
+	tm.teardown()
+
+
+## An "at the end of the main phase" ability waits for the 7.4.1 check timing.
+func test_not_at_counter_phase_while_a_main_phase_end_ability_waits() -> void:
+	var pin := _pin(true)
+	var prompts: Array = []
+	pin.confirmation_requested.connect(func(_seat: int, text: String, _s: String) -> void: prompts.append(text))
+	var state := _state()
+	var card := Cards.battle(1, 0, "ENDER")
+	card["effect_script"] = ASKING
+	state.players[0].push_zone_card(4, card)
+	var tm := States.make_turn_manager(state, pin)
+	tm.effect_handler.registry.register_for_test(ASKING, ActsAtPhaseEnd.new(), ["on_phase_end"],
+			{"on_phase_end": [{"phase": CardEnums.GamePhase.MAIN}]})
+	tm.start_game(0)
+	while tm.flow_state != TurnManager.FlowState.AWAITING_ACTION and pin.pending_kinds() == ["confirmation"]:
+		pin.resolve_confirmation(0)
+	assert_bool(tm.can_save()).is_true()
+	tm.submit_action(CardEnums.ActionType.PASS)
+	assert_str(prompts[-1]).is_equal("Counter Phase")
+	assert_bool(tm.effect_handler.check_timing.has_pending()).is_true()
+	assert_bool(tm.can_save()).is_false()
+	pin.resolve_confirmation(0)
+	assert_str(prompts[-1]).is_equal("Counter Check")
+	assert_bool(tm.can_save()).is_true()
+	tm.teardown()
+
+
+## The victory ends the game before the check timing: the abilities the
+## invasion left in standby never resolve, so they wait for nothing.
+func test_an_invasion_victory_with_abilities_in_standby_can_be_saved() -> void:
+	var state := _state()
+	var p0 := state.players[0]
+	p0.current_monster = Probe.monster()
+	p0.monster_zone = 8
+	p0.hand.push_front(Cards.battle(1, 5000, "INV", [], 1))
+	var tm := States.make_turn_manager(state, _pin())
+	Probe.register(tm.effect_handler)
+	tm.start_game(0)
+	tm.submit_action(CardEnums.ActionType.INVADE, {"hand_index": 0})
+	assert_bool(tm.is_game_over).is_true()
+	assert_bool(tm.effect_handler.check_timing.has_pending()).is_true()
+	assert_bool(tm.can_save()).is_true()
 	tm.teardown()
 
 

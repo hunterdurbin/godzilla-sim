@@ -54,7 +54,8 @@ var first_player_id: int = 0
 var is_game_over: bool = false
 var flow_state: FlowState = FlowState.IDLE
 ## The loop waits at a phase step whose work is still to come
-## (_await_confirmation, _await_step), so a load can start it: can_save.
+## (_await_confirmation, _await_step), so a load can start it: can_save,
+## unless an ability waits in standby.
 var _at_phase_step: bool = false
 ## Instance ids of the hand cards whose opponent's lock (_note_strategy_locks)
 ## or rank raise ("raise:<id>", _note_hand_rank_raises) was noted this main
@@ -259,20 +260,28 @@ func execute_action(action: CardEnums.ActionType, params: Dictionary) -> int:
 ## Whether a save taken now holds the whole match. False while a card effect,
 ## or the action or phase step around it, is unfinished: the open effect and a
 ## card it holds are in no saved area
-## (hunterdurbin/godzilla-sim-issue-tracker#411). So too during the counter's
+## (hunterdurbin/godzilla-sim-issue-tracker#411). The same while an ability
+## waits in standby (CheckTiming.has_unresolved): at the "Reset Rage" pause
+## after 7.2.3 cleared a strategy with a "leaves the strategy area" ability,
+## which resolves at 7.2.5. So too during the counter's
 ## rank-up and the counter opponent's choice, at a pause after a step's work
 ## (a load would run it again: the counter twice), and before the first turn
 ## (a load would not ask who goes first). True while the turn player may act,
 ## at a phase confirmation before its step, and once the match has ended,
-## unless it ended with an effect still waiting. The one home of that
+## unless it ended with an effect still waiting for an answer (abilities a
+## victory through invasion left in standby never resolve). The one home of that
 ## question: GameSession.save_data and the Save Game button ask it.
 func can_save() -> bool:
 	if player_input == null:
 		return false # torn down
 	if _at_phase_step:
-		return true
-	return flow_state in [FlowState.AWAITING_ACTION, FlowState.GAME_OVER] \
-			and not player_input.has_open_decision()
+		return not effect_handler.check_timing.has_unresolved()
+	match flow_state:
+		FlowState.AWAITING_ACTION:
+			return not player_input.has_open_decision() and not effect_handler.check_timing.has_unresolved()
+		FlowState.GAME_OVER:
+			return not player_input.has_open_decision()
+	return false
 
 
 # --- Internal phase machine ---
