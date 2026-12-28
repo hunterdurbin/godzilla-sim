@@ -72,7 +72,7 @@ CASES = [
                                          {"v0.2.0-release", "v0.2.0-release-hotfix.1", "v0.2.1-unstable.3"}), []),
     ("a release after its hotfix is not newer",
      len(rc.version_problems("stable", *RELEASE, {"v0.2.0-release-hotfix.1"})), 1),
-    ("every online path exists", [p for p in rc.ONLINE_PATHS if not list(ROOT.glob(p.removeprefix(":(glob)")))], []),
+    ("every path left out of the online code exists", [p for p in rc.NOT_ONLINE if not any(ROOT.glob(p))], []),
     ("versions differ", rc.version_problems("unstable", PROJECT, PRESETS + 'version/name="0.1.9"\n', set()),
      ["version 0.2.0-unstable.1 in project.godot, 0.1.9 in export_presets.cfg"]),
     ("unstable build of a series that is out as stable",

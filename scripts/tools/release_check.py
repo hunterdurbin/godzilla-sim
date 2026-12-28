@@ -48,13 +48,14 @@ VERSION_RE = re.compile(r'^(?:config/version|application/short_version|applicati
 # reads: a build with another one is never offered, nor offered an update.
 FORMS = {"unstable": re.compile(r"\d+\.\d+\.\d+-unstable\.\d+"),
          "stable": re.compile(r"\d+\.\d+\.\d+-release(-hotfix\.\d+)?")}
-# A build that changes one of these needs the match on two machines. All of
-# the board (its ports, resync, concede and rematch are spread over it), the
-# menus (rejoining after a restart), scripts/replay (GameSerializer: the match
-# state as it is sent), the engine and the effect engine (prompts, their
-# constraints and lasting modifiers are sent too), but no single card's script.
-ONLINE_PATHS = ("scripts/session", "scripts/server", "scripts/net", "scripts/replay", "scripts/core",
-                ":(glob)scripts/effects/*.gd", "scenes/lobby", "scenes/board", "scenes/menus")
+# A build that changes online code needs the match on two machines. All game
+# code counts but these: online play reaches into most of the rest (prompts,
+# decks, the match state, the menus' rejoin), so a list of what it uses would
+# miss some.
+NOT_ONLINE = ("scripts/effects/*/**", "scripts/cards/sets/**", "scripts/bot/**", "scripts/tools/**",
+              "scripts/tutorial/**", "scripts/audio/**", "scripts/localization/**",
+              "scenes/tutorial/**", "scenes/deck_builder/**", "scenes/replay/**")
+ONLINE_PATHS = ("scripts", "scenes", *(f":(exclude,glob){path}" for path in NOT_ONLINE))
 
 
 class ToolError(Exception):

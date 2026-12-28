@@ -72,6 +72,8 @@ Head-to-head.
 4. Play a short online match on two machines, including a reconnect and
    rejoining after an app restart. Always for a stable release; for an unstable
    build when online code changed since the last one (the script says so).
-5. Run `release_check.py` again on the merged version: ready.
-6. The user says go. Then tag `main`'s last commit `v<version>` and push the
-   tag: that builds and publishes the release.
+5. Run `release_check.py` again on the merged version: ready. It prints the
+   commit it checked.
+6. The user says go. Tag that commit, not whatever `main` is by then:
+   `git tag v<version> <commit>`. Pushing the tag builds and publishes the
+   release. To ship something merged later, go back to step 4.
