@@ -71,14 +71,15 @@ Head-to-head.
 3. Raise the version in a PR: `config/version` in `project.godot` and every
    version field in `export_presets.cfg`. Only the version keeps different
    builds from playing each other online.
-4. Play a short online match on two machines, including a reconnect and
+4. On the merged version, play a short online match on two machines, including a reconnect and
    rejoining after an app restart. Always for a stable release; for an unstable
    build when online code changed since the last one (the script says so).
-5. Run `release_check.py` again on the merged version: ready. It prints the
-   commit it checked.
+5. Run `release_check.py` again: ready. It prints the commit it checked. If
+   that is not the commit the match was played on, `main` has moved: play the
+   match again on the new one.
 6. The user says go. Tag that commit, not whatever `main` is by then:
    `git tag v<version> <commit>`. Pushing the tag builds and publishes the
-   release. To ship something merged later, go back to step 4.
+   release.
 7. iPhone and iPad: the workflow builds no `.ipa`. Build it on a Mac with
    `build_ios.sh` (`--unstable` for an unstable build), upload it to the GitHub
    release, then run `gh workflow run update-sidestore-source.yml`. Without it
