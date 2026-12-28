@@ -99,12 +99,8 @@ func _ready() -> void:
 	_board = get_parent()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	z_index = BoardZ.TOTAL_BREAKDOWN
-	_bold = FontVariation.new()
-	_bold.base_font = get_theme_default_font()
-	_bold.variation_embolden = 0.9
-	_semibold = FontVariation.new()
-	_semibold.base_font = get_theme_default_font()
-	_semibold.variation_embolden = 0.5
+	_bold = UiFont.emboldened(get_theme_default_font(), 0.9)
+	_semibold = UiFont.emboldened(get_theme_default_font(), 0.5)
 	_scrim = ColorRect.new()
 	_scrim.name = "Scrim"
 	_scrim.color = SCRIM_COLOR
