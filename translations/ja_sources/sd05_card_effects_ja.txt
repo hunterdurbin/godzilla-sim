@@ -1,0 +1,39 @@
+# SD05 card names and effects from the official card list, godzilla-cardgame.com
+# Read: 2026-12-27
+# Source: https://godzilla-cardgame.com/cardlist/searchresults/?expansion=PR (SD05-003, SD05-004)
+# Source: https://godzilla-cardgame.com/cardlist/searchresults/?expansion=SD05 (SD05-001, SD05-002, SD05-003, SD05-004, SD05-005)
+# Total entries: 10 (SD05-* only: reprints of other sets and Rage cards, which have no name, are left out)
+# Icon placeholders ⁅X＠⁆ have been normalized to <X>.
+# Format per entry (blank-line separated):
+#   === Card Number | Card Name ===
+#   effect text (may span multiple lines; none for a card without one)
+
+=== SD05-001 | キングギドラ(1991) ===
+<出現時>あなたの山札を上から、これがいるエリアの数字と同じ枚数捨て札にする。
+
+=== SD05-001+ | キングギドラ(1991) ===
+<出現時>あなたの山札を上から、これがいるエリアの数字と同じ枚数捨て札にする。
+
+=== SD05-002 | キングギドラ(1991) ===
+<出現時>あなたの山札を上から１枚捨て札にし、相手のエリアにいる交戦カードを、等級の合計が捨て札にしたカードの等級以下になるよう望む枚数選び、それらを<破壊>する。
+
+=== SD05-002+ | キングギドラ(1991) ===
+<出現時>あなたの山札を上から１枚捨て札にし、相手のエリアにいる交戦カードを、等級の合計が捨て札にしたカードの等級以下になるよう望む枚数選び、それらを<破壊>する。
+
+=== SD05-003 | ドラット ===
+<圧倒><出現時>あなたの山札を上から３枚捨て札にする。(あなたの怪獣が相手の怪獣と同じか、より先のエリアにいれば有効)
+
+=== SD05-003+ | ドラット ===
+<圧倒><出現時>あなたの山札を上から３枚捨て札にする。
+
+=== SD05-004 | ゴジラザウルス ===
+あなたの怪獣カードの下にカードがあるなら、これの撃退力＋3000。
+
+=== SD05-004+ | ゴジラザウルス ===
+あなたの怪獣カードの下にカードがあるなら、これの撃退力＋3000。
+
+=== SD05-005 | 仕組まれた未来 ===
+あなたのエリアにいる交戦カードを、等級が低い順に３枚<破壊>する。３枚<破壊>したら、あなたの捨て札から最も等級が高い交戦カードを１枚出現させる。
+
+=== SD05-005+ | 仕組まれた未来 ===
+あなたのエリアにいる交戦カードを、等級が低い順に３枚<破壊>する。３枚<破壊>したら、あなたの捨て札から最も等級が高い交戦カードを１枚出現させる。

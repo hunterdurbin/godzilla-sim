@@ -112,6 +112,10 @@ func select_hand_card(player_id: int, valid_indices: Array[int], prompt: String,
 		return super(player_id, valid_indices, prompt, allow_skip)
 	if valid_indices.is_empty():
 		return -1 # no record: the live handler resolves -1 without a queue pop
+	if bot.declines_hand_card(prompt, allow_skip):
+		var triggering: int = bot.pick_triggering_discard(valid_indices)
+		_record(player_id, "hand_card", triggering)
+		return triggering
 	var player: PlayerState = bot.game_state.players[bot.bot_player_id]
 	# Mirror the live handler: protect the last 2-step invasion card, then
 	# pick the highest-value hand card.

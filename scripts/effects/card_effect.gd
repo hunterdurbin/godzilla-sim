@@ -891,6 +891,19 @@ func get_bot_zone_target(_owner: PlayerState, _opponent: PlayerState, _card: Dic
 	return -1
 
 
+func bot_wants_hand_card(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _prompt: String, _effect_handler: EffectHandler = null) -> bool:
+	## Whether what the discard buys is worth a card, when this card's own
+	## resolving ability asks its owner for an optional discard from hand
+	## (`select_hand_card` with allow_skip; `_card` and `_effect_handler` as
+	## in get_bot_choice), e.g. EBP03-034's "You may discard 1 strategy card".
+	## Answer only the card's own prompt (match `_prompt`). true: the bot
+	## picks as usual. false: it declines, unless a card it may discard would
+	## play itself into an empty zone
+	## (BotSelections.pick_triggering_discard) — so not for `take_hand_card`
+	## or `choose_hand_card`, which discard nothing.
+	return true
+
+
 ## Bot fulfill methods — per-trigger activation checks.
 ## Override in effect scripts to declare when a specific trigger can't fire.
 ## The bot checks these to skip tag scoring when no trigger can fulfill.

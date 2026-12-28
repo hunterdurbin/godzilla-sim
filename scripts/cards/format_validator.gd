@@ -286,8 +286,7 @@ static func _validate_pool_restrictions(format_def: Dictionary, monster_entries:
 			continue
 		if not is_card_valid_for_format(cn, format_id):
 			seen_out_of_format[base] = true
-			var tmpl: Dictionary = CardData.CARD_TEMPLATES.get(cn, {})
-			var card_name: String = tmpl.get("name", base)
+			var card_name := CardNames.of(base)
 			var replacement: String = ERRATA_REPLACED_BY.get(base, "")
 			if replacement.is_empty():
 				errors.append(Loc.t(ERR_NOT_IN_FORMAT) % [card_name, base, format_label])

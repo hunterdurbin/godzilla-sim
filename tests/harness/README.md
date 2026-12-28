@@ -11,12 +11,13 @@ GameBoard hosts a listen-server match (`run_listen.sh`).
 # N sequential games (server + creator + joiner per game):
 ./tests/harness/run_harness.sh 3 <godot>
 
-# The same with every joiner --malicious: forged RPCs to the server and,
-# through its relay, forged host -> client RPCs (MultiplayerSync's and
-# NetworkManager's) to the creator, which must refuse them (each creator's
-# refusal lines are printed; a missing one fails). Ahead of its answer to each
-# prompt it also sends an action and malformed answers of that kind: the prompt
-# must stay open for the real one:
+# The same with every joiner --malicious: with its actions it sends a set of
+# extra messages to the server and, through its relay, host -> client RPCs
+# (MultiplayerSync's and NetworkManager's) to the creator, which must refuse
+# them (each creator's refusal lines are printed; a missing one fails). Ahead
+# of its answer to a prompt it sends an action and malformed answers of that
+# kind: the prompt must stay open for the real one. The extras are paced
+# (§ Extra messages and the message limit):
 MALICIOUS=1 ./tests/harness/run_harness.sh 1 <godot>
 
 # N concurrent games against one server (room-code isolation):
@@ -83,6 +84,26 @@ followed by `HARNESS PASS`. Any non-zero count = failure; read the named
 log dir. (The trailing `Terminated: 15` line is the runner killing the
 server — normal.) `run_pilot.sh` ends `PILOT PASS`, `run_listen.sh`
 `LISTEN PASS` (contracts in each script's header).
+
+### Extra messages and the message limit
+
+The server closes a connection that sends more than 300 frames in a second
+(`KICK_FRAMES_PER_S`, `scripts/server/connection_manager.gd`; close code
+4008). A `--malicious` joiner sends about 20 frames with an action and up to 9
+with a prompt, and a headless match runs many of both in one second, so it
+paces itself (hunterdurbin/godzilla-sim-issue-tracker#400): a set of extras
+goes out only while the client has sent at most `EXTRAS_MAX_FRAMES_PER_S`
+(100) frames in the last second, its own play included. The first set for
+actions and for each prompt kind that comes up always goes out, so every run
+sends every kind at least once. Normal play is never held back. The runner
+prints what was sent: `Extras sent (sets/chances): action 14/36,
+confirmation 40/107, ... | peak N frames/s`.
+
+A headless client whose connection closes when it did not close it itself
+fails at once: `FAIL: connection closed, not by this client: code 4008 'Rate
+limit' ...`. `run_harness.sh` then stops the other client and prints the
+server's own `closing` line. The limit itself is covered by
+`tests/unit/server/test_connection_frame_limit.gd`.
 
 ### Headful windows that stop drawing (`nodraw`)
 

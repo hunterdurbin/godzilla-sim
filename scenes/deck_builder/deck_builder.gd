@@ -2147,7 +2147,7 @@ func _on_import_pressed() -> void:
 	var clipboard := DisplayServer.clipboard_get()
 	if clipboard.strip_edges().is_empty():
 		validation_label.clear()
-		validation_label.append_text("[color=red]Clipboard is empty.[/color]")
+		validation_label.append_text("[color=red]%s[/color]" % tr("STR_DB_CLIPBOARD_EMPTY"))
 		return
 	if _has_unsaved_changes:
 		_pending_action = _import_from_clipboard
@@ -2161,7 +2161,7 @@ func _import_from_clipboard() -> void:
 	var data := DecklistManagerScript.parse_decklist_text(clipboard)
 	if data["monster"].is_empty() and data["main"].is_empty():
 		validation_label.clear()
-		validation_label.append_text("[color=red]Could not parse decklist from clipboard.[/color]")
+		validation_label.append_text("[color=red]%s[/color]" % tr("STR_DB_CLIPBOARD_NO_DECK"))
 		return
 	_monster_entries = data["monster"]
 	_main_entries = data["main"]

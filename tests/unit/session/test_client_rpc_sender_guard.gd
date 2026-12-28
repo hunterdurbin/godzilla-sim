@@ -25,7 +25,8 @@ class RecordingClient extends ClientBoard:
 	func receive_action_context(actions: Array[int], _playable: Dictionary) -> void:
 		calls.append(["action_context", actions])
 
-	func show_choice(options: Array[String], _prompt: String, _card_ids: Array[String], _source_refs: Array[Dictionary]) -> void:
+	func show_choice(options: Array[String], _prompt: String, _card_ids: Array[String], _source_refs: Array[Dictionary],
+			_named_ids: Array[String]) -> void:
 		calls.append(["choice", options])
 
 	func show_confirmation(prompt: String, _setting: String) -> void:

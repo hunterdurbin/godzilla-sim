@@ -73,6 +73,11 @@ var choice_card_ids: Array[String] = []
 ## Empty for generic effect choices; cleared when the choice resolves.
 var choice_source_refs: Array[Dictionary] = []
 
+## Base ids of the cards the most recent select_choice prompt names, for the
+## UI to show their names in its language (CardNames); cleared when the
+## choice resolves.
+var choice_named_ids: Array[String] = []
+
 ## What each of the most recent select_choice options does, parallel to
 ## them, for the bot (BotScoring reads this, never the option texts, which
 ## are translated). Empty when the caller declares nothing; cleared when the
@@ -307,7 +312,7 @@ func select_strategy_target(player_id: int, target_player_id: int, valid_indices
 
 
 func select_choice(player_id: int, options: Array[String], prompt: String, card_ids: Array[String] = [],
-		decline_index: int = -1, facts: Array[Dictionary] = []) -> int:
+		decline_index: int = -1, facts: Array[Dictionary] = [], named_ids: Array[String] = []) -> int:
 	## Present multiple text options to the player and let them choose one.
 	## Returns the chosen index (0-based), or 0 as fallback if no UI connected.
 	## `card_ids` (optional) gives the base card id behind each option so the
@@ -320,12 +325,15 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 	## choice_option_facts): the bot chooses by it, and values an option
 	## without facts at 0. Pass one entry per option, {} for one that does
 	## nothing the keys name.
+	## `named_ids` (optional) gives the base id of each card `prompt` names
+	## by its raw `name` (choice_named_ids).
 	if options.is_empty():
 		return -1
 
 	_check_choice_facts(options, facts)
 	choice_card_ids = card_ids
 	choice_option_facts = facts
+	choice_named_ids = named_ids
 	_highlight_active_effect()
 	# Not redundant: SignalPlayerInput's override is a coroutine.
 	@warning_ignore("redundant_await")
@@ -334,6 +342,7 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 	choice_card_ids = []
 	choice_source_refs = []
 	choice_option_facts = []
+	choice_named_ids = []
 	# A "may" asked as Yes / No (or Skip) and refused.
 	if index >= 0 and index < options.size() and (index == decline_index
 			or options[index] in [tr("STR_EFF_BTN_NO"), tr("STR_EFF_BTN_SKIP")]):

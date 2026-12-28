@@ -5,7 +5,8 @@ extends GdUnitTestSuite
 ## with what text, style and running total
 ## (hunterdurbin/godzilla-sim-issue-tracker#238). The headful side (hover,
 ## pad focus, scrim, pill, placement, badges hidden, live updates) is the
-## verify scenario `.claude/skills/verify/scenarios/total_breakdown_badges.gd`.
+## verify scenario `.claude/skills/verify/scenarios/total_breakdown_badges.gd`;
+## the pointer frame by frame is tests/ui/ TotalBreakdownHoverTest.
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 
@@ -92,7 +93,6 @@ func test_a_card_that_does_not_engage_gets_a_struck_badge() -> void:
 	assert_str(specs[1]["text"]).is_equal("3,000")
 	assert_int(specs[1]["amount"]).is_equal(0)
 	assert_int(specs[1]["running"]).is_equal(6000)
-	assert_int(specs[1]["whole"]).is_equal(3000)
 	assert_array(_field(specs, "show_running")).is_equal([false, false, true])
 	assert_array(_field(specs, "running")).is_equal([6000, 6000, 7000])
 

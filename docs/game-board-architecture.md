@@ -66,7 +66,7 @@ Overlays register themselves with the router in `game_board._ready()`
 **before** `start_host_session()`:
 
 ```gdscript
-_router.register_handler("deck_search", deck_search_overlay.show_prompt)
+effect_router.register_handler("deck_search", deck_search_overlay.show_prompt)
 ```
 
 The handler receives the request args plus a **resolve callback as the last

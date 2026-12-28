@@ -19,19 +19,20 @@ func _init(board: GameBoard) -> void:
 ## An engine prompt RPC'd to this peer is its viewer's: the router opens the
 ## ask (`args`: the prompt's arguments after the seat).
 func _open_ask(key: String, args: Array) -> void:
-	_board._router.open_board_ask(key, _board.session.table.viewer(), args)
+	_board.effect_router.open_board_ask(key, _board.session.table.viewer(), args)
 
 
-func show_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
-	_open_ask("choice", [options, prompt, card_ids, source_refs])
+func show_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary],
+		named_ids: Array[String]) -> void:
+	_open_ask("choice", [options, prompt, card_ids, source_refs, named_ids])
 
 
 func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: PlayerInput.SearchDecline) -> void:
-	_board._router.show_deck_search(matching, all_cards, prompt, allow_skip, decline)
+	_board.effect_router.show_deck_search(matching, all_cards, prompt, allow_skip, decline)
 
 
 func show_card_select(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> void:
-	_board._router.show_card_select(matching, all_cards, prompt, min_count, max_count)
+	_board.effect_router.show_card_select(matching, all_cards, prompt, min_count, max_count)
 
 
 func show_hand_discard(count: int, source_id: String) -> void:
@@ -62,21 +63,21 @@ func show_opponent_choice(_candidates: Array[int], _prompt: String, _kind: Playe
 
 
 func show_deck_arrange(cards: Array[Dictionary], prompt: String) -> void:
-	_board._router.show_deck_arrange(cards, prompt)
+	_board.effect_router.show_deck_arrange(cards, prompt)
 
 
 ## Display-only: the host already resolved the effect; dismissing only hides
 ## the local overlay. Through the router so the ability banner shows above it.
 func show_cards_revealed(cards: Array[Dictionary], title: String) -> void:
-	_board._router.show_cards_revealed(cards, title)
+	_board.effect_router.show_cards_revealed(cards, title)
 
 
 func show_monster_rankup(monsters: Array[Dictionary], valid_indices: Array[int], prompt: String) -> void:
-	_board._router.show_monster_rankup(monsters, valid_indices, prompt)
+	_board.effect_router.show_monster_rankup(monsters, valid_indices, prompt)
 
 
 func show_confirmation(prompt: String, setting: String) -> void:
-	_board._show_remote_confirmation(prompt, setting)
+	_board.request_remote_confirmation(prompt, setting)
 
 
 func set_zone_highlight(player_id: int, zone_index: int, on: bool) -> void:
@@ -94,21 +95,21 @@ func show_effect_stack(rows: Array[Dictionary]) -> void:
 # --- Turn flow and applied state ---
 
 func receive_action_context(actions: Array[int], playable: Dictionary) -> void:
-	_board._receive_action_context(actions, playable)
+	_board.offer_remote_actions(actions, playable)
 
 
 func apply_state(current_player_id: int, phase: CardEnums.GamePhase, sub_phase: int) -> void:
 	_board.turn_tracker.queue_phase(current_player_id, phase, sub_phase)
-	_board._sync_boards()
+	_board.sync_seat_boards()
 	_board.layout.update_hand_visibility()
 
 
 func apply_monster_gradients() -> void:
-	_board._apply_client_monster_gradients()
+	_board.apply_client_monster_gradients()
 
 
 func set_player_names(names: Array[String]) -> void:
-	_board._apply_remote_player_names(names)
+	_board.apply_remote_player_names(names)
 
 
 # --- Card flights ---
@@ -137,15 +138,15 @@ func receive_chat(text: String) -> void:
 # --- First-player choice ---
 
 func first_player_waiting() -> void:
-	_board._first_player.rpc_waiting()
+	_board.first_player.rpc_waiting()
 
 
 func first_player_choice_requested() -> void:
-	_board._first_player.rpc_choice_requested()
+	_board.first_player.rpc_choice_requested()
 
 
 func first_player_cleanup() -> void:
-	_board._first_player.rpc_cleanup()
+	_board.first_player.rpc_cleanup()
 
 
 # --- Rematch and game end ---
@@ -181,4 +182,4 @@ func replays_sent() -> void:
 
 
 func play_cancelled(player_id: int) -> void:
-	_board._restore_cancelled_play(player_id)
+	_board.return_cancelled_play_to_hand(player_id)

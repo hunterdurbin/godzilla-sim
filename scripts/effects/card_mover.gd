@@ -20,6 +20,8 @@ var _token_serial: int = 0
 ## from there (CardFlight; hunterdurbin/godzilla-sim-issue-tracker#248).
 ## Not game state: only where a flight leaves from.
 var _taken_from: Dictionary[String, Dictionary] = {}
+## The card an effect play is asking its player a zone for (card_asking_zone).
+var _card_asking_zone: Dictionary = {}
 
 ## Why cards leave the hand for the discard pile (discard_from_hand).
 enum DiscardCause {
@@ -1111,11 +1113,22 @@ func _prompt_zone_and_enter(player_id: int, card: Dictionary, candidate_zones: A
 	if open.is_empty():
 		return -1
 	prompt += " " + tr("STR_EFF_AVAILABLE_ZONES_FMT") % _format_zone_list(open)
+	_card_asking_zone = card
 	var zone_idx: int = await h.select_zone_target(
 		player_id, player_id, open, prompt, can_skip, CardUtils.base_id(card))
+	_card_asking_zone = {}
 	if zone_idx < 0:
 		return -1
 	return zone_idx if enter_at.call(zone_idx) else -1
+
+
+func card_asking_zone() -> Dictionary:
+	## The card an effect is about to play, while its player is asked for the
+	## zone (_prompt_zone_and_enter); {} otherwise. It tells a zone prompt
+	## that plays a card from one that targets a card; the bot asks
+	## (BotZonePicker.prefer_empty_for_self_play). Not on the prompt request,
+	## so the PlayerInput port and its RPC adapters stay unchanged.
+	return _card_asking_zone
 
 
 func _format_zone_list(zones: Array[int]) -> String:

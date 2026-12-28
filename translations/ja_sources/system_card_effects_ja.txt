@@ -1,0 +1,7 @@
+# The game's own marker cards (scripts/cards/sets/card_set_system.gd). They are
+# not cards of the official list, so these names are our wording:
+# 怒り is what the official list shows as the kind of every Rage card (which has
+# no name there, e.g. PR-011: https://godzilla-cardgame.com/cardlist/searchresults/?expansion=PR,
+# read 2026-12-27) and what rule 3.4.2 (comprehensive_rules/rules-ja.txt) calls it.
+
+=== RAGE-MARKER | 怒り ===

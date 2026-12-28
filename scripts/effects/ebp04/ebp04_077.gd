@@ -52,6 +52,7 @@ func on_enter(ctx: EffectContext) -> void:
 		]
 		var place_chosen: int = await ctx.effect_handler.select_choice(
 			ctx.owner.player_id, options,
-			tr("STR_EFF_EBP04_077_PROMPT_FMT") % card_name)
+			tr("STR_EFF_EBP04_077_PROMPT_FMT") % card_name, [], -1, [],
+			[CardUtils.base_id(chosen_mech)])
 		if place_chosen == 0:
 			ctx.effect_handler.play_battle_card_from_hand(ctx.owner.player_id, chosen_mech, 7)

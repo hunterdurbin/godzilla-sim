@@ -258,10 +258,10 @@ func _end_during_the_choice(ending: String) -> String:
 		return error
 	var host: MatchHost = _board.session.match_host
 	if host.chooser() != 0: # the client won the flip: offer it here instead
-		_board._first_player.finish()
+		_board.first_player.finish()
 		await _tick(2)
 		host._chooser = 0
-		_board._first_player.start_choice(0)
+		_board.first_player.start_choice(0)
 		await _tick(2)
 	var go_first: Button = _choice_container().get_child(0)
 	var decided: Array[int] = []
@@ -284,7 +284,7 @@ func _end_during_the_choice(ending: String) -> String:
 	await _tick(5)
 	if not decided.is_empty() or host.chooser() >= 0:
 		return "%s during the choice: a press still starts the match" % ending
-	if _choice_container() != null or _board._first_player.choosing or _board.action_prompt_panel.visible:
+	if _choice_container() != null or _board.first_player.choosing or _board.action_prompt_panel.visible:
 		return "%s during the choice: the choice is still up" % ending
 	if ending == "this player leaving":
 		_board.end_game.on_replay_saved(1)

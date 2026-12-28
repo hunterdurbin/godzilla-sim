@@ -40,6 +40,11 @@ func bot_can_fulfill_threat_level(owner: PlayerState, _opponent: PlayerState) ->
 	return false
 
 
+func bot_wants_hand_card(owner: PlayerState, opponent: PlayerState, _card: Dictionary, prompt: String, effect_handler: EffectHandler = null) -> bool:
+	# Keep the card while the Rage reduction it pays for would take nothing.
+	return prompt != tr("STR_EFF_EBP01_042_PROMPT") or opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
 func on_enter(ctx: EffectContext) -> void:
 	if CardUtils.count_monsters_in_discard(ctx.owner.discard_pile) < 5:
 		return

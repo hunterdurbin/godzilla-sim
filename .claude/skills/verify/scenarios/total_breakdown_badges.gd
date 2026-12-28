@@ -8,17 +8,22 @@ extends RefCounted
 ##     every other counted one has, and the last running total equals the
 ##     label;
 ##   - a card that does not engage (5.16.1, EBP01-014 on seat 1) gets a struck
-##     badge with "can't engage" and the reason as its tooltip (the only
-##     badge taking the pointer), and EBP05-022's "+N to your total" a bonus
-##     badge with "to total";
+##     badge with "can't engage", and EBP05-022's "+N to your total" a bonus
+##     badge with "to total"; no badge takes the pointer or has a tooltip;
 ##   - the rage shows as a band, its "(+N)" hidden;
 ##   - every badge sits at its card's on-screen bottom-right, the mirrored
 ##     board's too;
 ##   - the badge-bearing cards' badges hide while open and come back after;
-##   - a card played while open updates the badges in place (no replay);
-##   - Animations: Off shows them all at once.
+##   - a card played while open updates the badges in place;
+##   - reaching a total draws the whole breakdown in the next drawn frame,
+##     which already looks as it does later; leaving draws none of it in the
+##     next; total to total swaps in one drawn frame, both boards, with
+##     animations on and off (`TIMING` lines, ms from the motion event;
+##     hunterdurbin/godzilla-sim-issue-tracker#401).
 ## Prints `RESULT ok` or `RESULT FAIL <why>`; shots per step.
 ## Run: HEADFUL_FOCUS=1 .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/total_breakdown_badges.gd <dir>
+
+const AWAY := Vector2(1100, 300)
 
 var _fails: Array[String] = []
 
@@ -52,25 +57,23 @@ func run(v: Node) -> void:
 	v.ed.add_to_zone(1, 1, v.ed.mint_card("EBP02-033"), true)
 	v.ed.set_rage(1, 2)
 	await v.wait(1.0)
-	v.board._sync_boards()
+	v.board.sync_seat_boards()
 	await v.wait(0.5)
 	v.shot("00_board")
 
-	# Staggered: a moment after opening, not every badge shows yet.
-	_hover(v, p0.cp_label.get_global_rect().get_center())
-	await v.wait(0.08)
-	var shown := 0
-	for badge in tb.badge_controls():
-		shown += 1 if badge.is_visible_in_tree() else 0
-	v.note("stagger: %d of %d shown after 80 ms" % [shown, tb.badge_specs().size()])
-	if tb.badge_specs().size() > 2 and shown >= tb.badge_specs().size():
-		_fails.append("no stagger: %d of %d at 80 ms" % [shown, tb.badge_specs().size()])
+	for speed: GameSettings.AnimationSpeed in [GameSettings.AnimationSpeed.NORMAL, GameSettings.AnimationSpeed.OFF]:
+		GameSettings.animation_speed = speed
+		await _check_timing(v, tb, null, false, p0, false, "open p0 cp")
+		await _check_timing(v, tb, p0, false, p0, true, "p0 cp to p0 threat")
+		await _check_timing(v, tb, p0, true, p1, true, "p0 threat to p1 threat")
+		await _check_timing(v, tb, p1, true, p1, false, "p1 threat to p1 cp")
+		await _check_timing(v, tb, p1, false, null, false, "leave p1 cp")
+	GameSettings.animation_speed = GameSettings.AnimationSpeed.NORMAL
 
 	await _check_hover(v, tb, p0, false, false, "01_p0_cp")
 	_check_badges(v, p0, true, "p0 cp open")
 	_check_styles(v, tb, "p0 cp")
 	_expect_texts(tb, ["+5,000", "1,000", "+7,000", "+4,000", "+5,000"], "p0 cp")
-	await _check_tooltip(v, tb, "02_p0_struck_tooltip")
 	await _check_hover(v, tb, p0, true, false, "03_p0_threat")
 	await _check_hover(v, tb, p1, false, false, "04_p1_cp")
 	await _check_hover(v, tb, p1, true, false, "05_p1_threat")
@@ -78,32 +81,18 @@ func run(v: Node) -> void:
 
 	# Strategy zones first (local setting, read live).
 	GameSettings.total_breakdown_order = GameSettings.TotalBreakdownOrder.STRATEGY_FIRST
-	_hover(v, Vector2(1100, 300))
-	await v.wait(0.7)
+	_hover(v, AWAY)
+	await v.wait(0.1)
 	await _check_hover(v, tb, p0, false, true, "06_p0_cp_strategy_first")
 	_expect_texts(tb, ["+5,000", "+5,000", "1,000", "+7,000", "+4,000"], "p0 cp strategy first")
 	await _check_hover(v, tb, p1, true, true, "07_p1_threat_strategy_first")
 	GameSettings.total_breakdown_order = GameSettings.TotalBreakdownOrder.BATTLE_FIRST
 
-	# Animations: Off: all at once.
-	GameSettings.animation_speed = GameSettings.AnimationSpeed.OFF
-	_hover(v, Vector2(1100, 300))
-	await v.wait(0.7)
-	_hover(v, p0.cp_label.get_global_rect().get_center())
-	await v.wait(0.05)
-	var off_shown := 0
-	for badge in tb.badge_controls():
-		off_shown += 1 if badge.is_visible_in_tree() else 0
-	v.note("animations off: %d of %d shown at once" % [off_shown, tb.badge_specs().size()])
-	if off_shown != tb.badge_specs().size():
-		_fails.append("animations off: %d of %d" % [off_shown, tb.badge_specs().size()])
-	GameSettings.animation_speed = GameSettings.AnimationSpeed.NORMAL
-
 	# Live update: a card lands while the CP breakdown is open.
 	await _check_hover(v, tb, p0, false, false, "08_p0_cp_again")
 	var before := tb.badge_specs().size()
 	v.ed.add_to_zone(0, 4, v.ed.mint_card("EBP01-017"), true)
-	v.board._sync_boards()
+	v.board.sync_seat_boards()
 	await v.wait(0.3)
 	var after := tb.badge_specs().size()
 	var all_shown := true
@@ -118,8 +107,9 @@ func run(v: Node) -> void:
 
 	# Hover off: closes, badges and the rage text back.
 	await _check_hover(v, tb, p1, true, false, "10_p1_threat_again")
-	_hover(v, Vector2(1100, 300))
-	await v.wait(0.7)
+	await RenderingServer.frame_post_draw # Hover between two frames, as real input comes
+	_hover(v, AWAY)
+	await RenderingServer.frame_post_draw
 	if tb.is_open():
 		_fails.append("still open after hover end")
 	if tb.scrim_rect().has_area() or not tb.pill_text().is_empty():
@@ -269,8 +259,8 @@ func _check_corners(v: Node, tb: TotalBreakdownBadges, board: Control, label: St
 		lowest.erase(key)
 
 
-## p0's CP: a struck badge (can't engage, takes the pointer, tooltip), a
-## bonus (to total); every other badge lets the pointer through.
+## p0's CP: a struck badge (can't engage) and a bonus (to total); no badge
+## takes the pointer or has a tooltip.
 func _check_styles(v: Node, tb: TotalBreakdownBadges, label: String) -> void:
 	var specs := tb.badge_specs()
 	var controls := tb.badge_controls()
@@ -278,14 +268,11 @@ func _check_styles(v: Node, tb: TotalBreakdownBadges, label: String) -> void:
 	var bonus := 0
 	for i in range(specs.size()):
 		var style: String = specs[i]["style"]
-		var stops := controls[i].mouse_filter == Control.MOUSE_FILTER_STOP
-		if stops != (style == TotalBreakdownBadges.STYLE_STRUCK):
-			_fails.append("%s badge %d (%s) mouse_filter %d" % [label, i, style, controls[i].mouse_filter])
+		if controls[i].mouse_filter != Control.MOUSE_FILTER_IGNORE or not controls[i].tooltip_text.is_empty():
+			_fails.append("%s badge %d (%s) takes the pointer" % [label, i, style])
 		match style:
 			TotalBreakdownBadges.STYLE_STRUCK:
 				struck += 1
-				if controls[i].tooltip_text.is_empty():
-					_fails.append("%s struck badge without tooltip" % label)
 				if not tr("STR_TB_CANT_ENGAGE") in tb.caption_texts(i):
 					_fails.append("%s struck badge without can't engage" % label)
 			TotalBreakdownBadges.STYLE_BONUS:
@@ -297,17 +284,64 @@ func _check_styles(v: Node, tb: TotalBreakdownBadges, label: String) -> void:
 		_fails.append("%s struck=%d bonus=%d" % [label, struck, bonus])
 
 
-## Hovers the struck badge: the breakdown stays open and its tooltip shows.
-func _check_tooltip(v: Node, tb: TotalBreakdownBadges, label: String) -> void:
-	var specs := tb.badge_specs()
-	for i in range(specs.size()):
-		if specs[i]["style"] == TotalBreakdownBadges.STYLE_STRUCK:
-			_hover(v, tb.badge_controls()[i].get_global_rect().get_center())
-			await v.wait(1.3)
-			if not tb.is_open():
-				_fails.append("closed while hovering the struck badge")
-			v.shot(label)
-			return
+## From one total (null board = none) to another by one motion event: the
+## next drawn frame must already show what the board shows once settled.
+func _check_timing(v: Node, tb: TotalBreakdownBadges, from: Control, from_threat: bool, to: Control,
+		to_threat: bool, label: String) -> void:
+	_hover(v, _total_at(from, from_threat))
+	await v.wait(0.5)
+	var parts := _parts(tb)
+	await RenderingServer.frame_post_draw
+	var before: Image = v.get_viewport().get_texture().get_image()
+	await RenderingServer.frame_post_draw
+	var start := Time.get_ticks_usec()
+	_hover(v, _total_at(to, to_threat))
+	await RenderingServer.frame_post_draw
+	var ms := (Time.get_ticks_usec() - start) / 1000.0
+	var first: Image = v.get_viewport().get_texture().get_image()
+	var open := tb.open_total()
+	var right: bool = open.is_empty() if to == null else open.get("board") == to and open.get("threat") == to_threat
+	await v.wait(0.5)
+	parts.append_array(_parts(tb))
+	await RenderingServer.frame_post_draw
+	var to_window: Transform2D = v.get_viewport().get_final_transform()
+	var changed := _difference(before, first, parts, to_window)
+	var differs := _difference(first, v.get_viewport().get_texture().get_image(), parts, to_window)
+	v.note("TIMING %s: %.1f ms to the next drawn frame, right=%s, %d px changed, differs from settled in %d px" % [
+			label, ms, right, changed, differs])
+	if not right or changed == 0 or differs > 0:
+		_fails.append("%s: first frame right=%s, %d px changed, %d px differ from settled" % [label, right, changed, differs])
+
+
+func _total_at(board: Control, threat: bool) -> Vector2:
+	if board == null:
+		return AWAY
+	return ((board.threat_label if threat else board.cp_label) as Control).get_global_rect().get_center()
+
+
+## Where the open breakdown draws: its pill, and its badges with their
+## captions (canvas coordinates).
+func _parts(tb: TotalBreakdownBadges) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if tb.is_open():
+		out.append(tb.pill_control().get_global_rect())
+		for badge in tb.badge_controls():
+			out.append(badge.get_global_rect().grow(TotalBreakdownBadges.CAPTION_ROW))
+	return out
+
+
+## How many pixels inside `rects` the two frames draw differently.
+func _difference(a: Image, b: Image, rects: Array[Rect2], to_window: Transform2D) -> int:
+	var count := 0
+	for rect in rects:
+		var area := Rect2i(to_window * rect).intersection(Rect2i(Vector2i.ZERO, a.get_size()))
+		for y in range(area.position.y, area.end.y):
+			for x in range(area.position.x, area.end.x):
+				var p := a.get_pixel(x, y)
+				var q := b.get_pixel(x, y)
+				if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.15:
+					count += 1
+	return count
 
 
 func _check_rage(v: Node, tb: TotalBreakdownBadges, board: Control, open: bool, label: String) -> void:

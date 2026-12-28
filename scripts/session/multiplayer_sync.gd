@@ -1094,11 +1094,11 @@ func _rpc_strategy_target_resolved(strategy_index: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_choice_requested(options_json: String, prompt: String, card_ids_json: String = "[]", source_refs_json: String = "[]") -> void:
+func _rpc_choice_requested(options_json: String, prompt: String, card_ids_json: String = "[]", source_refs_json: String = "[]", named_ids_json: String = "[]") -> void:
 	RpcLogger.log_receive("choice_requested", options_json.length() + prompt.length())
 	if not _from_authority(&"_rpc_choice_requested"):
 		return
-	prompts.receive(&"choice", [options_json, prompt, card_ids_json, source_refs_json])
+	prompts.receive(&"choice", [options_json, prompt, card_ids_json, source_refs_json, named_ids_json])
 
 
 ## Client -> Host: choice resolved (player chose an option)

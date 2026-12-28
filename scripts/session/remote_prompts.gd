@@ -81,7 +81,8 @@ func _init(sync: MultiplayerSync) -> void:
 	# The board asks: each names its source card instead.
 	_define(&"choice", sync._rpc_choice_requested, {
 		&"options": _Wire.STRINGS, &"prompt": _Wire.AS_IS,
-		&"card_ids": _Wire.STRINGS, &"source_refs": _Wire.SOURCE_REFS}, _judge_choice)
+		&"card_ids": _Wire.STRINGS, &"source_refs": _Wire.SOURCE_REFS,
+		&"named_ids": _Wire.STRINGS}, _judge_choice)
 	_define(&"hand_discard", sync._rpc_hand_discard_requested, {
 		&"count": _Wire.AS_IS, &"source_id": _Wire.AS_IS}, _judge_hand_discard)
 	_define(&"hand_card_selection", sync._rpc_hand_card_selection_requested, {
