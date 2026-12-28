@@ -194,17 +194,18 @@ func _place_mobile_top_left(opponent_hand: Node2D) -> void:
 		bot_btn.offset_top = top
 		bot_btn.offset_bottom = top + BUTTON_H
 		top += BUTTON_H + GAP
+	var pick_place := Vector2(left, top)
 	var save: Button = _board.system_menu.save_game_button
 	if save:
-		save.position = Vector2(left, top)
-		top += save.size.y + GAP
+		save.position = pick_place
+		pick_place.y += save.size.y + GAP
 	elif not narrow:
-		return
+		pick_place = EndGameController.REMATCH_PICK_PLACE
 	var pick: Control = _board.end_game.rematch_deck_select
 	if pick:
 		pick.custom_minimum_size.x = STACK_W if narrow else PICK_W
 		pick.size.x = 0.0 # down to its minimum
-		pick.position = Vector2(left, top)
+		pick.position = pick_place
 
 
 ## Shrinks `btn`'s font until its text fits (mobile only; a no-op on desktop).

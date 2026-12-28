@@ -186,18 +186,23 @@ func _check_views(board: Node, what: String, wide: bool) -> void:
 
 
 ## An online match has no Save Game: the deck pick keeps to the column all
-## the same.
+## the same, and goes back to its own width and place on a screen that turns
+## wide again (a phone folded shut).
 func _check_pick_without_save(board: Node) -> void:
 	var save: Button = board.system_menu.save_game_button
 	var pick: Control = board.end_game.rematch_deck_select
 	board.system_menu.save_game_button = null
 	save.visible = false
 	board.mobile.view_toggle_button().pressed.emit() # the opponent's board enlarged
-	for canvas: Vector2i in [CANVASES[1], CANVASES[2]]:
+	pick.position = Vector2(10, 130) # as EndGameController builds it
+	for canvas: Vector2i in [CANVASES[1], CANVASES[0], CANVASES[2], CANVASES[5], CANVASES[1]]:
 		get_window().content_scale_size = canvas
-		pick.position = Vector2(10, 130) # as EndGameController builds it
 		await _tick(8)
 		var rect := pick.get_global_rect()
+		if canvas.x * 9 >= canvas.y * 16:
+			assert(rect.position == Vector2(10, 130) and rect.size.x == WIDE_PICK_W,
+					"online end screen, wide again at %s: the deck pick is at %s" % [canvas, rect])
+			continue
 		assert(not rect.intersects(_drawn_board(board, 1)) and not rect.intersects(board.hand.bot_cards_button.get_global_rect()),
 				"online end screen at %s: the deck pick is at %s" % [canvas, rect])
 	board.system_menu.save_game_button = save
