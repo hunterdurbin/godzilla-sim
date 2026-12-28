@@ -5,7 +5,9 @@
 #
 # Usage: ./tests/harness/run_pilot.sh [rematches] [godot_binary] [drill]
 #   drill: claimwin — the joiner quits mid-game and the creator claims the
-#          win (the server runs with an 8 s reconnect grace for it).
+#          win (the server runs with an 8 s reconnect grace for it). In both
+#          claim drills the joiner goes after its first action, and a match
+#          that ends before that fails the run at once.
 #          claimwin-return — the joiner drops its link mid-game and holds
 #          off; the creator claims the win (8 s grace) and waits; the joiner
 #          reconnects and must see the end panel with the result
