@@ -12,7 +12,7 @@ extends GdUnitTestSuite
 const Real := preload("res://tests/fixtures/real_cards.gd")
 
 const MONSTER := "ESD01-001" # rank 1, threat 6000
-const RANK_TWO := "ESD01-002"
+const HIGHER_RANKS: Array[String] = ["ESD01-002", "ESD01-003"]
 const BATTLE := "ESD02-013" # vanilla, 13000 counter power
 const STRATEGY := "ESD02-014"
 ## Runs the case's effect (_match) in place of its own script.
@@ -146,7 +146,8 @@ func _turn_start(seats: int) -> Dictionary:
 		var p := state.players[pid]
 		p.current_monster = Real.instance(MONSTER, pid)
 		p.monster_zone = 6 if pid == 1 else 2
-		p.monster_deck.append(Real.instance(RANK_TWO, pid))
+		for id in HIGHER_RANKS:
+			p.monster_deck.append(Real.instance(id, pid))
 		for i in range(40):
 			p.main_deck.append(Real.instance(BATTLE, 100 * pid + i))
 	var p0 := state.players[0]
@@ -187,29 +188,34 @@ func test_a_save_at_the_pause_goes_on_from_it(seats: int, pause: String, _test_p
 		loaded.step()
 
 
-## What a second run of the step did, on the board itself.
-func test_loading_runs_no_step_of_the_finished_phase_again(pause: String, _test_parameters := [
-		[MAIN], [END], [NEXT_TURN]]) -> void:
+## [seat 0's Rage and hand size, seat 1's monster zone and rank].
+func _outcome(playing: Playing) -> Array:
+	var p0 := playing.state().players[0]
+	var p1 := playing.state().players[1]
+	return [p0.rage, p0.hand.size(), p1.monster_zone, int(p1.current_monster["rank"])]
+
+
+## Why such a save says that the work is done. One made before it did can't
+## be told from any other save and still runs the sub-phase twice.
+func test_only_an_older_save_at_the_pause_repeats_the_step(pause: String, at_pause: Array, repeated: Array,
+		_test_parameters := [
+		[MAIN, [2, 2, 6, 1], [0, 2, 6, 1]], # the Rage gained at 7.2.5, after "Reset Rage", is lost
+		[END, [2, 4, 5, 2], [2, 4, 5, 3]], # countered twice (5.15.1)
+		[NEXT_TURN, [2, 6, 5, 2], [2, 7, 5, 2]]]) -> void: # two "at the end of the turn" draws
 	var live := _playing(_turn_start(2))
 	assert_bool(live.play_to(pause)).is_true()
-	var rage := live.state().players[0].rage
-	var hand := live.state().players[0].hand.size()
-	var countered := live.state().players[1].monster_zone
-	match pause:
-		MAIN:
-			assert_int(rage).is_equal(2) # gained at 7.2.5, after "Reset Rage"
-		END:
-			assert_int(countered).is_equal(5) # 6 -> 5 (5.15.1.1)
-			assert_int(live.state().players[1].current_monster["rank"]).is_equal(2)
-		NEXT_TURN:
-			assert_int(hand).is_equal(6) # refilled to 5, then the 7.5.5 draw
+	assert_array(_outcome(live)).is_equal(at_pause)
 
 	var loaded := _playing(_save(live))
-
-	assert_int(loaded.state().players[0].rage).is_equal(rage)
-	assert_int(loaded.state().players[0].hand.size()).is_equal(hand)
-	assert_int(loaded.state().players[1].monster_zone).is_equal(countered)
+	assert_bool(loaded.play_to(pause)).is_true()
+	assert_array(_outcome(loaded)).is_equal(at_pause)
 	assert_int(loaded.counters).is_equal(0)
+
+	var older := _save(live)
+	older.erase("sub_phase_done")
+	var reloaded := _playing(older)
+	assert_bool(reloaded.play_to(pause)).is_true()
+	assert_array(_outcome(reloaded)).is_equal(repeated)
 
 
 ## A save holds no ability that waits in standby for the next phase.
