@@ -257,6 +257,10 @@ func pending_kinds() -> Array:
 	return _pending.keys()
 
 
+func has_open_decision() -> bool:
+	return not _pending.is_empty()
+
+
 ## The seat the pending decision of `key` was asked of; -1 when none is
 ## pending.
 func pending_seat(key: String) -> int:
