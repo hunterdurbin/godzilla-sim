@@ -179,7 +179,24 @@ MatchHost stays for the next start.
   It keeps the deck the host was given. A board that is open ignores the
   message. A public room does not repeat the start: the relay lists it again
   while the client is away, so whoever joins may be someone else; they stay in
-  the lobby while the host waits or claims the win. The dedicated server waits for both BOARD_READY messages before it
+  the lobby while the host waits or claims the win. That player keeps the
+  room's one client place: a Reconnect meanwhile fails with the menu's message
+  and can be tried again.
+- **The reconnect session** (`GameSettings`, `[reconnect]` in settings.cfg;
+  hunterdurbin/godzilla-sim-issue-tracker#419) is what the main menu's
+  Reconnect goes back to, for a client, within 90 minutes. A relay client
+  saves it when it reads the start, before its board opens
+  (`NetworkManager.save_reconnect_session`), and again when the board opens and
+  at each rematch. A client whose app closes before the start arrives has none.
+  It is cleared when the end panel shows, whatever ended the match
+  (`ReconnectController._keep_session`), when the player leaves the board for
+  the menu, a match that never began included, and by the Reconnect dialog's
+  Dismiss or a version mismatch. A lobby saves none: a refused deck or a
+  declined match has nothing to clear. If the match ends while the app is
+  closed, the session cannot know: Reconnect shows the result while the host is
+  still on its end panel, and fails with the menu's message once the room is
+  gone. LAN has no session.
+- **The dedicated server** waits for both BOARD_READY messages before it
   builds the match (`GameRoom.mark_board_ready`), so a room never holds.
 - **Seat routing.** Each seat-addressed event goes by `table.kind(seat)`:
   REMOTE → `MultiplayerSync.send_to_seat(seat, _rpc_X, args)` (every peer of
