@@ -34,13 +34,18 @@ extends Node
 ##   - All Together (a second, four-seat board): the choose-opponent prompt
 ##     lands on the first lit card, dpad walks across the row's boards, A on
 ##     an unlit zone answers the board alone, the next pick stays on that
-##     board, A on a lit card answers the board and remembers the card.
+##     board, A on a lit card answers the board and remembers the card;
+##   - developer tools: F3 (nav overlay) and F4 (board editor) open in a run
+##     from the editor and do nothing in an exported build.
 ##
 ## Set VERIFY_SHOT_DIR to capture screenshots at the effects-area steps
 ## (headful runs only).
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> GamepadBoardNavTest
+
+const BuildKind := preload("res://tests/fixtures/build_kind.gd")
+
 
 func _inject_action(action: StringName, pressed: bool = true) -> void:
 	var ev := InputEventAction.new()
@@ -54,6 +59,17 @@ func _tap(action: StringName) -> void:
 	await _tick(2)
 	_inject_action(action, false)
 	await _tick(1)
+
+
+## One physical keyboard press and release.
+func _tap_key(keycode: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = keycode
+		event.physical_keycode = keycode
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		await _tick(2)
 
 
 func _tick(frames: int) -> void:
@@ -1010,26 +1026,32 @@ func _ready() -> void:
 	assert(not board.chat_input.has_focus(), "could not escape chat after the Select regression check")
 
 	# --- F3 debug overlay: paints without stealing input or focus ---
-	var debug_overlay: Node = board.get_node_or_null("NavDebugOverlay")
-	if debug_overlay and OS.is_debug_build():
-		var f3 := InputEventKey.new()
-		f3.keycode = KEY_F3
-		f3.physical_keycode = KEY_F3
-		f3.pressed = true
-		Input.parse_input_event(f3)
-		await _tick(2)
-		assert(debug_overlay.visible, "F3 did not show the nav debug overlay")
-		assert(nav.snapshot().active, "debug overlay suspended the nav module")
-		var f3_up := InputEventKey.new()
-		f3_up.keycode = KEY_F3
-		f3_up.physical_keycode = KEY_F3
-		f3_up.pressed = false
-		Input.parse_input_event(f3_up)
-		await _tick(1)
-		f3.pressed = true
-		Input.parse_input_event(f3)
-		await _tick(2)
-		assert(not debug_overlay.visible, "second F3 did not hide the overlay")
+	var debug_overlay: Control = board.get_node("NavDebugOverlay")
+	await _tap_key(KEY_F3)
+	assert(debug_overlay.visible, "F3 did not show the nav debug overlay")
+	assert(nav.snapshot().active, "debug overlay suspended the nav module")
+	await _tap_key(KEY_F3)
+	assert(not debug_overlay.visible, "second F3 did not hide the overlay")
+
+	# --- F4 board editor: a run from the editor opens it ---
+	var board_editor: BoardEditorOverlayUI = board.board_editor_overlay
+	await _tap_key(KEY_F4)
+	assert(board_editor.visible, "F4 did not open the board editor")
+	await _tap_key(KEY_F4)
+	assert(not board_editor.visible, "second F4 did not close the board editor")
+	assert(nav.snapshot().active, "the closed board editor left the nav module suspended")
+
+	# --- An exported build offers neither, stable or unstable
+	# (hunterdurbin/godzilla-sim-issue-tracker#416) ---
+	for version: String in [BuildKind.STABLE, BuildKind.UNSTABLE]:
+		var build := BuildKind.enter(version)
+		await _tap_key(KEY_F3)
+		await _tap_key(KEY_F4)
+		assert(not debug_overlay.visible, "F3 showed the nav debug overlay in an exported %s" % version)
+		assert(not board_editor.visible, "F4 opened the board editor in an exported %s" % version)
+		board_editor.toggle()
+		assert(not board_editor.visible, "toggle() opened the board editor in an exported %s" % version)
+		BuildKind.restore(build)
 
 	# --- Rematch: every module resets itself on the session's match_reset
 	# (hunterdurbin/godzilla-sim-issue-tracker#276). A match can end mid play
