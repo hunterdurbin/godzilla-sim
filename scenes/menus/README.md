@@ -4,7 +4,7 @@
 |---|---|
 | `LoadingScreen.tscn` | **Main scene** (project.godot `run/main_scene`). Boot: loads settings/locale, then → MainMenu |
 | `MainMenu.tscn` | Hub: deck pickers + Solo v Self / Solo v Bot / All Together / LAN / Online / Deck Builder / Tutorial / Extras / Options |
-| `AllTogetherSetup.tscn` | Local All Together table: you + 2–3 bots in the order added, a deck and difficulty per bot, the format → GameBoard (`LocalTableSetup` on `NetworkManager.local_table`; hidden on mobile) |
+| `AllTogetherSetup.tscn` | Local All Together table: you + 2–3 bots in the order added, a deck and difficulty per bot, the format → GameBoard (`LocalTableSetup` on `NetworkManager.local_table`; hidden on mobile and, until the mode is ready, in stable releases: `AllTogetherSetup.is_offered()`) |
 | `Options.tscn` | Settings UI over `GameSettings` (locale change reloads via LoadingScreen) |
 | `Extras.tscn` | Watch replays (→ ReplayViewer), load a save (→ GameBoard), host a save online, read game logs |
 
@@ -45,7 +45,7 @@ MainMenu wires an explicit full-screen focus mesh (`_wire_pad_mesh()` in
 `main_menu.gd`) instead of default spatial nav — every node declares all four
 `focus_neighbor_*` (self-loop at outer edges). Priority routes: P2 deck picker
 → right → Options rail (rail returns left to P2), Solo v Bot → right → gear,
-Solo v Bot and the gear → down → All Together (absent on mobile: down to LAN),
+Solo v Bot and the gear → down → All Together (where it is hidden: down to LAN),
 and all three corner buttons (Discord, Patreon, Extras) → Tutorial (the
 center stack's foot, below Deck Builder). The
 graph is asserted edge-for-edge by
