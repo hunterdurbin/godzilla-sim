@@ -40,15 +40,19 @@ and PublicLobby) is the lobbies' one deck exchange
 - **A refused deck replaces the accepted one**: its seat has no deck until
   its owner picks another, in the same room (PublicLobby opens its locked
   pick for that).
-- **After a joiner leaves** the host is still in its room
-  (`NetworkManager.room_is_open()`): Host, Join, Create and the public deck
-  and format picks stay locked, and the status line says why the joiner is
+- **After a joiner leaves** the host is still in its room: Host, Join,
+  Create and the public deck and format picks stay locked, and the status line says why the joiner is
   gone above what a waiting host reads (`_wait_for_the_next(message)`;
   hunterdurbin/godzilla-sim-issue-tracker#413). PublicLobby keeps its Play vs
   Bot button and queue timer, and the relay lists the room again. The next
   joiner finds the lobby as the first did; Back closes the room.
+- **A relay room closes with the host's own link** (the relay's 30-minute
+  limit, a network or relay failure), with or without a player in it:
+  `NetworkManager.room_closed`, on which OnlineLobby and PublicLobby end the
+  session and open. A bot game goes on; PublicLobby asks `room_is_open()`
+  when the host is back.
 - **Leaving a room** (the host left, a version mismatch, declined, a failed
-  connection, a relay host's own link dropped) goes through each lobby's
+  connection, a closed relay room) goes through each lobby's
   `_open_lobby(message)`, so every way out ends with the same open controls;
   PublicLobby judges the deck shown then. The message stays until the player
   hosts or joins again: a disconnect heard while the lobby is open is ignored.

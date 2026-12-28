@@ -99,7 +99,7 @@ func _on_player_disconnected(_peer_id: int) -> void:
 		return # out of the room already, and the lobby keeps saying why
 	var message := tr("STR_LAN_OPPONENT_DISCONNECTED") if NetworkManager.version_verified \
 			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
-	if NetworkManager.room_is_open():
+	if NetworkManager.is_host():
 		_wait_for_the_next(message)
 	else:
 		_open_lobby(message)

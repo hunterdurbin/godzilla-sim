@@ -13,15 +13,6 @@ const HOSTING := "Hosting here"
 const JOINER := 2
 
 
-## A relay link that just dropped: SceneMultiplayer hasn't noticed yet.
-class DroppedRelay extends RelayMultiplayerPeer:
-	func _init() -> void:
-		_connection_status = CONNECTION_CONNECTED
-
-	func has_link() -> bool:
-		return false
-
-
 var _lobby: LobbySetup
 
 
@@ -88,23 +79,6 @@ func test_the_next_joiner_replaces_the_message(path: String, mode: int, _test_pa
 	NetworkManager.opponent_connected = false
 	_lobby.decks.changed.emit()
 	assert_str(_lobby.status()).is_equal(_waiting_text(path))
-
-
-## A relay room is gone with the host's own link: nobody can join it, so the
-## host may open another.
-func test_a_host_whose_own_link_dropped_is_out_of_the_room(path: String,
-		_test_parameters := [[PRIVATE], [PUBLIC]]) -> void:
-	_in_a_room(path, NetworkManager.Mode.ONLINE_HOST)
-	NetworkManager.multiplayer.multiplayer_peer = DroppedRelay.new()
-	if path == PRIVATE:
-		_lobby.scene._show_code("ABCDEF")
-
-	NetworkManager._on_peer_disconnected(JOINER)
-
-	if path == PRIVATE:
-		assert_str(_lobby.scene.code_label.text).is_empty()
-	assert_str(_lobby.status()).is_equal(tr("STR_LAN_OPPONENT_DISCONNECTED"))
-	assert_bool(_locked(path)).is_false()
 
 
 ## A relay client hears twice that the host is gone: from the relay, then

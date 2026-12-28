@@ -68,6 +68,7 @@ func _ready() -> void:
 		NetworkManager.player_disconnected.connect(_on_player_disconnected)
 		NetworkManager.version_verified_ok.connect(_refresh_room)
 		NetworkManager.match_declined.connect(_on_match_declined)
+		NetworkManager.room_closed.connect(_on_room_closed)
 
 	decks.changed.connect(_refresh_room)
 
@@ -82,6 +83,9 @@ func _ready() -> void:
 		resuming = NetworkManager.is_public_room and NetworkManager.is_host() and DecklistManager.has_player_deck(0)
 	if resuming:
 		_resume_hosting_state()
+		if not NetworkManager.USE_DEDICATED_SERVER and not NetworkManager.room_is_open():
+			_on_room_closed() # during the bot game
+			return
 		if not NetworkManager.USE_DEDICATED_SERVER and NetworkManager.opponent_connected:
 			# Opponent joined while we were in the bot game. Their initial deck
 			# RPC was dropped (no listener), so ask them to re-send it now.
@@ -308,10 +312,16 @@ func _on_player_disconnected(_peer_id: int) -> void:
 		return # out of the room already, and the lobby keeps saying why
 	var message := tr("STR_LAN_OPPONENT_DISCONNECTED") if NetworkManager.version_verified \
 			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
-	if NetworkManager.room_is_open():
+	if NetworkManager.is_host():
 		_wait_for_the_next(message)
 	else:
 		_open_lobby(message)
+
+
+## The host's own link closed, and the room with it, whoever was in it.
+func _on_room_closed() -> void:
+	NetworkManager.disconnect_game()
+	_open_lobby(tr("STR_PUBLIC_CONNECTION_FAILED"))
 
 
 ## The host's joiner left and the room is still open, listed again: the lobby
