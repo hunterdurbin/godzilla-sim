@@ -8,7 +8,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | File | Role |
 |---|---|
 | `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bots`, `presentation_gate`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it. `save_data()` is the only maker of a live match's save (Save Game, the F4 editor): {} while `TurnManager.can_save()` is false |
-| `multiplayer_sync.gd` | **The match's `@rpc` surface (all 50 match RPCs; connection/lobby RPCs live on NetworkManager and the lobbies, under the same `RpcSenderGuard`).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
+| `multiplayer_sync.gd` | **The match's `@rpc` surface (all 52 match RPCs; connection/lobby RPCs live on NetworkManager and the lobbies, under the same `RpcSenderGuard`).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
 | `remote_prompts.gd` | `RemotePrompts` — the host's one open remote prompt (GLOSSARY), owned by MultiplayerSync as `prompts`: opens, remembers, resends and clears it, judges the answers and decodes it on the client (§ Remote prompts) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
@@ -179,7 +179,24 @@ MatchHost stays for the next start.
   It keeps the deck the host was given. A board that is open ignores the
   message. A public room does not repeat the start: the relay lists it again
   while the client is away, so whoever joins may be someone else; they stay in
-  the lobby while the host waits or claims the win. The dedicated server waits for both BOARD_READY messages before it
+  the lobby while the host waits or claims the win. That player keeps the
+  room's one client place: a Reconnect meanwhile fails with the menu's message
+  and can be tried again.
+- **The reconnect session** (`GameSettings`, `[reconnect]` in settings.cfg;
+  hunterdurbin/godzilla-sim-issue-tracker#419) is what the main menu's
+  Reconnect goes back to, for a client, within 90 minutes. A relay client
+  saves it when it reads the start, before its board opens
+  (`NetworkManager.save_reconnect_session`), and again when the board opens and
+  at each rematch. A client whose app closes before the start arrives has none.
+  It is cleared when the end panel shows, whatever ended the match
+  (`ReconnectController._keep_session`), when the player leaves the board for
+  the menu, a match that never began included, and by the Reconnect dialog's
+  Dismiss or a version mismatch. A lobby saves none: a refused deck or a
+  declined match has nothing to clear. If the match ends while the app is
+  closed, the session cannot know: Reconnect shows the result while the host is
+  still on its end panel, and fails with the menu's message once the room is
+  gone. LAN has no session.
+- **The dedicated server** waits for both BOARD_READY messages before it
   builds the match (`GameRoom.mark_board_ready`), so a room never holds.
 - **Seat routing.** Each seat-addressed event goes by `table.kind(seat)`:
   REMOTE → `MultiplayerSync.send_to_seat(seat, _rpc_X, args)` (every peer of
@@ -642,7 +659,7 @@ choice are not remote prompts.
 - An answer's JSON may hold any value: `_parse`, `_index`, `_distinct_indices`
   and `_is_id_list` read it without a script error, and what they can't read
   is refused, never taken as a skip. A list's length is checked before its
-  entries, and a warning never quotes the whole answer. A skip or a decline is
+  entries, and a warning never quotes the whole answer. A skip is
   legal only where the prompt offers one. A strategy target and a rank-up have
   none (5.15.1.2: the countered player chooses a monster card).
 - An action is taken only while the engine awaits one, and is checked with

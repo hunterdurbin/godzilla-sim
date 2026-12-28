@@ -382,9 +382,6 @@ STR_GB_HINT_EFFECTS,Effects,効果
 STR_GB_END_MAIN,End Main,メイン終了
 STR_GB_END_MAIN_QUESTION,End Main Phase?,メインフェイズを終了？
 STR_GB_SKIP,Skip,スキップ
-STR_GB_DONT_EVOLVE,Don't evolve,進化させない
-STR_GB_SKIP_EVOLVE_TIP,"Searched, nothing chosen — the deck is shuffled",山札を探して何も選ばず、山札をシャッフルします
-STR_GB_DONT_EVOLVE_TIP,No search — the deck is not shuffled,山札を見ず、シャッフルもしません
 STR_GB_REPORT_BUG,Report Bug,バグ報告
 STR_GB_CONCEDE,Concede,降参
 STR_GB_MAIN_MENU,Main Menu,メインメニュー
@@ -890,6 +887,7 @@ STR_LOG_PHASE_START_FMT,— {PHASE} —,— {PHASE} —
 STR_LOG_ABILITY_RESOLVED_FMT,✦ {CARD} · {ABILITY}{RESULT},✦ {CARD} · {ABILITY}{RESULT}
 STR_LOG_ABILITY_DECLINED," (declined)",（使用しない）
 STR_LOG_ABILITY_NO_EFFECT," (no effect)",（効果なし）
+STR_LOG_ABILITY_BLOCKED," (blocked)",（進化不可）
 STR_LOG_ABILITY_ENTER,Enter,出現時
 STR_LOG_ABILITY_WHEN_INVADING,When Invading,進攻時
 STR_LOG_ABILITY_REVENGE,Revenge,逆襲
@@ -902,6 +900,7 @@ STR_LOG_ABILITY_PHASE_START,Phase start,フェイズ開始時
 STR_LOG_ABILITY_PHASE_END,Phase end,フェイズ終了時
 STR_LOG_ABILITY_LEAVE_PLAY,Leave play,場を離れた時
 STR_LOG_ABILITY_DISCARDED,Discarded,捨てられた時
+STR_LOG_ABILITY_EVOLUTION,Evolution,進化
 STR_LOG_ABILITY_GENERIC,Ability,能力
 STR_LOG_LABEL_SEPARATOR," · "," · "
 STR_LOG_KEYWORD_AWAKENING_FMT,Awakening {N},覚醒{N}
@@ -1048,9 +1047,11 @@ STR_EFF_AVAILABLE_ZONES_FMT,(available: %s),（空き: %s）
 STR_EFF_SEARCH_EVOLVE_FMT,Search for a rank %d or lower battle card to evolve into:,進化先の等級%d以下の交戦カードを探す:
 STR_EFF_SEARCH_DECK_OR_SKIP,Search your deck for a card to add to your hand (or skip):,山札からカードを探して手札に加える (またはスキップ):
 STR_EFF_CHOOSE_EVOLVE_ZONE,Choose which zone to evolve next:,次に進化させるエリアを選ぶ:
-STR_EFF_EVOLVE_BLOCKED_FMT,"Zone %d can't be played into: nothing will evolve.
-Skip searches and shuffles; Don't evolve leaves the deck as is.","エリア%dには出現させられないため、進化は行われません。
-スキップは山札を探してシャッフルし、「進化させない」は山札をそのままにします。"
+STR_EFF_ASK_SEARCH,Search your deck?,山札を探しますか？
+STR_EFF_ASK_EVOLVE_FMT,Search your deck to evolve %s?,山札を探して%sを進化させますか？
+STR_EFF_BTN_SEARCH,Search,探す
+STR_EFF_BTN_DONT_SEARCH,Don't search,探さない
+STR_EFF_BTN_DONT_EVOLVE,Don't evolve,進化させない
 STR_EFF_ZONE_OPTION_FMT,"Zone %d: %s","エリア %d: %s"
 STR_EFF_EVOLVE_BATTLE,Choose a battle card with Evolution to evolve:,<進化>を持つ交戦カードを進化させる:
 STR_EFF_DECK_ARRANGE_TOP,"Put cards on top of deck in order, or send to discard:",順序を決めて山札の上に置くか、捨て札へ:
@@ -1467,7 +1468,7 @@ STR_TUTORIAL_L12_STEP_07,Press [b]End Main[/b].,[b]メイン終了[/b]を押し�
 STR_TUTORIAL_L12_STEP_08,"[b]End phase:[/b] the Burst card goes to your discard pile and your rank I monster is back on top. Its 【Enter】 does not happen again.",[b]エンドフェイズ：[/b]強襲で出現したカードは捨て札に置かれ、等級Ⅰの怪獣が再び一番上になります。【出現時】がもう一度発動することはありません。
 STR_TUTORIAL_L12_STEP_09,"Burst: a strong monster for one turn. What stays is its 【Enter】 effect and the +1 rage, which belongs to your invading monster, not to the Burst card. Lesson complete.",強襲：1ターンだけの強い怪獣です。残るのは【出現時】の効果と怒り+1で、怒りは強襲のカードではなく進攻怪獣のものです。レッスン完了です。
 STR_TUTORIAL_L13_STEP_01,"Mothra(larva) has [b]【Evolution 5】[/b] 《Mothra》. At the beginning of your main phase, you may search your deck for a 《Mothra》 battle card of [b]rank 5 or lower[/b] and stack it on top of this card. [b]Any[/b] such card works: a lower rank, or even the same card. This time, pick [b]Mothra(imago)(1992)[/b].",モスラ幼虫は[b]【進化５】[/b]《モスラ》を持っています。あなたのメインフェイズ開始時、山札から《モスラ》を持つ[b]等級5以下[/b]の交戦カードを探し、このカードの上に重ねて出現させられます。条件を満たせば[b]どのカードでも[/b]かまいません：等級の低いカードや、同じカードでも。今回は[b]モスラ成虫(1992)[/b]を選びます。
-STR_TUTORIAL_L13_STEP_02,Evolve: pick [b]Mothra(imago)(1992)[/b] from your deck.,進化：山札から[b]モスラ成虫(1992)[/b]を選んでください。
+STR_TUTORIAL_L13_STEP_02,"Evolve: choose [b]Search[/b], then pick [b]Mothra(imago)(1992)[/b] from your deck.",進化：[b]「探す」[/b]を選び、山札から[b]モスラ成虫(1992)[/b]を選んでください。
 STR_TUTORIAL_L13_STEP_03,"Mothra(imago) is now on top. Only the [b]top card[/b] counts: 5000 counter power, not 6000.",モスラ成虫が一番上になりました。意味を持つのは[b]一番上のカード[/b]だけです：撃退力は6000ではなく5000です。
 STR_TUTORIAL_L13_STEP_04,"Mothra(imago)'s [b]【Enter】[/b]: it was played through Evolution, so you draw 1 card.",モスラ成虫の[b]【出現時】[/b]：進化で出現したので、あなたは1枚引きます。
 STR_TUTORIAL_L13_STEP_05,"【Evolution】 works at the beginning of each of your main phases while the card is in a zone. It's optional, and the new card always comes from your deck, never from your hand. Lesson complete.",【進化】は、カードがエリアにある間、あなたのメインフェイズ開始時に毎回発動します。使うかどうかは自由で、新しいカードは必ず山札から出て、手札からは出ません。レッスン完了です。

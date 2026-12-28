@@ -816,7 +816,7 @@ func test_ebp02_030_evolves_into_little_godzilla_at_own_main_start() -> void:
 	assert_int(p0.get_zone_stack(2).size()).is_equal(2)
 	assert_int(p0.main_deck.size()).is_equal(1)
 	# Only the trait+rank-matching card was offered.
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 func test_ebp02_030_does_not_evolve_on_opponent_turn() -> void:
@@ -860,7 +860,7 @@ func test_ebp02_032_evolves_into_biollante_battle_at_own_main_start() -> void:
 	var p0 := state.players[0]
 	assert_str(str(p0.get_zone_top_card(3).get("id"))).is_equal(str(target.get("id")))
 	assert_int(p0.get_zone_stack(3).size()).is_equal(2)
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 func test_ebp02_032_wrong_phase_does_not_evolve() -> void:

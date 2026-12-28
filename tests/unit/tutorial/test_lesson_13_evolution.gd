@@ -7,8 +7,8 @@ extends GdUnitTestSuite
 ## LessonRunner from step 1 to its goal (tests/fixtures/lesson_play.gd). Its
 ## steps, 1-based as in the file:
 ##   1 explain (Mothra(larva)(1992) enlarged in zone 1; its 【Evolution】
-##   deck search is already open, parked), 2 action: the deck search pick,
-##   Mothra(imago)(1992) (ESD02-010), 3 explain (imago on top: 5000 counter
+##   already asks whether to search the deck), 2 action: Search, then the
+##   deck search pick, Mothra(imago)(1992) (ESD02-010), 3 explain (imago on top: 5000 counter
 ##   power), 4 explain (its 【Enter】 drew 1), 5 the goal. No scripted
 ##   opponent moves.
 ## The preset board starts at the beginning of P1's main phase (MAIN,
@@ -28,10 +28,13 @@ const DRAWN := "ESD02-014"
 var _play: LessonPlay
 ## Every deck search put to the player: [player id, offered base ids, may skip].
 var _searches: Array[Array] = []
+## Every choice put to the player: [player id, prompt, options].
+var _choices: Array[Array] = []
 
 
 func before_test() -> void:
 	_searches.clear()
+	_choices.clear()
 
 
 func after_test() -> void:
@@ -40,14 +43,16 @@ func after_test() -> void:
 	_play = null
 
 
-## The board's listener on the deck search (connected before the game
-## resumes: the search opens as the lesson loads).
+## The board's listeners (connected before the game resumes: the question
+## opens as the lesson loads).
 func _listen(input: LessonPlayerInput) -> void:
+	input.choice_requested.connect(func(pid: int, options: Array[String], prompt: String) -> void:
+		_choices.append([pid, prompt, options]))
 	input.deck_search_requested.connect(_on_deck_search)
 
 
 func _on_deck_search(pid: int, matching: Array[Dictionary], _all: Array[Dictionary], _prompt: String,
-		allow_skip: bool, _decline: PlayerInput.SearchDecline) -> void:
+		allow_skip: bool) -> void:
 	var offered: Array[String] = []
 	for card in matching:
 		offered.append(CardUtils.base_id(card))
@@ -56,6 +61,12 @@ func _on_deck_search(pid: int, matching: Array[Dictionary], _all: Array[Dictiona
 
 func _start() -> LessonPlay:
 	return LessonPlay.new(LESSON, _listen)
+
+
+## Answer the open question with Search (SignalPlayerInput.resolve_choice).
+func _search() -> void:
+	_play.runner.input.resolve_choice(HUMAN, 0)
+	await _play.frames()
 
 
 ## Answer the open deck search with the deck card `card_id`, as the board
@@ -106,22 +117,28 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	_play = _start()
 	var you := _play.you()
 
-	# Step 1: the Evolution search opened as the lesson loaded: any 《Mothra》
-	# battle card of rank 5 or lower (Q121, Q177): the 3 larva and 4 imago
-	# left in the deck, and it may be declined (Q180).
+	# Step 1: the Evolution asked as the lesson loaded, before any search.
 	_play.expect_explain(1)
+	assert_array(_choices).is_equal([[HUMAN, 'STR_EFF_ASK_EVOLVE_FMT[{"card":"ESD02-007"}]',
+			["STR_EFF_BTN_SEARCH", "STR_EFF_BTN_DONT_EVOLVE"]]])
+	assert_array(_searches).is_empty()
+	assert_array(_play.runner.input.pending_kinds()).contains(["choice"])
+	assert_bool(_play.runner.next()).is_true()
+
+	# Step 2: Search and then Mothra(imago) are the answers allowed: not
+	# "Don't evolve", not larva, not a skip, no main-phase action.
+	_play.expect_action_step(2, [], [{"choice": "choose_option", "value": 0},
+			{"choice": "search_cards", "card": IMAGO}])
+	await _search()
+	assert_int(_play.step()).is_equal(2)
+	# Offered: any 《Mothra》 battle card of rank 5 or lower (Q121, Q177),
+	# the 3 larva and 4 imago left in the deck.
 	assert_int(_searches.size()).is_equal(1)
 	assert_int(_searches[0][0]).is_equal(HUMAN)
 	var offered: Array = _searches[0][1].duplicate()
 	offered.sort()
 	assert_array(offered).is_equal([LARVA, LARVA, LARVA, IMAGO, IMAGO, IMAGO, IMAGO])
 	assert_bool(_searches[0][2]).is_true()
-	assert_array(_play.runner.input.pending_kinds()).contains(["deck_search"])
-	assert_bool(_play.runner.next()).is_true()
-
-	# Step 2: Mothra(imago) is the one answer allowed: not larva, not a skip,
-	# no main-phase action.
-	_play.expect_action_step(2, [], [{"choice": "search_cards", "card": IMAGO}])
 	await _pick(IMAGO)
 
 	# Step 3: imago on top of larva in zone 1; only the top card counts
@@ -154,6 +171,7 @@ func test_restart_draws_the_same_card() -> void:
 	var draws: Array[String] = []
 	for run in range(2):
 		_play.next_to(2)
+		await _search()
 		await _pick(IMAGO)
 		var you := _play.you()
 		draws.append(CardUtils.base_id(you.hand[you.hand.size() - 1]))
@@ -163,36 +181,30 @@ func test_restart_draws_the_same_card() -> void:
 	assert_array(draws).is_equal([DRAWN, DRAWN])
 
 
-func test_another_pick_does_not_pass_the_evolution_step() -> void:
+func test_every_other_answer_is_refused() -> void:
 	_play = _start()
 	_play.next_to(2)
-	# Were the board to let it through, evolving into another larva (legal,
-	# Q177) resolves but is not the step's game action.
-	await _pick(LARVA)
-	assert_int(_play.step()).is_equal(2)
-
-
-func test_dont_evolve_is_refused_like_skip() -> void:
-	_play = _start()
-	_play.next_to(2)
-	# The search offers "Don't evolve" (Q124;
-	# hunterdurbin/godzilla-sim-issue-tracker#341), but the board's lesson
-	# policy refuses it, as it refuses Skip: only the imago passes step 2.
+	# The board's lesson policy refuses "Don't evolve", a skip and any other
+	# card (evolving into another larva is legal, Q177, but not this step's).
 	var policy := LessonPolicy.new(_play.runner)
-	var answer := BoardIntent.answer(HUMAN, &"deck_search", &"dont_evolve_button")
-	answer.value = PlayerInput.DECLINED_SEARCH
-	assert_bool(policy.allows(answer)).is_false()
-	answer.value = {}
-	assert_bool(policy.allows(answer)).is_false()
+	var choice := BoardIntent.answer(HUMAN, &"choice", &"choice_button")
+	choice.value = 1
+	assert_bool(policy.allows(choice)).is_false()
+	choice.value = 0
+	assert_bool(policy.allows(choice)).is_true()
+	await _search()
+	var pick := BoardIntent.answer(HUMAN, &"deck_search", &"skip_button")
+	pick.value = {}
+	assert_bool(policy.allows(pick)).is_false()
 	for card in _play.you().main_deck:
-		if CardUtils.base_id(card) == IMAGO:
-			answer.value = card
-			break
-	assert_bool(policy.allows(answer)).is_true()
-	assert_bool(_play.runner.allows_answer({"choice": "search_cards", "decline": true})).is_false()
+		pick.value = card
+		assert_bool(policy.allows(pick)).override_failure_message(str(card["id"])) \
+				.is_equal(CardUtils.base_id(card) == IMAGO)
 	assert_int(_play.step()).is_equal(2)
 
 
 func test_back_returns_through_the_explain_steps_only() -> void:
 	_play = _start()
-	await _play.check_back_stops_at(2, func() -> void: await _pick(IMAGO))
+	await _play.check_back_stops_at(2, func() -> void:
+		await _search()
+		await _pick(IMAGO))

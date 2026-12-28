@@ -741,6 +741,14 @@ func _start_online_game() -> void:
 
 # --- Reconnect ---
 
+## Save this match as the one the main menu's Reconnect goes back to after an
+## app restart (GameSettings). Nothing on LAN, where a drop ends the match.
+func save_reconnect_session() -> void:
+	if mode in [Mode.ONLINE_HOST, Mode.ONLINE_CLIENT, Mode.ONLINE]:
+		GameSettings.save_reconnect_session(
+				_room_code, is_host(), format, is_public_room, room_token)
+
+
 ## Client-only: attempt to reconnect to an existing relay room.
 ## Closes the old dead peer and creates a fresh WebSocket connection
 ## while preserving mode, player_id, and is_in_game state.
@@ -938,6 +946,9 @@ func _rpc_start_game(under_way: bool) -> void:
 		# GameBoard asks for the match's state; the host kept this seat's deck.
 		is_in_game = true
 		DecklistManager.clear_selections()
+	# The app can close while the board loads; a public room does not repeat
+	# the start (hunterdurbin/godzilla-sim-issue-tracker#419).
+	save_reconnect_session()
 	_open_board()
 
 

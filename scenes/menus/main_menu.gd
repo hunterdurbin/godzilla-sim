@@ -1070,6 +1070,8 @@ func _show_reconnect_dialog() -> void:
 			print("[Reconnect] version_verified=%s" % NetworkManager.version_verified)
 			if NetworkManager.version_verified:
 				popup.hide()
+				# The host kept this seat's deck: the menu's pick is not it.
+				DecklistManager.clear_selections()
 				NetworkManager.change_scene("res://scenes/board/GameBoard.tscn")
 			else:
 				status_label.text = tr("STR_MENU_RECONNECT_VERSION_MISMATCH")

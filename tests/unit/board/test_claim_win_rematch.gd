@@ -128,9 +128,13 @@ var _reconnect: ReconnectController
 var _asked: Array = []
 var _saved_mode: NetworkManager.Mode
 var _saved_connected: bool
+var _saves_disabled_before: bool
 
 
 func before_test() -> void:
+	_saves_disabled_before = GameSettings.saves_disabled
+	GameSettings.saves_disabled = true
+	GameSettings.clear_reconnect_session()
 	_saved_mode = NetworkManager.mode
 	_saved_connected = NetworkManager.opponent_connected
 	_sync = RecordingSync.new()
@@ -165,6 +169,9 @@ func after_test() -> void:
 	NetworkManager.opponent_connected = _saved_connected
 	NetworkManager._match_started = false
 	NetworkManager._client_board_is_ready = false
+	NetworkManager._room_code = ""
+	GameSettings.clear_reconnect_session()
+	GameSettings.saves_disabled = _saves_disabled_before
 	_session.discard_match()
 	_tree.board.free()
 
@@ -486,3 +493,41 @@ func test_a_game_end_clears_the_prompt_previews() -> void:
 	NetworkManager.opponent_connected = true
 	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
 	assert_int(_board.card_previews.cleared).is_equal(1)
+
+
+# --- The session a restarted app comes back with ---
+
+func _reconnect_is_offered() -> bool:
+	return GameSettings.has_valid_reconnect_session()
+
+
+## A relay client's board, its reconnect session saved. The table's seats stay
+## this suite's: the session reads only the network mode.
+func _client_board_opens() -> void:
+	NetworkManager.mode = NetworkManager.Mode.ONLINE_CLIENT
+	NetworkManager.opponent_connected = true
+	NetworkManager._room_code = "ROOM"
+	_reconnect._keep_session()
+
+
+## Whatever ended it (played out, a concession, a win the host claimed while
+## this player was away): an app closed on the end panel is offered no
+## Reconnect (hunterdurbin/godzilla-sim-issue-tracker#419).
+@warning_ignore("unused_parameter")
+func test_no_reconnect_is_offered_once_the_match_ended(reason: String, test_parameters := [
+		["STR_LOG_REASON_INVASION_VICTORY"], [TurnManager.REASON_OPPONENT_DISCONNECTED]]) -> void:
+	_client_board_opens()
+	assert_bool(_reconnect_is_offered()).is_true()
+
+	_end_game.rpc_receive_game_ended(1, reason)
+
+	assert_bool(_reconnect_is_offered()).is_false()
+
+
+func test_a_rematch_can_be_reconnected_to() -> void:
+	_client_board_opens()
+	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
+
+	_session.reset_match()
+
+	assert_bool(_reconnect_is_offered()).is_true()

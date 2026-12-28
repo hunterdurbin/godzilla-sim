@@ -26,9 +26,9 @@ const ACTION_CONTEXT := "action_context"
 ## playable data is the running match's (`_expected_payload`).
 const ROWS := {
 	"deck_search": {
-		"ask": [[{"id": CARD_A}], [{"id": CARD_A}, {"id": CARD_B}], "STR_SEARCH", true, PlayerInput.SearchDecline.EVOLVE],
+		"ask": [[{"id": CARD_A}], [{"id": CARD_A}, {"id": CARD_B}], "STR_SEARCH", true],
 		"rpc": "_rpc_deck_search_requested",
-		"payload": ['["EBP04-067_1_3"]', '["EBP04-067_1_3","EBP04-089_1_7"]', "STR_SEARCH", true, 1],
+		"payload": ['["EBP04-067_1_3"]', '["EBP04-067_1_3","EBP04-089_1_7"]', "STR_SEARCH", true],
 		"banner": true,
 	},
 	"deck_arrange": {

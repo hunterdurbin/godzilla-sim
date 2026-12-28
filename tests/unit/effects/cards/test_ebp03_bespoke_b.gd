@@ -359,7 +359,7 @@ func test_ebp03_050_main_phase_start_evolves_itself() -> void:
 	assert_str(str(p0.get_zone_top_card(2).get("id"))).is_equal(str(target.get("id")))
 	assert_int(p0.get_zone_stack(2).size()).is_equal(2)
 	# Search pool offered only the Mothra battle card.
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 # --- EBP03-051: Godzilla Jr. — stacks on Little Godzilla at -2 rank; +5000 CP per under-card ---

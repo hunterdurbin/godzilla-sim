@@ -33,10 +33,14 @@ var _net: TestManager
 var _heard: int = 0
 ## The scene tree's peer, which every suite shares: disconnect_game drops it.
 var _peer_before: MultiplayerPeer
+var _saves_disabled_before: bool
 
 
 func before_test() -> void:
 	_peer_before = multiplayer.multiplayer_peer
+	_saves_disabled_before = GameSettings.saves_disabled
+	GameSettings.saves_disabled = true
+	GameSettings.clear_reconnect_session()
 	_net = auto_free(TestManager.new())
 	_heard = 0
 	add_child(_net)
@@ -45,6 +49,8 @@ func before_test() -> void:
 
 func after_test() -> void:
 	multiplayer.multiplayer_peer = _peer_before
+	GameSettings.clear_reconnect_session()
+	GameSettings.saves_disabled = _saves_disabled_before
 
 
 func _host(mode: NetworkManager.Mode = NetworkManager.Mode.HOST) -> void:
@@ -272,6 +278,39 @@ func test_a_failed_reconnect_forgets_the_match() -> void:
 
 	assert_int(err).is_not_equal(OK)
 	assert_bool(_net._match_started).is_false()
+
+
+# --- The session a restarted app comes back with ---
+
+## The app can close while the board loads: the start itself saves the session
+## the main menu's Reconnect uses, before the board opens
+## (hunterdurbin/godzilla-sim-issue-tracker#419).
+@warning_ignore("unused_parameter")
+func test_the_start_saves_a_relay_clients_reconnect_session(public: bool, under_way: bool,
+		test_parameters := [[true, false], [false, false], [false, true]]) -> void:
+	_hear_the_host()
+	_net._room_code = "ROOM"
+	_net.format = "bulkzilla" if public else ""
+	_net.is_public_room = public
+	assert_bool(GameSettings.has_valid_reconnect_session()).is_false()
+
+	_net._rpc_start_game(under_way)
+
+	assert_bool(GameSettings.has_valid_reconnect_session()).is_true()
+	assert_str(GameSettings.reconnect_room_code).is_equal("ROOM")
+	assert_bool(GameSettings.reconnect_is_host).is_false()
+	assert_str(GameSettings.reconnect_format).is_equal(_net.format)
+	assert_bool(GameSettings.reconnect_is_public).is_equal(public)
+
+
+## A LAN match ends with the drop: there is nothing to come back to.
+func test_a_lan_client_has_no_reconnect_session() -> void:
+	_hear_the_host()
+	_net.mode = NetworkManager.Mode.CLIENT
+	_net._rpc_start_game(false)
+
+	assert_int(_net.boards_opened).is_equal(1)
+	assert_bool(GameSettings.has_valid_reconnect_session()).is_false()
 
 
 # --- Whether the opponent is there ---

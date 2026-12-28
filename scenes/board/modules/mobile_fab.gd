@@ -40,6 +40,8 @@ var _main_btn: Button = null
 var _backdrop: ColorRect = null
 var _container: Control = null
 var _expanded: bool = false
+## What set_shown last asked for, kept for a build that comes after it.
+var _shown: bool = true
 var _action_btns: Array[Button] = []
 var _labels: Array[Label] = []
 var _tween: Tween = null
@@ -51,7 +53,8 @@ func _ready() -> void:
 
 
 ## Moves the action buttons out of the desktop action panel into the FAB.
-## Once, as the mobile layout applies.
+## Once, as the mobile layout applies; hidden if the action rows are by then
+## (a loaded match can open a choice first).
 func build() -> void:
 	# Hide the default VBoxContainer panel — FAB replaces it
 	_board.action_panel.visible = false
@@ -172,6 +175,9 @@ func build() -> void:
 		lbl.visible = false
 		_container.add_child(lbl)
 		_labels.append(lbl)
+
+	if not _shown:
+		set_shown(false)
 
 
 ## Keeps the FAB clear of the safe area's bottom-right corner: once built,
@@ -413,16 +419,18 @@ func redraw_icons() -> void:
 
 ## Shows or hides the FAB with the End Main / Confirm / Cancel buttons it
 ## carries, whenever the action rows show or hide; hiding collapses the grid.
-## Enables are the action buttons' owner's, not this. A no-op on desktop.
+## Enables are the action buttons' owner's, not this. Before the build it is
+## only remembered; a no-op on desktop.
 func set_shown(vis: bool) -> void:
+	_shown = vis
 	if _main_btn == null:
 		return
+	if not vis:
+		collapse_instant() # first: it brings End Main, Confirm and Cancel back
 	_main_btn.visible = vis
 	_board.btn_end_main.visible = vis
 	_board.btn_confirm.visible = vis
 	_board.btn_cancel.visible = vis
-	if not vis:
-		collapse_instant()
 
 
 func main_button() -> Button:
