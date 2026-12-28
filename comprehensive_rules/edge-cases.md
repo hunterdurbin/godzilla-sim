@@ -184,3 +184,68 @@ Sources:
   opponent, which this one does not.
 - In a counter phase there is no question: the opponents who are not the
   counter opponent are treated as not there (AT-5.4.2).
+
+## EC-7: Declining to search your deck
+
+- **Status:** Open
+- **Cards:** EBP04-072 Sanda
+- **Ask:** The English text says "you may search your deck". Can I choose not to
+  search at all, so that my deck is not shuffled? Or do I always search and
+  shuffle, and only choose whether to take a card?
+- **Assumed:** I can choose not to search. Then I look at no card, my deck is
+  not shuffled, and nothing else in the ability happens. If I do search and take
+  no card, my deck is shuffled.
+- **In the simulator:** as assumed. You are asked "Search your deck?" before any
+  card is shown, whatever your deck holds
+  (hunterdurbin/godzilla-sim-issue-tracker#418).
+
+Sources:
+- EBP04-072: "Whenever your opponent plays a battle card from their deck, if this
+  card is in zone 5, you may search your deck for up to 1 card, add it to your
+  hand, then shuffle your deck." Japanese: 「相手が山札から交戦カードを出現させる
+  たび、これがエリア５にいるなら、あなたは自分の山札からカードを１枚まで探して手札に
+  加え、山札をシャッフルする。」
+- The Japanese text says "up to 1" (１枚まで) but has no "you may" (てよい). Read
+  alone, it would always search and shuffle. The simulator follows the English text
+  for this card, a named exception to the rule that the Japanese card text wins.
+- Q124, for Evolution only: "Q: At the start of the Main Phase, can I choose not to
+  activate Evolution at all, including the searching and shuffling of my deck? A:
+  Yes, you may." Its Japanese rule does say てよい (12.6.2: 「探して公開してよい」).
+- Q560 (EBP04-072): "Q: If a valid card exists in the deck when
+  searching, can you choose not to find it? A: Yes, you may." It is about a search
+  that is made, and doesn't say whether it can be declined.
+
+## EC-8: Evolving in a zone where no card can be played
+
+- **Status:** Open
+- **Cards:** every card with 【Evolution】, and every effect that says "evolve"
+- **Ask:** My battle card with 【Evolution】 is in a zone where I can't play a card:
+  my own monster is there, or my opponent's SpaceGodzilla (EBP02-055) blocks it.
+  The card can't evolve. May I still search my deck and shuffle it?
+- **Assumed:** No search. I am not asked, I look at no card and my deck is not
+  shuffled, whatever it holds.
+- **In the simulator:** as assumed. The game log shows the card's Evolution as
+  "(blocked)" (`CardMover.perform_evolution`;
+  hunterdurbin/godzilla-sim-issue-tracker#418). In a zone where a card can be
+  played, I may search even if my deck holds no card that fits, and the deck is
+  then shuffled.
+
+Sources:
+- 5.11.1.1: "If a battle card is to be played to a specific zone due to an effect, if
+  that zone is occupied by your invading monster, that battle card is not played."
+- Q270 (EBP02-055): "Q: Does this effect also prevent cards from being played via
+  effects such as 【Evolution】? A: Yes, it does." / 「この効果は【進化】などのカードの
+  効果による出現も「できない」のですか？」「はい、そうです。」 It says that the card
+  is not played, not what happens to the search.
+- 1.3.2: "If anything attempts to make a player do something they cannot perform,
+  nothing happens." This is the reading used: the Evolve as a whole can't be
+  performed. It goes on: "If anything attempts to make a player do something they can
+  only partially perform, then the player only performs the part they can." Read
+  that way, the search and the shuffle would remain.
+- Japanese 12.6.2: 「山札から等級が（等級）以下で（特徴）を特徴に持つ交戦カードを 1 枚
+  探して公開してよい。公開した場合、このカードをその公開したカードに進化させる。探した
+  場合、山札をシャッフルする」 The shuffle follows the search, not the evolve. It
+  doesn't say whether you may search when the card can't evolve.
+- 5.8.1.2: "If information other than the number of cards is specified, there is no
+  guarantee that there are cards with that information in the deck." It lets you
+  search a deck that holds no such card; it is not about a zone.

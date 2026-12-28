@@ -63,6 +63,20 @@ func test_up_to_count_prompt_takes_the_maximum(max_count: int, test_parameters :
 	assert_int(_pick(_make_bot(), facts)).is_equal(0)
 
 
+## The bot (p1) with an Evolution card in zone 2 and a card it evolves into in
+## its deck; `blocked`: its monster stands in that zone.
+func _evolving_bot(blocked: bool) -> BotPlayer:
+	var base := Cards.battle(2, 2000, "BASE")
+	base["evolution_rank"] = 5
+	base["evolution_trait"] = CardEnums.CardTrait.MOTHRA
+	var bot := BotPlayer.new()
+	bot.game_state = States.make_state({"allow_illegal": true, "p1": {"zone_cards": {1: base},
+			"monster_zone": 2 if blocked else 4,
+			"main_deck": [Cards.battle(1, 1000, "OTHER"), Cards.battle(3, 3000, "TARGET", [CardEnums.CardTrait.MOTHRA])]}})
+	bot.effect_handler = States.make_session(bot.game_state)["effect_handler"]
+	return bot
+
+
 func test_options_without_facts_take_the_first() -> void:
 	assert_int(_make_bot()._score_choice_options(["Yes", "No"])).is_equal(0)
 
@@ -76,57 +90,61 @@ func test_the_option_text_decides_nothing() -> void:
 	assert_int(bot._score_choice_options(["Skip", "Destroy all battle cards"])).is_equal(0)
 
 
-## CardMover.perform_evolution's deck search for an Evolve whose zone can't
-## be played into (hunterdurbin/godzilla-sim-issue-tracker#328,
-## hunterdurbin/godzilla-sim-issue-tracker#341): the search gains nothing, so the bot answers "don't evolve". A
-## playable Evolve it never declines: with nothing to pick it skips.
-func test_bot_declines_only_a_blocked_evolve_search(decline: PlayerInput.SearchDecline,
-		test_parameters := [
-			[PlayerInput.SearchDecline.EVOLVE_BLOCKED],
-			[PlayerInput.SearchDecline.EVOLVE],
-		]) -> void:
-	var bot := _make_bot()
+## Asked whether to search its deck for an Evolve, the bot agrees whatever its
+## pick mode, and draws no random number. A blocked Evolve asks it nothing.
+func test_bot_agrees_to_search_for_an_evolve(blocked: bool, pick_mode: int,
+		test_parameters := [[true, 0], [true, 1], [true, 2], [false, 0], [false, 1], [false, 2]]) -> void:
+	var bot := _evolving_bot(blocked)
+	bot.config.choice_pick_mode = pick_mode
 	var input := SignalPlayerInput.new()
 	bot.player_input = input
-	input.deck_search_requested.connect(bot._on_deck_search_requested)
+	bot.effect_handler.input = input
+	bot.effect_handler.mover.input = input
+	var answers: Array[int] = []
+	var searches: Array[String] = []
+	input.choice_requested.connect(bot._on_choice_requested)
+	input.deck_search_requested.connect(func(_pid: int, _matching: Array[Dictionary], _all: Array[Dictionary],
+			prompt: String, _skip: bool) -> void:
+		searches.append(prompt)
+		input.resolve_deck_search(1, {}))
+	input.decision_settled.connect(func(kind: String, _seat: int) -> void:
+		if kind == "choice":
+			answers.append(randi()))
+	seed(418)
+	var undrawn := randi()
+	seed(418)
 
-	var answer: Dictionary = await input.search_cards(1, [], [], "evolve", true, decline)
+	await bot.effect_handler.perform_evolution(1, 1)
 
-	assert_bool(PlayerInput.is_declined_search(answer)) \
-		.is_equal(decline == PlayerInput.SearchDecline.EVOLVE_BLOCKED)
+	assert_array(answers).is_equal([] if blocked else [undrawn])
+	assert_array(searches).is_equal([] if blocked else ["STR_EFF_SEARCH_EVOLVE_FMT[5]"])
 	input.teardown()
 
 
-## A KAIJU rollout records "don't evolve" as its own value (a skip records
-## ""), and the live bot replays it where the search offers a decline.
-func test_kaiju_records_a_decline_and_the_bot_replays_it() -> void:
-	var bot := _make_bot()
+## A KAIJU rollout answers the question as the live bot does and records it;
+## the live bot replays both answers.
+func test_kaiju_answers_the_search_question_and_the_bot_replays_it(blocked: bool,
+		test_parameters := [[true], [false]]) -> void:
+	var bot := _evolving_bot(blocked)
 	var rollout := KaijuRolloutInput.new()
 	rollout.policy = bot
 	rollout.planner_player_id = 1
-	var none: Array[Dictionary] = []
-	var declined: Dictionary = rollout.search_cards(1, none, none, "evolve", true,
-			PlayerInput.SearchDecline.EVOLVE_BLOCKED)
-	var skipped: Dictionary = rollout.search_cards(1, none, none, "search", true,
-			PlayerInput.SearchDecline.NONE)
-	assert_bool(PlayerInput.is_declined_search(declined)).is_true()
-	assert_dict(skipped).is_empty()
-	assert_array(rollout.decision_log).is_equal([
-		{"m": "deck_search", "v": BotPlayer.SCRIPTED_DECLINE},
-		{"m": "deck_search", "v": ""},
-	])
+	bot.effect_handler.input = rollout
+	bot.effect_handler.mover.input = rollout
+	await bot.effect_handler.perform_evolution(1, 1)
+	var recorded: Array = [] if blocked \
+			else [{"m": "choice", "v": 0}, {"m": "deck_search", "v": "TARGET"}]
+	assert_array(rollout.decision_log).is_equal(recorded)
 
+	var live := _evolving_bot(blocked)
 	var input := SignalPlayerInput.new()
-	bot.player_input = input
-	input.deck_search_requested.connect(bot._on_deck_search_requested)
-	bot._prime_scripted_decisions([{"m": "deck_search", "v": BotPlayer.SCRIPTED_DECLINE}])
-	var replayed: Dictionary = await input.search_cards(1, none, none, "evolve", true,
-			PlayerInput.SearchDecline.EVOLVE)
-	assert_bool(PlayerInput.is_declined_search(replayed)).is_true()
-	# Where no decline is offered, a recorded one is not taken.
-	bot._prime_scripted_decisions([{"m": "deck_search", "v": BotPlayer.SCRIPTED_DECLINE}])
-	var plain: Dictionary = await input.search_cards(1, none, none, "search", true,
-			PlayerInput.SearchDecline.NONE)
-	assert_bool(PlayerInput.is_declined_search(plain)).is_false()
+	live.player_input = input
+	live.effect_handler.input = input
+	live.effect_handler.mover.input = input
+	input.choice_requested.connect(live._on_choice_requested)
+	input.deck_search_requested.connect(live._on_deck_search_requested)
+	live._prime_scripted_decisions(rollout.decision_log)
+	assert_bool(await live.effect_handler.perform_evolution(1, 1)).is_equal(not blocked)
+	assert_array(live._scripted_decisions).is_empty()
 	input.teardown()
 	rollout.teardown()

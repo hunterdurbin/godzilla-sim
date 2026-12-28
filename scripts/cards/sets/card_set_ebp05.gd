@@ -400,7 +400,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"counter_power": 3000,
 		"invasion_icon": 1,
-		"description": "When this card is <Destroy> by your opponent's effect, you may search your deck for up to 1 card identical to this card, play it in any of zones 1–5, then shuffle your deck.",
+		"description": "When this card is <Destroy> by your opponent's effect, search your deck for up to 1 card identical to this card, play it in any of zones 1–5, then shuffle your deck.",
 		"effect_script": "res://scripts/effects/ebp05/ebp05_034.gd"
 	},
 	{

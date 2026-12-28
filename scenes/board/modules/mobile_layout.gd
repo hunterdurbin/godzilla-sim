@@ -101,8 +101,6 @@ var opponent_sort_hand_button: Button:
 	get: return _board.opponent_sort_hand_button
 var deck_search_skip: Button:
 	get: return _board.deck_search_skip
-var deck_search_dont_evolve: Button:
-	get: return _board.deck_search_dont_evolve
 var deck_search_show_all: CheckButton:
 	get: return _board.deck_search_show_all
 var deck_search_stacked: CheckButton:
@@ -713,7 +711,7 @@ func _apply_mobile_overlays() -> void:
 		(_board.get_node(scroll_path) as ScrollContainer).scroll_deadzone = 40
 
 	# Touch-friendly close/skip/confirm buttons
-	for btn: Button in [deck_search_skip, deck_search_dont_evolve, discard_view_close, monster_deck_view_close,
+	for btn: Button in [deck_search_skip, discard_view_close, monster_deck_view_close,
 			zone_stack_view_close, deck_arrange_confirm, deck_arrange_view_board,
 			deck_search_view_board, card_pool_select_skip, card_pool_select_confirm,
 			card_pool_select_view_board]:

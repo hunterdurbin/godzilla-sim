@@ -100,6 +100,7 @@ const CHOICE_FACT_KEYS: Array[StringName] = [
 	&"any_rank", # true: that monster card may have any rank
 	&"evolves_zone", # int: the own zone (0-based) that evolves next
 	&"count", # int: "up to X", how many
+	&"searches_deck", # bool: the own deck; false when nothing found could be played
 ]
 
 ## The PICK_ANY target pick asking for its board now (TargetBoardPick;
@@ -531,6 +532,10 @@ func discard_hand_to(player_id: int, target_count: int) -> Array[Dictionary]:
 
 func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
 	return await mover.search_deck(player_id, filter, prompt, allow_skip)
+
+
+func may_search_deck(player_id: int, filter: Callable, prompt: String) -> Dictionary:
+	return await mover.may_search_deck(player_id, filter, prompt)
 
 
 func reveal(cards: Array[Dictionary]) -> void:

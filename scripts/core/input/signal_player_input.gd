@@ -23,7 +23,7 @@ extends PlayerInput
 ## lived on EffectHandler / ActionHandler / TurnManager so presentation-side
 ## handlers connect unchanged.
 signal choice_requested(player_id: int, options: Array[String], prompt: String)
-signal deck_search_requested(player_id: int, matching_cards: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: PlayerInput.SearchDecline)
+signal deck_search_requested(player_id: int, matching_cards: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool)
 signal card_select_requested(player_id: int, matching_cards: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int)
 signal hand_discard_requested(player_id: int, discard_count: int)
 signal hand_card_selection_requested(player_id: int, valid_indices: Array[int], prompt: String, allow_skip: bool)
@@ -86,13 +86,13 @@ func choose_option(player_id: int, options: Array[String], prompt: String) -> in
 	return super(player_id, options, prompt) if _torn_down else answer
 
 
-func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: SearchDecline = SearchDecline.NONE) -> Dictionary:
+func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> Dictionary:
 	if _torn_down or deck_search_requested.get_connections().is_empty():
-		return super(player_id, matching, all_cards, prompt, allow_skip, decline)
+		return super(player_id, matching, all_cards, prompt, allow_skip)
 	_open("deck_search", player_id)
-	deck_search_requested.emit(player_id, matching, all_cards, prompt, allow_skip, decline)
+	deck_search_requested.emit(player_id, matching, all_cards, prompt, allow_skip)
 	var answer: Variant = await _take("deck_search")
-	return super(player_id, matching, all_cards, prompt, allow_skip, decline) if _torn_down else answer
+	return super(player_id, matching, all_cards, prompt, allow_skip) if _torn_down else answer
 
 
 func select_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> Array[Dictionary]:

@@ -229,7 +229,7 @@ The card whose ability an ability resolution entry resolves, or the card a playe
 _Avoid_: Origin card, effect card
 
 **Ability resolution entry**:
-The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6").
+The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6"). A card an effect tells to evolve gets one only when it can't: "✦ A · Evolution (blocked)", inside the effect's.
 _Avoid_: Trigger line, effect header
 
 ## Board presentation

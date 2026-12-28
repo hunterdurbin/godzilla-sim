@@ -3,10 +3,16 @@ extends Node
 ## Regression test for the effect-choice panel geometry. Boots a solo
 ## GameBoard, shows a two-option choice with card thumbnails, and asserts
 ## the panel is fully on screen, sits above the hand toggle/sort buttons,
-## and hugs its content height (no gap under the last button).
+## and hugs its content height (no gap under the last button). Then a mobile
+## board with a long question open before its layout applies, as a loaded
+## match's can be: the "+" and its buttons stay hidden and the "Turns" tab
+## covers none of the panel (hunterdurbin/godzilla-sim-issue-tracker#418).
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> ChoicePanelGeometryTest
+
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
+
 
 func _ready() -> void:
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
@@ -53,5 +59,34 @@ func _ready() -> void:
 	var content_h: float = board.choice_panel.container.size.y + header.size.y + 26.0
 	assert(absf(pr.size.y - content_h) <= 12.0, "gap mismatch: panel_h=%f content=%f" % [pr.size.y, content_h])
 
+	board.free()
+	await _check_mobile(opts, ids)
+
 	print("CHOICE_GEOM_TEST_PASS")
 	get_tree().quit(0)
+
+
+func _check_mobile(opts: Array[String], ids: Array[String]) -> void:
+	SettingsOverride.enter_memory_only()
+	GameSettings.use_mobile_layout = true
+	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
+	get_tree().root.add_child(board)
+	# The layout applies at the end of this frame.
+	board.asks.open(ChoiceAsk.new(0, opts, "A question\nof several\nlines, tall enough\nto reach the tab", ids))
+	for i in range(30):
+		await get_tree().process_frame
+
+	var fab: MobileFab = board.mobile.fab
+	# Not End Main: this solo match goes on to offer the turn's actions, which
+	# an engine waiting on its own choice does not.
+	for button: Button in [fab.main_button(), board.btn_confirm, board.btn_cancel]:
+		assert(not button.is_visible_in_tree(), "'%s' shows over the choice" % button.text)
+	var pr: Rect2 = board.choice_panel.control().get_global_rect()
+	var tab: Rect2 = board.mobile.trays.tracker_toggle_button().get_global_rect()
+	print("mobile panel=", pr, " tab=", tab)
+	assert(pr.position.y < tab.end.y, "the panel is too short to test the tab: %s vs %s" % [pr, tab])
+	assert(not pr.intersects(tab), "the Turns tab covers the choice: %s vs %s" % [pr, tab])
+	assert(board.get_viewport_rect().encloses(pr), "mobile panel off screen: %s" % pr)
+
+	board.choice_panel.close()
+	assert(fab.main_button().is_visible_in_tree(), "the + did not come back")

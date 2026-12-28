@@ -346,30 +346,6 @@ func test_an_unscripted_choice_with_more_than_one_answer_diverges() -> void:
 	assert_array(diverged).is_equal([SCRIPTED])
 
 
-func test_a_scripted_dont_evolve_is_taken_only_where_offered() -> void:
-	_lesson_match()
-	var diverged: Array[int] = []
-	_input.script_diverged.connect(func(seat: int, _r: String) -> void: diverged.append(seat))
-	var none: Array[Dictionary] = []
-	var decline_entry := {"choice": "search_cards", "decline": true}
-	# A blocked Evolve's search (nothing to pick): skip and "don't evolve"
-	# are two answers, so the scripted seat needs an entry.
-	_input.set_seat_script(SCRIPTED, [decline_entry, decline_entry])
-	var declined: Dictionary = await _input.search_cards(SCRIPTED, none, none, "blocked", true,
-			PlayerInput.SearchDecline.EVOLVE_BLOCKED)
-	assert_bool(PlayerInput.is_declined_search(declined)).is_true()
-	assert_array(diverged).is_empty()
-	# A search that offers no decline: the entry is a bad answer.
-	var plain: Dictionary = await _input.search_cards(SCRIPTED, none, none, "plain", true,
-			PlayerInput.SearchDecline.NONE)
-	assert_bool(PlayerInput.is_declined_search(plain)).is_false()
-	assert_array(diverged).is_equal([SCRIPTED])
-	# No entry for a blocked Evolve's search: it has two answers.
-	_input.set_seat_script(SCRIPTED, [])
-	await _input.search_cards(SCRIPTED, none, none, "blocked", true, PlayerInput.SearchDecline.EVOLVE_BLOCKED)
-	assert_array(diverged).is_equal([SCRIPTED, SCRIPTED])
-
-
 func test_numbers_from_parsed_data_answer_as_ints() -> void:
 	_lesson_match()
 	_input.set_seat_script(SCRIPTED, [{"choice": "choose_option", "value": 1.0}])

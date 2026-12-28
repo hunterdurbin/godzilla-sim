@@ -27,7 +27,7 @@ func show_choice(_options: Array[String], _prompt: String, _card_ids: Array[Stri
 	pass
 
 
-func show_deck_search(_matching: Array[Dictionary], _all_cards: Array[Dictionary], _prompt: String, _allow_skip: bool, _decline: PlayerInput.SearchDecline) -> void:
+func show_deck_search(_matching: Array[Dictionary], _all_cards: Array[Dictionary], _prompt: String, _allow_skip: bool) -> void:
 	pass
 
 
