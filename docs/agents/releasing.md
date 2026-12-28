@@ -60,6 +60,28 @@ Head-to-head.
 - A track gets neither label nor line; its sub-issues do.
 - A problem noticed without a ticket is invisible to the check: open one.
 
+## Android signing key
+
+Android installs an update only over an app signed with the same key, so every
+Android build, stable and unstable, is signed with the project's one key.
+**Never replace it with a new key:** no installed app could update any more.
+Players would have to uninstall, which deletes their decks, saves and replays.
+
+- **Where it is:** the user keeps the keystore and its password in a safe place
+  of their own, outside GitHub, as a stored secret can't be read back. The
+  release workflow reads them from two repository secrets,
+  `ANDROID_KEYSTORE_BASE64` (the keystore, `base64`) and
+  `ANDROID_KEYSTORE_PASSWORD`. Only the user sets these. The key never goes
+  into the repo, a log, a ticket or a PR.
+- **What the workflow checks** (`release.yml` § export-android, through
+  `scripts/tools/android_signing.sh`): the stored key is there and its
+  certificate has the fingerprint in `ANDROID_CERT_SHA256`, then the finished
+  `.apk` carries that certificate alone. If not, nothing is published for any
+  platform.
+- **When it fails:** the message says what is missing or wrong. Store the
+  secrets again from the user's copy. Never change `ANDROID_CERT_SHA256` to
+  make it pass: it is the certificate of the published builds.
+
 ## Checklist
 
 1. `release_check.py` for that kind reports nothing but the version.
