@@ -12,14 +12,16 @@ var _scene: LessonScene
 ## Printed as "<_test_name>: PASS" / "<_test_name> FAIL: <why>".
 var _test_name: String = "LESSON TEST"
 var _settings: Dictionary = {} # SettingsOverride snapshot
+var _locale_before: String = ""
 ## LESSON_TEST_INPUT=pad plays the steps with the controller.
 var _pad: bool = OS.get_environment("LESSON_TEST_INPUT") == "pad"
 ## A check failed: the run is ending, so the helpers stop driving.
 var _failed: bool = false
 
 
-## Card flights Off, hermetic pad bindings and the layout LESSON_TEST_MOBILE asks for (in
-## memory only; `_finish` restores it).
+## Card flights Off, hermetic pad bindings, the layout LESSON_TEST_MOBILE
+## asks for and the locale LESSON_TEST_LOCALE names (e.g. `ja`; in memory
+## only, never saved to settings; `_finish` restores both).
 func _setup_input() -> void:
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#239 row 6):
 	# the driver acts as soon as the board offers, not after the queue.
@@ -27,6 +29,10 @@ func _setup_input() -> void:
 	GamepadInput._map = GlyphDB.default_map()
 	_settings = SettingsOverride.enter_memory_only()
 	GameSettings.use_mobile_layout = OS.get_environment("LESSON_TEST_MOBILE") == "1"
+	_locale_before = TranslationServer.get_locale()
+	var locale := OS.get_environment("LESSON_TEST_LOCALE")
+	if not locale.is_empty():
+		TranslationServer.set_locale(locale)
 
 
 # --- Helpers ---
@@ -188,7 +194,8 @@ func _shot(shot_name: String) -> void:
 	if dir.is_empty() or DisplayServer.get_name() == "headless":
 		return
 	await _tick(2)
-	var prefix := ("mobile_" if GameSettings.use_mobile_layout else "") + ("pad_" if _pad else "")
+	var prefix := ("mobile_" if GameSettings.use_mobile_layout else "") + ("pad_" if _pad else "") \
+			+ (OS.get_environment("LESSON_TEST_LOCALE") + "_" if OS.has_environment("LESSON_TEST_LOCALE") else "")
 	get_viewport().get_texture().get_image().save_png(dir.path_join(prefix + shot_name + ".png"))
 
 
@@ -203,6 +210,7 @@ func _check(ok: bool, msg: String) -> void:
 
 func _finish(code: int) -> void:
 	SettingsOverride.restore(_settings)
+	TranslationServer.set_locale(_locale_before)
 	if is_instance_valid(_scene):
 		_scene.queue_free()
 		_scene = null

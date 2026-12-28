@@ -33,6 +33,29 @@ func test_every_lesson_has_a_translated_title_in_english_and_japanese() -> void:
 	TranslationServer.set_locale(locale_before)
 
 
+## hunterdurbin/godzilla-sim-issue-tracker#200: every shipped lesson's step
+## text has its own Japanese (not the English fallback), with the English
+## text's BBCode markup.
+func test_every_shipped_step_has_japanese_text_with_the_english_markup() -> void:
+	var locale_before := TranslationServer.get_locale()
+	for entry: Dictionary in LessonCourse.LESSONS:
+		if not LessonCourse.is_available(entry):
+			continue
+		var lesson := Lesson.load_file(str(entry.path))
+		for step: LessonStep in lesson.steps:
+			TranslationServer.set_locale("en")
+			var en := TranslationServer.translate(step.text)
+			TranslationServer.set_locale("ja")
+			var ja := TranslationServer.translate(step.text)
+			assert_str(ja).override_failure_message("%s has no ja text" % step.text) \
+				.is_not_equal(step.text).is_not_equal(en)
+			for tag: String in ["[b]", "[/b]", "[i]", "[/i]"]:
+				assert_int(ja.count(tag)) \
+					.override_failure_message("%s: %s count differs from the English" % [step.text, tag]) \
+					.is_equal(en.count(tag))
+	TranslationServer.set_locale(locale_before)
+
+
 func test_a_lesson_is_available_only_when_its_file_exists() -> void:
 	assert_bool(LessonCourse.is_available({"id": "fixture", "title": "", "path": FIXTURE})).is_true()
 	assert_bool(LessonCourse.is_available(
