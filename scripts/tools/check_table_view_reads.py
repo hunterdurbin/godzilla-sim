@@ -27,7 +27,8 @@ and have no view to ask, so they are not scanned.
 Strict (comments stripped):
 - in scripts/, scenes/ and tests/, `local_player_id` is NetworkManager's (the
   seat the network assigned, read by SeatFillPolicy, menus and lobbies before
-  a Table exists): named bare only in scripts/net/network_manager.gd,
+  a Table exists): named bare only in scripts/net/network_manager.gd and
+  the suite of a subclass of it (VIEWER_OWNERS),
   elsewhere only as `NetworkManager.local_player_id`. Any other mention (a
   read through `_board` / `board`, a bare read, a module's forwarding getter,
   a field on a test fake or stub standing in for the board) is a reader of
@@ -62,6 +63,9 @@ FILL_ALLOWLIST = os.path.join(ROOT, "scripts", "tools", "seat_fill_reads_allowli
 VIEWER_RE = re.compile(r"(?<!NetworkManager\.)\blocal_player_id\b")
 VIEWER_SCOPE = ("scripts/", "scenes/", "tests/")
 NETWORK_MANAGER = "scripts/net/network_manager.gd"
+# The files where a bare `local_player_id` is NetworkManager's: its own, and
+# the suite that drives a NetworkManager subclass instead of the autoload.
+VIEWER_OWNERS = (NETWORK_MANAGER, "tests/unit/net/test_client_board_ready.gd")
 # Flags whose readers have moved to the view (in migration order): all five,
 # their forwarders deleted.
 MOVED_FLAGS = ("_is_lobby_bot", "is_hotseat_game", "is_lesson_game",
@@ -102,7 +106,7 @@ def strict_violations(path, lines):
     NetworkManager's, moved-flag mention, `1 - <player id>` in a scenes/ file,
     or lobby-bot fill read outside its owners."""
     for i, line in enumerate(lines, 1):
-        if path.startswith(VIEWER_SCOPE) and path != NETWORK_MANAGER and VIEWER_RE.search(line):
+        if path.startswith(VIEWER_SCOPE) and path not in VIEWER_OWNERS and VIEWER_RE.search(line):
             yield "%s:%d  `local_player_id` is NetworkManager's only; ask table.viewer(): %s" % (path, i, line.strip())
         if path.startswith("tests/"):
             continue

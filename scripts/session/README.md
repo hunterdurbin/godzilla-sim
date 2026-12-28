@@ -76,7 +76,8 @@ its opponent's RPCs on every node of its tree, so NetworkManager's
 host -> client RPCs and the public lobby's deck request open with
 `from_host_only` (a client takes them only from the host; the host never
 does), its two-way version exchange and leaving with `from_authority` (the
-host takes its client's); the lobbies' client -> host deck sends run only
+host takes its client's), its client -> host `_rpc_board_ready` with
+`from_seated_client` (the host takes it only from the seated client); the lobbies' client -> host deck sends run only
 on LAN / the WebSocket relay.
 `scripts/tools/check_rpc_sender_guard.py` holds every `@rpc` handler under
 `scripts/` and `scenes/` to one of these kinds (or a listed exemption with
@@ -145,6 +146,36 @@ MatchHost stays for the next start.
   is dropped, a match over before `begin()` does not begin, and with no
   `has_first_player()` no stats are reported (the report names the starting
   player).
+- **The client's board first** (LAN and relay,
+  hunterdurbin/godzilla-sim-issue-tracker#397). The host begins the match once
+  the client's board is ready: a message for a board that does not exist yet
+  is lost. The client's GameBoard says so at the end of `_ready`
+  (`NetworkManager.announce_board_ready` → `_rpc_board_ready`), and again on
+  each reconnect, once it has reset its state stream; the host counts it once per
+  start and connection, from its seated client only. It is NetworkManager's
+  RPC because the client's board can be up before the host's. While
+  `net.awaits_client_board()`, `prepare()` has MultiplayerSync hold its sends
+  (`hold_sends`: state broadcasts, and what `send_to_peers` is given, such as
+  chat or a result) and `begin()` waits, a loaded save's resume included.
+  `client_ready()` (GameBoard connects it to
+  `NetworkManager.client_board_ready`) sends the state, then what was held,
+  then begins. A rematch does not wait: the client's board is open, and the
+  messages arrive in order. Nothing new shows on the host's screen, and there
+  is no time limit: the host can leave or concede as ever, and a client that
+  drops is a drop like any other. One that came before the board listened is
+  caught up at the end of `_ready` (`ReconnectController.catch_up`), on either
+  side. After a drop the host's overlay and Claim Win stay until the client's
+  board is ready again, not just connected. Until then a claimed win offers no
+  rematch, and a host that leaves waits for no replay handover
+  (`NetworkManager.opponent_is_there`). A relay client whose app closed
+  comes back by the main menu's Reconnect, or by the code of a private room:
+  once its version is known to match, the host tells it again that the match
+  started (`_rpc_start_game(true)`), and its board opens and asks for the state.
+  It keeps the deck the host was given. A board that is open ignores the
+  message. A public room does not repeat the start: the relay lists it again
+  while the client is away, so whoever joins may be someone else; they stay in
+  the lobby while the host waits or claims the win. The dedicated server waits for both BOARD_READY messages before it
+  builds the match (`GameRoom.mark_board_ready`), so a room never holds.
 - **Seat routing.** Each seat-addressed event goes by `table.kind(seat)`:
   REMOTE → `MultiplayerSync.send_to_seat(seat, _rpc_X, args)` (every peer of
   the seat in `net.peer_player_map`; none when it is disconnected, whose
@@ -197,7 +228,7 @@ MatchHost stays for the next start.
   | Event | REMOTE RPC | `LocalSeats` call |
   |---|---|---|
   | first-player choice (the coin flip's chooser chooses, the others wait) | `_rpc_first_player_choice_requested` / `_rpc_first_player_waiting` | `offer_first_player_choice(seat, chooser)` |
-  | action context (`awaiting_player_action`, and `resume_action_prompt`) | `_rpc_receive_action_context` (after a flushed broadcast) | `prompt_action(seat, valid_actions)` |
+  | action context (`awaiting_player_action`, and `resume_action_prompt` while the engine awaits an action) | `_rpc_receive_action_context` (after a flushed broadcast) | `prompt_action(seat, valid_actions)` |
   | advance confirmation (`SignalPlayerInput.confirmation_requested`) | `_rpc_confirmation_requested` | `request_confirmation(seat, prompt, setting)` |
   | cancelled play (`GameEvents.play_cancelled`) | `_rpc_play_cancelled` | `restore_cancelled_play(seat)` |
 

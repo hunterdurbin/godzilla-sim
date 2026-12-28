@@ -25,12 +25,14 @@ one of three kinds:
 Anywhere else (NetworkManager, the lobbies) a handler's first statement is
 `if not [NetworkManager.]from_host_only(&"<its own name>"): return` (host ->
 client), or, for a handler in TWO_WAY, `if not
-[NetworkManager.]from_authority(&"<its own name>"): return`; or it is named in
+[NetworkManager.]from_authority(&"<its own name>"): return`, or, for one in
+TO_HOST (client -> host), `if not
+[NetworkManager.]from_seated_client(&"<its own name>"): return`; or it is named in
 OTHER_HANDLERS ("<file>:<handler>") with the reason it needs none, and its
 first statement is still `if not NetworkManager.is_host(): return`.
 
 Statements are read with comments stripped. Anything else fails, as do a
-PEER_TO_PEER / TWO_WAY / OTHER_HANDLERS entry with no handler, a guard
+PEER_TO_PEER / TWO_WAY / TO_HOST / OTHER_HANDLERS entry with no handler, a guard
 naming another handler (its warning would name the wrong RPC), and an
 `@rpc(` line in a file that is not attached to a func this check read.
 
@@ -60,6 +62,11 @@ TWO_WAY = {
     "scripts/net/network_manager.gd:_rpc_exchange_version": "each side sends its version on connect",
     "scripts/net/network_manager.gd:_rpc_peer_leaving": "either side announces it is leaving",
 }
+# Handlers outside MultiplayerSync the host takes from its seated client only
+# (from_seated_client).
+TO_HOST = {
+    "scripts/net/network_manager.gd:_rpc_board_ready": "the client's board is ready for the match",
+}
 _DECK_TO_HOST = ("client -> host, LAN / WebSocket relay only: gated on NetworkManager.is_host(), "
                  "whose one peer is its client; on the dedicated server no client is a host")
 # Handlers outside MultiplayerSync that need no guard, each with the reason.
@@ -70,7 +77,7 @@ RPC_LEAD_RE = re.compile(r"^@rpc\(", re.M)
 RPC_LINE_RE = re.compile(r"^\s*@rpc\(")
 LOG_RE = re.compile(r"^RpcLogger\.log_receive\(")
 SYNC_GUARD_RE = re.compile(r'^if not (_from_authority)\(&?"(\w+)"\)\s*:\s*return$')
-OTHER_GUARD_RE = re.compile(r'^if not (?:NetworkManager\.)?(from_host_only|from_authority)\(&?"(\w+)"\)\s*:\s*return$')
+OTHER_GUARD_RE = re.compile(r'^if not (?:NetworkManager\.)?(from_host_only|from_authority|from_seated_client)\(&?"(\w+)"\)\s*:\s*return$')
 HOST_GATE_RE = re.compile(r"^if not net\.is_host\(\)[^:]*:\s*return$")
 EXEMPT_GATE_RE = re.compile(r"^if not NetworkManager\.is_host\(\)\s*:\s*return$")
 SEAT_RE = re.compile(r"\b_sender_seat\(\)")
@@ -155,7 +162,11 @@ def other_violations(path, text):
                               "first statement"))
             continue
         guard = OTHER_GUARD_RE.match(first)
-        want = "from_authority" if key in TWO_WAY else "from_host_only"
+        kind, want = "host -> client", "from_host_only"
+        if key in TWO_WAY:
+            kind, want = "two-way", "from_authority"
+        elif key in TO_HOST:
+            kind, want = "client -> host", "from_seated_client"
         if not guard:
             found.append((name, "no sender check: start with "
                           '`if not NetworkManager.%s(&"%s"): return`, '
@@ -164,7 +175,7 @@ def other_violations(path, text):
             found.append((name, _wrong_name(guard)))
         elif guard.group(1) != want:
             found.append((name, "uses %s; a %s handler uses %s" % (
-                guard.group(1), "two-way" if key in TWO_WAY else "host -> client", want)))
+                guard.group(1), kind, want)))
     return found + _reconcile(text, len(seen)), seen
 
 
@@ -242,6 +253,12 @@ def self_test():
          '\tif not from_authority(&"_rpc_exchange_version"):\n\t\treturn\n'): 0,
         (nm, head + 'func _rpc_exchange_version(v: String) -> void:\n'
          '\tif not from_host_only(&"_rpc_exchange_version"):\n\t\treturn\n'): 1,
+        # a client -> host handler on its own gate, and on another's
+        (nm, head + 'func _rpc_board_ready() -> void:\n'
+         '\tif not from_seated_client(&"_rpc_board_ready"):\n\t\treturn\n'): 0,
+        (nm, head + 'func _rpc_board_ready() -> void:\n'
+         '\tif not from_authority(&"_rpc_board_ready"):\n\t\treturn\n'): 1,
+        (nm, head + 'func _rpc_s() -> void:\n\tif not from_seated_client(&"_rpc_s"):\n\t\treturn\n'): 1,
         # an exempt handler keeps its is_host gate
         ("scenes/lobby/lobby_decks.gd", head + 'func _rpc_send_deck_data(p: String) -> void:\n'
          '\tif not NetworkManager.is_host():\n\t\treturn\n'): 0,
@@ -284,9 +301,9 @@ def main():
             hits, keys = other_violations(path, text)
             seen |= keys
         found.extend((path, name, problem) for name, problem in hits)
-    for key in sorted(set(OTHER_HANDLERS) | set(TWO_WAY)):
+    for key in sorted(set(OTHER_HANDLERS) | set(TWO_WAY) | set(TO_HOST)):
         if key not in seen:
-            found.append(("", "", "OTHER_HANDLERS / TWO_WAY entry %s has no @rpc handler" % key))
+            found.append(("", "", "OTHER_HANDLERS / TWO_WAY / TO_HOST entry %s has no @rpc handler" % key))
     for path, name, problem in found:
         print("%s%s%s" % (path + ": " if path else "", name + ": " if name else "", problem))
     if found:
@@ -294,8 +311,8 @@ def main():
               " a client's only with its seat (scripts/session/README.md § The board ports,"
               " Who may send it).")
         return 1
-    print("rpc sender guard: OK (%d handlers, %d peer-to-peer, %d two-way, %d exempt)" % (
-        count, len(PEER_TO_PEER), len(TWO_WAY), len(OTHER_HANDLERS)))
+    print("rpc sender guard: OK (%d handlers, %d peer-to-peer, %d two-way, %d to the host, %d exempt)" % (
+        count, len(PEER_TO_PEER), len(TWO_WAY), len(TO_HOST), len(OTHER_HANDLERS)))
     return 0
 
 

@@ -333,6 +333,7 @@ func _ready() -> void:
 		host.rematch_declined_by.connect(end_game.on_opponent_declined.unbind(1))
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
 		host.rematch_agreed.connect(execute_rematch)
+		NetworkManager.client_board_ready.connect(host.client_ready)
 		session.session_started.connect(_connect_match_signals)
 		# The Quiet-board gate every bot waits for before each answer
 		# (hunterdurbin/godzilla-sim-issue-tracker#256): the card flights and
@@ -443,9 +444,14 @@ func _ready() -> void:
 	# (deferred apply_mobile_layout) reparents these same buttons, so it
 	# keeps their disabled state.
 	action_offers.disable_action_buttons()
+	if session.table.has_remote_seats():
+		# A client's board takes the match's messages from here on.
+		NetworkManager.announce_board_ready()
+		reconnect.catch_up()
 	# Begin the match once the board is laid out (host/solo only): MatchHost
 	# resumes a loaded save or decides the first player (a choice offered
-	# here comes through GameBoardLocalSeats).
+	# here comes through GameBoardLocalSeats), waiting for a client whose
+	# board is still loading.
 	if session.turn_manager:
 		session.match_host.begin.call_deferred()
 
