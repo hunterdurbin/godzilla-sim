@@ -8,6 +8,7 @@ extends GdUnitTestSuite
 ## snapshot, and Play From Here is offered at a boundary. A Head-to-head
 ## replay keeps its two boards and two hand panels, with no picker.
 
+const BuildKind := preload("res://tests/fixtures/build_kind.gd")
 const COUNTER := CardEnums.GamePhase.COUNTER
 const MAIN := CardEnums.GamePhase.MAIN
 const NO_BOT := LocalTableSetup.NO_BOT
@@ -202,6 +203,31 @@ func test_play_from_here_is_offered_at_a_boundary() -> void:
 	_viewer._render_snapshot(1)
 	assert_bool(_viewer.play_from_here_button.disabled).is_true()
 	assert_object(_viewer.get_node_or_null("VBoxContainer/TopBar/AllTogetherNotice")).is_null()
+
+
+## A stable release plays the replay but starts no match from it
+## (hunterdurbin/godzilla-sim-issue-tracker#406).
+func test_play_from_here_is_off_where_all_together_is_not_offered() -> void:
+	var build := BuildKind.enter(BuildKind.STABLE)
+	await _open(_at_replay())
+	assert_int(_viewer.player_boards.size()).is_equal(4)
+	var at_disabled: bool = _viewer.play_from_here_button.disabled
+	_viewer._on_play_from_here_pressed()
+	var staged := GameSerializer.pending_load
+	GameSerializer.pending_load = {}
+	_viewer._on_next_pressed()
+	var next_disabled: bool = _viewer.next_button.disabled
+	await _open(_h2h_replay())
+	var h2h_disabled: bool = _viewer.play_from_here_button.disabled
+	BuildKind.enter(BuildKind.UNSTABLE)
+	await _open(_at_replay())
+	var unstable_disabled: bool = _viewer.play_from_here_button.disabled
+	BuildKind.restore(build)
+	assert_bool(at_disabled).is_true()
+	assert_dict(staged).is_empty()
+	assert_bool(next_disabled).is_false()
+	assert_bool(h2h_disabled).is_false()
+	assert_bool(unstable_disabled).is_false()
 
 
 func test_a_head_to_head_replay_keeps_two_boards_two_hands_and_no_picker() -> void:

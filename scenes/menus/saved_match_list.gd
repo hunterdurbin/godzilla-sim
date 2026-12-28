@@ -124,6 +124,7 @@ func _row(entry: Dictionary) -> HBoxContainer:
 		_choose.call(entry))
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info.disabled = not _kind.can_choose(entry)
 	if _kind.store == null:
 		row.add_child(info)
 		return row
