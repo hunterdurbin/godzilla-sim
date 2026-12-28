@@ -53,7 +53,7 @@ func on_enter(ctx: EffectContext) -> void:
 	var land_moguera: Dictionary = await ctx.effect_handler.search_deck(
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool: return card.get("name", "") == "Land Moguera",
-		tr("STR_EFF_EBP03_052_LAND_SEARCH"))
+		"STR_EFF_EBP03_052_LAND_SEARCH")
 
 	if not land_moguera.is_empty():
 		ctx.effect_handler.place_card_under_zone(ctx.owner, land_moguera, my_zone)
@@ -62,7 +62,7 @@ func on_enter(ctx: EffectContext) -> void:
 	var star_falcon: Dictionary = await ctx.effect_handler.search_deck(
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool: return card.get("name", "") == "Star Falcon",
-		tr("STR_EFF_EBP03_052_STAR_SEARCH"))
+		"STR_EFF_EBP03_052_STAR_SEARCH")
 
 	if not star_falcon.is_empty():
 		ctx.effect_handler.place_card_under_zone(ctx.owner, star_falcon, my_zone)

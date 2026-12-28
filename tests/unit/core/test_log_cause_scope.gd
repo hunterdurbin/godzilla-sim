@@ -80,7 +80,7 @@ class EffectMay:
 
 	func on_enter(ctx: EffectContext) -> void:
 		var choice: int = await ctx.effect_handler.select_choice(ctx.owner.player_id,
-				["Yes", "No"] as Array[String], "Draw 1?")
+				["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"] as Array[String], "Draw 1?")
 		if choice == 0:
 			ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
 

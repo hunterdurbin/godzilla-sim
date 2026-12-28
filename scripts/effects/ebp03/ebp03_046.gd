@@ -31,9 +31,9 @@ func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_
 
 func get_bot_choice(owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, effect_handler: EffectHandler = null) -> int:
 	# Destroy, when offered, over a Rage reduction that would take nothing.
-	if prompt != tr("STR_EFF_CHOOSE_EFFECT") or opponent_rage_reducible_now(owner, opponent, effect_handler):
+	if prompt != "STR_EFF_CHOOSE_EFFECT" or opponent_rage_reducible_now(owner, opponent, effect_handler):
 		return -1
-	return options.find(tr("STR_EFF_EBP03_046_CHOICE_A"))
+	return options.find("STR_EFF_EBP03_046_CHOICE_A")
 
 
 const ON_ENTER_ABILITIES := [{"awakening": 4}]
@@ -58,16 +58,16 @@ func on_enter(ctx: EffectContext) -> void:
 	var option_ids: Array[String] = []
 	var facts: Array[Dictionary] = []
 	if can_destroy_strategy:
-		options.append(tr("STR_EFF_EBP03_046_CHOICE_A"))
+		options.append("STR_EFF_EBP03_046_CHOICE_A")
 		option_ids.append("destroy")
 		facts.append({"destroys_strategies": 1})
 	if can_reduce_rage:
-		options.append(tr("STR_EFF_EBP03_046_CHOICE_B"))
+		options.append("STR_EFF_EBP03_046_CHOICE_B")
 		option_ids.append("rage")
 		facts.append({"reduces_opponent_rage": 1})
 
 	var chosen_idx := await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_EFFECT"), [], -1, facts)
+		ctx.owner.player_id, options, "STR_EFF_CHOOSE_EFFECT", [], -1, facts)
 	var chosen_id: String = option_ids[chosen_idx] if chosen_idx >= 0 and chosen_idx < option_ids.size() else ""
 
 	if chosen_id == "destroy":
@@ -79,7 +79,7 @@ func on_enter(ctx: EffectContext) -> void:
 		if not valid_strat.is_empty():
 			var idx_to_destroy: int = await ctx.effect_handler.select_strategy_target(
 				ctx.owner.player_id, ctx.opponent.player_id, valid_strat,
-				tr("STR_EFF_DESTROY_OPP_STRATEGY"))
+				"STR_EFF_DESTROY_OPP_STRATEGY")
 			if idx_to_destroy >= 0:
 				await ctx.effect_handler.discard_strategy_from_zone(ctx.opponent.player_id, idx_to_destroy)
 	elif chosen_id == "rage":

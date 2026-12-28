@@ -689,7 +689,7 @@ func _choose_entry(player_id: int, pool: Array) -> StandbyEntry:
 		option_card_ids.append(CardUtils.base_id(e.card))
 		source_refs.append(ref)
 	h.choice_source_refs = source_refs
-	var chosen: int = await h.select_choice(player_id, options, tr("STR_EFF_CHOOSE_ABILITY"), option_card_ids)
+	var chosen: int = await h.select_choice(player_id, options, "STR_EFF_CHOOSE_ABILITY", option_card_ids)
 	if chosen < 0 or chosen >= indices.size():
 		chosen = 0
 	return pool.pop_at(indices[chosen])
@@ -706,7 +706,7 @@ func _entry_label(entry: StandbyEntry, label: String, pool: Array) -> String:
 	for other: StandbyEntry in pool:
 		if other.ability != entry.ability and other.card.get("id", "") == entry.card.get("id", "") \
 				and other.player_id == entry.player_id:
-			label = tr("STR_EFF_ABILITY_LABEL_FMT") % [label, entry.ability + 1]
+			label = PromptText.of("STR_EFF_ABILITY_LABEL_FMT", [label, entry.ability + 1])
 			break
 	if entry.copy_key.is_empty():
 		return label
@@ -714,8 +714,8 @@ func _entry_label(entry: StandbyEntry, label: String, pool: Array) -> String:
 	for other: StandbyEntry in pool:
 		if other != entry and other.player_id == entry.player_id \
 				and other.copy_key == entry.copy_key and _variant_of(other) != variant:
-			var shown: String = variant if not variant.is_empty() else tr("STR_EFF_COPY_VARIANT_OTHER")
-			return tr("STR_EFF_COPY_VARIANT_FMT") % [label, shown]
+			var shown: String = variant if not variant.is_empty() else "STR_EFF_COPY_VARIANT_OTHER"
+			return PromptText.of("STR_EFF_COPY_VARIANT_FMT", [label, shown])
 	return label
 
 

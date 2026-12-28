@@ -94,6 +94,7 @@ CHECKS=(
 	'check_tutorial_step_keys.py'
 	'check_ja_terms.py'
 	'check_card_names.py'
+	'check_prompt_texts.py'
 	'check_rank_up_rule_owner.py'
 	'check_flight_place_methods.py'
 	'check_ui_test_flight_mode.py'

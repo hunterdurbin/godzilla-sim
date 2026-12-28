@@ -53,7 +53,7 @@ func on_ally_zone_card_destroyed(ctx: EffectContext, destroyed_card: Dictionary,
 	# Q596: mandatory — the prompt cannot be declined.
 	var chosen: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, valid_targets,
-		tr("STR_EFF_EBP04_039_PROMPT"))
+		"STR_EFF_EBP04_039_PROMPT")
 	if chosen < 0:
 		return
 

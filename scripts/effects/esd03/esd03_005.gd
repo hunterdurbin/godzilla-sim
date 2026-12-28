@@ -53,8 +53,8 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		return
 	var choice: int = await ctx.effect_handler.select_choice(
 		ctx.owner.player_id,
-		[tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
-		tr("STR_EFF_ESD03_005_PROMPT"))
+		["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"],
+		"STR_EFF_ESD03_005_PROMPT")
 	if choice != 0:
 		return
 	ctx.effect_handler.advance_monster_to_zone(ctx.owner.player_id, ctx.owner.monster_zone + 1)

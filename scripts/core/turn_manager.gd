@@ -206,7 +206,7 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 		# (COUNTER → END → START) so submit_action calls are dropped until
 		# the next MAIN phase is ready for input.
 		flow_state = FlowState.ADVANCING_PHASES
-		await _await_confirmation("Counter Phase", "auto_phase_advance")
+		await _await_confirmation("STR_PHASE_COUNTER", "auto_phase_advance")
 		_begin_counter_phase()
 		return
 
@@ -287,7 +287,8 @@ func can_save() -> bool:
 # --- Internal phase machine ---
 
 func _await_confirmation(prompt: String, setting: String, step_done: bool = false) -> bool:
-	## A phase step's pause (PlayerInput.confirm_step). False when the match
+	## A phase step's pause (PlayerInput.confirm_step); `prompt` is the
+	## Confirm button's text (PromptText). False when the match
 	## is over once it returns: teardown can resume it (LessonPlayerInput
 	## releases its holds so no coroutine is left suspended), and a caller
 	## that runs a step after it then returns at once. `step_done`: the pause
@@ -346,21 +347,21 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 		game_state.current_sub_phase = 1
 		sub_phase_changed.emit(1) # Draw Cards
 		var draw_count := RulesEngine.start_phase_draw_count(game_state, game_state.current_player_id)
-		if not await _await_confirmation("Draw %d card(s)" % draw_count, "auto_draw"):
+		if not await _await_confirmation(PromptText.of("STR_STEP_DRAW_FMT", [draw_count]), "auto_draw"):
 			return
 		action_handler.execute_start_phase_draw(game_state)
 
 	if from_sub <= 2:
 		game_state.current_sub_phase = 2
 		sub_phase_changed.emit(2) # Discard Strategies
-		if not await _await_confirmation("Discard Strategies", "auto_discard_strategies"):
+		if not await _await_confirmation("STR_GB_PHASE_SUB_DISCARD_STRATEGIES", "auto_discard_strategies"):
 			return
 		await action_handler.execute_start_phase_discard(game_state)
 
 	if from_sub <= 3:
 		game_state.current_sub_phase = 3
 		sub_phase_changed.emit(3) # Reset Rage
-		if not await _await_confirmation("Reset Rage", "auto_reset_rage"):
+		if not await _await_confirmation("STR_GB_PHASE_SUB_RESET_RAGE", "auto_reset_rage"):
 			return
 		await action_handler.execute_start_phase_reset(game_state)
 
@@ -370,7 +371,7 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 	# pool with that phase's start abilities. END's resolve before 7.5.5.
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.START)
 	phase_ended.emit(CardEnums.GamePhase.START)
-	await _await_confirmation("Main Phase", "auto_phase_advance", true)
+	await _await_confirmation("STR_PHASE_MAIN", "auto_phase_advance", true)
 	_begin_main_phase()
 
 
@@ -516,7 +517,7 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 	if from_sub <= 1:
 		game_state.current_sub_phase = 1
 		sub_phase_changed.emit(1) # Counter Check
-		if not await _await_confirmation("Counter Check", "auto_counter_check"):
+		if not await _await_confirmation("STR_GB_PHASE_SUB_COUNTER_CHECK", "auto_counter_check"):
 			return
 		# The counter is an action (cause scope): its counter line opens it,
 		# through the check timing after it.
@@ -532,7 +533,7 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 	# The counter phase ends: the isolation with it (AT-5.4.2).
 	game_state.counter_opponent_id = -1
 	phase_ended.emit(CardEnums.GamePhase.COUNTER)
-	await _await_confirmation("End Phase", "auto_phase_advance", true)
+	await _await_confirmation("STR_PHASE_END", "auto_phase_advance", true)
 	_begin_end_phase()
 
 
@@ -552,7 +553,7 @@ func _choose_counter_opponent() -> void:
 		# Not redundant: SignalPlayerInput's override is a coroutine.
 		@warning_ignore("redundant_await")
 		var answer: int = await player_input.choose_opponent(turn_player_id, candidates,
-				tr("STR_AH_CHOOSE_COUNTER_OPPONENT"), PlayerInput.OpponentChoice.PLAYER)
+				"STR_AH_CHOOSE_COUNTER_OPPONENT", PlayerInput.OpponentChoice.PLAYER)
 		if answer in candidates:
 			chosen = answer
 	game_state.counter_opponent_id = chosen
@@ -589,7 +590,7 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 		# Burst discard, then advance (7.5.2)
 		game_state.current_sub_phase = 1
 		sub_phase_changed.emit(1) # Advance
-		if not await _await_confirmation("Advance", "auto_advance"):
+		if not await _await_confirmation("STR_GB_PHASE_SUB_ADVANCE", "auto_advance"):
 			return
 		await action_handler.execute_end_phase_burst_discard(game_state)
 		action_handler.execute_end_phase_advance(game_state)
@@ -614,7 +615,7 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 			return
 		var draw_count := RulesEngine.end_phase_hand_size(game_state, player.player_id) - player.hand.size()
 		if draw_count > 0:
-			if not await _await_confirmation("Draw %d card(s)" % draw_count, "auto_draw"):
+			if not await _await_confirmation(PromptText.of("STR_STEP_DRAW_FMT", [draw_count]), "auto_draw"):
 				return
 		action_handler.execute_end_phase_draw(game_state)
 
@@ -633,7 +634,7 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 	turn_ended.emit(game_state.current_player_id)
 
 	# Switch turns
-	await _await_confirmation("Next Turn", "auto_phase_advance", true)
+	await _await_confirmation("STR_STEP_NEXT_TURN", "auto_phase_advance", true)
 	# Turns go clockwise (AT-4.2.2, AT-5.2; hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
 	_begin_turn(game_state.next_player(game_state.current_player_id))
 

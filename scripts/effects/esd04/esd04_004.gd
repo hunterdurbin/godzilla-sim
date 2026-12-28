@@ -39,14 +39,14 @@ func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_
 
 func bot_wants_hand_card(owner: PlayerState, opponent: PlayerState, _card: Dictionary, prompt: String, effect_handler: EffectHandler = null) -> bool:
 	# Keep the card while the Rage reduction it pays for would take nothing.
-	return prompt != tr("STR_EFF_ESD04_004_PROMPT") or opponent_rage_reducible_now(owner, opponent, effect_handler)
+	return prompt != "STR_EFF_ESD04_004_PROMPT" or opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 func on_enter(ctx: EffectContext) -> void:
 	var selected := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,
 		CardUtils.is_strategy,
-		tr("STR_EFF_ESD04_004_PROMPT"),
+		"STR_EFF_ESD04_004_PROMPT",
 		true)
 	if not selected.is_empty():
 		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1)

@@ -37,7 +37,7 @@ func render(ctx: AskContext) -> AskView:
 		_opened = true
 		ctx.disable_actions()
 		_open(ctx)
-	ctx.show_prompt_row(ctx.translate(_prompt_key()))
+	ctx.show_prompt_row(PromptText.shown(_prompt_key()))
 	ctx.show_cancel_button(ctx.allows(BoardIntent.cancel(seat, BoardIntent.PROBE)))
 	var view := _render_stage(ctx)
 	view.chooser = seat

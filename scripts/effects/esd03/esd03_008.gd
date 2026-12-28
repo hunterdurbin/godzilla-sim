@@ -68,7 +68,7 @@ func _choose_kept_zone(ctx: EffectContext, player: PlayerState) -> int:
 	var kept: int = occupied[0]
 	if occupied.size() > 1:
 		var chosen: int = await ctx.effect_handler.select_zone_target(
-			player.player_id, player.player_id, occupied, tr("STR_EFF_ESD03_008_KEEP_PROMPT"))
+			player.player_id, player.player_id, occupied, "STR_EFF_ESD03_008_KEEP_PROMPT")
 		# Defensive: an invalid answer still keeps exactly one card.
 		if chosen in occupied:
 			kept = chosen

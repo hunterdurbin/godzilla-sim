@@ -36,7 +36,7 @@ func on_discard_from_hand(ctx: EffectContext) -> void:
 		return
 	await ctx.effect_handler.play_from_discard_or_skip(
 		ctx.owner.player_id, ctx.card_data,
-		tr("STR_EFF_PLACE_DISCARD_FMT") % ctx.card_data.get("name", "card"))
+		PromptText.of("STR_EFF_PLACE_DISCARD_FMT", [PromptText.card(ctx.card_data)]))
 
 
 static func _is_offspring_battle(card: Dictionary) -> bool:

@@ -28,7 +28,7 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
 			return CardUtils.is_strategy(card),
-		tr("STR_EFF_EBP02_007_PROMPT"),
+		"STR_EFF_EBP02_007_PROMPT",
 		true)
 
 	if selected.is_empty():
@@ -47,7 +47,7 @@ func on_enter(ctx: EffectContext) -> void:
 
 	var chosen: Dictionary = await ctx.effect_handler.select_from_cards(
 		ctx.owner.player_id, monsters, revealed,
-		tr("STR_EFF_EBP02_007_SELECT"))
+		"STR_EFF_EBP02_007_SELECT")
 
 	if not chosen.is_empty():
 		var card_id: String = chosen.get("id", "")

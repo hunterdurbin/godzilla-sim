@@ -34,7 +34,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 
 	var chosen := await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, valid_zones,
-		tr("STR_EFF_ESD04_002_PROMPT"))
+		"STR_EFF_ESD04_002_PROMPT")
 	if chosen < 0:
 		return
 
