@@ -8,7 +8,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | File | Role |
 |---|---|
 | `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bots`, `presentation_gate`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it. `save_data()` is the only maker of a live match's save (Save Game, the F4 editor): {} while `TurnManager.can_save()` is false |
-| `multiplayer_sync.gd` | **The match's `@rpc` surface (all 49 match RPCs; connection/lobby RPCs live on NetworkManager and the lobbies, under the same `RpcSenderGuard`).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
+| `multiplayer_sync.gd` | **The match's `@rpc` surface (all 50 match RPCs; connection/lobby RPCs live on NetworkManager and the lobbies, under the same `RpcSenderGuard`).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
 | `remote_prompts.gd` | `RemotePrompts` — the host's one open remote prompt (GLOSSARY), owned by MultiplayerSync as `prompts`: opens, remembers, resends and clears it, judges the answers and decodes it on the client (§ Remote prompts) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
@@ -614,6 +614,17 @@ choice are not remote prompts.
   just before a gallery prompt. The caller flushes the state broadcast first.
 - `resend(peer_id)` sends the same messages again to the returning client
   (`resync_client`); a prompt opened while its player was away goes out then.
+- **A prompt sent again** (hunterdurbin/godzilla-sim-issue-tracker#412).
+  Each opened prompt has a number, sent just ahead of it both times
+  (`_rpc_prompt_number`). A client that gets the number it got last asks its
+  board (`ClientBoard.keeps_prompt`): still open there, the prompt stays as
+  its player has it, picks and controller cursor included; closed (its answer
+  was lost with the link), it is shown again. Any other number is a new
+  prompt, however alike. A GameBoard keeps every engine choice
+  (`EffectUIRouter.shows_prompt`), but not the action context or a
+  confirmation, whose buttons a drop locks; the harness stub keeps none, as it
+  answers each when shown. Peers of different versions never get here: they
+  refuse each other when they connect.
 - **Language.** Prompts, options and reveal titles cross the wire as prompt
   texts (GLOSSARY; `PromptText`, `scripts/localization/README.md`): keys and
   values, never a sentence. The asks, EffectUIRouter's `show_*` and the
@@ -659,10 +670,11 @@ and the open prompt or the result),
 then at most once per `RESYNC_ANSWER_INTERVAL_MS`: one that comes sooner is held
 until then, never dropped, and gets the state alone (`_take_resync_request`).
 The client already has the rest: everything since its last answer went out on
-the same connection, and a prompt shown again would close the picks its player
-has made. A new connection starts afresh, also under the same peer id. A client
-asks after a reconnect, when its board has loaded (an app restart asks twice),
-and at most every 2 s when a state does not apply.
+the same connection. The host sends nothing by itself when a client returns:
+one reconnect, one request, one prompt. A new connection starts afresh, also
+under the same peer id. A client asks after a reconnect, when its board has
+loaded (an app restart asks twice), and at most every 2 s when a state does
+not apply.
 
 ## The send port (`MatchCommands`)
 

@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 ## What the host sends for each remote prompt (GLOSSARY: Remote prompt): the
 ## RPC, the peer it goes to and its exact payload, when the prompt opens and
-## again when its player resyncs. Written against the code before RemotePrompts
+## again when its player resyncs, with the prompt's number just ahead of it. Written against the code before RemotePrompts
 ## (hunterdurbin/godzilla-sim-issue-tracker#360 row 12), so it pins the wire:
 ## a change here is a protocol change.
 ##
@@ -140,6 +140,7 @@ var _board_path: NodePath
 var _session: GameSession
 var _sync: MultiplayerSync
 var _peers: Dictionary = {}
+var _asked: int = 0 # prompts opened so far: the open one's number
 
 
 ## The room GameRoom.setup builds, without the room.
@@ -174,6 +175,7 @@ func before_test() -> void:
 	eh.choice_named_ids.assign(["EBP02-012"])
 	eh.zone_target_card_id = "EBP04-067"
 	_session.turn_manager.game_state.current_player_id = 1
+	_asked = _sync.prompts._open_number
 	_api.sent.clear()
 
 
@@ -185,6 +187,7 @@ func after_test() -> void:
 
 ## The engine asks seat 1 for `kind`.
 func _ask(kind: String) -> void:
+	_asked += 1
 	var tm := _session.turn_manager
 	if kind == ACTION_CONTEXT:
 		tm.awaiting_player_action.emit([CardEnums.ActionType.PASS])
@@ -204,6 +207,7 @@ func _expected(kind: String) -> Array:
 	if ROWS[kind]["banner"]:
 		var summary := _session.effect_handler.check_timing.get_active_effect_summary()
 		out.append([PEER_1, "_rpc_ability_banner", [ACTIVE_ID, summary["label"]]])
+	out.append([PEER_1, "_rpc_prompt_number", [_asked]])
 	out.append([PEER_1, ROWS[kind]["rpc"], _expected_payload(kind)])
 	return out
 

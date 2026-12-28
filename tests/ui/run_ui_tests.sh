@@ -56,6 +56,7 @@ main() {
 		"GamepadBoardNavTest|GAMEPAD_NAV_TEST_PASS|--quit-after 3000"
 		"GamepadOverlayNavTest|GAMEPAD_OVERLAY_NAV_TEST_PASS|--quit-after 3000"
 		"IntentPolicyBoardTest|INTENT_POLICY_BOARD_PASS|--quit-after 6000"
+		"KeptPromptTest|KEPT_PROMPT_TEST_PASS|--quit-after 12000"
 		"LeaveWaitTest|LEAVE_WAIT_TEST_PASS|--quit-after 6000"
 		"LessonHoldTeardownTest|LESSON HOLD TEARDOWN: PASS|--verbose"
 		"LessonLayerTest|LESSON LAYER TEST: PASS|--verbose"

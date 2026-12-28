@@ -201,10 +201,15 @@ func _build_overlay() -> void:
 
 
 ## Locks the action buttons; after a normal game end, also hides Rematch and
-## its deck select (no one left to rematch). True when the game was over.
+## its deck select (no one left to rematch). True when the game was over. An
+## engine prompt open here outlives the drop: the actions are locked under it
+## already, and its own Confirm or Skip must work when the overlay goes
+## (hunterdurbin/godzilla-sim-issue-tracker#412).
 func _lock_board() -> bool:
-	_board.action_offers.disable_action_buttons()
-	if not _board.end_game_panel.visible:
+	var over: bool = _board.end_game_panel.visible
+	if over or not _board.asks.is_prompt_open():
+		_board.action_offers.disable_action_buttons()
+	if not over:
 		return false
 	_board.end_game.withdraw_rematch()
 	return true
@@ -270,6 +275,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 
 
 func _handle_final_disconnect() -> void:
+	_board.action_offers.disable_action_buttons() # an open prompt's too: the match is over
 	stand_down()
 	_board.end_game.end_by_disconnect()
 
@@ -296,9 +302,8 @@ func _attempt_client_reconnect() -> void:
 				return
 			# The host begins, or goes on, once it hears the board is ready.
 			NetworkManager.announce_board_ready()
-			# Re-send player name and request full state resync from host.
-			# The host already tried to resync during the relay handshake,
-			# but those RPCs may have arrived before the connection was fully ready.
+			# The host sends the state and the open prompt when asked for
+			# them, not by itself.
 			_sync.send_to_host(_sync._rpc_send_player_name, [GameSettings.player_name])
 			_sync.send_to_host(_sync._rpc_request_resync)
 			return

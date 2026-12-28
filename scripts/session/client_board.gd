@@ -84,6 +84,14 @@ func show_confirmation(_prompt: String, _setting: String) -> void:
 	pass
 
 
+## The host sent the last prompt again (a resync), one of `kind`: true when it
+## is still open on this board, as its player left it, and need not be shown
+## again. A board that keeps no prompt open (the harness stub answers each as it
+## is shown) says false, and gets its `show_<kind>` again.
+func keeps_prompt(_kind: StringName) -> bool:
+	return false
+
+
 # --- Effect-resolution display ---
 
 func set_zone_highlight(_player_id: int, _zone_index: int, _on: bool) -> void:

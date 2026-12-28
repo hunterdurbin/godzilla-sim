@@ -22,6 +22,9 @@ class FakeAsks:
 	func cues_off_turn(kind: String) -> bool:
 		return kind in cueing
 
+	func is_open(kind: StringName) -> bool:
+		return not opened.is_empty() and opened.back()[0] == String(kind)
+
 
 var _router: EffectUIRouter
 var _asks: FakeAsks
@@ -124,3 +127,30 @@ func test_rankup_with_no_seat_cues_off_the_viewers_turn() -> void:
 	_router.show_monster_rankup([], [0], "rank up")
 
 	assert_int(_cues).is_equal(1)
+
+
+## What the board says of a prompt the host sends again
+## (hunterdurbin/godzilla-sim-issue-tracker#412).
+func test_a_board_prompt_shows_while_its_ask_is_open() -> void:
+	_router.open_board_ask("hand_discard", 0, [2, ""])
+
+	assert_bool(_router.shows_prompt(&"hand_discard")).is_true()
+	assert_bool(_router.shows_prompt(&"zones_target")).is_false()
+	assert_bool(_router.shows_prompt(&"action_context")).is_false()
+	assert_bool(_router.shows_prompt(&"confirmation")).is_false()
+
+
+func test_a_gallery_prompt_shows_until_its_answer_is_accepted() -> void:
+	var accept := [false]
+	_router.answer_sink = func(_intent: BoardIntent, close: Callable) -> bool:
+		if accept[0]:
+			close.call()
+		return accept[0]
+	assert_bool(_router.shows_prompt(&"monster_rankup")).is_false()
+	_router.show_monster_rankup([], [0], "rank up", 0)
+	_router._answer_monster_rankup(0, Callable(), 0)
+	assert_bool(_router.shows_prompt(&"monster_rankup")).is_true()
+
+	accept[0] = true
+	_router._answer_monster_rankup(0, Callable(), 0)
+	assert_bool(_router.shows_prompt(&"monster_rankup")).is_false()

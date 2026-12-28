@@ -15,6 +15,11 @@ extends RefCounted
 ## is away is sent when they resync. It stays open until a legal `answer`,
 ## `clear` or the next one opens: a refused answer changes nothing.
 ##
+## Each opened prompt has a number of its own, sent just ahead of it both
+## times. The client knows a prompt sent again by it, never by what it asks (two
+## discards in a row can ask for the same), and leaves the one its board still
+## shows as its player has it (hunterdurbin/godzilla-sim-issue-tracker#412).
+##
 ## Not here, since the host waits on no remote seat for them: reveals,
 ## highlights, the effect stack. The first-player choice is MatchHost's.
 
@@ -57,6 +62,14 @@ var _open_seat: int = -1
 var _open_facts: Dictionary = {} # what was asked, the host's own copy: what an answer is judged by
 var _open_args: Array = [] # the RPC's arguments, as sent
 var _open_ability: Dictionary = {} # the banner's {card_id, label}, {} for none
+# The last opened prompt's number, from 1. `clear` leaves it: a rematch goes on
+# counting, since the client's board stays.
+var _open_number: int = 0
+
+# Client: the number of the prompt about to arrive, and of the last that did;
+# 0 for none.
+var _arriving_number: int = 0
+var _received_number: int = 0
 
 
 func _init(sync: MultiplayerSync) -> void:
@@ -121,6 +134,7 @@ func open(prompt_kind: StringName, for_seat: int, facts: Dictionary, ability: Di
 	_open_facts = facts.duplicate(true)
 	_open_args = _encode(definition, facts)
 	_open_ability = ability
+	_open_number += 1
 	_send(func(rpc_method: Callable, args: Array) -> void: _sync.send_to_seat(for_seat, rpc_method, args))
 
 
@@ -186,10 +200,22 @@ func describe() -> String:
 
 # --- Client ---
 
+## The next prompt to arrive is the host's number `number`.
+func expect(number: int) -> void:
+	_arriving_number = number
+
+
 ## Show this client's player the prompt of `prompt_kind` the host sent:
 ## `args`, its RPC's arguments, read back into typed facts and handed to the
-## ClientBoard port. One of the wrong shape is dropped with a warning.
+## ClientBoard port. One of the wrong shape is dropped with a warning. One
+## received before is not shown again while the board keeps it open; answered
+## meanwhile (the answer was lost with the link), it is.
 func receive(prompt_kind: StringName, args: Array) -> void:
+	var sent_again := _arriving_number > 0 and _arriving_number == _received_number
+	_received_number = _arriving_number
+	_arriving_number = 0
+	if sent_again and _sync.client_board.keeps_prompt(prompt_kind):
+		return
 	var definition := _kinds[prompt_kind]
 	var values: Array = []
 	for fact: StringName in definition.facts:
@@ -440,11 +466,13 @@ func _take_offered(fact: StringName, ids: Array) -> Array[Dictionary]:
 
 # --- The wire ---
 
-## The open prompt through `send(rpc_method, args)`, its banner first.
+## The open prompt through `send(rpc_method, args)`, its banner and its number
+## first.
 func _send(send: Callable) -> void:
 	var definition := _kinds[_open_kind]
 	if definition.has_banner:
 		send.call(_sync._rpc_ability_banner, [_open_ability.get("card_id", ""), _open_ability.get("label", "")])
+	send.call(_sync._rpc_prompt_number, [_open_number])
 	send.call(definition.rpc_method, _open_args)
 
 

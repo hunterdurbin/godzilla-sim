@@ -20,7 +20,7 @@ scripts/                 # LOGIC LAYER (see scripts/README.md — incl. the 12-a
 ├── bot/                 #   BotPlayer + scoring/zone/invasion/selection helpers, combos
 ├── input/               #   controller support: GamepadInput autoload, GlyphDB,
 │                        #   ControllerGlyph (@tool WYSIWYG glyph) — see input/README.md
-├── session/             #   GameSession, MultiplayerSync (the 49 match @rpcs), EffectUIRouter
+├── session/             #   GameSession, MultiplayerSync (the 50 match @rpcs), EffectUIRouter
 ├── server/              #   dedicated headless server (rooms, HeadlessBoard)
 ├── net/ replay/ audio/ services/ localization/ settings/ util/ tools/
 scenes/                  # PRESENTATION LAYER (see scenes/README.md)

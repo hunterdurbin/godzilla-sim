@@ -139,6 +139,7 @@ var bind_all_prompts: bool = false
 ## presentation class; what it calls:
 ##   open_kind(kind: String, seat: int, args: Array) -> void
 ##   cues_off_turn(kind: String) -> bool
+##   is_open(kind: StringName) -> bool
 var board_asks: Node
 
 ## Plays the action-required cue (`_cue_if_off_turn`): SfxManager's sound;
@@ -548,6 +549,15 @@ func open_board_ask(key: String, seat: int, args: Array) -> void:
 	if board_asks.cues_off_turn(key):
 		_cue_if_off_turn(seat)
 	board_asks.open_kind(key, seat, args)
+
+
+## Whether prompt `kind` is open on this board, not yet answered: its ask, or
+## its gallery overlay (one minimized by "View Board" too). False for a kind
+## that is neither (the action context, a confirmation).
+func shows_prompt(kind: StringName) -> bool:
+	if _BOARD_ASK_KEYS.has(String(kind)):
+		return board_asks != null and board_asks.is_open(kind)
+	return _gallery_open.has(String(kind))
 
 
 ## The one off-turn cue, for the board asks that cue and the rank-up
