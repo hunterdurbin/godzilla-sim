@@ -34,6 +34,10 @@ extends Node
 ##                              first board screenshot's frame_post_draw is
 ##                              withheld; _shot must time out, log
 ##                              "shot skipped: window not drawing" and play on
+##   --lang=en|ja               this player's language (this run only, never
+##                              saved): every prompt shown must read in it,
+##                              or the pilot FAILs at the end
+##                              (_check_prompt_language)
 ##   --shots=DIR                screenshot dir (fallback: SMOKE_SHOT_DIR env)
 ##
 ## Once, on its first turn, each pilot runs the viewers drill
@@ -88,6 +92,7 @@ var rematches_target := 2
 var creator_leaves := false
 var code_file := DEFAULT_CODE_FILE
 var drill := "" # --drill=: "claimwin", "claimwin-return", "nodraw" or none
+var lang := "" # --lang=: the language every prompt must read in
 var listen_mode := false
 var seed_base := 42
 var shot_dir := ""
@@ -103,6 +108,7 @@ var _busy := false
 var _step := "" # what the ladder is awaiting, for the "blocked in" verdict
 var _step_since_ms := 0
 var _finished := false
+var _japanese := RegEx.create_from_string("[\\x{3040}-\\x{30FF}\\x{4E00}-\\x{9FFF}]")
 var _exiting := false
 var _end_panel_seen := false
 var _leave_drill_done := false
@@ -129,6 +135,8 @@ var _decks_logged_for := 0 # the TurnManager whose seats' decks are logged
 # Counted for the PASS line, so a runner can tell what a run reached.
 var _first_player_choices := 0
 var _confirmations := 0
+var _prompts_read := {} # --lang: each prompt text checked, once
+var _prompts_misread := 0 # --lang: those in another language
 var _own_turn_announcements := 0
 var _opponent_turn_announcements := 0
 var _announced_seat := -1 # the turn seat last checked by _check_turn_announcement
@@ -161,12 +169,16 @@ func _ready() -> void:
 			code_file = arg.get_slice("=", 1)
 		elif arg.begins_with("--drill="):
 			drill = arg.get_slice("=", 1)
+		elif arg.begins_with("--lang="):
+			lang = arg.get_slice("=", 1)
 		elif arg.begins_with("--shots="):
 			shot_dir = arg.get_slice("=", 1)
 		elif arg == "--listen":
 			listen_mode = true
 		elif arg == "--creator-leaves":
 			creator_leaves = true
+	if not lang.is_empty():
+		TranslationServer.set_locale(lang) # not GameSettings.set_locale: it saves
 	if shot_dir.is_empty():
 		shot_dir = OS.get_environment("SMOKE_SHOT_DIR")
 	if not shot_dir.is_empty():
@@ -638,6 +650,8 @@ func _ladder() -> void:
 			buttons[pick].pressed.emit()
 		return
 
+	_check_prompt_language()
+
 	# 4. Deck search overlay
 	if board.deck_search_overlay.visible:
 		await _shot("deck_search")
@@ -745,6 +759,49 @@ func _ladder() -> void:
 		_at("take_action")
 		await _take_action()
 		return
+
+
+## --lang: every text of the prompt on screen reads in this player's language,
+## whichever language the host plays in
+## (hunterdurbin/godzilla-sim-issue-tracker#403). The match plays on past one
+## that does not, so a run lists them all.
+func _check_prompt_language() -> void:
+	if lang.is_empty():
+		return
+	for text: String in _shown_prompt_texts():
+		if text.is_empty() or _prompts_read.has(text):
+			continue
+		_prompts_read[text] = true
+		var is_japanese := _japanese.search(text) != null
+		var misread := text.contains("STR_") or is_japanese != (lang == "ja")
+		if misread:
+			_prompts_misread += 1
+		_log("prompt %s: '%s'" % ["NOT IN %s" % lang if misread else "reads", text.replace("\n", " / ")])
+
+
+## What the prompt on screen says: a gallery's title, the choice panel's
+## header and buttons, the prompt row, the advance confirmation's button.
+func _shown_prompt_texts() -> Array[String]:
+	var texts: Array[String] = []
+	for overlay: Control in [board.deck_search_overlay, board.deck_arrange_overlay,
+			board.card_pool_select_overlay]:
+		if overlay.visible:
+			texts.append(overlay._prompt.text)
+	if board.monster_deck_view_overlay.rankup_selecting:
+		texts.append(board.monster_deck_view_overlay._title.text)
+	if board.zone_stack_view_overlay.visible and board.zone_stack_view_overlay._revealed_active:
+		texts.append(board.zone_stack_view_overlay._title.text)
+	if board.asks.is_open(ChoiceAsk.KIND):
+		texts.append((board.choice_panel.control().get_node("ChoiceInner/ChoiceHeader") as Label).text)
+		for button: Button in board.choice_panel.buttons:
+			texts.append(button.text)
+	for kind: StringName in [HandDiscardAsk.KIND, HandCardAsk.KIND, &"zone_target", &"zones_target",
+			StrategyTargetAsk.KIND]:
+		if board.asks.is_open(kind):
+			texts.append(board.card_select_prompt.text)
+	if board.awaiting_confirmation:
+		texts.append(board.btn_confirm.text)
+	return texts
 
 
 ## Stall watchdog: any observable progress resets the clock.
@@ -1357,6 +1414,10 @@ func _shot(kind: String) -> void:
 func _pass_and_quit() -> void:
 	if _finished:
 		return
+	if _prompts_misread > 0 or (not lang.is_empty() and _prompts_read.is_empty()):
+		_fail("%d of %d prompt texts are not in this player's language (%s)" % [
+				_prompts_misread, _prompts_read.size(), lang])
+		return
 	_finished = true
 	# play_cancelled RPCs: the listen host's sends, a client's receives
 	# (NetworkManager has left the match by now, so ask the flags).
@@ -1364,10 +1425,10 @@ func _pass_and_quit() -> void:
 			else RpcLogger._recv_stats)
 	var play_cancels: int = int(stats.get("play_cancelled", {}).get("count", 0))
 	_log(("PASS (matches=%d actions=%d shots=%d fallbacks=%d first_player_choices=%d"
-			+ " confirmations=%d play_cancels=%d turn_announcements=own:%d/opponent:%d)") % [
+			+ " confirmations=%d play_cancels=%d turn_announcements=own:%d/opponent:%d prompts_read=%d)") % [
 		matches_done, _actions_total, _shot_counter, _fallbacks,
 		_first_player_choices, _confirmations, play_cancels,
-		_own_turn_announcements, _opponent_turn_announcements])
+		_own_turn_announcements, _opponent_turn_announcements, _prompts_read.size()])
 	AppQuit.quit(get_tree(), 0)
 
 

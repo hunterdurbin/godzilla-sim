@@ -14,6 +14,9 @@
 #   (default: the client). Either way the client must end with every match's
 #   replay, saved after the last rematch, and the leaver must not have left
 #   because nothing came for 2 s.
+# PILOT_LANGS=<host>,<client> (each en or ja): the pilots play in these
+#   languages, and one FAILs when a prompt it was shown reads in another
+#   (hunterdurbin/godzilla-sim-issue-tracker#403).
 # Port: $PORT if set (a UDP port: ENet), else the first free one from 12091.
 # Logs: $LOGDIR if set, else a fresh /tmp/godzilla_listen.XXXXXX. Only the
 # processes this run starts are killed (tests/harness/lib.sh).
@@ -56,7 +59,7 @@ main() {
 
 	# Both pilots give the focus back to the app in front now (tests/headful_launch.sh).
 	export HEADFUL_RESTORE_APP="$(tests/headful_launch.sh --frontmost)"
-	tests/headful_launch.sh "$GODOT" --verbose --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_host" > "$LOGDIR/host.log" 2>&1 &
+	tests/headful_launch.sh "$GODOT" --verbose --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" ${PILOT_LANGS:+--lang="${PILOT_LANGS%,*}"} --shots="$LOGDIR/shots_host" > "$LOGDIR/host.log" 2>&1 &
 	HOST_PID=$!
 	harness_track "$HOST_PID"
 
@@ -73,7 +76,7 @@ main() {
 		waited=$((waited + 1))
 	done
 
-	tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_client" > "$LOGDIR/client.log" 2>&1 &
+	tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" ${PILOT_LANGS:+--lang="${PILOT_LANGS#*,}"} --shots="$LOGDIR/shots_client" > "$LOGDIR/client.log" 2>&1 &
 	harness_track $!
 
 	harness_wait_verdicts "$TIMEOUT_S" "$LOGDIR/host.log" "$LOGDIR/client.log" || FAIL=1
