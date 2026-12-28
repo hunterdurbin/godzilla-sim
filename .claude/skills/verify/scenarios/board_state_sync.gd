@@ -43,12 +43,14 @@ func run(driver: Node) -> void:
 	await v.wait(1.0)
 	v.close_overlays()
 	await _check("E_destroy")
-	# F: evolution in zone 5 (deck search answered through the input port)
+	# F: evolution in zone 5 (its question and deck search answered through the input port)
 	v.ed.add_to_zone(0, 4, v.ed.mint_card("ESD02-007"), true)
 	var target: Dictionary = v.ed.mint_card("ESD02-007")
 	v.ed.add_to_deck(0, target, 0)
 	await v.wait(0.5)
-	v.h.perform_evolution(0, 4)  # not awaited: the search prompt waits
+	v.h.perform_evolution(0, 4)  # not awaited: the prompts wait
+	await v.wait(0.5)
+	v.tm.player_input.resolve_choice(0, 0) # Search
 	await v.wait(1.5)
 	v.shot("F1_evolve_search")
 	v.tm.player_input.resolve_deck_search(0, target)

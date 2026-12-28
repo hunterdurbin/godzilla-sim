@@ -227,7 +227,7 @@ func _cards(count: int) -> Array:
 
 func _open_deck_search() -> ScrollContainer:
 	var cards := _cards(40)
-	_board.deck_search_overlay.show_prompt(cards, cards, "Pick", true, PlayerInput.SearchDecline.NONE,
+	_board.deck_search_overlay.show_prompt(cards, cards, "Pick", true,
 			func(card: Dictionary, _close: Callable) -> void: _picked.append(card))
 	return _board.deck_search_overlay.get_node("DeckSearchPanel/VBox/ScrollContainer")
 

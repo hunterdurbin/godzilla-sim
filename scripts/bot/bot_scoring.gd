@@ -513,6 +513,10 @@ func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 	var player := _bot.game_state.players[_bot.bot_player_id]
 	var opponent := _bot.primary_opponent()
 
+	var search := deck_search_answer()
+	if search >= 0:
+		return search
+
 	# The resolving ability's own card answers its prompt when it declares
 	# a preference (CardEffect.get_bot_choice, e.g. EBP05-001's Rage cost).
 	var declared := _declared_choice(options, prompt, player, opponent)
@@ -535,6 +539,18 @@ func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 			best_score = score
 			best_idx = i
 	return best_idx
+
+
+func deck_search_answer() -> int:
+	## The bot's answer when it is asked whether to search its deck
+	## (CardMover's question, before an Evolve's or a "you may search your
+	## deck"): always yes. -1 for any other choice.
+	var facts: Array[Dictionary] = []
+	if _bot.effect_handler != null:
+		facts = _bot.effect_handler.choice_option_facts
+	if facts.is_empty() or not facts[0].has("searches_deck"):
+		return -1
+	return 0
 
 
 func _score_option_facts(facts: Dictionary, player: PlayerState, opponent: PlayerState) -> int:

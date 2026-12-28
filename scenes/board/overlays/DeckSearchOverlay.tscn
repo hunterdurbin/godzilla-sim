@@ -70,18 +70,8 @@ theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 8
 columns = 4
 
-[node name="ButtonRow" type="HBoxContainer" parent="DeckSearchPanel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 20
-alignment = 1
-
-[node name="SkipButton" type="Button" parent="DeckSearchPanel/VBox/ButtonRow"]
+[node name="SkipButton" type="Button" parent="DeckSearchPanel/VBox"]
 custom_minimum_size = Vector2(100, 36)
 layout_mode = 2
+size_flags_horizontal = 4
 text = "STR_GB_SKIP"
-
-[node name="DontEvolveButton" type="Button" parent="DeckSearchPanel/VBox/ButtonRow"]
-visible = false
-custom_minimum_size = Vector2(100, 36)
-layout_mode = 2
-text = "STR_GB_DONT_EVOLVE"

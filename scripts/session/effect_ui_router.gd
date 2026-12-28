@@ -41,9 +41,8 @@ extends Node
 ##
 ## Handler signatures (resolve callback always last) and ANSWER values; every
 ## resolve_cb also takes the overlay's `close: Callable` last and returns bool:
-##   "deck_search":    (matching, all_cards, prompt, allow_skip, decline, resolve_cb)
-##                      resolve_cb takes (Dictionary selected card ({} = skip,
-##                      PlayerInput.DECLINED_SEARCH = "don't evolve"), close)
+##   "deck_search":    (matching, all_cards, prompt, allow_skip, resolve_cb)
+##                      resolve_cb takes (Dictionary selected card ({} = skip), close)
 ##                      value: that Dictionary
 ##   "deck_arrange":   (cards, prompt, resolve_cb)
 ##                      resolve_cb takes (Array keep, Array discard, close)
@@ -334,15 +333,15 @@ func _hide_banner() -> void:
 
 # --- Per-prompt dispatchers (host side) ---
 
-func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, allow_skip: bool = true, decline: PlayerInput.SearchDecline = PlayerInput.SearchDecline.NONE) -> void:
+func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, allow_skip: bool = true) -> void:
 	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != _viewer():
 		_send_to_remote(player_id, &"deck_search", {
 			&"matching": matching, &"all_cards": all_cards, &"prompt": prompt,
-			&"allow_skip": allow_skip, &"decline": decline})
+			&"allow_skip": allow_skip})
 		return
-	show_deck_search(matching, all_cards, prompt, allow_skip, decline, player_id)
+	show_deck_search(matching, all_cards, prompt, allow_skip, player_id)
 
 
 func _on_deck_arrange_requested(player_id: int, cards: Array, prompt: String) -> void:
@@ -614,9 +613,9 @@ func _close_gallery_if_still_open(key: String, token: int) -> void:
 
 
 func show_deck_search(matching: Array, all_cards: Array, prompt: String, allow_skip: bool,
-		decline: PlayerInput.SearchDecline, seat: int = -1) -> void:
+		seat: int = -1) -> void:
 	_show_banner()
-	_show("deck_search", [matching, all_cards, PromptText.shown(prompt), allow_skip, decline,
+	_show("deck_search", [matching, all_cards, PromptText.shown(prompt), allow_skip,
 			_answer_deck_search.bind(_answer_seat(seat))], _answer_seat(seat))
 
 
