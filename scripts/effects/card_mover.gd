@@ -348,7 +348,7 @@ func may_search_deck(player_id: int, filter: Callable, prompt: String) -> Dictio
 	## "You may search your deck …": asks the player whether to search, then
 	## search_deck, whose contract holds (the card returned is out of the
 	## deck, which is shuffled). Declining is no search: the deck is neither
-	## shown nor shuffled (hunterdurbin/godzilla-sim-issue-tracker#418, EC-6
+	## shown nor shuffled (hunterdurbin/godzilla-sim-issue-tracker#418, EC-7
 	## in comprehensive_rules/edge-cases.md), and the result is empty as when
 	## no card was taken.
 	var source := check_timing.effect_controller_card

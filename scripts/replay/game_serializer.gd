@@ -246,7 +246,9 @@ static func load_mode(mode_str: String, fallback: NetworkManager.Mode) -> Networ
 ## TableView.viewer(); hunterdurbin/godzilla-sim-issue-tracker#346, Q292),
 ## which human_seat_of_save reads. A Head-to-head save carries none of them:
 ## it is the save written before them, read as Head-to-head. `deck_names`
-## holds one per seat.
+## holds one per seat. `sub_phase_done` (true) is there only for a match at
+## the pause after a phase's work (GameState.sub_phase_done), which the load
+## goes on from; an older build ignores it and runs the sub-phase again.
 static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0, config: SessionConfig = null, human_seat: int = -1) -> Dictionary:
 	var players: Array = []
 	for player in gs.players:
@@ -268,6 +270,9 @@ static func serialize_game_state(gs: GameState, first_player_id: int, mode: Stri
 		"label": "",
 		"players": players,
 	}
+	# Only at a pause after a phase's work, so any other save stays as before.
+	if gs.sub_phase_done:
+		data["sub_phase_done"] = true
 	if gs.is_all_together():
 		data["table"] = int(gs.table)
 		# Set from the counter-opponent choice to the counter phase's end

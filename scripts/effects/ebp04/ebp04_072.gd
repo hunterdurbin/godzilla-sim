@@ -7,7 +7,7 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: You are asked before you search. If you decline, the deck is
-##   not shuffled: assumed, no ruling says so (EC-6,
+##   not shuffled: assumed, no ruling says so (EC-7,
 ##   comprehensive_rules/edge-cases.md).
 ## Rules: Q560 "Q: If a valid card exists in the deck when searching, can you
 ##   choose not to find it? A: Yes, you may." The deck is shuffled then.

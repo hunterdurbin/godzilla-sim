@@ -111,7 +111,10 @@ func on_phase_boundary(_sub_index: int) -> void:
 	## Capture an immediate boundary snapshot when a sub-phase starts,
 	## before any effects run. These are the only snapshots that allow
 	## "Play From Here" since there are no pending effects in the queue.
-	_do_capture(true)
+	## Not one when a load comes back to the pause after a sub-phase's work
+	## (GameState.sub_phase_done): Play From Here would run that work again.
+	if _replay != null:
+		_do_capture(not _game_state.sub_phase_done)
 
 
 func _capture_snapshot() -> void:

@@ -185,8 +185,17 @@ phase has chosen no counter opponent yet, so every opponent, none isolated
   players" / "each player".
 - `NONE`: the card never names an opponent.
 
-Until it is resolved, and for every scope but `SINGLE`, `ctx.opponent` is
-the previous player, so an unmigrated `PICK_ANY` / `EACH` script still runs.
+Whatever the scope, `ctx.opponent` is the pool's one player when the pool
+holds one: the turn player on an opponent's turn, the counter opponent in
+the owner's counter phase. So an `EACH` script whose ability works only then
+(<Opponent's Turn>, your counter phase, counter power) reads `ctx.opponent`
+(hunterdurbin/godzilla-sim-issue-tracker#421). An ability declared
+`"caused_by_opponent": true` names the controller of that effect as its
+opponent (`TriggerGate._context`), like a watcher's event. Otherwise, on the
+owner's own turn, until it is resolved and for every scope but `SINGLE`, it
+is the previous player, so an unmigrated `PICK_ANY` / `EACH` script still
+runs. Which `EACH` scripts read it, and why that is right:
+`scripts/cards/all_together/ledger.md` § EACH scripts that read `ctx.opponent`.
 Abilities resolved on the spot (an effect destroy's `on_destroy`, the
 Rage-reset and destroy replacements, play costs) are not resolved yet: no
 `SINGLE` card reads its opponent there today. Head-to-head never asks
@@ -439,7 +448,7 @@ your deck" (`may_search_deck`: EBP04-072, EBP05-034). The question comes
 whether or not the deck holds a valid card, and says nothing about it; no
 deck card is shown, or sent to an online player, before they agree. Declining
 is no search: no shuffle, and nothing that depends on the search (Q124 for
-Evolution; for the two cards our assumption, EC-6 in
+Evolution; for the two cards our assumption, EC-7 in
 `comprehensive_rules/edge-cases.md`). Agreeing and then skipping is a search
 that found nothing, so the deck is shuffled (Q798).
 

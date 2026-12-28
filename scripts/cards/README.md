@@ -14,7 +14,7 @@
 | `format_validator.gd` | `FormatValidator` — formats (`FORMATS`: rumble_west, rumble_east, unrestricted, bulkzilla; GLOSSARY.md § Format) and per-format pool/restriction validation; `FormatValidator.get_card_limit` is the per-card copy limit (0 for a card the format bans) the deck builder shows and blocks at |
 | `pools/bulkzilla_card_pool.gd` | `BulkzillaCardPool` — static allow-list spliced into the BULKZILLA format |
 | `pools/card_artwork_fix_pool.gd` | `CardArtworkFixPool` — per-release artwork cache-invalidation entries consumed by `ArtworkDownloader.apply_fix_pool()` |
-| `all_together/ledger.md`, `all_together/opponent_scope.gd` | The All Together opponent-scope ledger (ADR 0011, hunterdurbin/godzilla-sim-issue-tracker#215): one row per scripted card with its scope (`SINGLE` / `PICK_ANY` / `EACH` / `NONE`), status (`works` / `ruled` / `banned`) and proposed ruling. `opponent_scope.gd` (`AllTogetherOpponentScope`) is generated from the ledger by `scripts/tools/check_all_together_ledger.py --write`; not wired into the engine yet |
+| `all_together/ledger.md`, `all_together/opponent_scope.gd` | The All Together opponent-scope ledger (ADR 0011, hunterdurbin/godzilla-sim-issue-tracker#215): one row per scripted card with its scope (`SINGLE` / `PICK_ANY` / `EACH` / `NONE`), status (`works` / `ruled` / `banned`) and proposed ruling. `opponent_scope.gd` (`AllTogetherOpponentScope`) is generated from the ledger by `scripts/tools/check_all_together_ledger.py --write`; `EffectModule.resolve_opponent` reads its scopes |
 
 ## Card Dictionary schema (the important keys)
 

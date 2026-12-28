@@ -5,7 +5,8 @@ Together table "your opponent" can mean three things, so every card with an
 effect script gets an **opponent scope** here
 (`docs/adr/0011-all-together-opponent-scope-per-card.md`). This file is the
 source. `opponent_scope.gd` next to it and the summary below are generated
-from the rows. Neither is wired into the engine yet, and no ban is enforced.
+from the rows. The engine reads the scopes (`EffectModule.resolve_opponent`,
+`scripts/effects/README.md`); no ban is enforced yet.
 
 Edit a row, then run
 `python3 scripts/tools/check_all_together_ledger.py --write`.
@@ -72,6 +73,10 @@ counter opponent in your counter phase (row 6).
    opponent (row 13). A card whose only opponent references are of this kind
    is `EACH`. A card that also has a resolving effect takes that effect's
    scope, and its hook parts still apply to every opponent.
+   "Every opponent" says on whose turns the ability works. When it then
+   resolves on "your opponent's" cards, that is the turn player alone, the
+   pool on an opponent's turn (AT-6.1.1), and in your counter phase the
+   counter opponent (AT-6.1.2).
 5. Counter power is read in your counter phase, where the pool holds only the
    counter opponent, so "+X counter power if this card is in the same column as
    your opponent's monster card" and the like are `works`. Threat level can be
@@ -90,6 +95,30 @@ The Japanese card text was not fetched for this draft: the official card site
 answers browsers only (`comprehensive_rules/README.md`). The rows whose ruling
 turns on English wording, chiefly EBP05-054 and ESD03-008, need the Japanese
 checked before the ruling is approved.
+
+## EACH scripts that read `ctx.opponent`
+
+Checked for hunterdurbin/godzilla-sim-issue-tracker#421. `ctx.opponent` is
+the pool's one player on an opponent's turn and in your counter phase, and
+the opponent an event or a hook names; on your own turn it is only the
+previous player, so an `EACH` script may read it where one of these reasons
+holds. Reads through `is_in_opponent_monster_column` and
+`ctx.get_opponent_column_zones_with_cards` count too.
+
+| Reason it is right | Cards |
+|---|---|
+| Resolves only on an opponent's turn: the turn player | EBP01-006, EBP02-029, EBP02-070, EBP03-028, EBP04-001, EBP04-009, EBP04-075, EBP05-053, EFC01-006, ESD03-003 |
+| Read when your monster is countered: the turn player | EBP02-027, EBP04-031, EBP04-032 |
+| Counter power, counted in your counter phase: the counter opponent (a projection before that phase: hunterdurbin/godzilla-sim-issue-tracker#321) | EBP01-056, EBP01-071, EBP02-015, EBP02-016, EBP02-060, EBP02-067, EBP02-068, EBP03-040, EBP03-053, EBP03-056, EBP04-054, EBP04-065, EBP04-069, EBP04-070, EBP04-071, EBP05-044, ESC01-001, ESD02-012 |
+| Resolves only in your counter phase: the counter opponent, the others being isolated (AT-5.4.2) | EBP05-005 |
+| The engine names the opponent the event or hook is about | EBP02-068, EBP04-002, EBP04-005, EBP04-028, EBP04-056, EBP05-041, EBP05-045 |
+| "By your opponent's effect": the engine names the opponent whose effect it was | EBP01-059, EBP04-052, EBP05-038 |
+
+Open: these `ruled` rows still read the previous player on your own turn.
+Their ruling waits for approval (hunterdurbin/godzilla-sim-issue-tracker#216,
+hunterdurbin/godzilla-sim-issue-tracker#225): EBP01-080, EBP02-045,
+EBP02-051, EBP02-060 (its 【Revenge】), EBP03-053 (its protection), EBP04-023,
+EBP05-054, ESD02-006, ESD03-008.
 
 ## Summary
 

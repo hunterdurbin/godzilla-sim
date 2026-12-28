@@ -19,4 +19,4 @@ extends CardEffect
 
 
 func prevents_discard_return(ctx: EffectContext, source_card: Dictionary, source_player_id: int) -> bool:
-	return source_player_id == ctx.opponent.player_id and CardUtils.is_battle(source_card)
+	return ctx.is_opponent(source_player_id) and CardUtils.is_battle(source_card)
