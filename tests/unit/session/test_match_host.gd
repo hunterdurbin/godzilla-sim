@@ -30,6 +30,10 @@ class RecordingSync extends MultiplayerSync:
 	func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
 		sent.append([-1, String(rpc_method.get_method())] + args)
 
+	## To the peer's seat, as the seat map has it.
+	func send_to_peer(peer_id: int, rpc_method: Callable, args: Array = []) -> void:
+		sent.append([int(net.peer_player_map[peer_id]), String(rpc_method.get_method())] + args)
+
 	func broadcast_state() -> void:
 		broadcasts += 1
 
@@ -1089,3 +1093,90 @@ func test_a_resync_offers_no_actions_the_engine_does_not_await(first_player_chos
 
 	assert_array(_seats.calls).is_empty()
 	assert_array(_sent_to(1, "_rpc_receive_action_context")).is_empty()
+
+
+# --- A client that comes back around the first-player choice ---
+# (hunterdurbin/godzilla-sim-issue-tracker#420)
+
+const PEER_OF_SEAT := {0: 20, 1: 21}
+
+
+## A started match whose remote seats have a peer each; returns the chooser.
+func _start_with_peers(kinds: Array, viewer: int) -> int:
+	var peers := {}
+	for seat in kinds.size():
+		if kinds[seat] == REMOTE:
+			peers[PEER_OF_SEAT[seat]] = seat
+	_sync.net = NetContext.for_room(peers)
+	var chooser := _start(kinds, viewer)
+	_sync.sent.clear()
+	_seats.calls.clear()
+	return chooser
+
+
+## On a player's host (seat 1 returns) and on the dedicated server (either).
+@warning_ignore("unused_parameter")
+func test_a_resync_during_the_choice_sends_the_seat_its_choice_or_its_wait(kinds: Array, viewer: int, chooser: int,
+		seat: int, test_parameters := [
+			[[LOCAL, REMOTE], 0, 1, 1],
+			[[LOCAL, REMOTE], 0, 0, 1],
+			[[REMOTE, REMOTE], -1, 0, 0],
+			[[REMOTE, REMOTE], -1, 0, 1],
+			[[REMOTE, REMOTE], -1, 1, 0],
+		]) -> void:
+	_start_with_peers(kinds, viewer)
+	_host._chooser = chooser
+
+	_sync.resync_client(PEER_OF_SEAT[seat])
+
+	var method := "_rpc_first_player_choice_requested" if seat == chooser else "_rpc_first_player_waiting"
+	assert_array(_sync.sent).is_equal([[seat, method]])
+	assert_array(_seats.calls).is_empty()
+	assert_int(_host.chooser()).is_equal(chooser)
+
+
+func test_a_choice_asked_again_is_answered_once() -> void:
+	var chooser := _start_with_peers([REMOTE, REMOTE], -1)
+	_sync.resync_client(PEER_OF_SEAT[chooser])
+
+	_host.first_player_chosen(chooser, 1)
+	_host.first_player_chosen(chooser, 0)
+
+	assert_array(_decided).is_equal([1])
+	assert_array(_logged("coin_flip_won")).has_size(1)
+
+
+func test_a_resync_during_a_rematchs_choice_asks_again() -> void:
+	_start_with_peers([REMOTE, REMOTE], -1)
+	_host.concede(1)
+	_host.restart(SessionConfig.new())
+	var chooser := _host.chooser()
+	_sync.sent.clear()
+
+	_sync.resync_client(PEER_OF_SEAT[chooser])
+
+	assert_array(_sync.sent).is_equal([[chooser, "_rpc_first_player_choice_requested"]])
+
+
+## The end of the choice can be lost with the link: a resync says it again,
+## ahead of any prompt.
+func test_a_resync_after_the_choice_closes_it_on_the_client() -> void:
+	var chooser := _start_with_peers([REMOTE, REMOTE], -1)
+	_host.first_player_chosen(chooser, 1)
+	_sync.sent.clear()
+
+	_sync.resync_client(PEER_OF_SEAT[1])
+
+	assert_str(_sync.sent[0][1]).is_equal("_rpc_cleanup_first_player")
+	assert_array(_sync.methods()).not_contains(["_rpc_first_player_choice_requested", "_rpc_first_player_waiting"])
+	assert_int(_sync.sent.size()).is_greater(1) # and seat 1's open prompt
+
+
+func test_a_resync_after_an_end_during_the_choice_asks_nobody() -> void:
+	_start_with_peers([REMOTE, REMOTE], -1)
+	_host.concede(0)
+	_sync.sent.clear()
+
+	_sync.resync_client(PEER_OF_SEAT[1])
+
+	assert_array(_sync.methods()).is_equal(["_rpc_receive_game_ended"])

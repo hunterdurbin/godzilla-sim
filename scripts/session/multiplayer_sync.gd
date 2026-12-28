@@ -369,8 +369,9 @@ func force_full_broadcast(peer_id: int = 0) -> void:
 	flush_broadcast()
 
 
-## Host: full-state resync for a (re)connected client, sending the open
-## remote prompt again if the host was waiting on that client's input, otherwise
+## Host: full-state resync for a (re)connected client, telling it how the
+## first-player choice stands (MatchHost) and sending the open remote prompt
+## again if the host was waiting on that client's input, otherwise
 ## re-prompting whoever's turn it is. After game over it re-sends that
 ## client the match's result instead, as it first went out
 ## (send_game_ended): a client that was away when the match ended (the
@@ -385,6 +386,8 @@ func resync_client(peer_id: int) -> void:
 	if _session.is_match_over():
 		_resend_game_end(peer_id)
 		return
+	if _session.match_host:
+		_session.match_host.resend_first_player_choice(peer_id, int(net.peer_player_map.get(peer_id, -1)))
 	if prompts.is_open():
 		prompts.resend(peer_id)
 	elif _session.turn_manager and not _session.turn_manager.is_game_over:

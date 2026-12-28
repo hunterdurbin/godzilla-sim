@@ -34,6 +34,11 @@
 #              rejoin — the same, with the client's process dying after its
 #              6th action (needs RELAY_DIR). The host chooses first, so that
 #              the choice is counted.
+#              choice-rejoin — the same, with the client's process dying while
+#              the first player is chosen: its own choice, or with
+#              FIRST_CHOOSER=host the host's, made once the client is back.
+#              The new process must get the choice, or the wait
+#              (hunterdurbin/godzilla-sim-issue-tracker#420).
 # LEAVER=host: the host presses Main Menu first after the last match
 #   (default: the client). Either way the client must end with every match's
 #   replay, saved after the last rematch, and the leaver must not have left
@@ -120,7 +125,7 @@ main() {
 			[ -z "$RELAY_DIR" ] || { echo "FAIL: the drop drill is LAN only: unset RELAY_DIR" >&2; exit 1; }
 			;;
 		load-drop) REMATCHES=0 ;;
-		load-return|load-rejoin|rejoin)
+		load-return|load-rejoin|rejoin|choice-rejoin)
 			[ -n "$RELAY_DIR" ] || { echo "FAIL: the $DRILL drill needs RELAY_DIR" >&2; exit 1; }
 			[ "$DRILL" = "rejoin" ] && FIRST_CHOOSER=host
 			;;
@@ -211,6 +216,15 @@ main() {
 	if [ "$DRILL" = "load-return" ] && ! grep -q "drill: dropping the link" "$LOGDIR/client.log"; then
 		echo "  drill: the client's link never dropped"
 		FAIL=1
+	fi
+
+	if [ "$DRILL" = "choice-rejoin" ]; then
+		local pending=chooses
+		[ "${FIRST_CHOOSER:-}" = "host" ] && pending=waits
+		if ! grep -q "first player: this board $pending" "$LOGDIR/client.log"; then
+			echo "  drill: the returning client's board never showed that it $pending"
+			FAIL=1
+		fi
 	fi
 
 	if [ "$DRILL" = "load-drop" ]; then

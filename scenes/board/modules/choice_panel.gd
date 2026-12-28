@@ -162,8 +162,7 @@ func _build(prompt: String, options: Array[String]) -> void:
 	_panel.anchor_right = 1.0
 	_panel.anchor_top = 0.0
 	_panel.anchor_bottom = 0.0
-	_panel.offset_left = -6.0 - PANEL_WIDTH
-	_panel.offset_right = -6.0
+	_place_right_edge(-6.0)
 	_panel.offset_top = _bottom_y - (est_height + HEADER_EST + PANEL_MARGINS)
 	_panel.offset_bottom = _bottom_y
 
@@ -287,7 +286,9 @@ func _is_open_panel(panel_id: int) -> bool:
 
 ## Next frame: match the scroll viewport to the laid-out button column so the
 ## panel hugs its content (capped at the max height — beyond that it
-## scrolls), keeping the BOTTOM edge pinned so the panel grows upward.
+## scrolls), keeping the BOTTOM edge pinned so the panel grows upward. One
+## that grows up to the mobile layout's "Turns" tab, drawn over it, moves
+## left of the tab.
 func _fit(panel_id: int) -> void:
 	if not _is_open_panel(panel_id):
 		return
@@ -301,3 +302,12 @@ func _fit(panel_id: int) -> void:
 	var panel_h: float = _panel.get_combined_minimum_size().y
 	_panel.offset_top = _bottom_y - panel_h
 	_panel.offset_bottom = _bottom_y
+	var tab: Button = _board.mobile.trays.tracker_toggle_button() if _board.mobile.is_mobile_layout else null
+	if tab != null and tab.is_visible_in_tree() and tab.get_global_rect().end.y > _panel.offset_top:
+		_place_right_edge(tab.get_global_rect().position.x - _board.get_viewport_rect().size.x - 6.0)
+
+
+## The panel's right edge, as an offset from the screen's; its width stays.
+func _place_right_edge(offset: float) -> void:
+	_panel.offset_left = offset - PANEL_WIDTH
+	_panel.offset_right = offset

@@ -146,13 +146,20 @@ func test_the_deck_is_sent_only_after_the_player_agrees() -> void:
 		assert_array(JSON.parse_string(searches[0][1][1])).is_equal(DECK)
 
 
+## With the first player chosen: the client is told that too, ahead of the
+## question (hunterdurbin/godzilla-sim-issue-tracker#420).
 func test_a_resync_during_the_question_asks_it_again() -> void:
+	var host: MatchHost = _session.match_host
+	host.first_player_chosen(host.chooser(), 0)
 	_session.effect_handler.perform_evolution(1, 2)
 	_api.sent.clear()
 
 	_sync.resync_client(PEER_1)
 
 	_assert_only_the_question("resync")
+	assert_array(_api.sent.filter(func(row: Array) -> bool: return row[0] == PEER_1) \
+			.map(func(row: Array) -> String: return row[1])) \
+			.is_equal(["_rpc_receive_state", "_rpc_cleanup_first_player", "_rpc_choice_requested"])
 
 
 func test_a_declined_search_sends_no_deck_card() -> void:

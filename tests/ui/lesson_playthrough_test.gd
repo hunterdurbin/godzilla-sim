@@ -29,8 +29,8 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## zone-pick answers (`select_zone`, on the board the engine asks about)
 ## and card-search answers (`search_cards`, Lesson 14's Revenge pick; both
 ## `_answer_fixed`) and an answer step's engine choice (`_answer_choice`:
-## the rank-up pick, an option of the choice panel, the deck search pick). A lesson that needs another
-## adds it to `_play_action` / `_answer_fixed` / `_answer_choice`.
+## the rank-up pick, an option of the choice panel, the deck search pick). A
+## lesson that needs another adds it to `_play_action` / `_answer_fixed` / `_answer_choice`.
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"

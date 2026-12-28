@@ -7,8 +7,11 @@ extends RefCounted
 ## Grammar: comma-separated criteria, ANDed. Each criterion is either a
 ## numeric compare `[field][op][int]` (op ∈ >=, <=, !=, ==, =, >, <; field
 ## aliases below; no field = any numeric field) or a fuzzy substring match
-## over name / id / description / traits (with their search aliases) /
-## common_names. A leading `!` negates the criterion.
+## over the name in English and in the shown language (CardNames) / id /
+## description (the English one) / traits (with their search aliases) /
+## common_names. A leading `!` negates the criterion. Both sides are compared
+## as SearchText.fold gives them, so all of it may be typed in full-width
+## characters too.
 
 const _FIELD_ALIASES := {
 	"c": "cp", "cp": "cp", "counter": "cp", "power": "cp", "counterpower": "cp",
@@ -21,8 +24,8 @@ const _NUMERIC_FIELDS := ["cp", "threat", "rank"]
 
 static func parse(raw: String) -> Array:
 	var criteria: Array = []
-	for chunk in raw.split(","):
-		var token: String = chunk.strip_edges().to_lower()
+	for chunk in SearchText.fold(raw).split(","):
+		var token: String = chunk.strip_edges()
 		if token.is_empty():
 			continue
 		var negate: bool = token.begins_with("!")
@@ -126,19 +129,23 @@ static func _compare_int(lhs: int, op: String, rhs: int) -> bool:
 
 
 static func _matches_fuzzy(card: Dictionary, needle: String, printing: String) -> bool:
-	if str(card.get("name", "")).to_lower().contains(needle):
+	var id := str(card.get("id", ""))
+	var english := str(card.get("name", ""))
+	if SearchText.fold(english).contains(needle):
 		return true
-	if str(card.get("id", "")).to_lower().contains(needle):
+	if SearchText.fold(CardNames.of(id, english)).contains(needle):
 		return true
-	if str(card.get("description", "")).to_lower().contains(needle):
+	if SearchText.fold(id).contains(needle):
+		return true
+	if SearchText.fold(str(card.get("description", ""))).contains(needle):
 		return true
 	for t in CardData.get_printed_field(card, "traits", printing, []):
-		if CardEnums.trait_to_string(t).to_lower().contains(needle):
+		if SearchText.fold(CardEnums.trait_to_string(t)).contains(needle):
 			return true
 		for alias in CardEnums.trait_search_aliases(t):
 			if String(alias).contains(needle):
 				return true
 	for cn in card.get("common_names", []):
-		if String(cn).to_lower().contains(needle):
+		if SearchText.fold(String(cn)).contains(needle):
 			return true
 	return false

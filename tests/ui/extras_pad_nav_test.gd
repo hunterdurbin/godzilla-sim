@@ -9,6 +9,8 @@ extends Node
 ##     info button; ←/→ wraps within a row (star/info/label/delete), ↑/↓
 ##     changes rows at the clamped column and reaches the toolbar and Cancel;
 ##     B closes on the leading pad_cancel and restores the opener focus;
+##   - in a build that does not offer All Together, the save list with its
+##     line under the title walks the same, greyed-out row included;
 ##   - the confirm dialog lands on Cancel (never the destructive Confirm) and
 ##     B closes it without firing the callback;
 ##   - the label dialog lands on Cancel with its meshed LineEdit idle; A
@@ -18,6 +20,9 @@ extends Node
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> ExtrasPadNavTest
+
+const BuildKind := preload("res://tests/fixtures/build_kind.gd")
+
 
 func _tick(frames: int) -> void:
 	for i in range(frames):
@@ -65,6 +70,42 @@ func _last_popup(extras: Control) -> PopupPanel:
 
 func _row_button(list: SavedMatchList, row_idx: int, col: int) -> Button:
 	return PadRowList._buttons_of(list._rows._live_rows()[row_idx])[col]
+
+
+## Load Game with an All Together save in the first row, in a `version` build:
+## the same landing and the same way from the toolbar to Cancel, with or
+## without the line under the title. A on a greyed-out row does nothing.
+func _walk_save_list(extras: Control, version: String, greyed: bool) -> void:
+	var build := BuildKind.enter(version)
+	var entries := _fake_replays(2)
+	entries[0]["table"] = int(GameState.Table.ALL_TOGETHER)
+	var chosen: Array[Dictionary] = []
+	extras._show_saved_matches(SavedMatchKind.saves(), entries,
+			func(entry: Dictionary) -> void: chosen.append(entry))
+	await _tick(4)
+	var list: SavedMatchList = _last_popup(extras)
+	var row_button := _row_button(list, 0, 1)
+	assert(list._notice.visible == greyed, "line under the title, %s" % version)
+	assert(row_button.disabled == greyed, "All Together row, %s" % version)
+	assert(GamepadHelper.gui_focus_owner() == row_button,
+		"save list focus not on the first row: %s" % str(GamepadHelper.gui_focus_owner()))
+	if greyed:
+		await _press_button(JOY_BUTTON_A)
+		assert(list.visible and chosen.is_empty(), "A chose a greyed-out row")
+	await _press_button(JOY_BUTTON_DPAD_UP)
+	assert(GamepadHelper.gui_focus_owner() == list._rows._toolbar[1],
+		"dpad up did not reach the toolbar: %s" % str(GamepadHelper.gui_focus_owner()))
+	await _press_button(JOY_BUTTON_DPAD_DOWN)
+	assert(GamepadHelper.gui_focus_owner() == row_button, "dpad down did not return to the first row")
+	await _press_button(JOY_BUTTON_DPAD_DOWN)
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list, 1, 1),
+		"dpad down did not reach the second row")
+	await _press_button(JOY_BUTTON_DPAD_DOWN)
+	assert(list._cancel.has_focus(), "dpad down did not reach Cancel")
+	await _press_button(JOY_BUTTON_B)
+	await _tick(3)
+	assert(not list.visible, "B did not close the save list")
+	BuildKind.restore(build)
 
 
 func _ready() -> void:
@@ -143,6 +184,9 @@ func _ready() -> void:
 	assert(GamepadHelper.is_top_context(extras), "close did not return the context to Extras")
 	assert(extras.back_button.has_focus(),
 		"close did not restore the opener focus: %s" % str(get_viewport().gui_get_focus_owner()))
+
+	await _walk_save_list(extras, BuildKind.UNSTABLE, false)
+	await _walk_save_list(extras, BuildKind.STABLE, true)
 
 	# Confirm dialog: lands on Cancel, B closes without confirming.
 	var confirmed := [false]

@@ -1,7 +1,9 @@
 class_name BoardEditorOverlayUI
 extends Control
 
-## F4 debug board editor (debug builds, local SOLO / SOLO_BOT / LESSON games only).
+## F4 board editor, a developer tool (UpdateChecker.offers_developer_tools:
+## runs from the editor, never an exported build), in local SOLO / SOLO_BOT /
+## LESSON games only.
 ## Left side panel: searchable pool of every card template with click-to-place
 ## onto zones / strategy slots / hands / decks / discards / monster stacks of
 ## either player, an inspector for per-card stack surgery (reorder / remove /
@@ -68,8 +70,8 @@ static func strategy_turn_after(stamp: int, delta: int, current_turn: int) -> in
 	return maxi(0, from + delta)
 
 
-static func can_edit(is_debug: bool, is_multiplayer: bool, has_turn_manager: bool) -> bool:
-	return is_debug and not is_multiplayer and has_turn_manager
+static func can_edit(tools_offered: bool, is_multiplayer: bool, has_turn_manager: bool) -> bool:
+	return tools_offered and not is_multiplayer and has_turn_manager
 
 
 ## Placement choices offered when a board target of `kind` is clicked while
@@ -147,7 +149,7 @@ func _pad_focus_provider() -> Control:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if Engine.is_editor_hint() or not OS.is_debug_build():
+	if Engine.is_editor_hint() or not UpdateChecker.offers_developer_tools():
 		return
 	var key := event as InputEventKey
 	if key and key.pressed and not key.echo and key.keycode == KEY_F4:
@@ -160,7 +162,8 @@ func toggle() -> void:
 		_close()
 		return
 	if _board == null or not can_edit(
-			OS.is_debug_build(), _table.has_remote_seats(), _session.turn_manager != null):
+			UpdateChecker.offers_developer_tools(), _table.has_remote_seats(),
+			_session.turn_manager != null):
 		return
 	if _editor == null:
 		_editor = BoardEditor.new(_session.turn_manager)

@@ -145,7 +145,12 @@ MatchHost stays for the next start.
   and, for an end the engine does not know of, from the board. A late answer
   is dropped, a match over before `begin()` does not begin, and with no
   `has_first_player()` no stats are reported (the report names the starting
-  player).
+  player). A client that resyncs is told again how the choice stands
+  (`resend_first_player_choice`,
+  hunterdurbin/godzilla-sim-issue-tracker#420): its choice or its wait while it
+  is open, for a board opened since (an app restart), and that it is over once
+  it is made. FirstPlayerUI keeps what it already shows, and the choice is
+  answered once.
 - **The client's board first** (LAN and relay,
   hunterdurbin/godzilla-sim-issue-tracker#397). The host begins the match once
   the client's board is ready: a message for a board that does not exist yet
@@ -626,7 +631,7 @@ choice are not remote prompts.
 - An answer's JSON may hold any value: `_parse`, `_index`, `_distinct_indices`
   and `_is_id_list` read it without a script error, and what they can't read
   is refused, never taken as a skip. A list's length is checked before its
-  entries, and a warning never quotes the whole answer. A skip or a decline is
+  entries, and a warning never quotes the whole answer. A skip is
   legal only where the prompt offers one. A strategy target and a rank-up have
   none (5.15.1.2: the countered player chooses a monster card).
 - An action is taken only while the engine awaits one, and is checked with
@@ -649,7 +654,8 @@ the host to the client and back, legal answers and others; a kind without a
 row fails.
 
 **Resync requests.** The host answers a client's `_rpc_request_resync` at once
-and in full (`resync_client`: the state, and the open prompt or the result),
+and in full (`resync_client`: the state, how the first-player choice stands,
+and the open prompt or the result),
 then at most once per `RESYNC_ANSWER_INTERVAL_MS`: one that comes sooner is held
 until then, never dropped, and gets the state alone (`_take_resync_request`).
 The client already has the rest: everything since its last answer went out on

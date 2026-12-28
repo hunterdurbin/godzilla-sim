@@ -34,6 +34,9 @@ var _left_out: Callable = _never
 ## (entry) -> bool: an entry whose row can be chosen; a row that can't is
 ## listed disabled.
 var _choosable: Callable = _always
+## (entry) -> String: the key of a line that tells the player why the entry's
+## row can't be chosen; "" when there is nothing to say.
+var _explain: Callable = _nothing
 
 
 static func replays() -> SavedMatchKind:
@@ -59,6 +62,7 @@ static func saves() -> SavedMatchKind:
 	kind.empty_key = "STR_EXTRAS_NO_SAVES"
 	kind._line = _save_line
 	kind._choosable = AllTogetherSetup.can_open
+	kind._explain = AllTogetherSetup.why_not_open
 	kind.store = Store.new()
 	kind.store.read = GameSerializer.list_saves
 	kind.store.folder = GameSerializer.get_save_base_dir
@@ -101,6 +105,16 @@ func can_choose(entry: Dictionary) -> bool:
 	return _choosable.call(entry)
 
 
+## The key of the line under the titles for `shown_entries`: why some of them
+## can't be chosen. "" shows none.
+func notice_key(shown_entries: Array[Dictionary]) -> String:
+	for entry in shown_entries:
+		var key: String = _explain.call(entry)
+		if not key.is_empty():
+			return key
+	return ""
+
+
 ## "2 shown / 3 total (1 favorited)": the total and the favorites count every
 ## entry, whatever the filters or the kind leave out.
 func count_text(entries: Array[Dictionary], shown_count: int) -> String:
@@ -129,6 +143,10 @@ static func _never(_entry: Dictionary) -> bool:
 
 static func _always(_entry: Dictionary) -> bool:
 	return true
+
+
+static func _nothing(_entry: Dictionary) -> String:
+	return ""
 
 
 static func _replay_line(entry: Dictionary) -> String:
