@@ -7,11 +7,10 @@ extends RefCounted
 ## Grammar: comma-separated criteria, ANDed. Each criterion is either a
 ## numeric compare `[field][op][int]` (op ∈ >=, <=, !=, ==, =, >, <; field
 ## aliases below; no field = any numeric field) or a fuzzy substring match
-## over the name in English and in the shown language (CardNames) / id /
-## description (the English one) / traits (with their search aliases) /
-## common_names. A leading `!` negates the criterion. Both sides are compared
-## as SearchText.fold gives them, so all of it may be typed in full-width
-## characters too.
+## over the name and the card text, each in English and in the shown language /
+## id / traits (with their search aliases) / common_names. A leading `!`
+## negates the criterion. Both sides are compared as SearchText.fold gives
+## them, so all of it may be typed in full-width characters too.
 
 const _FIELD_ALIASES := {
 	"c": "cp", "cp": "cp", "counter": "cp", "power": "cp", "counterpower": "cp",
@@ -20,6 +19,13 @@ const _FIELD_ALIASES := {
 }
 
 const _NUMERIC_FIELDS := ["cp", "threat", "rank"]
+
+const _TEXT_KEY_FMT := "CARD_%s_DESC"
+
+## Card text -> what the search compares, kept because folding every Japanese
+## text again would about double a pass over all cards. Keyed by the text
+## itself, so a language change needs no reset.
+static var _folded_texts: Dictionary[String, String] = {}
 
 
 static func parse(raw: String) -> Array:
@@ -137,7 +143,10 @@ static func _matches_fuzzy(card: Dictionary, needle: String, printing: String) -
 		return true
 	if SearchText.fold(id).contains(needle):
 		return true
-	if SearchText.fold(str(card.get("description", ""))).contains(needle):
+	var english_text := str(card.get("description", ""))
+	if _english_text(english_text).contains(needle):
+		return true
+	if _translated_text(id, english_text).contains(needle):
 		return true
 	for t in CardData.get_printed_field(card, "traits", printing, []):
 		if SearchText.fold(CardEnums.trait_to_string(t)).contains(needle):
@@ -149,3 +158,23 @@ static func _matches_fuzzy(card: Dictionary, needle: String, printing: String) -
 		if SearchText.fold(String(cn)).contains(needle):
 			return true
 	return false
+
+
+## Card `id`'s text in the shown language as the search compares it, without
+## the angle brackets `cards.csv` puts around a keyword: the printed card has
+## none, so 破壊する finds <破壊>する. "" where that text is `english` or there
+## is none.
+static func _translated_text(id: String, english: String) -> String:
+	var key := _TEXT_KEY_FMT % id
+	var text := Loc.t(key)
+	if text == key or text == english:
+		return ""
+	if not _folded_texts.has(text):
+		_folded_texts[text] = SearchText.fold(text).replace("<", "").replace(">", "")
+	return _folded_texts[text]
+
+
+static func _english_text(english: String) -> String:
+	if not _folded_texts.has(english):
+		_folded_texts[english] = SearchText.fold(english)
+	return _folded_texts[english]
