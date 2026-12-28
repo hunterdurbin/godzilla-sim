@@ -35,15 +35,10 @@ func prompt_action(_seat: int, valid_actions: Array) -> void:
 	_board.action_offers.update_action_buttons(valid_actions)
 
 
-## `seat`'s advance confirmation: auto-skipped when the seat's setting says so
-## and the policy allows it (a refused auto-skip shows the step instead: it
-## is the setting's, not a gesture), else shown on the Confirm button.
+## `seat`'s advance confirmation: confirmed by the seat's setting or shown on
+## the Confirm button (AutoSteps).
 func request_confirmation(seat: int, prompt: String, setting: String) -> void:
-	if _board.turn_tracker.player_settings[seat].get(setting, false) \
-			and _board.input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
-		_board.input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
-		return
-	_board.show_advance_confirmation(prompt, seat)
+	_board.auto_steps.request(seat, prompt, setting)
 
 
 ## `seat`'s dragged card goes back to its hand, then the boards redraw in

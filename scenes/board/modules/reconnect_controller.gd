@@ -63,25 +63,26 @@ func _on_match_reset() -> void:
 		save_session()
 
 
-## Save the reconnect session for app-restart recovery (online only): at
-## match start (setup) and on every rematch.
+## Save the reconnect session for app-restart recovery (online only): when
+## the board opens (setup) and on every rematch.
 func save_session() -> void:
-	if NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
-		GameSettings.save_reconnect_session(
-			NetworkManager.get_game_code(),
-			NetworkManager.is_host(),
-			NetworkManager.format,
-			NetworkManager.is_public_room,
-			NetworkManager.room_token,
-		)
+	NetworkManager.save_reconnect_session()
 
 
-## Build the overlay, listen for peer disconnect/reconnect and save the
+## Build the overlay, listen for peer disconnect/reconnect and keep the
 ## reconnect session. Multiplayer only.
 func setup() -> void:
 	_build_overlay()
 	_listen_for_the_opponent()
+	_keep_session()
+
+
+## The reconnect session lasts as long as the match: an app closed on the end
+## panel is offered no Reconnect
+## (hunterdurbin/godzilla-sim-issue-tracker#419).
+func _keep_session() -> void:
 	save_session()
+	_board.end_game.end_shown.connect(GameSettings.clear_reconnect_session)
 
 
 func _listen_for_the_opponent() -> void:
@@ -221,6 +222,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 	# dropped (the opponent's drop arrives as PEER_PRESENT instead) — run the
 	# token reconnect loop.
 	if NetworkManager.mode == NetworkManager.Mode.ONLINE:
+		_board.auto_steps.drop() # the resync asks the open step again
 		_board.log_chat.append_message(GameLog.connection_lost_reconnecting())
 		waiting_for_reconnect = true
 		_current_start_ms = Time.get_ticks_msec()
@@ -255,6 +257,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 		return
 
 	# Online CLIENT side: attempt to reconnect to the host via relay
+	_board.auto_steps.drop() # the resync asks the open step again
 	_board.log_chat.append_message(GameLog.connection_lost_reconnecting())
 	waiting_for_reconnect = true
 	_current_start_ms = Time.get_ticks_msec()

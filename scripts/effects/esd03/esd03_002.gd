@@ -12,7 +12,8 @@ extends CardEffect
 ##   (destroy_zones defers them per 10.4.3).
 ## Implementation notes: Owner's board is swept first, then each opponent's
 ##   (same order as ESD03-008), from targets chosen before any is destroyed.
-##   At an All Together table every opponent's board is (AT-6.2.1).
+##   At an All Together table every opponent's board is, on anyone's turn
+##   (AT-6.2; EffectContext.swept_opponents).
 
 const MAX_RANK := 3
 
@@ -27,7 +28,7 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 
 func on_enter(ctx: EffectContext) -> void:
 	var players: Array[PlayerState] = [ctx.owner]
-	players.append_array(ctx.opponents)
+	players.append_array(ctx.swept_opponents())
 	var targets := players.map(func(player: PlayerState) -> Array[int]: return _low_rank_zones(ctx, player))
 	for i in players.size():
 		if not targets[i].is_empty():
