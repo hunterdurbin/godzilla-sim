@@ -26,8 +26,44 @@ const PLAY_TIMEOUT_S := 600.0
 const MAX_TURNS := 100
 ## The marker of a --malicious client's forged host -> client RPCs.
 const FORGED := "STR_FORGED_BY_PEER"
+## A --malicious client sends a set of extra messages only while it has sent
+## at most this many frames in the last second, its own play included; the
+## first set of each kind always goes out (_may_send_extras). The server closes
+## a connection above ServerConnectionManager.KICK_FRAMES_PER_S (300). The
+## largest set is under 30 frames and the first sets of every kind under 80
+## together, so extras end near 200 at the most.
+const EXTRAS_MAX_FRAMES_PER_S := 100
 
-var peer: GameServerPeer
+
+## The game's own peer, counting the frames it sends as the server counts them:
+## one per packet, so a broadcast counts once per copy.
+class CountingPeer extends GameServerPeer:
+	var peak_frames_per_s := 0
+	var _sent_ms: Array[int] = [] # when each frame of the last second was sent
+
+	func send_control(msg: Dictionary) -> void:
+		_count_frame()
+		super(msg)
+
+	func frames_last_second() -> int:
+		var now := Time.get_ticks_msec()
+		while not _sent_ms.is_empty() and now - _sent_ms[0] >= 1000:
+			_sent_ms.pop_front()
+		return _sent_ms.size()
+
+	func close_description() -> String:
+		return "code %d '%s'" % [_ws.get_close_code(), _ws.get_close_reason()]
+
+	func _put_packet_script(p_buffer: PackedByteArray) -> Error:
+		_count_frame()
+		return super(p_buffer)
+
+	func _count_frame() -> void:
+		_sent_ms.append(Time.get_ticks_msec())
+		peak_frames_per_s = maxi(peak_frames_per_s, frames_last_second())
+
+
+var peer: CountingPeer
 var board: Node
 var session_node: GameSession
 var sync_node: MultiplayerSync
@@ -54,7 +90,8 @@ var conceded := false
 # broadcasts forged host -> client RPCs, which the server's relay hands the
 # opponent under this client's peer id: the opponent must refuse them
 # (MultiplayerSync._from_authority) and fails if one gets through
-# (hunterdurbin/godzilla-sim-issue-tracker#204).
+# (hunterdurbin/godzilla-sim-issue-tracker#204). The extras are paced
+# (EXTRAS_MAX_FRAMES_PER_S), so not every action and prompt gets its set.
 # --rematch[=N]: after each match ends, request a rematch until N rematches
 # have been played (bare --rematch = 1, i.e. two full games; both clients must
 # pass the same flag).
@@ -112,11 +149,7 @@ func _ready() -> void:
 	_build_client_chain()
 	await get_tree().process_frame
 
-	peer = GameServerPeer.new()
-	peer.control_received.connect(_on_control)
-	var version: String = ProjectSettings.get_setting("application/config/version", "unknown")
-	var pname := "Creator" if is_creator else "Joiner"
-	var err := peer.connect_to_server("ws://127.0.0.1:%d/" % server_port, pname, version)
+	var err := _connect_peer("Creator" if is_creator else "Joiner")
 	if err != OK:
 		_fail("connect error %d" % err)
 		return
@@ -139,6 +172,21 @@ func _ready() -> void:
 		peer.send_control({"type": "JOIN", "room": code})
 
 	_run_watchdog()
+
+
+func _connect_peer(player_name: String) -> Error:
+	peer = CountingPeer.new()
+	peer.control_received.connect(_on_control)
+	peer.peer_disconnected.connect(_on_connection_closed)
+	var version: String = ProjectSettings.get_setting("application/config/version", "unknown")
+	return peer.connect_to_server("ws://127.0.0.1:%d/" % server_port, player_name, version)
+
+
+## The peer emits this only for a close this client did not ask for: a drop
+## drill closes and releases its peer, which is then never polled again.
+func _on_connection_closed(_id: int) -> void:
+	_fail("connection closed, not by this client: %s (sent %d frames in the last second, peak %d)" % [
+		peer.close_description(), peer.frames_last_second(), peer.peak_frames_per_s])
 
 
 func _build_client_chain() -> void:
@@ -212,7 +260,8 @@ func _on_prompt(kind: String, args: Array) -> void:
 	if kind == "choice" and str(args[1]) == FORGED:
 		_fail("took a forged choice prompt from the opponent")
 		return
-	if malicious and kind not in ["first_player_choice", "first_player_waiting", "cards_revealed_shown"]:
+	if malicious and kind not in ["first_player_choice", "first_player_waiting", "cards_revealed_shown"] \
+			and _may_send_extras(kind):
 		# No answer to this prompt: refused, the prompt still open for the real one.
 		sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PASS, "")
 		_send_malformed_answers(kind, args)
@@ -366,7 +415,7 @@ func _on_action_context(actions: Array, playable: Dictionary) -> void:
 		sync_node._rpc_concede.rpc_id(1)
 		return
 
-	if malicious:
+	if malicious and _may_send_extras("action"):
 		_send_garbage()
 
 	var action := int(actions[rng.randi() % actions.size()])
@@ -459,10 +508,32 @@ func _claim_win_after(grace_s: float) -> void:
 	sync_node._rpc_claim_win.rpc_id(1)
 
 
+## Whether the set of extra messages for [param kind] (a prompt kind, or
+## "action") goes out now: always the first time that kind comes up in this
+## run, later only within EXTRAS_MAX_FRAMES_PER_S. Counts the set as sent.
+func _may_send_extras(kind: String) -> bool:
+	var sets: Array = _extra_sets.get_or_add(kind, [0, 0])
+	sets[1] += 1
+	if sets[0] > 0 and peer.frames_last_second() > EXTRAS_MAX_FRAMES_PER_S:
+		return false
+	sets[0] += 1
+	return true
+
+
+## The extras sent, by kind, and the busiest second: run_harness.sh prints it.
+func _print_extras() -> void:
+	var parts: Array[String] = []
+	for kind: String in _extra_sets:
+		parts.append("%s %d/%d" % [kind, _extra_sets[kind][0], _extra_sets[kind][1]])
+	print("[TestClient %s] Extras sent (sets/chances): %s | peak %d frames/s" % [
+		_tag(), ", ".join(parts), peer.peak_frames_per_s])
+
+
 ## Fire a battery of invalid RPCs the server must reject without crashing:
 ## out-of-range action params, unsolicited prompt resolutions, premature
 ## claim-win, and malformed payloads.
 var _garbage_volleys := 0
+var _extra_sets: Dictionary = {} # kind -> [sets sent, times it came up]
 
 func _send_garbage() -> void:
 	_garbage_volleys += 1
@@ -504,10 +575,7 @@ func _drop_and_reconnect() -> void:
 	await get_tree().create_timer(2.0).timeout
 
 	_reconnecting = true
-	peer = GameServerPeer.new()
-	peer.control_received.connect(_on_control)
-	var version: String = ProjectSettings.get_setting("application/config/version", "unknown")
-	var err := peer.connect_to_server("ws://127.0.0.1:%d/" % server_port, _tag(), version)
+	var err := _connect_peer(_tag())
 	if err != OK:
 		_fail("reconnect: connect error %d" % err)
 		return
@@ -527,6 +595,8 @@ func _run_watchdog() -> void:
 		if play_mode:
 			if match_over:
 				await get_tree().create_timer(2.0).timeout
+				if malicious:
+					_print_extras()
 				print("[TestClient %s] PASS (full game, %d actions submitted)" % [_tag(), actions_submitted])
 				_quit_passed()
 				return

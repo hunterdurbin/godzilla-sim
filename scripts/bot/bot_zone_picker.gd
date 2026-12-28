@@ -543,14 +543,28 @@ func _declared_zone_target(target_player_id: int, valid_zones: Array[int], promp
 func _pick_own_zone_target(valid_zones: Array[int], player: PlayerState) -> int:
 	## Pick one of the bot's own zones (for placement, movement, etc.). A
 	## destroy's target prompt's cards that cannot be destroyed are picked
-	## last (prefer_destroyable).
+	## last (prefer_destroyable); a card that plays itself takes an empty
+	## zone when there is one (prefer_empty_for_self_play).
 	valid_zones = prefer_destroyable(player.player_id, valid_zones)
+	valid_zones = prefer_empty_for_self_play(valid_zones, player)
 	var mz := player.monster_zone
 	var priority := _bot._get_zone_priority(mz)
 	for z in priority:
 		if z in valid_zones:
 			return z
 	return valid_zones[0]
+
+
+func prefer_empty_for_self_play(valid_zones: Array[int], player: PlayerState) -> Array[int]:
+	## While the bot's resolving card asks for the zone to play itself into
+	## (CardMover.card_asking_zone, e.g. EBP03-067 Monster X discarded from
+	## hand), the empty zones of `valid_zones`, so it overloads none of the
+	## bot's cards; every zone when none is empty, or for any other prompt.
+	var card: Dictionary = _bot._own_resolving_card()
+	if card.is_empty() or _bot.effect_handler.mover.card_asking_zone().get("id", "") != card.get("id"):
+		return valid_zones
+	var empty: Array[int] = valid_zones.filter(player.is_zone_empty)
+	return empty if not empty.is_empty() else valid_zones
 
 
 func destroyable_zones(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
