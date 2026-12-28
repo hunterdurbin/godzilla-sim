@@ -208,9 +208,11 @@ func _expected(kind: String) -> Array:
 	return out
 
 
-## What went out since the last call, state broadcasts left out.
+## What went out since the last call, state broadcasts left out, and what a
+## resync says of the first-player choice (test_match_host.gd).
 func _take_sent() -> Array:
-	var out := _api.sent.filter(func(row: Array) -> bool: return row[1] != "_rpc_receive_state")
+	var out := _api.sent.filter(func(row: Array) -> bool:
+		return row[1] not in ["_rpc_receive_state", "_rpc_first_player_choice_requested", "_rpc_first_player_waiting"])
 	_api.sent.clear()
 	return out
 

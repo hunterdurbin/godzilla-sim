@@ -60,6 +60,9 @@ extends Node
 ##                              (a new process, run without the drill) comes
 ##                              back by the room code and plays the match
 ##   --drill=rejoin             the same with the joiner dying mid-match
+##   --drill=choice-rejoin      the same with the joiner dying while the first
+##                              player is chosen, by it or (--first-chooser=host)
+##                              by the creator, who chooses once it is back
 ##   --drill=nodraw             simulates a window that stops drawing: the
 ##                              first board screenshot's frame_post_draw is
 ##                              withheld; _shot must time out, log
@@ -118,7 +121,7 @@ var server_port := DEFAULT_PORT
 var rematches_target := 2
 var creator_leaves := false
 var code_file := DEFAULT_CODE_FILE
-var drill := "" # --drill=: "claimwin", "claimwin-return", "drop", "load-drop", "load-rejoin", "load-return", "nodraw", "rejoin" or none
+var drill := "" # --drill=: "claimwin", "claimwin-return", "drop", "load-drop", "load-rejoin", "load-return", "nodraw", "rejoin", "choice-rejoin" or none
 var listen_mode := false
 var relay_port := 0 # --relay-port=: 0 = LAN
 var freeze_s := 0.0
@@ -163,6 +166,8 @@ var _awaiting_rematch_state := false # a client's reset seen, its next state not
 var _decks_logged_for := 0 # the TurnManager whose seats' decks are logged
 # Counted for the PASS line, so a runner can tell what a run reached.
 var _first_player_choices := 0
+var _first_player_pending_seen := false # this board has shown the choice or the wait
+var _opponent_dropped := false # the reconnect overlay has been up
 var _confirmations := 0
 var _own_turn_announcements := 0
 var _opponent_turn_announcements := 0
@@ -733,6 +738,15 @@ func _ladder() -> void:
 		OS.kill(OS.get_process_id())
 		return
 
+	# Choice-rejoin drill: the joiner's process dies while its board shows the
+	# choice or the wait for the creator's.
+	if drill == "choice-rejoin" and not is_creator and board.first_player.choosing:
+		await _shot("first_player")
+		_log("PASS (drill: dying while the first player is chosen, chooser here=%s)" % (board.first_player.chooser_id >= 0))
+		_finished = true
+		OS.kill(OS.get_process_id())
+		return
+
 	# Claim-win-return drill, joiner side: drop the link, hold off, return.
 	if drill == "claimwin-return" and not is_creator and _claimwin_return_joiner():
 		return
@@ -740,6 +754,7 @@ func _ladder() -> void:
 	# 1. Reconnect overlay (drill: claim the win once the grace elapses)
 	var reconnect: Node = board.reconnect
 	if reconnect and reconnect.is_overlay_active():
+		_opponent_dropped = true
 		await _shot("reconnect_overlay")
 		if reconnect._claim_btn and reconnect._claim_btn.visible and not _claim_pressed \
 				and not drill.ends_with("rejoin"):
@@ -761,8 +776,13 @@ func _ladder() -> void:
 		return
 
 	# 3. First-player (coin flip) choice
+	if board.first_player.choosing and not _first_player_pending_seen:
+		_first_player_pending_seen = true
+		_log("first player: this board %s" % ("chooses" if session.table.viewer() == board.first_player.chooser_id else "waits"))
 	var fp_container: Node = board.action_panel.get_node_or_null("FirstPlayerContainer")
 	if fp_container != null and board.first_player.choosing:
+		if drill == "choice-rejoin" and not _opponent_dropped:
+			return # the joiner dies first
 		var buttons: Array = []
 		for child in fp_container.get_children():
 			if child is Button:

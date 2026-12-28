@@ -280,9 +280,8 @@ func _offer_first_player_choice(chooser_seat: int) -> void:
 	_sync.broadcast_state()
 	_sync.flush_broadcast()
 	for seat in range(_session.table.seat_count()):
-		var prompt: Callable = _sync._rpc_first_player_choice_requested if seat == chooser_seat else _sync._rpc_first_player_waiting
 		_route(seat,
-			func() -> void: _sync.send_to_seat(seat, prompt),
+			func() -> void: _sync.send_to_seat(seat, _first_player_message(seat)),
 			func() -> void: _local_seats.offer_first_player_choice(seat, chooser_seat))
 
 	var first: int = await _first_player_answered
@@ -292,6 +291,24 @@ func _offer_first_player_choice(chooser_seat: int) -> void:
 		_sync.send_to_peers(_sync._rpc_cleanup_first_player)
 		log_message.emit(GameLog.first_player_chose(first, true))
 	_decide_first_player(first)
+
+
+## What a remote `seat` is told while the choice is open.
+func _first_player_message(seat: int) -> Callable:
+	return _sync._rpc_first_player_choice_requested if seat == _chooser else _sync._rpc_first_player_waiting
+
+
+## `seat`'s client `peer_id` resyncs (MultiplayerSync.resync_client): it is
+## told again how the first-player choice stands. While it is open, the
+## choice or the wait, which a board opened since has not got; once it is made,
+## that it is over, which may have been lost with the link
+## (hunterdurbin/godzilla-sim-issue-tracker#420). A board that knows already
+## changes nothing (FirstPlayerUI).
+func resend_first_player_choice(peer_id: int, seat: int) -> void:
+	if _chooser >= 0:
+		_sync.send_to_peer(peer_id, _first_player_message(seat))
+	elif _has_first_player:
+		_sync.send_to_peer(peer_id, _sync._rpc_cleanup_first_player)
 
 
 ## `first` takes the first turn: recorded, announced, then the engine starts.

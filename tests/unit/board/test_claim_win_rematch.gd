@@ -303,7 +303,8 @@ func test_a_resync_after_game_over_re_sends_the_result_to_that_peer() -> void:
 func test_a_resync_while_the_match_is_live_sends_no_result() -> void:
 	_sync.resync_client(2)
 
-	assert_array(_sync.sent_to_peer).is_empty()
+	var methods := _sync.sent_to_peer.map(func(row: Array) -> String: return row[1])
+	assert_array(methods).not_contains(["_rpc_receive_game_ended", "_rpc_rematch_declined"])
 
 
 ## A rematch's reset forgets the finished match's end: a resync of the next
