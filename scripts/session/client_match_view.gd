@@ -20,14 +20,11 @@ var _current_seat: int = 0
 var _turn_number: int = 0
 var _phase: CardEnums.GamePhase = CardEnums.GamePhase.START
 var _playable: Dictionary = {}
-var _cp: Array = []
-var _threat: Array = []
-var _zone_cp: Array = []
-var _strategy_cp: Array = []
+var _cp_shares: Array = [] # per seat: TotalBreakdown Shares
+var _threat_shares: Array = []
 var _zone_rank: Array = []
 var _hand_rank: Array = []
 var _hand_power: Array = []
-var _monster_cp: Array = []
 var _breakdowns: Dictionary = {} # ModifierBreakdown.build_all shape
 
 
@@ -48,14 +45,11 @@ func reset() -> void:
 	seat_blanks(_players.size())
 	_current_seat = 0
 	_playable = {}
-	_cp = []
-	_threat = []
-	_zone_cp = []
-	_strategy_cp = []
+	_cp_shares = []
+	_threat_shares = []
 	_zone_rank = []
 	_hand_rank = []
 	_hand_power = []
-	_monster_cp = []
 	_breakdowns = {}
 	gradients_applied = false
 
@@ -69,22 +63,16 @@ func apply_snapshot(data: Dictionary, viewer: int) -> void:
 	_current_seat = int(data.get("current_player_id", _current_seat))
 	_turn_number = int(data.get("turn_number", _turn_number))
 	_phase = int(data.get("current_phase", _phase)) as CardEnums.GamePhase
-	if data.has("cp_modifiers"):
-		_cp = _ints(data["cp_modifiers"])
-	if data.has("threat_modifiers"):
-		_threat = _ints(data["threat_modifiers"])
-	if data.has("zone_cp_modifiers"):
-		_zone_cp = _int_rows(data["zone_cp_modifiers"])
-	if data.has("strategy_cp_modifiers"):
-		_strategy_cp = _int_rows(data["strategy_cp_modifiers"])
+	if data.get("total_breakdowns") is Dictionary:
+		var totals: Dictionary = data["total_breakdowns"]
+		_cp_shares = _share_rows(totals.get("cp", []))
+		_threat_shares = _share_rows(totals.get("threat", []))
 	if data.has("zone_rank_modifiers"):
 		_zone_rank = _int_rows(data["zone_rank_modifiers"])
 	if data.has("hand_rank_modifiers"):
 		_hand_rank = _int_rows(data["hand_rank_modifiers"])
 	if data.has("hand_power_modifiers"):
 		_hand_power = _int_rows(data["hand_power_modifiers"])
-	if data.has("monster_cp_modifiers"):
-		_monster_cp = _ints(data["monster_cp_modifiers"])
 	if data.has("modifier_breakdowns"):
 		_breakdowns = ModifierBreakdown.normalize(data["modifier_breakdowns"])
 	if data.get("players") is Array:
@@ -131,23 +119,17 @@ func seat_displays() -> Array[MatchView.SeatDisplay]:
 	for seat in range(_players.size()):
 		var d := MatchView.SeatDisplay.new()
 		d.player = _players[seat]
-		d.cp_mod = entry_or(_cp, seat, 0)
-		d.threat_mod = entry_or(_threat, seat, 0)
-		d.zone_cp_mods.assign(entry_or(_zone_cp, seat, []))
-		d.strategy_cp_mods.assign(entry_or(_strategy_cp, seat, []))
+		d.cp_shares = entry_or(_cp_shares, seat, [])
+		d.threat_shares = entry_or(_threat_shares, seat, [])
 		d.zone_rank_mods.assign(entry_or(_zone_rank, seat, []))
-		d.monster_cp_mod = entry_or(_monster_cp, seat, 0)
 		d.hand_rank_mods.assign(entry_or(_hand_rank, seat, []))
 		d.hand_power_mods.assign(entry_or(_hand_power, seat, []))
-		d.badge_marks = badge_marks(entry_or(_breakdowns.get("zone_cp", []), seat, []),
-				entry_or(_breakdowns.get("threat", []), seat, []),
-				entry_or(_breakdowns.get("zone_total_cp", []), seat, []))
 		out.append(d)
 	return out
 
 
-func threat_mod(seat: int) -> int:
-	return int(entry_or(_threat, seat, 0))
+func threat_shares(seat: int) -> Array:
+	return entry_or(_threat_shares, seat, [])
 
 
 func zoom_entries(seat: int, location: String, index: int) -> Array:
@@ -173,6 +155,15 @@ static func _ints(raw: Variant) -> Array:
 	if raw is Array:
 		for v: Variant in raw:
 			out.append(int(v))
+	return out
+
+
+## Per seat: the Total breakdown's Shares, typed back (TotalBreakdown.normalize).
+static func _share_rows(raw: Variant) -> Array:
+	var out: Array = []
+	if raw is Array:
+		for row: Variant in raw:
+			out.append(TotalBreakdown.normalize(row))
 	return out
 
 

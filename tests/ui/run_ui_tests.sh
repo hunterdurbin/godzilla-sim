@@ -45,6 +45,7 @@ main() {
 
 	# name | PASS line (fixed string) | godot args before the scene (--verbose = leak check)
 	local -a TESTS=(
+		"AudioQuitFlushTest|AUDIO QUIT FLUSH: PASS|--verbose"
 		"BoardIntentTraceTest|BOARD_INTENT_TRACE_PASS|--quit-after 3000"
 		"BoardTargetsTest|BOARD_TARGETS_TEST_PASS|--quit-after 6000"
 		"ChoicePanelGeometryTest|CHOICE_GEOM_TEST_PASS|--quit-after 1800"
@@ -54,14 +55,26 @@ main() {
 		"GamepadBoardNavTest|GAMEPAD_NAV_TEST_PASS|--quit-after 3000"
 		"GamepadOverlayNavTest|GAMEPAD_OVERLAY_NAV_TEST_PASS|--quit-after 3000"
 		"IntentPolicyBoardTest|INTENT_POLICY_BOARD_PASS|--quit-after 6000"
+		"LeaveWaitTest|LEAVE_WAIT_TEST_PASS|--quit-after 6000"
 		"LessonHoldTeardownTest|LESSON HOLD TEARDOWN: PASS|--verbose"
 		"LessonLayerTest|LESSON LAYER TEST: PASS|--verbose"
 		"LessonModeBootTest|LESSON_MODE_BOOT_TEST_PASS|--quit-after 3000"
 		"LessonPlaythroughTest|LESSON PLAYTHROUGH TEST: PASS|"
 		"LessonRunnerTeardownTest|LESSON RUNNER TEARDOWN: PASS|--verbose"
 		"LessonSelectPadNavTest|LESSON_SELECT_PAD_NAV_TEST_PASS|"
+		"MobileBotColumnTest|MOBILE_BOT_COLUMN_TEST_PASS|--quit-after 20000"
+		"MobileChromeTest|MOBILE_CHROME_TEST_PASS|--quit-after 6000"
+		"MobileEdgeMenuTest|MOBILE_EDGE_MENU_TEST_PASS|--quit-after 12000"
+		"PadElementKindsTest|PAD_ELEMENT_KINDS_PASS|--quit-after 12000"
+		"PlayDragGateTest|PLAY_DRAG_GATE_PASS|--quit-after 6000"
+		"RematchPickerPadNavTest|REMATCH_PICKER_PAD_NAV_TEST_PASS|--quit-after 3000"
+		"ReplayViewerAtPadNavTest|REPLAY_VIEWER_AT_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"ReplayViewerPadNavTest|REPLAY_VIEWER_PAD_NAV_TEST_PASS|--quit-after 3000"
+		"SaveDuringEffectTest|SAVE_DURING_EFFECT_TEST_PASS|--quit-after 12000"
+		"StoppedAudioQuitTest|STOPPED AUDIO QUIT: PASS|--verbose"
 		"StrategyZoneChoiceTest|STRATEGY_ZONE_CHOICE_PASS|--quit-after 3000"
+		"TotalBreakdownHoverTest|TOTAL_BREAKDOWN_HOVER_PASS|--quit-after 6000"
+		"TurnTrackerQuitTest|TURN TRACKER QUIT: PASS|--verbose"
 	)
 	# A failure line: "<NAME>_FAIL..." or "<NAME> FAIL..." (every test's own form).
 	local FAIL_RE='[A-Z]_FAIL|[A-Z] FAIL'

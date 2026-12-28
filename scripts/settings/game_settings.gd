@@ -71,6 +71,14 @@ var turn_indicator_color: Color = Color(1.0, 0.9, 0.3)
 enum AnimationSpeed { OFF, FAST, NORMAL }
 var animation_speed: int = AnimationSpeed.NORMAL
 
+## The order a Total breakdown (GLOSSARY) shows its Shares after the
+## monster (and the rage): battle zones then strategy zones, or strategy
+## zones first (hunterdurbin/godzilla-sim-issue-tracker#238). This screen's
+## display only, never synced; the value is the Options dropdown index;
+## TotalBreakdownBadges reads it.
+enum TotalBreakdownOrder { BATTLE_FIRST, STRATEGY_FIRST }
+var total_breakdown_order: int = TotalBreakdownOrder.BATTLE_FIRST
+
 # Audio settings
 var sound_volume: int = 1  # index into VolumeLevels
 var music_volume: int = 0  # index into VolumeLevels
@@ -255,6 +263,7 @@ func _to_config() -> ConfigFile:
 	config.set_value("visual", "turn_alert_mode", turn_alert_mode)
 	config.set_value("visual", "turn_indicator_color", turn_indicator_color)
 	config.set_value("visual", "animation_speed", animation_speed)
+	config.set_value("visual", "total_breakdown_order", total_breakdown_order)
 	config.set_value("audio", "sound_volume", sound_volume)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("bot", "difficulty", bot_difficulty)
@@ -325,6 +334,8 @@ func _apply_config(config: ConfigFile) -> void:
 	turn_indicator_color = config.get_value("visual", "turn_indicator_color", Color(1.0, 0.9, 0.3))
 	animation_speed = clampi(int(config.get_value("visual", "animation_speed", AnimationSpeed.NORMAL)),
 			AnimationSpeed.OFF, AnimationSpeed.NORMAL)
+	total_breakdown_order = clampi(int(config.get_value("visual", "total_breakdown_order",
+			TotalBreakdownOrder.BATTLE_FIRST)), TotalBreakdownOrder.BATTLE_FIRST, TotalBreakdownOrder.STRATEGY_FIRST)
 	# Migrate old bool sound_enabled to new int sound_volume
 	var _old_sound: Variant = config.get_value("audio", "sound_enabled", "") if config.has_section_key("audio", "sound_enabled") else ""
 	if _old_sound is bool:

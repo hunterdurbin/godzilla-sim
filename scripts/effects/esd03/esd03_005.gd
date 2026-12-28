@@ -9,7 +9,13 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q690: a threshold like "3 or more Rage" is only checked, never
+##   scaled by having twice the amount. Q692: all "at the beginning of the end
+##   phase" abilities resolve before the monster's advancement and the hand
+##   refill. Q694 "Q: If a monster card in zone 8 will advance due to a card's
+##   ability, do I achieve a Victory through Invasion? A: No, you do not.
+##   Victory through Invasion will only occur as a result of manual advancing.
+##   In such a situation, the monster card will remain in zone 8."
 ## Interactions: None
 ## Implementation notes: "Underneath" checks the whole monster_stack, not just
 ##   the card directly below. The end-phase advance is skipped at zone 8
@@ -47,8 +53,8 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		return
 	var choice: int = await ctx.effect_handler.select_choice(
 		ctx.owner.player_id,
-		[tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
-		tr("STR_EFF_ESD03_005_PROMPT"))
+		["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"],
+		"STR_EFF_ESD03_005_PROMPT")
 	if choice != 0:
 		return
 	ctx.effect_handler.advance_monster_to_zone(ctx.owner.player_id, ctx.owner.monster_zone + 1)

@@ -13,10 +13,11 @@ extends CardEffect
 ##   card source are the trigger condition, checked when the opponent draws
 ##   (ON_OPPONENT_DRAW_ABILITIES); the Rage increase follows even if this
 ##   card has left zone 8 by the time it resolves (10.6.7).
-## Rules: None
+## Rules: Q722 "Q: Does this ability activate from effects such as “look at
+##   your deck and add a card to your hand”? A: No, it does not."
 ## Interactions: EBP01-032 / EBP01-047 / EBP03-049 and the other battle card
 ##   draws.
-## Implementation notes: No official EBP05 rulings yet. on_opponent_draw is
+## Implementation notes: on_opponent_draw is
 ##   the engine's draw watcher (TriggerDispatcher.trigger_cards_drawn).
 
 

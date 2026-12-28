@@ -23,7 +23,11 @@ var _result: Dictionary
 ## rehydrated to independent dicts on restore; per-copy effect state on the
 ## cards in play (lasting modifiers, 5.19.1 increases) rides along
 ## (GameSerializer.per_copy_state_to_dict).
+## Head-to-head only: KAIJU plays no All Together table (BotConfig.
+## difficulty_at_table), so a snapshot keeps two seats and no table.
 static func snapshot(gs: GameState) -> Dictionary:
+	if gs.seat_count() != 2:
+		push_error("[KaijuRollout] snapshot of a %d-seat table: KAIJU rolls out Head-to-head only, seats 0 and 1." % gs.seat_count())
 	return {
 		"turn_number": gs.turn_number,
 		"current_player_id": gs.current_player_id,

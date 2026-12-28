@@ -16,22 +16,40 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent"]
 
 
+func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	return _has_ten_green_battle_cards(owner) \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
+func get_bot_choice(owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, effect_handler: EffectHandler = null) -> int:
+	# Skip, over destroying this card for a Rage reduction that would take
+	# nothing.
+	if prompt != "STR_EFF_EBP04_064_PROMPT" or opponent_rage_reducible_now(owner, opponent, effect_handler):
+		return -1
+	return options.find("STR_EFF_BTN_SKIP")
+
+
+static func _has_ten_green_battle_cards(owner: PlayerState) -> bool:
+	return CardUtils.count(owner.discard_pile, _is_green_battle) >= 10
+
+
+static func _is_green_battle(card: Dictionary) -> bool:
+	return CardUtils.is_battle(card) and CardUtils.has_color(card, CardEnums.CardColor.GREEN)
+
+
 const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# Only condition is 10+ green battle cards in discard. Opponent's current
 	# rage isn't a gate — the player may still choose to destroy this even if
 	# the rage reduction caps at 0.
-	var green_count: int = 0
-	for card in ctx.owner.discard_pile:
-		if CardUtils.is_battle(card) and CardUtils.has_color(card, CardEnums.CardColor.GREEN):
-			green_count += 1
-	if green_count < 10:
+	if not _has_ten_green_battle_cards(ctx.owner):
 		return
 
 	var selected := await ctx.effect_handler.select_choice(
 		ctx.owner.player_id,
-		[tr("STR_EFF_EBP04_064_CHOICE"), tr("STR_EFF_BTN_SKIP")],
-		tr("STR_EFF_EBP04_064_PROMPT"))
+		["STR_EFF_EBP04_064_CHOICE", "STR_EFF_BTN_SKIP"],
+		"STR_EFF_EBP04_064_PROMPT", [], -1,
+		[{"destroys_self": true, "reduces_opponent_rage": 3}, {}])
 	if selected != 0:
 		return
 

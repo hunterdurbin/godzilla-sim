@@ -47,11 +47,13 @@ names no EffectHandler member (untyped receivers fail only at runtime).
 | `leave_zone.gd` | `LeaveZone`: the one "battle card leaves a zone" operation (GLOSSARY: Leave), `leave(player_id, zone, destination)` — destination DISCARD / HAND / DECK_TOP / DECK_BOTTOM. Owns emptying the zone (sole `clear_zone(` caller with EnterZone's Moves, `scripts/tools/check_clear_zone_owner.py`), a token disappearing (9.1.4.2), the cards under it to the discard pile, then one change finish (`ChangeFinish.settle` of a `Change.leave`, ADR 0013): the line for the cards under it, the card flights when the caller names a cause (Destroy's Overload / Crush / effect destroy, the deck-bottom return's `deck_move`, the 11.4 cleanup's `illegal_card`) — the top card to its real destination, the rest to the discard pile, tokens removed from the game, one group (ADR 0012) — and the `on_leave_play` standby. Destroy, the deck-bottom return and the 11.4 cleanup call it; strategy-zone exits don't. `leave` also takes the caller's `top_log_token` for the top card (the deck-bottom return's), logged after the line for the cards under it. Also `place_under_strategy(player_id, zones, strategy_card)`, the one way out of a zone that is no Leave (EBP05-058): it empties each zone and settles a `Change.place_under_strategy` per stack (kind PLACE_UNDER_STRATEGY: no report, no crush), one line, one flight group |
 | `change_finish.gd` | `ChangeFinish` (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261): the one finish of every zone-changing operation. The operation writes, then hands one `ChangeFinish.Change` (`change.gd`, a preload alias: a typed record built only by its kind's factory: `advance_step`, `retreat_step`, `teleport`, `enter`, `monster_play`, `strategy_play`, `leave`, `destroy`, `replaced_destroy_line` (one log line of a replaced destroy: no signal, no report), `zone_move`, `swap`, `place_under`, `place_under_strategy`, `strategy_left`, `hand_discard`, `pile`, `return_from_discard` (the one PILE change that reports the return from the discard pile), `stack_discarded` (a PILE change of a stack to the discard pile with no Leave, tokens removed from the game), `deck_put`, `deck_shuffle` (a DECK_PUT of no cards: the shuffle alone), `draw` (an effect's or a rule's: the phase draws), `reveal`, `activation` (kind ACTIVATION: a resolving ability's card shown where it sits, `CheckTiming.open_ability_entry`; flight only, `KEY_BY_PLAY` on its leg), `rage`) to `settle(change)` / `settle_all(changes)`, which runs log → card flight → GameEvents signal → report → crush in that fixed order (ADR 0005 addendum), except that a kind with `ends_fold` (TELEPORT) closes its held log fold after the report, before the crush (today's teleport order). The kind table `kinds` (a `KindRow` per kind, its report and signal Callables of the module) decides each kind's report (the `trigger_*` it runs), its signal, its crush (`Crush`: none, the change's player, every player; LEAVE and DESTROY never crush) and whether it is a monster step (`folds_log`, `flies_monster_stack`); what one change decides beyond its kind is a record field (`past_zone_8`). `settle_all` logs every change, flies them as one group (a change carrying the caller's `flight_group` flies in that one: the start-phase strategy clear), signals, reports (one standby batch), then crushes once. Results come back on the record: `invading` (an advance step's <When invading> contexts), `crush_outcomes` (player id → `DestructionEngine.Outcome`, each change's own share: the players its crush scope covers). A monster step's log line is held by the cause scope's fold; `close_fold()` emits it (`CauseScope.end_move`) — for a kind that is a whole move by itself (`ends_fold`: TELEPORT) `settle` calls it after the report, just before the crush; an `ends_fold` change never shares a `settle_all` with another `folds_log` change (`MIXED_FOLD_ERROR`, nothing settles). Opens no scope (an operation whose log is two levels opens it around its settles: the replaced destroy, `destruction_engine.gd`), reads the effect controller itself, never awaits. The operations moved onto it in T2a (RageMover, MonsterMover, LeaveZone/DestructionEngine) and T2b (EnterZone, CardMover, the activation flight and 11.4 cleanup, the phase draws and Burst discard); `scripts/tools/check_change_finish.py` holds that strictly, no allowlist (hunterdurbin/godzilla-sim-issue-tracker#262 step 5): a write is followed by `settle(`; `crush_now(`, the `CardFlight` emitters and the change reports are called only here; no card script settles; no `await` here |
 | `card_mover.gd` | Hand/deck/discard traffic, zone prompts, token instances; its play primitives call `EnterZone`. Its pile traffic (hand discard, draw, mill, reveal, adds to the hand, discards, deck puts, shuffles into the deck, the discard-pile reshuffle) ends with one `ChangeFinish` settle (`hand_discard`, `draw`, `pile`, `return_from_discard`, `deck_put`, `deck_shuffle`, `reveal`; a put from several places is one `settle_all`, `_settle_put`), so its line comes before its flight; so do its zone operations (T2b step 3: `swap_zones` a `swap`, `place_card_under_zone` / `place_cards_under_monster` a `place_under` each, `move_strategy_card_under_zone` a `strategy_left`, `return_cards_under_top_to_hand` a `pile`, `send_cards_under_top_to_discard` and a stack under a strategy card with no zone to enter a `stack_discarded`, `move_zone_card_to_deck_bottom` its line inside the Leave's settle), each through its crush (hunterdurbin/godzilla-sim-issue-tracker#262) |
+| `pick_limits.gd` | `PickLimits`: a card's own limits on a pool pick, by its `PICK_COLOR_LIMITS` const (EBP03-011: up to 1 red and up to 1 blue); pure and static, read by the card select overlay and by the host for a remote player's answer (hunterdurbin/godzilla-sim-issue-tracker#364) |
 | `monster_mover.gd` | Monster movement: the sole writer of `monster_zone` during play (advance with `from_invasion`, retreat, teleport, counter retreat) + the effect-facing move entry points. Each step (a teleport: the move) is written, then settled (`ChangeFinish`); advance and retreat `close_fold()` when they return |
 | `rage_mover.gd` | `RageMover`: the sole writer of Rage during play (`scripts/tools/check_rage_writers.py`). `increase(pid, n, cause)` — cause GAIN_RAGE_ACTION / MONSTER_PLAY / EFFECT picks the log line; every increase emits `rage_gained` and submits the Rage abilities (one per point for increase watchers, Q381). `decrease(pid, n)` — an effect's: the reducer is the effect controller (`CheckTiming.effect_controller_id`, docs/adr/0008; hunterdurbin/godzilla-sim-issue-tracker#144), never the resolving ability's player; the gated `prevents_rage_reduction` judges it (`caused_by_opponent`), so EBP03-004 stops only the opponent's effects; leaves the RAGE markers EBP04-089 claims. `reduce_by_half(pid)` / `set_to_zero(pid)` — rule 5.19.2 / 5.19.3 (ValueChange arithmetic) through `decrease`, so the Rage floor (5.19.2.1) and prevention apply. `reset(pid)` — the 7.2.4 start phase, a 5.19.3 set to 0 by a rule (no controller, whatever scope is open), keeping the EBP04-010 intercept. Every change writes the Rage and ends with `change_finish.settle(ChangeFinish.Change.rage(...))` (ADR 0013): log line → its rage cards as one flight group (`rage_increase` / `rage_decrease` / `rage_reset`; ADR 0012) → `rage_gained` (an increase only) → the Rage report. `EffectHandler.gain_rage` / `reduce_rage(pid, n)` / `reduce_rage_by_half` / `set_rage_to_zero` forward to it; bot hints plan with `CardEffect.opponent_rage_reducible_now` (`EffectQueries.get_reducible_rage_by_opponent`) / `get_half_reducible_rage_by_opponent` |
 | `value_change.gd` | `ValueChange`: rule 5.19 double / reduce by half / set to 0 — each a change by an amount fixed from "the value … at the point in time this effect was first applied". Static arithmetic (`double_increase` 5.19.1 / 5.19.1.1, `half_decrease` 5.19.2, `set_to_zero_change` 5.19.3) for every site, and `double_counter_power_for_turn`: a fixed counter-power increase stamped on each battle card's dict for the rest of the turn (`turn_cp_increases`; EffectQueries adds it as `cp_double`; LeaveZone ends it, 10.8.2; GameSerializer and StateCodec carry it) |
 | `lasting_modifier.gd` | `LastingModifier`: an ability's "until end of turn" / "this turn" modifier (`Stat` COUNTER_POWER: +N on a battle card in the zones; COUNTER_PREVENTION: the monster card cannot be countered by N or lower; `Duration` END_OF_TURN), applied through `EffectHandler.apply_lasting_modifier` (hunterdurbin/godzilla-sim-issue-tracker#129, hunterdurbin/godzilla-sim-issue-tracker#123 row 23). Stored per copy on the target card's dict (`KEY`, never on the shared effect instance), read by EffectQueries (`get_zone_cp_breakdown` as a `cp` entry naming the source; `is_counter_prevented`) in the live turn only, logged when applied (`counter_power_increased` / `counter_prevention_granted`, inside the resolving ability), ended at 7.5.6 (`end_turn`, called by TurnManager after the end phase's 7.5.5 check timing) and, on a battle card, when it leaves the zones (10.8.2, LeaveZone). GameSerializer and StateCodec carry it (`per_copy_state_to_dict`). `check_card_lasting_state.py` keeps card scripts from storing their own |
-| `effect_queries.gd` | Read-only modifier/blocking aggregation (injected into RulesEngine). `in_counter_view(pid, query)` runs `query` with its queries scoped to that player's counter phase (every `EffectContext` built inside reports that turn and phase; outside a view a context reads the live ones when asked). Card scripts read `ctx.is_own_turn()` / `ctx.phase`, never `game_state` directly (`check_card_turn_phase_reads.py`). It is how `RulesEngine.counter_numbers`, the bots and the board (`ModifierBreakdown.in_cp_view` / `in_threat_view` / `counter_labels`) see a counter from any phase. `cannot_engage(pid, zone)` is the one engagement query (5.16.1: the opponent's rank restriction or the card's own `CardEffect.can_engage`, counter phase of the card's master's turn only): the card keeps its counter power (a `cp_no_engage` breakdown marker), `get_non_engaging_cp` takes it out of the total and `get_counted_zone_cps` is what each zone adds (bots, deck analysis) |
+| `effect_queries.gd` | Read-only modifier/blocking aggregation (injected into RulesEngine). `before_counter_phase_start(query)` keeps EBP02-029's projected doubling in the counter phase's first step, for the replay recorder only. `in_counter_view(pid, query)` runs `query` with its queries scoped to that player's counter phase (every `EffectContext` built inside reports that turn and phase; outside a view a context reads the live ones when asked). Card scripts read `ctx.is_own_turn()` / `ctx.phase`, never `game_state` directly (`check_card_turn_phase_reads.py`). It is how `RulesEngine.counter_numbers`, the bots and the board (`ModifierBreakdown.in_cp_view` / `in_threat_view` / `board_totals`) see a counter from any phase. `cannot_engage(pid, zone)` is the one engagement query (5.16.1: the opponent's rank restriction or the card's own `CardEffect.can_engage`, counter phase of the card's master's turn only): the card keeps its counter power (a `cp_no_engage` breakdown marker), and its Total breakdown Share adds 0 |
+| `total_breakdown.gd` | `TotalBreakdown` (`EffectHandler.totals`, hunterdurbin/godzilla-sim-issue-tracker#238): the one answer to "what adds up to a seat's CP / threat total". `cp(seat)` / `threat(seat)` → ordered Shares (GLOSSARY: Share; a plain Dictionary: `loc` a `BoardLocation`, `kind`, source card, `printed`, `modifier`, `engages`, its ModifierBreakdown `entries`), built from EffectQueries' per-source breakdowns in the view the caller sets. CP: monster card's modifier, zones 1→8 (each battle card's counter power, 0 when it cannot engage, then its "add … to your total"), strategy zones 1→3. Threat: monster card, rage, zones, strategy zones. `RulesEngine.counter_numbers` sums them (through `q.totals`), `get_counter_passive_terms` names their sources, the bots read `zone_cps`, `MaxCounterState.breakdown(seat)` and the board (MatchView) read the Shares; static readers (`amount`, `sum`, `zone_cps`, `zone_cp_mods`, `zone_bonuses`, `non_engaging_zones`, `strategy_cp_mods`, `monster_cp_mod`, `printed_threat`, `variable_base`, `printed_*_shares`, `normalize`) work on either side of the wire |
 
 Facade delegate rule: a delegate containing `await` becomes a coroutine —
 keep query delegates sync. When calling the facade dynamically, hoist
@@ -118,6 +120,11 @@ ends it. A card script keeps no state of its own — one effect instance
 serves every copy for both players
 (`scripts/tools/check_card_lasting_state.py`: no script-level `var`, no
 card-dict turn stamp; its `ALLOWED` names the exceptions).
+**A prompt is a key, not a sentence**: a script passes `"STR_EFF_…"`, or
+`PromptText.of("STR_EFF_…_FMT", [n, PromptText.card(card)])` when it holds
+values, for every prompt, option and reveal title, and compares prompts with
+keys (`get_bot_choice`); the reader's screen translates
+(`scripts/localization/README.md`, `scripts/tools/check_prompt_texts.py`).
 **An effect is mandatory unless its text says otherwise** (Q333 "Q: Is this
 effect mandatory? A: Yes."). A prompt offers a skip (`allow_skip`, `up_to`,
 a `min_count` of 0) only when the card says "may" / "up to" (JA てよい /
@@ -142,7 +149,9 @@ is the **opponent pool** (`GameState.opponent_pool`, AT-6.1): every opponent
 on the owner's own turn, only the turn player on an opponent's turn, only
 the counter opponent (`GameState.counter_opponent_id`, set by the counter
 phase) in the owner's counter phase. It is read when asked, in the turn and
-phase the context is evaluated in. At Head-to-head it is always
+phase the context is evaluated in: a counter view of another seat's counter
+phase has chosen no counter opponent yet, so every opponent, none isolated
+(hunterdurbin/godzilla-sim-issue-tracker#271). At Head-to-head it is always
 `[ctx.opponent]`. Each card's **opponent scope** is a row of the ledger
 (`scripts/cards/all_together/ledger.md` → `AllTogetherOpponentScope`):
 
@@ -176,8 +185,17 @@ phase the context is evaluated in. At Head-to-head it is always
   players" / "each player".
 - `NONE`: the card never names an opponent.
 
-Until it is resolved, and for every scope but `SINGLE`, `ctx.opponent` is
-the previous player, so an unmigrated `PICK_ANY` / `EACH` script still runs.
+Whatever the scope, `ctx.opponent` is the pool's one player when the pool
+holds one: the turn player on an opponent's turn, the counter opponent in
+the owner's counter phase. So an `EACH` script whose ability works only then
+(<Opponent's Turn>, your counter phase, counter power) reads `ctx.opponent`
+(hunterdurbin/godzilla-sim-issue-tracker#421). An ability declared
+`"caused_by_opponent": true` names the controller of that effect as its
+opponent (`TriggerGate._context`), like a watcher's event. Otherwise, on the
+owner's own turn, until it is resolved and for every scope but `SINGLE`, it
+is the previous player, so an unmigrated `PICK_ANY` / `EACH` script still
+runs. Which `EACH` scripts read it, and why that is right:
+`scripts/cards/all_together/ledger.md` § EACH scripts that read `ctx.opponent`.
 Abilities resolved on the spot (an effect destroy's `on_destroy`, the
 Rage-reset and destroy replacements, play costs) are not resolved yet: no
 `SINGLE` card reads its opponent there today. Head-to-head never asks
@@ -218,7 +236,9 @@ layout, and an effect reads it with the opponent it resolves against —
 active card's `makes_lose_abilities(ctx, card)` (EBP05-060) whether a
 topmost monster card has lost its abilities; in an All Together counter
 phase every card of an isolated opponent has lost them too
-(`is_isolated_card`, AT-5.4.2: a rule, so no remover and no note);
+(`is_isolated_card`, AT-5.4.2: a rule, so no remover and no note; only in
+the live turn, `is_isolated_in_view`,
+hunterdurbin/godzilla-sim-issue-tracker#271);
 `EffectModule.get_effect` / `has_trigger` and `TriggerGate` consult it, so a card that lost them has no
 effect for any module — no trigger is collected, no modifier or restriction
 is read, and <Overlord> stops blocking
@@ -392,18 +412,62 @@ Every play (JA 出現: the Play action, effect plays from hand / deck /
 discard, tokens and Evolve) refuses the monster zone and a zone the
 opponent blocks (EBP02-055, Q270), stacks a stack-on-play card (Godzilla
 Jr.), and fires the "when played" watchers — Evolve as a play from the deck
-(Q176). Only the Play action also applies the card's required zones.
+(Q176). An Evolve's deck search offers "Don't evolve" (no search, no
+shuffle, Q124) beside its skip (searched, found nothing: shuffle, Q798;
+`PlayerInput.SearchDecline`). An Evolve into a refused zone plays nothing,
+but that search still opens, with nothing to pick (JA 12.6.2
+"探した場合、山札をシャッフルする";
+hunterdurbin/godzilla-sim-issue-tracker#328, hunterdurbin/godzilla-sim-issue-tracker#341).
+Every play, an effect's like the Play action, also needs the card's own play
+condition (`can_be_played`: EBP01-073, "This card cannot be played if you have
+7 or fewer monster cards in your discard pile.";
+hunterdurbin/godzilla-sim-issue-tracker#393): while it is not met, no zone is
+legal for the card. And every play keeps to the card's required zones
+(`get_required_play_zones`: EBP04-067, "This card can only be played in zone
+8."; hunterdurbin/godzilla-sim-issue-tracker#387). Q215 (EBP01-073) settles the
+condition; no ruling covers the zone limit, and Q215 is the closest (what an
+effect does instead is EC-1 to EC-3, `comprehensive_rules/edge-cases.md`):
+"Q: Even when played by another effect or swapped with a card
+in hand, must this card still meet its appearance conditions? A: Yes, it does."
+/ 「他のカードの効果による出現や「手札とエリアのカードを入れ替える」といった
+効果の場合でも、このカードの条件を満たしていないと出現できないのですか？」
+「はい、そうです。」, with Q269 (EBP02-055): "Q: If there is a mandatory effect
+to “play” a card and another effect that says it “cannot be played,” what
+happens? A: It cannot be played. In general, “cannot” takes priority." /
+「「出現させる」という強制効果と、「出現できない」という効果がある場合、結果として
+はどうなりますか？」「出現できません。 基本的には「できない」が優先されます。」
+A battle card left with no legal zone is not listed as playable
+(`RulesEngine.get_playable_battle_cards`;
+hunterdurbin/godzilla-sim-issue-tracker#381), and an effect that picks the card
+to play asks `can_card_be_played(player_id, card)` (some zone is legal, so its
+own play condition is met: EBP03-080, EBP02-T04) or `legal_play_zones` before
+it offers the card.
+
+*Rules note — "Don't evolve" on an effect's evolve.* An effect that evolves
+one named target (The Legend of Infant Island ESD02-014, Yakusugi EBP03-075,
+Destoroyah Aggregate Form ESD04-002, Ghogo EBP03-042, Godzilla(1995)
+ESC01-002) offers "Don't evolve" too: no ruling covers the single-target
+case, so it rests on Q234/Q457 "A: No. Since 【Evolution】 itself is
+optional, you may choose to evolve only one of the cards, even if there are
+multiple." / 「【進化】そのものが任意なので、例えば２枚のうち１枚だけ
+進化させることもできます。」 Every evolve goes through `perform_evolution`,
+so every one offers it.
 `play_battle_card_from_hand` / `_from_deck`, `play_from_discard` and
 `create_token_in_zone` refuse an illegal zone and report "not
-played" (`false` / `-1`) and the card stays in its area — hand, discard,
-or (for a deck card the caller already took out) back on the deck bottom. Card scripts
+played" (`false` / `-1`) and the card stays in its area — hand, discard
+(back on the pile when `search_discard` had taken it out,
+`EnterZone.return_unplayed`), or (for a deck card the caller already took out)
+back on the deck bottom. Card scripts
 ask `legal_play_zones(player_id, card, near_zone := -1)` which zones to offer
 (`near_zone` keeps only the zones adjacent to it; a fixed-zone offer checks
 `zone_idx in legal_play_zones(...)`, EBP04-077) and never compare against
 `monster_zone` themselves. The engine's own zone-picking plays (tokens,
 `play_battle_cards_in_zones`, `play_from_discard` / `_or_skip`) share one
 `CardMover._prompt_zone_and_enter`: legal zones minus the zones this effect
-already used (5.11.1.3), prompt, enter.
+already used (5.11.1.3), prompt, enter. An effect that plays several given
+cards (`play_battle_cards_in_zones`, `play_stacks_under_strategy`) also keeps
+the only zone a waiting card has left for that card, while the card being
+played has another (`_zones_to_avoid`).
 
 **Standby is one pool** (`CheckTiming.submit` queues; `CheckTiming.resolve`
 runs the pass). Before every ability: rule actions, then merge everything

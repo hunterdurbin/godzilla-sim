@@ -56,7 +56,7 @@ static func build_body(board: Node) -> String:
 		lines.append("- **Monster:** %s (Zone %d)" % [monster_name, ps.monster_zone])
 		lines.append("- **Rage:** %d" % ps.rage)
 		lines.append("- **Counter Power:** %d" % ps.get_total_counter_power())
-		var threat_mod: int = view.threat_mod(pid)
+		var threat_mod: int = view.threat_total(pid) - ps.get_threat_level()
 		if threat_mod != 0:
 			lines.append("- **Threat Level:** %d (%d + %d effects)" % [ps.get_threat_level() + threat_mod, ps.get_threat_level(), threat_mod])
 		else:
@@ -100,7 +100,7 @@ static func build_body(board: Node) -> String:
 		lines.append("```")
 		# Laid out over the whole log (depth needs every cause), then cut.
 		var log_lines := GameLog.render_plain_lines(board.log_chat.log_tokens,
-				board.log_view.viewer_seat, board._resolve_translated_text)
+				board.log_view.viewer_seat, PromptText.shown)
 		lines.append_array(log_lines.slice(maxi(0, log_lines.size() - 50)))
 		lines.append("```")
 		lines.append("")

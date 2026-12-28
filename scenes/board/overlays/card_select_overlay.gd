@@ -26,6 +26,8 @@ var _matching_ids: Dictionary = {} # card id -> true
 var _selected: Array[Dictionary] = []
 var _min_count: int = 0
 var _max_count: int = 0
+## The resolving card's own limits on the picks (PickLimits), {} for none.
+var _limits: Dictionary = {}
 ## The resolve callback (EffectUIRouter) takes the answer plus how to close
 ## this overlay, and closes it only once the board's IntentPolicy accepts the
 ## answer — a refused answer leaves the overlay open
@@ -35,7 +37,7 @@ var _resolve_cb: Callable = Callable()
 
 func _ready() -> void:
 	visible = false
-	z_index = 100
+	z_index = BoardZ.PROMPT_OVERLAY
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
 	BoardModule.bind_match_reset(self, _on_match_reset)
 	_skip.pressed.connect(_on_skip)
@@ -85,6 +87,7 @@ func show_prompt(matching: Array, all_cards: Array, prompt: String, min_count: i
 	_selected = []
 	_min_count = min_count
 	_max_count = max_count
+	_limits = _router.pick_limits() if _router else {}
 	_resolve_cb = resolve_cb
 
 	_prompt.text = prompt
@@ -99,14 +102,6 @@ func show_prompt(matching: Array, all_cards: Array, prompt: String, min_count: i
 func try_skip() -> void:
 	if visible:
 		_on_skip()
-
-
-func _pool_filter() -> Callable:
-	# Optional per-effect pool filter, host side only (clients see no filter —
-	# pre-existing behavior; the host validates the resolution anyway).
-	if _router and _router.session and _router.session.effect_handler:
-		return _router.session.effect_handler._card_select_pool_filter
-	return Callable()
 
 
 func _refresh() -> void:
@@ -158,7 +153,6 @@ func _refresh_pool() -> void:
 	var pool := _get_pool()
 	var all_selectable: bool = not show_all
 	var at_limit: bool = _selected.size() >= _max_count
-	var pool_filter := _pool_filter()
 	var zoom: Callable = _router.card_zoom_request if _router else Callable()
 
 	OverlayGridUtil.clear_grid(_pool_grid, _on_pool_clicked)
@@ -173,7 +167,7 @@ func _refresh_pool() -> void:
 			var count: int = group["count"]
 			var card: Control = _make_card(card_data, zoom)
 			var is_match: bool = all_selectable or group["has_match"]
-			var passes_filter: bool = not pool_filter.is_valid() or pool_filter.call(card_data, _selected)
+			var passes_filter: bool = PickLimits.can_add(_limits, _selected, card_data)
 			var can_select: bool = is_match and not at_limit and passes_filter
 			card.is_selectable = can_select
 			if can_select:
@@ -186,7 +180,7 @@ func _refresh_pool() -> void:
 		for card_data in pool:
 			var card: Control = _make_card(card_data, zoom)
 			var is_match: bool = all_selectable or _matching_ids.has(card_data.get("id", ""))
-			var passes_filter: bool = not pool_filter.is_valid() or pool_filter.call(card_data, _selected)
+			var passes_filter: bool = PickLimits.can_add(_limits, _selected, card_data)
 			var can_select: bool = is_match and not at_limit and passes_filter
 			card.is_selectable = can_select
 			if can_select:
@@ -297,6 +291,12 @@ func _answer(selected: Array) -> void:
 		cb.call(selected, _hide)
 	else:
 		_hide()
+
+
+## Hide the prompt unanswered: the engine moved past it
+## (EffectUIRouter.register_closer).
+func close_unanswered() -> void:
+	_hide()
 
 
 func _hide() -> void:

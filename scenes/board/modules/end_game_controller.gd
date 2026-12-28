@@ -2,44 +2,73 @@ class_name EndGameController
 extends Node
 
 ## Game-end concern: the end panel, concede, rematch negotiation (request /
-## deck change / execute / decline RPbodies), stats upload, and the
-## client-side replay save. Binds tm.game_ended on session_started
-## (idempotent, rematch-safe) and forgets the finished match's end on
-## match_reset.
+## deck change / execute / decline RPbodies), and the replays' way to the
+## client: the host holds each finished match's until there is no rematch,
+## then hands them all over, one at a time: the client saves and confirms each.
+## MatchHost runs the match end itself; this module shows it, on a host's
+## match_ended (GameBoard connects it) and a client's
+## _rpc_receive_game_ended, and forgets it on match_reset.
 ##
 ## The rematch itself runs GameBoard.execute_rematch (invoked from here): a
 ## host restarts through MatchHost, which tells the client
 ## (`_rpc_execute_rematch`); either way GameSession.reset_match has every
 ## module reset itself.
 
+## What start_handover said to wait for is over: the client has the replays
+## (or, on the client, they are all here), or the other player is gone.
+signal handover_finished
+## One more replay is across (on the client: arrived, or saved): the other
+## side is still there, so whoever waits goes on waiting.
+signal handover_progressed
+## The end panel is up: the match is over on this screen, however it ended.
+signal end_shown
+
 var _board: Node
 var _table: TableView
 var _session: GameSession
+## The game end, replay, concede and rematch sends.
+var _sync: MultiplayerSync
 
 var rematch_requested: bool = false
 var opponent_rematch_requested: bool = false
-## The match ended on the opponent's disconnect: no rematch is possible
-## (written by ReconnectController too).
+## The match ended on the opponent's disconnect: no rematch is possible, a
+## concession comes too late and nobody is there to take the replays.
+## end_by_disconnect sets it before the match end runs.
 var game_ended_by_disconnect: bool = false
 var rematch_deck_select: VBoxContainer = null
+## Where the rematch deck pick stands on a board without Save Game.
+const REMATCH_PICK_PLACE := Vector2(10, 130)
 var rematch_deck_changed: bool = false
 var rematch_deck_name: String = ""
-var stats_uploaded: bool = false
 ## Client: the result the end panel shows ([winner_id, reason_key]), empty
 ## until the host's game end arrives; a repeat of it is ignored
 ## (rpc_receive_game_ended).
 var _shown_result: Array = []
+## This screen's player is leaving (lock_for_leaving): Rematch stays shut.
+var _leaving: bool = false
+## Client: the replays that arrived and are not saved yet, oldest first.
+var _unsaved_replays: Array[PackedByteArray] = []
+## Client: the host's closing message is in; it counts once they are saved.
+var _all_sent: bool = false
+## Client: the host has sent every replay it held since the last match.
+var _replays_arrived: bool = false
+
+## How long a leaving player or a closing window waits for the next replay
+## to get across: past it, the other side has stopped answering. The whole
+## handover may take longer.
+const HANDOVER_STALL_S := 2.0
 
 const REASON_DISCONNECT := TurnManager.REASON_OPPONENT_DISCONNECTED
 
 
-## A disconnect-reason game end with the opponent still absent means nobody is
+## A disconnect-reason game end with the opponent still absent (their board,
+## on a host: NetworkManager.opponent_is_there) means nobody is
 ## on the other side to accept a rematch — the button would hang at "Waiting".
 ## When the opponent later reconnects, their resync re-sends them the game end
 ## (MultiplayerSync.resync_client), and on a relay host ReconnectController
 ## re-shows this screen's Rematch.
 func _rematch_possible(reason_key: String) -> bool:
-	return reason_key != REASON_DISCONNECT or NetworkManager.opponent_connected
+	return reason_key != REASON_DISCONNECT or NetworkManager.opponent_is_there()
 
 
 ## Rematch-button + deck-select state shared by the host and client
@@ -47,6 +76,9 @@ func _rematch_possible(reason_key: String) -> bool:
 func _show_rematch_controls(reason_key: String) -> void:
 	if _table.is_lesson():
 		# A lesson has no rematch: Restart replays it (hunterdurbin/godzilla-sim-issue-tracker#152 row 19).
+		withdraw_rematch()
+		return
+	if _leaving:
 		withdraw_rematch()
 		return
 	if _rematch_possible(reason_key):
@@ -73,32 +105,50 @@ func _win_label() -> Label:
 
 
 ## A LAN game whose opponent dropped mid-match: no reconnect is possible, so
-## the match ends here (no engine game over) with the end panel saying so,
-## no Rematch, and the stats uploaded as a disconnect.
+## the match ends here, with the end panel saying so and no Rematch. On a host
+## whose match had started, the engine ends too, this screen's player winning
+## by the disconnect (MatchHost.claim_win), so the match end saves the replay
+## (hunterdurbin/godzilla-sim-issue-tracker#396); a LAN match is not reported
+## to the stats. A match with no first player yet keeps no replay, and a
+## client, whose host kept the record, has none.
 func end_by_disconnect() -> void:
 	game_ended_by_disconnect = true
+	var host := _session.match_host
+	if host != null and host.has_first_player():
+		host.claim_win(_table.viewer())
 	_board.end_game_panel.visible = true
 	var win_label := _win_label()
 	if win_label:
 		win_label.text = tr("STR_GB_OPPONENT_DISCONNECTED")
 	withdraw_rematch()
-	upload_stats(_table.viewer(), "Opponent disconnected", true)
+	end_shown.emit()
 
 
 func _ready() -> void:
 	_board = get_parent()
 	_table = BoardModule.find_table(self)
+	_sync = BoardModule.find_multiplayer_sync(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node == null:
 		push_error("[EndGameController] No GameSession sibling.")
 		return
 	_session = session_node
-	_session.session_started.connect(_bind_session)
 	_session.match_reset.connect(_on_match_reset)
+	NetworkManager.player_disconnected.connect(_on_player_disconnected)
+	AppQuit.finish_first(_replays_owed_at_quit, int(HANDOVER_STALL_S * 1000.0))
+
+
+## The board goes: what arrived is saved.
+func _exit_tree() -> void:
+	_save_arrived_replays()
+
+
+func _process(_delta: float) -> void:
+	_save_next_replay()
 
 
 ## The next match starts: the end panel goes, and with it the finished
-## match's rematch negotiation, deck pick and stats upload.
+## match's rematch negotiation and deck pick.
 func _on_match_reset() -> void:
 	_board.end_game_panel.visible = false
 	rematch_requested = false
@@ -109,23 +159,24 @@ func _on_match_reset() -> void:
 		rematch_deck_select.set_disabled(false)
 	rematch_deck_changed = false
 	rematch_deck_name = ""
-	stats_uploaded = false
 	_shown_result = []
+	_replays_arrived = false
+	_all_sent = false
 
 
-func _bind_session() -> void:
-	var tm: TurnManager = _session.turn_manager
-	if tm == null:
-		return # Client peer: game end arrives via _rpc_receive_game_ended
-	if not tm.game_ended.is_connected(on_game_ended):
-		tm.game_ended.connect(on_game_ended)
-
-
-func on_game_ended(winner_id: int, reason_key: String) -> void:
+## MatchHost ran the match end (a host's or solo board): the end panel comes
+## up. What goes to the client, the replay and the stats are done by then.
+## Nothing for a LAN drop's end: end_by_disconnect shows that one.
+func on_match_ended(winner_id: int, reason_key: String) -> void:
+	if game_ended_by_disconnect:
+		return
 	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
-	_board._action_pending = false
-	game_ended_by_disconnect = false
+	_board.clear_action_pending()
 	_board.hide_ability_banner()
+	# Nothing of the last prompt stays on the end screen: at an All Together
+	# table its previews would keep the log short beside the rematch pick
+	# (hunterdurbin/godzilla-sim-issue-tracker#332).
+	_board.card_previews.clear()
 	# Defensive: hide reconnect overlay if game ends normally
 	_board.reconnect.hide_overlay()
 	rematch_requested = false
@@ -134,40 +185,24 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 		# "Lesson complete" replaces the end-game panel: the lesson layer
 		# shows it when the runner completes (hunterdurbin/godzilla-sim-issue-tracker#152,
 		# hunterdurbin/godzilla-sim-issue-tracker#157 amendment;
-		# hunterdurbin/godzilla-sim-issue-tracker#190). A lesson keeps no replay or stats (row 14).
-		_board.selection.disable_action_buttons()
+		# hunterdurbin/godzilla-sim-issue-tracker#190).
+		_board.action_offers.disable_action_buttons()
 		return
 	_board.end_game_panel.visible = true
 	var win_label := _win_label()
 	if win_label:
 		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
-	_board.selection.disable_action_buttons()
-	if _table.has_remote_seats() and NetworkManager.is_host():
-		# Flush any buffered logs before game end
-		if _board._sync.has_pending_logs():
-			_board._sync.broadcast_state()
-			_board._flush_broadcast()
-		_board._sync.send_game_ended(winner_id, reason_key)
-	# Save replay (host)
-	if _session.replay_recorder:
-		_session.replay_recorder.finish(winner_id, reason_key, _session.first_player_id)
-		_session.replay_recorder.save()
-		# Send replay to client so they get a complete copy
-		if _table.has_remote_seats() and NetworkManager.is_host():
-			var replay_json := JSON.stringify(_session.replay_recorder._replay.to_dict())
-			var compressed := replay_json.to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
-			print("[Replay] Sending replay to client (%d bytes compressed)" % compressed.size())
-			_board._sync.send_replay(compressed)
+	end_shown.emit()
+	_board.action_offers.disable_action_buttons()
 	RpcLogger.print_summary()
-	# A claimed win (the opponent left) is reported as a disconnect.
-	upload_stats(winner_id, reason_key, reason_key == REASON_DISCONNECT)
 
 
 ## The end panel's text: the winner and the reason, or, for a match that
 ## ended with no winner (TurnManager.NO_WINNER: an All Together concession
 ## abandons it; hunterdurbin/godzilla-sim-issue-tracker#211 row 18), that it
-## was abandoned and why. A win this screen's player claimed because the
+## was abandoned and why; at an All Together table every player's counter
+## points follow (`_counter_points_line`). A win this screen's player claimed because the
 ## opponent left reads "You Win! Opponent disconnected". The winner's name
 ## is the engine's seat name
 ## (GameState.player_names) where this peer runs the engine, else GameLog's
@@ -178,10 +213,30 @@ func _end_text(winner_id: int, reason_key: String) -> String:
 		return tr("STR_GB_YOU_WIN_OPP_DISC")
 	var reason_text := GameLog.render_reason(reason_key)
 	if winner_id == TurnManager.NO_WINNER:
-		return tr("STR_GB_MATCH_ABANDONED") + "\n" + reason_text
+		return tr("STR_GB_MATCH_ABANDONED") + "\n" + reason_text + _counter_points_line()
 	var winner_name: String = _session.turn_manager.game_state.player_names[winner_id] \
 			if _session.turn_manager else GameLog.player_name(winner_id)
-	return tr("STR_GB_WINS_FMT").replace("{NAME}", winner_name) + "\n" + reason_text
+	return tr("STR_GB_WINS_FMT").replace("{NAME}", winner_name) + "\n" + reason_text \
+			+ _counter_points_line()
+
+
+## At an All Together table, the lines under the result with every
+## player's counter points (AT-3.2, AT-5.4.3): a header, then one player per
+## line in seat order (one long line overflowed the panel at 1280×800). ""
+## at Head-to-head, which has none. A counter-point victory reads its 10
+## there.
+func _counter_points_line() -> String:
+	if _table.table() != GameState.Table.ALL_TOGETHER:
+		return ""
+	var lines: PackedStringArray = []
+	for player in _session.match.players():
+		if player != null:
+			lines.append(tr("STR_GB_END_COUNTER_POINTS_ENTRY_FMT") \
+					.replace("{NAME}", GameLog.player_name(player.player_id)) \
+					.replace("{N}", str(player.counter_points)))
+	if lines.is_empty():
+		return ""
+	return "\n" + tr("STR_GB_END_COUNTER_POINTS_HEADER") + "\n" + "\n".join(lines)
 
 
 # --- Concede ---
@@ -189,11 +244,13 @@ func _end_text(winner_id: int, reason_key: String) -> String:
 ## BoardInputRouter's CONCEDE executor: seat `loser_id` gives up. A client
 ## sends the concession; the host applies it to the seat it came from.
 ## TurnManager.concede decides the outcome (the opponent wins at
-## Head-to-head; no winner at an All Together table).
+## Head-to-head; no winner at an All Together table). Nothing once the match
+## ended on a disconnect.
 func concede(loser_id: int) -> void:
+	if game_ended_by_disconnect:
+		return
 	if _table.has_remote_seats() and not NetworkManager.is_host():
-		RpcLogger.log_send("concede", 0)
-		_board._sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)
+		_sync.send_to_host(_sync._rpc_concede)
 	elif _session.turn_manager:
 		_session.turn_manager.concede(loser_id)
 
@@ -209,26 +266,33 @@ func setup_rematch_deck_select() -> void:
 	rematch_deck_select.persist_key = "rematch_deck"
 	# Add as direct child of game board, positioned below Save Game button
 	_board.add_child(rematch_deck_select)
-	var y_pos := 130.0
+	var place := REMATCH_PICK_PLACE
 	var save: Button = _board.system_menu.save_game_button
 	if save:
-		y_pos = save.position.y + save.custom_minimum_size.y + 4
-	rematch_deck_select.position = Vector2(10, y_pos)
+		place.y = save.position.y + save.custom_minimum_size.y + 4
+	rematch_deck_select.position = place
 	rematch_deck_select.set_header_visible(false)
 	rematch_deck_select.visible = false
 	rematch_deck_select.deck_selected.connect(_on_rematch_deck_selected)
 
 
 ## Offers the rematch deck pick afresh (no change picked yet, enabled) with
-## the decks legal at this table, the current one selected. Hidden when
-## there is no other deck to pick.
+## the decks legal at this table, the current one selected, or none when this
+## screen has no current pick (a loaded Head-to-head save records none) or
+## its pick is not legal here. A
+## current pick that is not on disk as saved (a loaded save's deck, since
+## deleted, renamed or edited) is offered as its own entry, marked
+## "(from save)", beside the disk deck of that name if there is one
+## (hunterdurbin/godzilla-sim-issue-tracker#350,
+## hunterdurbin/godzilla-sim-issue-tracker#356). Hidden when there is no
+## other deck to pick.
 func populate_rematch_deck_select() -> void:
 	rematch_deck_changed = false
 	rematch_deck_name = ""
 	rematch_deck_select.set_disabled(false)
 
 	var current_deck := DecklistManager.get_player_deck_name(_table.viewer())
-	var all_decks := DecklistManager.get_all_decklists()
+	var all_decks := _listed_decks()
 	var valid_set: Dictionary = {}
 	var skip_validation: bool = not _table.has_remote_seats()
 	for deck_name in all_decks:
@@ -246,20 +310,41 @@ func populate_rematch_deck_select() -> void:
 		if errors.is_empty():
 			valid_set[deck_name] = true
 
-	if valid_set.size() <= 1:
+	var from_save := not current_deck.is_empty() and (not all_decks.has(current_deck)
+			or not DecklistManager.selection_matches_disk(_table.viewer()))
+	rematch_deck_select.empty_text_key = "STR_DLV_PICKER_PLACEHOLDER"
+	rematch_deck_select.from_save_deck = current_deck if from_save else ""
+	# A from-save pick is not in valid_set, so one listed deck is a choice.
+	if valid_set.size() < (1 if from_save else 2):
 		rematch_deck_select.visible = false
 		return
 
 	rematch_deck_select.set_filter(func(deck_name): return valid_set.has(deck_name))
 	rematch_deck_select.refresh()
-	if valid_set.has(current_deck):
+	if from_save:
+		rematch_deck_select.select_deck(DeckListView.FROM_SAVE_KEY)
+	elif valid_set.has(current_deck):
 		rematch_deck_select.select_deck(current_deck)
+	else:
+		# No current pick, or one not listed here (not legal at this table):
+		# the picker's remembered pick is not what Rematch would play.
+		rematch_deck_select.clear_selection()
 	rematch_deck_select.visible = true
 
 
+## Every deck on disk (a test lists its own).
+func _listed_decks() -> Array[String]:
+	return DecklistManager.get_all_decklists()
+
+
 func _on_rematch_deck_selected(deck_name: String) -> void:
-	var current_deck := DecklistManager.get_player_deck_name(_table.viewer())
-	rematch_deck_changed = deck_name != current_deck
+	if deck_name == DeckListView.FROM_SAVE_KEY:
+		rematch_deck_changed = false
+		rematch_deck_name = ""
+		return
+	# Beside a from-save entry, the disk deck of the same name is another deck.
+	rematch_deck_changed = not rematch_deck_select.from_save_deck.is_empty() \
+			or deck_name != DecklistManager.get_player_deck_name(_table.viewer())
 	rematch_deck_name = deck_name
 
 
@@ -289,16 +374,14 @@ func on_rematch_pressed() -> void:
 	rematch_deck_select.set_disabled(true)
 
 	if rematch_deck_changed and not rematch_deck_name.is_empty():
-		# Send deck data so opponent/host can apply it
 		var data := DecklistManager.load_decklist(rematch_deck_name)
-		var payload := JSON.stringify({
+		_sync.send_rematch_with_deck({
 			"deck_name": rematch_deck_name,
 			"monster": data.get("monster", []),
 			"main": data.get("main", []),
 		})
-		_board._sync.send_to_peers(_board._sync._rpc_rematch_with_deck, [payload])
 	else:
-		_board._sync.send_to_peers(_board._sync._rpc_rematch_requested)
+		_sync.send_to_peers(_sync._rpc_rematch_requested)
 
 	if NetworkManager.is_host():
 		# MatchHost counts this screen's request with the client's and, once
@@ -311,10 +394,14 @@ func on_rematch_pressed() -> void:
 ## (ReconnectController), so Rematch is offered again where it is gone: the
 ## button is hidden (their drop hid it) or the match ended on their
 ## disconnect (a claimed win, which offered none). A button still showing is
-## left as it is. Where this screen already asked (rematch_requested, which
-## MatchHost still counts), it comes back disabled at "Waiting" with no deck
-## pick, since the deck already went out with the request.
+## left as it is, and none comes back once the rematch is closed (the
+## replays went out: MatchHost.close_rematch). Where this screen already
+## asked (rematch_requested, which MatchHost still counts), it comes back
+## disabled at "Waiting" with no deck pick, since the deck already went out
+## with the request.
 func reoffer_rematch() -> void:
+	if _session.match_host.is_rematch_closed():
+		return
 	if _board.btn_rematch.visible and not game_ended_by_disconnect:
 		return
 	game_ended_by_disconnect = false
@@ -334,9 +421,8 @@ func reoffer_rematch() -> void:
 ## change, execute and decline; a host hears only the decline here, from
 ## MatchHost (its requests are MatchHost's, which checks the engine's game
 ## over). A client runs no engine, so the end-game panel is its signal: it
-## is where a player presses Rematch. (A relay host's claimed win now ends
-## the engine too; only a LAN disconnect shows the panel with no game over,
-## and offers no Rematch.)
+## is where a player presses Rematch. (Only a LAN disconnect before the first
+## player is chosen shows the panel with no game over, and offers no Rematch.)
 func _rematch_open() -> bool:
 	if _board.end_game_panel.visible:
 		return true
@@ -366,22 +452,11 @@ func rpc_rematch_requested() -> void:
 	note_opponent_rematch(false)
 
 
-## Host -> Client: the host's player, in seat `sender_pid`, asks for a
-## rematch with a changed deck ({deck_name, monster, main}).
-func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
+## Host -> Client: the host's player asks for a rematch with a changed deck,
+## which only the host needs: it builds the next match.
+func rpc_rematch_with_deck() -> void:
 	if not _rematch_open():
 		return
-	var deck_name: String = payload.get("deck_name", "")
-	var monster_entries: Array = payload.get("monster", [])
-	var main_entries: Array = payload.get("main", [])
-
-	# Validate the deck for the current format
-	var errors := FormatValidator.validate(NetworkManager.format, monster_entries, main_entries)
-	if not errors.is_empty():
-		push_warning("[Rematch] Opponent's deck is invalid for format '%s': %s" % [NetworkManager.format, str(errors)])
-		return
-
-	DecklistManager.set_player_deck_from_entries(sender_pid, deck_name, monster_entries, main_entries)
 	note_opponent_rematch(true)
 
 
@@ -390,6 +465,11 @@ func rpc_execute_rematch() -> void:
 	if not _rematch_open():
 		return
 	_board.execute_rematch()
+	if _leaving:
+		# The rematch was agreed just as this player left: leave the new
+		# match too, as from any other.
+		_sync.send_to_host(_sync._rpc_concede)
+		_sync.send_to_peers(_sync._rpc_rematch_declined)
 
 
 ## The opponent declined the rematch (chose Main Menu), heard once the
@@ -399,11 +479,132 @@ func show_rematch_declined() -> void:
 		return
 	var win_label := _win_label()
 	if win_label:
-		win_label.text = win_label.text + "\nOpponent returned to menu."
+		win_label.text = win_label.text + "\n" + tr("STR_GB_OPPONENT_RETURNED_TO_MENU")
 	withdraw_rematch()
 
 
+# --- Leaving: the replays' handover ---
+# The host holds every finished match's replay and hands them over once there
+# is no rematch: the client declined, or the host's player leaves. Whoever
+# leaves waits for it (SystemMenuController), so the client gets its copies
+# whichever side goes first.
+
+## A host's board: the client declined the rematch. The end panel says so,
+## and the replays go to it (a client leaving waits for them).
+func on_opponent_declined() -> void:
+	show_rematch_declined()
+	if _session.is_match_over():
+		_hand_over_replays()
+
+
+## The match's end shows on this screen.
+func is_end_showing() -> bool:
+	return _board.end_game_panel.visible
+
+
+## This screen's player is leaving: no rematch can be asked for or offered
+## on it any more.
+func lock_for_leaving() -> void:
+	_leaving = true
+	_board.btn_rematch.disabled = true
+	if rematch_deck_select:
+		rematch_deck_select.set_disabled(true)
+
+
+## This screen's player is leaving, and the other one was told. True when
+## replays are still on their way between the two: the caller stays connected
+## until handover_finished. A host sends what it holds; a player-hosted
+## client's decline has asked the host for it. False when nothing is owed:
+## nobody is there (a peer with no board is not the opponent; whoever connects to a LAN host after its opponent dropped
+## is not in this match), they already arrived, or the match is on the
+## dedicated server, which keeps no replay.
+func start_handover() -> bool:
+	if game_ended_by_disconnect or not NetworkManager.opponent_is_there():
+		return false
+	if NetworkManager.is_host():
+		if _sync.has_held_replays():
+			_hand_over_replays()
+		return _sync.replays_owed() > 0
+	return is_player_hosted_client() and not _replays_arrived
+
+
+## A client whose host is the other player's screen (LAN or relay), not the
+## dedicated server.
+func is_player_hosted_client() -> bool:
+	return not NetworkManager.is_host() and NetworkManager.mode != NetworkManager.Mode.ONLINE
+
+
+func _hand_over_replays() -> void:
+	if _sync.replays_owed() > 0:
+		return # under way
+	_session.match_host.close_rematch()
+	_sync.hand_over_replays()
+	print("[Replay] Sending %d replay(s) to the client" % _sync.replays_owed())
+
+
+## Host: the client at `seat` has one more of the replays. Ignored when none
+## is out, or from a seat that is not played on another screen.
+func on_replay_saved(seat: int) -> void:
+	if _table.kind(seat) != TableView.SeatKind.REMOTE or not _sync.confirm_replay():
+		return
+	handover_progressed.emit()
+	if _sync.replays_owed() == 0:
+		handover_finished.emit()
+
+
+## AppQuit's finish_first: a host whose window closes hands over the replays
+## it holds and stays until the client has them. How many it still lacks.
+func _replays_owed_at_quit() -> int:
+	if _table.has_remote_seats() and NetworkManager.is_host() and start_handover():
+		return _sync.replays_owed()
+	return 0
+
+
+func _on_player_disconnected(_peer_id: int) -> void:
+	_sync.stop_handover()
+	_save_arrived_replays()
+	handover_finished.emit()
+
+
 # --- Client-side game end + replay receive ---
+
+## Host -> Client: every held replay has arrived. Once the last is saved, a
+## player waiting to leave may go.
+func rpc_replays_sent() -> void:
+	_all_sent = true
+	_finish_receiving()
+
+
+func _finish_receiving() -> void:
+	if _all_sent and _unsaved_replays.is_empty() and not _replays_arrived:
+		_replays_arrived = true
+		handover_finished.emit()
+
+
+## Host -> Client: a finished match's replay, saved from _process: one a
+## frame, so that between two saves the connection is served and each
+## confirmation goes out.
+func rpc_receive_replay(compressed: PackedByteArray) -> void:
+	_unsaved_replays.append(compressed)
+	handover_progressed.emit()
+
+
+## Saves the oldest unsaved replay, if any, and tells the host (one that
+## cannot be read too: the host has nothing better to send).
+func _save_next_replay() -> void:
+	if _unsaved_replays.is_empty():
+		return
+	_save_replay(_unsaved_replays.pop_front())
+	if NetworkManager.opponent_is_there():
+		_sync.send_to_host(_sync._rpc_replay_saved)
+	handover_progressed.emit()
+	_finish_receiving()
+
+
+func _save_arrived_replays() -> void:
+	while not _unsaved_replays.is_empty():
+		_save_next_replay()
+
 
 ## Host -> Client: the match ended. A repeat of the result the end panel
 ## already shows is ignored: the host re-sends the end on every resync after
@@ -416,9 +617,10 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 		return
 	_shown_result = result
 	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
-	_board._action_pending = false
+	_board.clear_action_pending()
 	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
+	_board.card_previews.clear() # as on_match_ended
 	rematch_requested = false
 	opponent_rematch_requested = false
 	_board.end_game_panel.visible = true
@@ -426,11 +628,12 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 	if win_label:
 		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
-	_board.selection.disable_action_buttons()
+	end_shown.emit()
+	_board.action_offers.disable_action_buttons()
 	RpcLogger.print_summary()
 
 
-func rpc_receive_replay(compressed: PackedByteArray) -> void:
+func _save_replay(compressed: PackedByteArray) -> void:
 	var json_bytes := compressed.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
 	if json_bytes.is_empty():
 		push_warning("[Replay] Failed to decompress replay data")
@@ -441,11 +644,14 @@ func rpc_receive_replay(compressed: PackedByteArray) -> void:
 		return
 	var replay := ReplayData.new()
 	replay.from_dict(json.data)
+	replay.drop_non_token_log_lines()
 	if replay.timestamp_unix > 0.0:
 		# Rewrite the host's local-time string into this client's timezone
 		replay.timestamp = ReplayData.local_datetime_string_from_unix(replay.timestamp_unix)
 	var ver := ReplayData._get_game_version()
-	var fname := "replay_%s.json" % replay.timestamp.replace(" ", "_").replace(":", "").replace("-", "")
+	# The timestamp is the host's: no path characters reach the file name.
+	var fname := ("replay_%s.json" % replay.timestamp.replace(" ", "_").replace(":", "").replace("-", "")) \
+			.validate_filename()
 	var path := ReplayData.get_version_recent_dir(ver) + fname
 	var err := ReplayData.save_to_file(replay, path)
 	if err == OK:
@@ -453,61 +659,3 @@ func rpc_receive_replay(compressed: PackedByteArray) -> void:
 		ReplayData.prune_recent(ver)
 	else:
 		push_warning("[Replay] Client failed to save replay (error %d)" % err)
-
-
-# --- Stats upload ---
-
-## Uploads the match result, once per match and only online: the host
-## reports every end, a client only one by disconnect.
-func upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
-	# Only upload for online games, and only once per match
-	if stats_uploaded:
-		return
-	if NetworkManager.mode != NetworkManager.Mode.ONLINE_HOST and NetworkManager.mode != NetworkManager.Mode.ONLINE_CLIENT:
-		return
-	# Host is primary reporter; client only reports on disconnect
-	if not is_disconnect and not NetworkManager.is_host():
-		return
-	stats_uploaded = true
-
-	# Host uses turn_manager directly; client reconstructs from synced state
-	var gs: GameState
-	if _session.turn_manager:
-		gs = _session.turn_manager.game_state
-	else:
-		gs = GameState.new()
-		var view := _session.match
-		gs.players = view.players()
-		gs.current_player_id = view.current_seat()
-		gs.turn_number = view.turn_number()
-		gs.current_phase = view.phase()
-		gs.player_names = Array(GameLog.player_names) as Array[String]
-		# Restore the opponent's hand from the stats snapshot (a client is
-		# Head-to-head until hunterdurbin/godzilla-sim-issue-tracker#236).
-		var opponent_id: int = _table.head_to_head_opponent_seat()
-		if opponent_id >= 0 and not _session.client_stats_opponent_hand.is_empty():
-			gs.players[opponent_id].hand.assign(StateCodec.ids_to_cards(_session.client_stats_opponent_hand))
-		# Populate DecklistManager with synced decklist data
-		for i in range(2):
-			if _session.client_stats_decklists[i] != null and not DecklistManager.has_player_deck(i):
-				var dl: Dictionary = _session.client_stats_decklists[i]
-				DecklistManager._player_decks[i] = {
-					"deck_name": _session.client_stats_deck_names[i],
-					"monster_deck": dl.get("monster_deck", []),
-					"main_entries": dl.get("main_entries", []),
-				}
-
-	# Finalize the active player's think time (a client's clock holds the
-	# host's broadcast numbers, moved onto this process's tick base).
-	var clock: MatchClock = _session.match_clock
-	var now := Time.get_ticks_msec()
-	clock.close_turn(gs.current_player_id, now)
-	StatsUploader.upload_game_result(
-		gs,
-		winner_id,
-		reason,
-		_session.first_player_id,
-		clock.elapsed_ms,
-		clock.total_ms(now),
-		is_disconnect,
-	)

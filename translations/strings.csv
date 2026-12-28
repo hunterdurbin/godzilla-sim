@@ -164,6 +164,9 @@ STR_OPTIONS_ANIMATION_SPEED,Animation Speed,アニメーション速度
 STR_OPTIONS_ANIMATION_OFF,Off,オフ
 STR_OPTIONS_ANIMATION_FAST,Fast,速い
 STR_OPTIONS_ANIMATION_NORMAL,Normal,普通
+STR_OPTIONS_TOTAL_BREAKDOWN_ORDER,Total Breakdown Order,合計の内訳の順番
+STR_OPTIONS_TOTAL_BREAKDOWN_BATTLE_FIRST,Battle zones → Strategy zones,エリア → 戦略エリア
+STR_OPTIONS_TOTAL_BREAKDOWN_STRATEGY_FIRST,Strategy zones → Battle zones,戦略エリア → エリア
 STR_OPTIONS_OUTLINE_EFFECT,Outline Effect,枠のエフェクト
 STR_OPTIONS_EFFECT_BREATH_SLOW,Breath (Slow),明滅（遅い）
 STR_OPTIONS_EFFECT_BREATH_MEDIUM,Breath (Medium),明滅（普通）
@@ -326,12 +329,18 @@ STR_PHASE_COUNTER,Counter Phase,撃退フェイズ
 STR_PHASE_END,End Phase,エンドフェイズ
 STR_PB_THREAT,Threat:,脅威度:
 STR_PB_THREAT_SHORT,T:,脅:
+STR_PB_CP_SHORT,CP:,撃:
+STR_PB_ISOLATED,Not in this counter: no abilities,この撃退フェイズには不参加：能力なし
 STR_PB_RAGE_ZONE,Rage Zone,怒り置き場
+STR_PB_RAGE_ZONE_SHORT,Rage,怒り
 STR_PB_CP,CP:,撃退力:
 STR_PB_NO_ENGAGE_TIP,"Does not engage: its counter power ({CP}) is not added to your total in the counter phase.",戦闘できない：この撃退力（{CP}）は撃退フェイズの合計撃退力に加算されません。
-STR_PB_NO_ENGAGE_TOTAL_TIP,"Not added (does not engage): {LIST}",加算されない撃退力（戦闘できない）：{LIST}
 STR_PB_TOTAL_CP_BADGE,Total {N},合計{N}
-STR_PB_TOTAL_CP_TIP,"Added to your total: {LIST}",合計撃退力に加算：{LIST}
+STR_TB_CP_PILL,CP,撃退力
+STR_TB_THREAT_PILL,Threat,脅威度
+STR_TB_CANT_ENGAGE,can't engage,戦闘できない
+STR_TB_TO_TOTAL,to total,合計に
+STR_TB_RAGE_FMT,rage {N},怒り{N}
 STR_ZOOM_MOD_NO_ENGAGE,Does not engage,戦闘できない
 STR_ZOOM_MOD_NO_ENGAGE_DETAIL,"Counter power not added to the total in the counter phase",撃退フェイズの合計撃退力に加算されません
 STR_PB_DISCARD,Discard,捨て札
@@ -373,6 +382,9 @@ STR_GB_HINT_EFFECTS,Effects,効果
 STR_GB_END_MAIN,End Main,メイン終了
 STR_GB_END_MAIN_QUESTION,End Main Phase?,メインフェイズを終了？
 STR_GB_SKIP,Skip,スキップ
+STR_GB_DONT_EVOLVE,Don't evolve,進化させない
+STR_GB_SKIP_EVOLVE_TIP,"Searched, nothing chosen — the deck is shuffled",山札を探して何も選ばず、山札をシャッフルします
+STR_GB_DONT_EVOLVE_TIP,No search — the deck is not shuffled,山札を見ず、シャッフルもしません
 STR_GB_REPORT_BUG,Report Bug,バグ報告
 STR_GB_CONCEDE,Concede,降参
 STR_GB_MAIN_MENU,Main Menu,メインメニュー
@@ -398,6 +410,17 @@ STR_LESSON_CALLOUT_COUNTER_POWER,Counter power,撃退力
 STR_LESSON_CALLOUT_INVASION_ICON,Invasion icon,進攻アイコン
 STR_LESSON_CALLOUT_COLOUR,Colour,色
 STR_MENU_TUTORIAL,Tutorial,チュートリアル
+STR_MENU_ALL_TOGETHER,All Together,みんなで！ゴジカ
+STR_AT_NOT_IN_THIS_VERSION,All Together matches can't be opened in this version yet.,「みんなで！ゴジカ」の対戦は、このバージョンではまだ開けません。
+STR_AT_SETUP_SUBTITLE,"You and two or three bots at one table, seated in the order added. The first player is drawn at random.","あなたと2〜3体のボットで1つのテーブルを囲みます。席は追加した順に並び、先攻プレイヤーはランダムに決まります。"
+STR_AT_SETUP_SEAT_TITLE_FMT,Seat {N} · {WHO},{N}番席・{WHO}
+STR_AT_SETUP_YOU,You,あなた
+STR_AT_SETUP_BOT_FMT,Bot {N},ボット{N}
+STR_AT_SETUP_ADD_BOT,Add Bot,ボットを追加
+STR_AT_SETUP_REMOVE_BOT,Remove Bot,ボットを外す
+STR_AT_SETUP_START,Start,開始
+STR_AT_SETUP_NOT_LEGAL_FMT,Not legal in {FORMAT},{FORMAT}では使用できません
+STR_AT_SETUP_PICK_DECKS,Choose a deck for every seat.,すべての席のデッキを選んでください。
 STR_TUTORIAL_SELECT_SUBTITLE,"Lessons in the recommended order. Every lesson is open.",おすすめの順に並んでいます。どのレッスンからでも始められます。
 STR_TUTORIAL_LESSON_NUMBER_FMT,Lesson {N},レッスン {N}
 STR_TUTORIAL_COMING_SOON,Coming soon,近日公開
@@ -450,6 +473,7 @@ STR_GB_CLOSE,Close,閉じる
 STR_GB_GAME_OVER,Game Over!,ゲームオーバー!
 STR_GB_REMATCH,Rematch,再戦
 STR_GB_WAITING,Waiting...,待機中...
+STR_GB_SAVING_REPLAY,Saving replay...,リプレイを保存中...
 STR_GB_ARRANGE_CARDS,Arrange cards:,カードを並び替え:
 STR_GB_KEEP_ON_DECK,Keep on Deck (top -> bottom),デッキに戻す (上→下)
 STR_GB_SEND_TO_DISCARD,Send to Discard,捨て札に送る
@@ -495,6 +519,11 @@ STR_GB_STRATEGY_HEADER_UNDER_FMT,"Strategy {N} ({C} Cards, {U} Under)",戦略 {N
 STR_GB_TITLE_COUNT_FMT,{TITLE} ({C} Cards),{TITLE} ({C}枚)
 STR_GB_WINS_FMT,{NAME} Wins!,{NAME} の勝利!
 STR_GB_MATCH_ABANDONED,Match abandoned,対戦中止
+STR_GB_END_COUNTER_POINTS_HEADER,Counter points:,撃退ポイント：
+STR_GB_END_COUNTER_POINTS_ENTRY_FMT,{NAME}: {N},{NAME}：{N}
+STR_GB_COUNTER_POINTS_TITLE,Counter points,撃退ポイント
+STR_GB_COUNTER_POINTS_FMT,{N} / {GOAL},{N} / {GOAL}
+STR_GB_COUNTER_OPPONENT_TAG,VS,VS
 STR_GB_SELECT_DISCARD_FMT,Select {N} cards to discard:,捨てるカードを {N} 枚選択:
 STR_GB_SELECT_MORE_DISCARD_FMT,Select {N} more cards to discard:,あと {N} 枚捨てるカードを選択:
 STR_GB_PRESS_CONFIRM_DISCARD,Press Confirm to discard selected cards,決定を押して選択したカードを捨てる
@@ -508,6 +537,7 @@ STR_GB_CONNECTION_LOST_RETRYING,"Connection lost.
 Retrying...","接続が失われました。
 再試行中..."
 STR_GB_OPPONENT_DISCONNECTED,Opponent disconnected.,対戦相手が切断されました。
+STR_GB_OPPONENT_RETURNED_TO_MENU,Opponent returned to menu.,対戦相手がメインメニューに戻りました。
 STR_GB_YOU_WIN_OPP_DISC,"You Win!
 Opponent disconnected","あなたの勝利!
 対戦相手が切断されました"
@@ -554,6 +584,7 @@ STR_EXTRAS_DELETE_ALL_RECENT,Delete All Recent,最近のものをすべて削除
 STR_EXTRAS_LIST_COUNT_FMT,"%d shown / %d total (%d favorited)","表示 %d 件 / 合計 %d 件 (お気に入り %d 件)"
 STR_EXTRAS_SAVE_LINE_FMT,"%s  |  %s vs %s  |  Turn %d  |  %s","%s  |  %s vs %s  |  ターン %d  |  %s"
 STR_EXTRAS_REPLAY_LINE_FMT,"%s  |  %s vs %s  |  %d turns  |  Winner: %s","%s  |  %s vs %s  |  %d ターン  |  勝者: %s"
+STR_EXTRAS_REPLAY_LINE_ABANDONED_FMT,"%s  |  %s vs %s  |  %d turns  |  Abandoned","%s  |  %s vs %s  |  %d ターン  |  対戦中止"
 STR_EXTRAS_LABEL,Label,ラベル
 STR_EXTRAS_SET_LABEL,Set Label,ラベルを設定
 STR_EXTRAS_LABEL_PLACEHOLDER,Enter label...,ラベルを入力...
@@ -640,6 +671,9 @@ STR_DB_FORMAT_INFO_CHOICE_RESTRICTED,Choice-Restricted Cards,選択制限カー�
 STR_DB_FORMAT_INFO_RESTRICTED_RULE,Limit of 1 copy per deck.,1デッキにつき1枚まで。
 STR_DB_FORMAT_INFO_RESTRICTED_0,Restricted Cards (0 copies),制限カード (0枚)
 STR_DB_FORMAT_INFO_RESTRICTED_0_RULE,Not allowed in this format (0 copies per deck).,このフォーマットでは使用不可 (1デッキにつき0枚)。
+STR_DB_LIMIT_BANNED_FMT,%s can't be added: 0 copies allowed in this format.,%s は追加できません: このフォーマットでは0枚までです。
+STR_DB_LIMIT_CHOICE_FMT,%s can't be added: choice restricted with %s.,%s は追加できません: %s と選択制限の組のため、同じデッキに入れられません。
+STR_DB_LIMIT_REACHED_FMT,%s: limit of %d reached.,%s: 上限の%d枚に達しています。
 STR_DB_FORMAT_INFO_CHOICE_RULE,Paired cards cannot be used in the same deck.,ペアのカードは同じデッキで使用できません。
 STR_DS_SELECT_DECK,SELECT DECK,デッキを選択
 STR_DS_SELECT_YOUR_DECK,SELECT YOUR DECK,あなたのデッキを選択
@@ -659,8 +693,6 @@ STR_RV_PLAY,Play,再生
 STR_RV_PLAY_FROM_HERE,Play From Here,ここから再生
 STR_RV_SPEED,Speed:,速度:
 STR_RV_PAUSE,Pause,一時停止
-STR_RV_CLOSE,Close,閉じる
-STR_RV_STACKED,Stacked,重ねる
 STR_RV_HINT_ADJUST,Adjust,調整
 STR_RV_HINT_STEP,Step,ステップ
 STR_RV_HINT_TURN,Turn,ターン
@@ -672,10 +704,14 @@ STR_RV_PHASE_COUNTER,Counter,撃退
 STR_RV_PHASE_END,End,エンド
 STR_RV_TURN_LABEL_FMT,Step %d/%d — Turn %d — %s — %s,ステップ %d/%d — ターン %d — %s — %s
 STR_RV_GAME_OVER_FMT,"  [GAME OVER — %s wins]","  [ゲーム終了 — %s の勝利]"
+STR_RV_WATCH_FROM,Watch from:,視点:
+STR_RV_SEAT_BUTTON_FMT,Seat {SEAT} · {NAME},{SEAT}番席・{NAME}
+STR_RV_SEAT_HAND_TITLE_FMT,"Seat {SEAT} · {NAME} Hand ({N})","{SEAT}番席・{NAME} の手札 ({N})"
 STR_RV_VERSION_MISMATCH_FMT,"Warning: replay recorded on v%s (current v%s) — may not work as expected","警告: このリプレイは v%s で記録されました (現バージョン v%s) — 正しく再生されない可能性があります"
 STR_RV_HAND_TITLE_FMT,"%s Hand (%d)","%s の手札 (%d)"
 STR_RV_GALLERY_TITLE_FMT,"%s (%d)","%s (%d)"
 STR_RV_ZONE_STACK_TITLE_FMT,"%s Zone %d Stack","%s のエリア %d スタック"
+STR_RV_STRATEGY_STACK_TITLE_FMT,"%s Strategy %d Stack","%s の戦略 %d スタック"
 STR_RV_DISCARD_TITLE_FMT,%s Discard Pile,%s の捨て札
 STR_RV_MAIN_DECK_TITLE_FMT,%s Main Deck,%s の山札
 STR_RV_MONSTER_DECK_TITLE_FMT,%s Monster Deck,%s の怪獣デッキ
@@ -685,6 +721,8 @@ STR_DB_SAVE,Save,保存
 STR_DB_LOAD,Load,読み込み
 STR_DB_DELETE,Delete,削除
 STR_DB_IMPORT,Import from Clipboard,クリップボードから読み込み
+STR_DB_CLIPBOARD_EMPTY,Clipboard is empty.,クリップボードが空です。
+STR_DB_CLIPBOARD_NO_DECK,Could not parse decklist from clipboard.,クリップボードからデッキリストを読み込めませんでした。
 STR_DB_IMPORT_DECKLOG,Import from Decklog,Decklogから読み込み
 STR_DB_EXPORT,Export to Clipboard,クリップボードに書き出し
 STR_DB_COPIED,Copied!,コピーしました!
@@ -727,15 +765,15 @@ STR_DB_TAB_MAIN,Main,メイン
 STR_DB_CARD_POOL,CARD POOL,カードプール
 "STR_DB_SEARCH_PLACEHOLDER","Search... e.g. godzilla, cp>1000, r=3","検索... 例: ゴジラ, cp>1000, r=3"
 STR_DB_FILTER_ALL,All,全て
-STR_DB_INVASION_STEP1,Step 1,進行：1
-STR_DB_INVASION_STEP2,Step 2,進行：2
+STR_DB_INVASION_STEP1,Step 1,<足1>
+STR_DB_INVASION_STEP2,Step 2,<足2>
 STR_DB_SORT_ID,Sort: ID,並び替え: ID
 STR_DB_SORT_NAME,Sort: Name,並び替え: 名前
-STR_DB_SORT_RANK,Sort: Rank,並び替え: ランク
+STR_DB_SORT_RANK,Sort: Rank,並び替え: 等級
 STR_DB_SORT_TYPE,Sort: Type,並び替え: タイプ
 STR_DB_POOL_COUNT_FMT,({N} cards),({N}枚)
 STR_DB_TO_MAIN,→Main,→メイン
-STR_DB_OVERLORD_TOOLTIP,"Overlord: no monster card can be played on top of this card, so you can never rank up from it. If it is countered, you lose.","【オーバーロード】：このカードの上に怪獣カードを出現させられないため、このカードから等級を上げられません。カウンターされると敗北します。"
+STR_DB_OVERLORD_TOOLTIP,"Overlord: no monster card can be played on top of this card, so you can never rank up from it. If it is countered, you lose.","【オーバーロード】：このカードの上に怪獣カードを出現させられないため、このカードから等級を上げられません。撃退されると敗北します。"
 STR_DB_TO_MONSTER,→Mon,→怪獣
 STR_DB_HINT_ADD,Add,追加
 STR_DB_HINT_REMOVE,Remove,削除
@@ -761,31 +799,32 @@ STR_DB_MAIN_DECK,Main Deck:,メインデッキ:
 STR_DB_STEP2_CARDS,Step-2 Cards:,足2カード:
 STR_DB_ERRORS,Errors,エラー
 STR_DB_WARNINGS,Warnings,警告
-STR_DB_MAXCP,Max Counter Power,最大カウンターパワー
-STR_DB_MAXCP_TITLE,Maximum Counter Power,最大カウンターパワー
+STR_DB_MAXCP,Max Counter Power,最大撃退力
+STR_DB_MAXCP_TITLE,Maximum Counter Power,最大撃退力
 STR_DB_MAXCP_CALC,Calculating…,計算中…
-STR_DB_MAXCP_EMPTY,Add cards to the main deck to preview counter power.,メインデッキにカードを追加するとカウンターパワーを確認できます。
+STR_DB_MAXCP_EMPTY,Add cards to the main deck to preview counter power.,メインデッキにカードを追加すると撃退力を確認できます。
 STR_DB_MAXCP_ZONE_FMT,Zone {N},エリア {N}
-STR_DB_MAXCP_ASSUMPTIONS,"Assumes {RAGE} Rage, best-case setup, empty opponent board","{RAGE} 激昂、最良の展開、相手の場が空の想定"
+STR_DB_MAXCP_ASSUMPTIONS,"Assumes {RAGE} Rage, best-case setup, empty opponent board","怒り {RAGE}、最良の展開、相手の場が空の想定"
 STR_DB_MAXCP_PARAM_ZONE,Monster zone:,怪獣エリア:
 STR_DB_MAXCP_PARAM_OPP,Opp. monster zone:,相手怪獣エリア:
-STR_DB_MAXCP_PARAM_RAGE,Rage:,激昂:
+STR_DB_MAXCP_PARAM_RAGE,Rage:,怒り:
 STR_DB_MAXCP_ANY,Any,任意
 STR_DB_MAXCP_AUTO,Auto,自動
-STR_DB_MAXCP_PIN_RAGE,Rage pinned to {RAGE},激昂を {RAGE} に固定
+STR_DB_MAXCP_PIN_RAGE,Rage pinned to {RAGE},怒りを {RAGE} に固定
 STR_DB_MAXCP_PIN_ZONE,Monster in zone {N},怪獣はエリア {N}
 STR_DB_MAXCP_PIN_OPP,Opponent monster in zone {N},相手怪獣はエリア {N}
 STR_DB_MAXCP_BEST_OPP,Best vs. opponent monster in zone {N},相手怪獣がエリア {N} の場合が最大
 STR_DB_MAXCP_UNDER,1 under,下に1枚
 STR_DB_MAXCP_PARAM_STRATS,Strategy zones:,戦略エリア:
 STR_DB_MAXCP_THIRD_ZONE,Assumes 3rd strategy zone,戦略エリア3枠の想定
-STR_DB_MAXCP_PARAM_RANK,Monster rank:,怪獣ランク:
-STR_DB_MAXCP_PARAM_OPP_RANK,Opp. monster rank:,相手怪獣ランク:
-STR_DB_MAXCP_PIN_RANK,Monster rank {R},怪獣ランク {R}
-STR_DB_MAXCP_PIN_OPP_RANK,Opponent monster rank {R},相手怪獣ランク {R}
+STR_DB_MAXCP_PARAM_RANK,Monster rank:,怪獣等級:
+STR_DB_MAXCP_PARAM_OPP_RANK,Opp. monster rank:,相手怪獣等級:
+STR_DB_MAXCP_PIN_RANK,Monster rank {R},怪獣等級 {R}
+STR_DB_MAXCP_PIN_OPP_RANK,Opponent monster rank {R},相手怪獣等級 {R}
 STR_DB_MAXCP_TOTAL_BONUS,{N} to total,合計に{N}
-STR_DB_MAXCP_BEST_OPP_RANK,Best vs. opponent monster rank {R},相手怪獣がランク {R} の場合が最大
+STR_DB_MAXCP_BEST_OPP_RANK,Best vs. opponent monster rank {R},相手怪獣の等級が {R} の場合が最大
 STR_VALIDATE_UNKNOWN_CARD_FMT,Unknown card: %s,不明なカード: %s
+STR_VALIDATE_BAD_QUANTITY_FMT,Card %s has an invalid count (%d),カード %s の枚数が正しくありません (%d)
 STR_VALIDATE_NOT_MONSTER_FMT,%s is not a monster card,%s は怪獣カードではありません
 STR_VALIDATE_TOKEN_IN_DECK_FMT,%s has Token trait (not allowed in decks),%s はトークン特徴を持っています (デッキに入れられません)
 STR_VALIDATE_RAGE_IN_DECK_FMT,%s is a Rage marker (not allowed in decks),%s は怒りマーカーです (デッキに入れられません)
@@ -795,7 +834,7 @@ STR_VALIDATE_MISSING_RANK_FMT,Monster deck missing rank %d,怪獣デッキに等
 STR_VALIDATE_COLOR_MISMATCH_FMT,"%s [%s] color doesn't match monster deck","%s [%s] の色が怪獣デッキと合いません"
 STR_VALIDATE_MAIN_COUNT_FMT,Main deck must have exactly 50 cards (has %d),メインデッキはちょうど50枚必要です (現在 %d 枚)
 STR_VALIDATE_STEP2_LIMIT_FMT,Main deck has %d Step-2 cards (max 10),メインデッキの足2カードが %d 枚あります (最大10枚)
-STR_VALIDATE_COPY_LIMIT_FMT,Card %s has %d copies (max 4),カード %s が %d 枚あります (最大4枚)
+STR_VALIDATE_COPY_LIMIT_FMT,Card %s has %d copies (max %d),カード %s が %d 枚あります (最大%d枚)
 STR_VALIDATE_MISSING_TRAIT_FMT,"%s [%s] missing required trait (%s)","%s [%s] に必要な特徴がありません (%s)"
 STR_VALIDATE_BELOW_MIN_RANK_FMT,"%s [%s] rank %d is below minimum %d","%s [%s] の等級 %d は最低 %d 未満です"
 STR_VALIDATE_STRATEGY_COUNT_FMT,Deck needs at least %d strategy cards (has %d),デッキには戦略カードが最低 %d 枚必要です (現在 %d 枚)
@@ -803,7 +842,6 @@ STR_VALIDATE_OVERLORD_IN_MAIN_FMT,"%s (%s) is an Overlord: it can only be includ
 STR_VALIDATE_NO_SHARED_TRAITS_FMT,"%s (rank %d) shares no traits with %s (rank %d)","%s (等級 %d) と %s (等級 %d) は共通の特徴がありません"
 STR_VALIDATE_MULTIPLE_OVERLORDS_FMT,"%d Overlord monster cards: no monster card can be played on top of an Overlord, so only one of them can ever be played","【オーバーロード】の怪獣カードが %d 枚あります：その上には怪獣カードを出現させられないため、出現できるのは1枚だけです"
 STR_VALIDATE_OVERLORD_BELOW_RANK_4_FMT,"%s (rank %d) is an Overlord: no monster card ranked above it can ever be played","%s (等級 %d) は【オーバーロード】です：それより上の等級の怪獣カードは出現させられません"
-STR_VALIDATE_RANK_FALLBACK_FMT,Rank %d,等級 %d
 STR_VALIDATE_OR_SEPARATOR," or ",または
 STR_VALIDATE_RESTRICTED_FMT,"%s is restricted (max %d copies, has %d)","%s は制限カードです (最大%d枚、現在 %d 枚)"
 STR_VALIDATE_CHOICE_RESTRICTED_FMT,%s and %s are choice restricted (only one allowed),%s と %s は選択制限カードです (どちらか1枚のみ)
@@ -921,8 +959,14 @@ STR_LOG_CARD_CRUSHED_FMT,{DESTROY_ICON} {CARD} in {ZONE} was crushed,{DESTROY_IC
 STR_LOG_COUNTER_SUCCESS_FMT,Counter SUCCESS! [b]{PLAYER}[/b] CP {CP} >= Threat {THREAT},撃退成功! [b]{PLAYER}[/b] 撃退力 {CP} >= 脅威度 {THREAT}
 STR_LOG_COUNTER_FAIL_FMT,Counter failed. [b]{PLAYER}[/b] CP {CP} < Threat {THREAT},撃退失敗。 [b]{PLAYER}[/b] 撃退力 {CP} < 脅威度 {THREAT}
 STR_LOG_COUNTER_IMMUNE_FMT,Counter IMMUNE! [b]{PLAYER}[/b] CP {CP} <= Threshold {THRESHOLD} — no rank up,撃退無効! [b]{PLAYER}[/b] 撃退力 {CP} <= 閾値 {THRESHOLD} — 等級アップなし
+STR_LOG_COUNTER_SUCCESS_VS_FMT,Counter SUCCESS! [b]{PLAYER}[/b] vs [b]{OPPONENT}[/b]: CP {CP} >= Threat {THREAT},撃退成功! [b]{PLAYER}[/b] 対 [b]{OPPONENT}[/b]: 撃退力 {CP} >= 脅威度 {THREAT}
+STR_LOG_COUNTER_FAIL_VS_FMT,Counter failed. [b]{PLAYER}[/b] vs [b]{OPPONENT}[/b]: CP {CP} < Threat {THREAT},撃退失敗。 [b]{PLAYER}[/b] 対 [b]{OPPONENT}[/b]: 撃退力 {CP} < 脅威度 {THREAT}
+STR_LOG_COUNTER_IMMUNE_VS_FMT,Counter IMMUNE! [b]{PLAYER}[/b] vs [b]{OPPONENT}[/b]: CP {CP} <= Threshold {THRESHOLD} — no rank up,撃退無効! [b]{PLAYER}[/b] 対 [b]{OPPONENT}[/b]: 撃退力 {CP} <= 閾値 {THRESHOLD} — 等級アップなし
+STR_LOG_COUNTER_OPPONENT_CHOSEN_FMT,[b]{PLAYER}[/b] chose [b]{OPPONENT}[/b] as the counter opponent,[b]{PLAYER}[/b] は [b]{OPPONENT}[/b] を撃退フェイズの対戦相手に選んだ。
+STR_LOG_COUNTER_POINTS_SCORED_FMT,Counter points — [b]{PLAYER}[/b]: {T} (+{N}),[b]{PLAYER}[/b] の撃退ポイント: {T} (+{N})
 STR_LOG_COUNTER_PREVENTED_FMT,Counter PREVENTED — [b]{PLAYER}[/b] cannot be countered,撃退不可 — [b]{PLAYER}[/b] は撃退できない
 STR_LOG_COUNTER_PREVENTED_BY_FMT,Counter PREVENTED by {CARD} — [b]{PLAYER}[/b] cannot be countered,撃退不可 — {CARD}により[b]{PLAYER}[/b] は撃退できない
+STR_LOG_COUNTER_PREVENTED_VS_SUFFIX_FMT, (counter by [b]{OPPONENT}[/b]),（[b]{OPPONENT}[/b] の撃退）
 STR_LOG_THREAT_BREAKDOWN_FMT, ({BASE} base + {RAGE} rage + {EFFECTS} effects),（基本 {BASE} + 怒り {RAGE} + 効果 {EFFECTS}）
 STR_LOG_REASON_COUNTER_VICTORY,Victory through countering!,撃退による勝利!
 STR_LOG_REASON_COUNTER_POINT_VICTORY,Counter-point victory!,撃退勝利!
@@ -934,6 +978,7 @@ STR_LOG_REASON_CONCEDED_FMT,{PLAYER} conceded,{PLAYER} が降参
 STR_LOG_COIN_FLIP_WON_FMT,{PLAYER} won the coin flip!,{PLAYER} がコイントスに勝ちました!
 STR_LOG_CHOSE_TO_GO_FIRST_FMT,{PLAYER} chose to go first.,{PLAYER} が先攻を選びました。
 STR_LOG_CHOSE_TO_GO_SECOND_FMT,{PLAYER} chose to go second.,{PLAYER} が後攻を選びました。
+STR_LOG_FIRST_PLAYER_DRAWN_FMT,Drawn to go first: {PLAYER},{PLAYER} が抽選で先攻に決まりました。
 STR_LOG_SEED_FMT,Seed: {N},シード: {N}
 STR_LOG_OPPONENT_WANTS_REMATCH,Opponent wants a rematch!,対戦相手が再戦を希望しています!
 STR_LOG_OPPONENT_WANTS_REMATCH_NEW_DECK,Opponent wants a rematch (new deck)!,対戦相手が再戦を希望しています (新しいデッキ)!
@@ -998,10 +1043,14 @@ STR_EFF_PLACE_DISCARD_FMT,Play %s from discard to a zone (or skip):,%sを捨て�
 STR_EFF_TOKEN_ZONE_FMT,Choose a zone for a token (%d remaining):,トークンを置くエリアを選ぶ (残り%d):
 STR_EFF_PLAY_ZONES_FMT,Play %s — choose a zone:,%sを置く — エリアを選ぶ:
 STR_EFF_PLAY_STACK_PICK,Choose the next stack to play,次に出現させるカードを選ぶ
+STR_EFF_WITH_ZONES_FMT,%s %s,%s %s
 STR_EFF_AVAILABLE_ZONES_FMT,(available: %s),（空き: %s）
 STR_EFF_SEARCH_EVOLVE_FMT,Search for a rank %d or lower battle card to evolve into:,進化先の等級%d以下の交戦カードを探す:
 STR_EFF_SEARCH_DECK_OR_SKIP,Search your deck for a card to add to your hand (or skip):,山札からカードを探して手札に加える (またはスキップ):
 STR_EFF_CHOOSE_EVOLVE_ZONE,Choose which zone to evolve next:,次に進化させるエリアを選ぶ:
+STR_EFF_EVOLVE_BLOCKED_FMT,"Zone %d can't be played into: nothing will evolve.
+Skip searches and shuffles; Don't evolve leaves the deck as is.","エリア%dには出現させられないため、進化は行われません。
+スキップは山札を探してシャッフルし、「進化させない」は山札をそのままにします。"
 STR_EFF_ZONE_OPTION_FMT,"Zone %d: %s","エリア %d: %s"
 STR_EFF_EVOLVE_BATTLE,Choose a battle card with Evolution to evolve:,<進化>を持つ交戦カードを進化させる:
 STR_EFF_DECK_ARRANGE_TOP,"Put cards on top of deck in order, or send to discard:",順序を決めて山札の上に置くか、捨て札へ:
@@ -1151,29 +1200,29 @@ STR_EFF_EBP04_043_CONFIRM,Place an Invade 2 strategy card under this card?,<足2
 STR_EFF_EBP04_086_PROMPT,Play a Valkyrie from your discard pile:,捨て札から「ヴァルキリー」を出す:
 STR_EFF_EBP04_087_PROMPT,Choose a battle card to destroy (one per remaining color; skip when done):,<破壊>する交戦カードを選ぶ (残りの色ごとに1枚; 終わるならスキップ):
 STR_EFF_EBP04_088_PROMPT,Return up to 2 non-green battle cards from your discard pile to your hand:,捨て札から緑以外の交戦カードを最大2枚手札に戻す:
-STR_EFF_EBP05_001_CONFIRM,Decrease this card's Rage by 1 to advance your opponent's monster card by 1 zone?,このカードの<怒り>を1減らして、相手の怪獣カードを1ゾーン前進させますか？
-STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《MINUS ZERO》を持つカード1枚を手札に加える:
+STR_EFF_EBP05_001_CONFIRM,Decrease this card's Rage by 1 to advance your opponent's monster card by 1 zone?,このカードの<怒り>を1減らして、相手の怪獣カードを1エリア前進させますか？
+STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《-0.0》を持つカード1枚を手札に加える:
 STR_EFF_EBP05_002_COPY_VARIANT,step into zone 6,エリア6への進攻
-STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるゾーンの数と同じ枚数、山札の上からカードを公開しますか？
+STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるエリアの数字と同じ枚数、山札の上からカードを公開しますか？
 STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<足2>を持つカード1枚を手札に加える:
 STR_EFF_EBP05_008_PROMPT,Play 1 Evolution battle card with Baby Godzilla or Little Godzilla from your discard pile:,捨て札から【進化】と《ベビーゴジラ》か《リトルゴジラ》を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_011_PROMPT,Choose up to 1 'Godzilla vs. Destoroyah' strategy card from your discard pile to play:,捨て札から「ゴジラVSデストロイア」の戦略カードを最大1枚選んで出現させる:
 STR_EFF_EBP05_014_PROMPT,Send 1 card with King Ghidorah from your deck to your discard pile:,山札から《キングギドラ》を持つカード1枚を捨て札に置く:
-STR_EFF_EBP05_016_PROMPT,Play 1 battle card with Revenge from your discard pile:,捨て札から【報復】を持つ交戦カード1枚を出現させる:
+STR_EFF_EBP05_016_PROMPT,Play 1 battle card with Revenge from your discard pile:,捨て札から【逆襲】を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_019_DESTROY,Destroy 3 of your opponent's battle cards:,相手の交戦カード3枚を<破壊>する:
-STR_EFF_EBP05_019_PLACE,Place 3 MINUS ZERO cards from your discard pile underneath this card (or skip):,捨て札から《MINUS ZERO》を持つカード3枚をこのカードの下に置く (またはスキップ):
+STR_EFF_EBP05_019_PLACE,Place 3 MINUS ZERO cards from your discard pile underneath this card (or skip):,捨て札から《-0.0》を持つカード3枚をこのカードの下に置く (またはスキップ):
 STR_EFF_EBP05_019_PLAY,Play up to 3 King Ghidorah battle cards from your discard pile:,捨て札から《キングギドラ》を持つ交戦カードを最大3枚出現させる:
 STR_EFF_EBP05_019_PLAY_PICK,Choose the next King Ghidorah battle card to play:,次に出現させる《キングギドラ》を持つ交戦カードを選ぶ:
 STR_EFF_EBP05_021_PROMPT,Place 1 King Ghidorah monster card from your discard pile underneath this card (or skip):,捨て札から《キングギドラ》を持つ怪獣カード1枚をこのカードの下に置く (またはスキップ):
 STR_EFF_EBP05_024_PROMPT,Look at the top 3 cards: keep any on top in any order and send the rest to your discard pile:,山札の上から3枚を見る: 好きな枚数を好きな順番で山札の上に置き、残りを捨て札に置く:
 STR_EFF_EBP05_025_CONFIRM,Send the top card of your deck to your discard pile?,山札の一番上のカードを捨て札に置きますか？
 STR_EFF_EBP05_034_SEARCH,Search your deck for up to 1 card identical to this card (or skip):,山札からこのカードと同じカードを最大1枚探す (またはスキップ):
-STR_EFF_EBP05_034_ZONE,Choose a zone 1–5 to play it in:,出現させるゾーン1〜5を選ぶ:
+STR_EFF_EBP05_034_ZONE,Choose a zone 1–5 to play it in:,出現させるエリア1〜5を選ぶ:
 STR_EFF_EBP05_035_CONFIRM,Send all cards underneath this card to your discard pile to decrease your opponent's Rage by 3?,このカードの下にあるカードをすべて捨て札に置き、相手の<怒り>を3減らしますか？
-STR_EFF_EBP05_035_PLACE,Place 1 「Operation Freezing Maser!」 from your hand underneath this card (or skip):,手札から「Operation Freezing Maser!」1枚をこのカードの下に置く (またはスキップ):
+STR_EFF_EBP05_035_PLACE,Place 1 「Operation Freezing Maser!」 from your hand underneath this card (or skip):,手札から「冷凍メーサー作戦！」1枚をこのカードの下に置く (またはスキップ):
 STR_EFF_EBP05_042_PROMPT,Return 1 other battle card with 23rd century from your discard pile to your hand:,捨て札からこのカード以外の《23世紀》を持つ交戦カード1枚を手札に戻す:
-STR_EFF_EBP05_043_DISCARD,Discard 1 card from your hand to return a green MINUS ZERO card (or skip):,手札を1枚捨てて、緑の《MINUS ZERO》を持つカードを手札に戻す (またはスキップ):
-STR_EFF_EBP05_043_PROMPT,Return 1 other green card with MINUS ZERO from your discard pile to your hand:,捨て札からこのカード以外の《MINUS ZERO》を持つ緑のカード1枚を手札に戻す:
+STR_EFF_EBP05_043_DISCARD,Discard 1 card from your hand to return a green MINUS ZERO card (or skip):,手札を1枚捨てて、緑の《-0.0》を持つカードを手札に戻す (またはスキップ):
+STR_EFF_EBP05_043_PROMPT,Return 1 other green card with MINUS ZERO from your discard pile to your hand:,捨て札からこのカード以外の《-0.0》を持つ緑のカード1枚を手札に戻す:
 STR_EFF_EBP05_053_REVEAL,Revealed from your monster deck,怪獣デッキから公開
 STR_EFF_EBP05_056_PROMPT,Choose 1 battle card with Rodan in your zones:,自分のエリアにある《ラドン》を持つ交戦カード1枚を選ぶ:
 STR_EFF_EBP05_057_CHOICE,Choose 1:,1つを選ぶ:
@@ -1205,13 +1254,15 @@ STR_EFF_ESD04_001_PROMPT,Reveal a battle card and put it on the bottom of your d
 STR_EFF_ESD04_002_PROMPT,Choose a rank 6 or lower battle card with Evolution to evolve:,<進化>を持つ等級6以下の交戦カードを進化させる:
 STR_EFF_ESD04_003_ENTER_PROMPT,Return a Godzilla vs. Destoroyah card to your hand:,「ゴジラvsデストロイア」を1枚手札に戻す:
 STR_EFF_ESD04_003_INVADE_PROMPT,Place a Destoroyah battle card from your discard pile on the bottom of your deck:,<デストロイア>を持つ交戦カードを1枚捨て札からデッキの下に置く:
-STR_EFF_ESD04_004_PROMPT,Discard a strategy card to reduce opponent's rage by 1 (or skip):,作戦カードを捨てて相手の<怒り>を1減らす (またはスキップ):
+STR_EFF_ESD04_004_PROMPT,Discard a strategy card to reduce opponent's rage by 1 (or skip):,戦略カードを捨てて相手の<怒り>を1減らす (またはスキップ):
 STR_EFF_ESD05_005_DESTROY_PROMPT,Choose your battle cards to destroy (lowest rank first):,<破壊>する自分の交戦カードを選ぶ (等級の低い順):
 STR_EFF_ESD05_005_PLAY_PROMPT,Play 1 of the highest rank battle cards from your discard pile:,捨て札から等級が最も高い交戦カードを1枚出す:
 STR_EFF_EBP04_089_MILESTONE_15,Inherited Life: 15 rage cards — destroying all opponent battle cards!,「受け継がれる命」: <怒り>カード15枚 — 相手の交戦カードをすべて<破壊>!
 STR_EFF_EBP04_089_MILESTONE_22,Inherited Life: 22 rage cards — opponent discards entire hand!,「受け継がれる命」: <怒り>カード22枚 — 相手は手札をすべて捨てる!
 STR_EFF_EBP04_089_MILESTONE_30,Inherited Life: 30 rage cards — you win the game!,「受け継がれる命」: <怒り>カード30枚 — あなたの勝利!
 STR_AH_CHOOSE_RANKUP_FMT,Choose a Rank %d monster to rank up to.,等級%dの怪獣を選んで等級アップ。
+STR_STEP_DRAW_FMT,Draw %d card(s),%d枚ドロー
+STR_STEP_NEXT_TURN,Next Turn,次のターン
 STR_AH_CHOOSE_COUNTER_OPPONENT,Choose your counter opponent from the most advanced opponents.,最も進んでいる対戦相手から撃退フェイズの相手を1人選ぶ。
 STR_AH_END_PHASE_DRAW_BLOCKED,End phase draw blocked by opponent's effect.,相手の効果でエンドフェイズのドローが妨げられました。
 STR_AH_INVADE1_BLOCKED,Invasion blocked: opponent prevents using Invade 1 cards as cost.,進攻不可: 相手が<足1>カードのコスト使用を阻止しています。
@@ -1248,30 +1299,36 @@ STR_DLV_EXPANDED_TITLE,DECKS,デッキ一覧
 STR_DLV_PICKER_PLACEHOLDER,(Select a deck),(デッキを選択)
 STR_DLV_PICKER_EMPTY,(empty),(空)
 STR_DLV_MOVE_TO_FOLDER,Move to folder…,フォルダへ移動…
+STR_DLV_FROM_SAVE,(from save),(セーブから)
 STR_MENU_BOT_POOL_SEARCH,Search decks…,デッキを検索…
 STR_MENU_BOT_FOLDER_TIP,Folder includes all decks inside (uniform random),フォルダ内の全デッキを含む（均等にランダム選択）
 STR_MENU_BOT_EDIT_POOL,Edit Deck Pool…,デッキプールを編集…
 STR_ONLINE_ROOM_NOT_FOUND,Room not found — check the code and try again.,ルームが見つかりません。コードを確認してもう一度お試しください。
 STR_ONLINE_ROOM_FULL,That room is already full.,そのルームはすでに満員です。
+STR_LOBBY_DECK_REFUSED_FMT,Your deck can't be used here: %s. Pick another deck.,このデッキはここでは使用できません: %s。別のデッキを選択してください。
+STR_LOBBY_OPPONENT_DECK_REFUSED,Your opponent's deck isn't legal for this match. Waiting for them to pick another.,対戦相手のデッキはこの対戦では使用できません。別のデッキの選択を待っています。
+STR_LOBBY_DECK_UNREADABLE,Your deck couldn't be read. Pick another deck.,デッキを読み込めませんでした。別のデッキを選択してください。
 STR_ONLINE_WAITING_OPPONENT_DECK,Waiting for your opponent's deck...,対戦相手のデッキを待っています...
 STR_GB_TURN_CHIP_FMT,Turn {N} · {PHASE},ターン{N}・{PHASE}
 STR_GB_STACK_RESOLVING,Resolving,解決中
 STR_GB_EFFECT_STACK_TITLE,Pending Effects,待機中の効果
 STR_GB_STACK_OPPONENT,Opponent,相手
+STR_GB_PLACE_STRATEGY_FMT,Strategy {N},戦略{N}
+STR_GB_PLACE_ZONE_COVERED_FMT,"Zone {N}, covered",エリア{N}、カードの下
 STR_ZOOM_MOD_HEADER,Active modifiers,適用中の効果
-STR_ZOOM_MOD_SEC_POWER,Power,カウンターパワー
+STR_ZOOM_MOD_SEC_POWER,Power,撃退力
 STR_ZOOM_MOD_SEC_TOTAL,Added to your total,合計撃退力に加算
 STR_ZOOM_MOD_SEC_COST,Cost,コスト
-STR_ZOOM_MOD_SEC_RANK,Rank,ランク
-STR_ZOOM_MOD_SEC_THREAT,Threat,脅威レベル
+STR_ZOOM_MOD_SEC_RANK,Rank,等級
+STR_ZOOM_MOD_SEC_THREAT,Threat,脅威度
 STR_ZOOM_MOD_ZONE_FMT,Zone {N},エリア{N}
 STR_ZOOM_MOD_ZONES_FMT,Zones {LIST},エリア {LIST}
 STR_ZOOM_MOD_SRC_MONSTER,Monster zone,怪獣エリア
 STR_ZOOM_MOD_SRC_STRATEGY,Strategy zone,戦略エリア
 STR_ZOOM_MOD_DOUBLED,doubled,2倍
 STR_ZOOM_MOD_OWN_EFFECT,own effect,自身の効果
-STR_ZOOM_MOD_BASE_POWER,Base power,基本カウンターパワー
-STR_ZOOM_MOD_BASE_THREAT,Base threat level,基本脅威レベル
+STR_ZOOM_MOD_BASE_POWER,Base power,基本撃退力
+STR_ZOOM_MOD_BASE_THREAT,Base threat level,基本脅威度
 STR_GB_EXPORT_LOG,Export Log,ログ出力
 STR_LOG_EXPORTED_FMT,{PLAYER} exported the game log ({FILE}).,{PLAYER}がゲームログを出力しました（{FILE}）。
 STR_LOG_EXPORT_FAILED,Failed to export the game log.,ゲームログの出力に失敗しました。
@@ -1298,8 +1355,6 @@ STR_GLYPH_STYLE_XBOX,Xbox,Xbox
 STR_GLYPH_STYLE_PLAYSTATION,PlayStation,PlayStation
 STR_GLYPH_STYLE_SWITCH,Switch,Switch
 STR_GLYPH_STYLE_GENERIC,Generic,汎用
-STR_PAD_PLAY_CARD_INVASION,Play for Invasion,侵略に使う
-STR_PAD_PLAY_CARD_RAGE,Discard for Rage,レイジに使う
 STR_EXT_OPEN_URL_TITLE,Open Link,リンクを開く
 STR_EXT_OPEN_FOLDER_TITLE,Open Folder,フォルダを開く
 STR_EXT_OPEN_URL_PROMPT_FMT,Leave the game and open %s in your browser?,ゲームを離れてブラウザで %s を開きますか？

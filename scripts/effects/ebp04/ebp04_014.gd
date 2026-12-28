@@ -29,7 +29,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var selected := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool: return CardUtils.is_battle(card),
-		tr("STR_EFF_EBP04_014_PROMPT"),
+		"STR_EFF_EBP04_014_PROMPT",
 		true)
 	if not selected.is_empty():
 		# "cannot be countered by 30,000 or less counter power" — Japanese
@@ -47,4 +47,4 @@ func on_hand_card_discarded(ctx: EffectContext, _discarded_card: Dictionary) -> 
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
 		func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) <= 4,
-		tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 4)
+		PromptText.of("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT", [4]))

@@ -40,7 +40,7 @@ func can_play_as_monster(ctx: EffectContext) -> bool:
 
 func apply_play_cost(ctx: EffectContext, zone_index: int) -> bool:
 	if zone_index != -1:
-		return true # Not a monster alt-cost play
+		return true # No cost on a battle play
 	var rank3_cards: Array[Dictionary] = []
 	for card in ctx.owner.monster_deck:
 		if card.get("rank", 0) == 3:
@@ -49,7 +49,7 @@ func apply_play_cost(ctx: EffectContext, zone_index: int) -> bool:
 		return false
 	var chosen := await ctx.effect_handler.select_cards_from_pool(
 		ctx.owner.player_id, rank3_cards, ctx.owner.monster_deck,
-		tr("STR_EFF_EBP04_012_PROMPT"), 1)
+		"STR_EFF_EBP04_012_PROMPT", 1)
 	if chosen.is_empty():
 		return false
 	ctx.effect_handler.place_cards_under_monster(ctx.owner.player_id, [chosen[0]])

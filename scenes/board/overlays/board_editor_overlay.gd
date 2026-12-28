@@ -1,7 +1,9 @@
 class_name BoardEditorOverlayUI
 extends Control
 
-## F4 debug board editor (debug builds, local SOLO / SOLO_BOT / LESSON games only).
+## F4 board editor, a developer tool (UpdateChecker.offers_developer_tools:
+## runs from the editor, never an exported build), in local SOLO / SOLO_BOT /
+## LESSON games only.
 ## Left side panel: searchable pool of every card template with click-to-place
 ## onto zones / strategy slots / hands / decks / discards / monster stacks of
 ## either player, an inspector for per-card stack surgery (reorder / remove /
@@ -18,6 +20,7 @@ const GAME_BOARD_SCENE := "res://scenes/board/GameBoard.tscn"
 const POOL_RESULT_CAP := 60
 const POOL_COLUMNS := 3
 const SCROLLBAR_RESERVE := 14.0
+const EFFECT_OPEN := "An effect prompt is in flight — resolve it first."
 
 var _editor: BoardEditor
 var _board: GameBoard
@@ -67,8 +70,8 @@ static func strategy_turn_after(stamp: int, delta: int, current_turn: int) -> in
 	return maxi(0, from + delta)
 
 
-static func can_edit(is_debug: bool, is_multiplayer: bool, has_turn_manager: bool) -> bool:
-	return is_debug and not is_multiplayer and has_turn_manager
+static func can_edit(tools_offered: bool, is_multiplayer: bool, has_turn_manager: bool) -> bool:
+	return tools_offered and not is_multiplayer and has_turn_manager
 
 
 ## Placement choices offered when a board target of `kind` is clicked while
@@ -128,6 +131,10 @@ static func arm_slots(slots: Array, on: bool) -> void:
 			slot.in_selection_mode = on
 
 
+func _init() -> void:
+	z_index = BoardZ.PROMPT_OVERLAY
+
+
 func _ready() -> void:
 	visible = false
 	_board = get_parent() as GameBoard
@@ -142,7 +149,7 @@ func _pad_focus_provider() -> Control:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if Engine.is_editor_hint() or not OS.is_debug_build():
+	if Engine.is_editor_hint() or not UpdateChecker.offers_developer_tools():
 		return
 	var key := event as InputEventKey
 	if key and key.pressed and not key.echo and key.keycode == KEY_F4:
@@ -155,7 +162,8 @@ func toggle() -> void:
 		_close()
 		return
 	if _board == null or not can_edit(
-			OS.is_debug_build(), _table.has_remote_seats(), _session.turn_manager != null):
+			UpdateChecker.offers_developer_tools(), _table.has_remote_seats(),
+			_session.turn_manager != null):
 		return
 	if _editor == null:
 		_editor = BoardEditor.new(_session.turn_manager)
@@ -533,7 +541,7 @@ func _begin_placing(template: Dictionary) -> void:
 	_hand_strip.visible = true
 	_highlight_targets(true)
 	_set_status("Placing %s — click a zone / strategy / deck / discard target (ESC cancels)."
-			% template.get("name", template.get("id", "?")))
+			% CardNames.of(str(template.get("id", "?"))))
 
 
 func _stop_placing() -> void:
@@ -599,7 +607,7 @@ func intercept_board_click(kind: String, pid: int, index: int) -> bool:
 	if _placing.is_empty():
 		return false
 	if not _edits_allowed():
-		_set_status("An effect prompt is in flight — resolve it first.")
+		_set_status(EFFECT_OPEN)
 		return true
 	var options := placement_options(_placing.get("card_type", -1), kind)
 	if options.is_empty():
@@ -635,7 +643,7 @@ func _drop_card(op: String, pid: int, index: int) -> void:
 	apply_placement(op, pid, index, card)
 	_placed_count += 1
 	_set_status("Placed %s ×%d — keep clicking targets, ESC to stop."
-			% [_placing.get("name", "?"), _placed_count])
+			% [CardNames.of(str(_placing.get("id", "?"))), _placed_count])
 	_after_edit("place %s" % card.get("id", ""))
 
 
@@ -752,7 +760,7 @@ func _refresh_inspector() -> void:
 func _make_inspector_row(pid: int, container: String, i: int, card: Dictionary, total: int) -> Control:
 	var row := HBoxContainer.new()
 	var name_lbl := Label.new()
-	name_lbl.text = str(card.get("name", card.get("id", "?")))
+	name_lbl.text = CardNames.of(str(card.get("id", "?")))
 	name_lbl.clip_text = true
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.tooltip_text = str(card.get("id", ""))
@@ -894,7 +902,7 @@ func _commit_ok() -> bool:
 	if _editor == null:
 		return false
 	if not _edits_allowed():
-		_set_status("An effect prompt is in flight — resolve it first.")
+		_set_status(EFFECT_OPEN)
 		return false
 	return true
 
@@ -934,19 +942,13 @@ func _do_bot_refresh() -> void:
 # Snapshots
 # ------------------------------------------------------------------
 
+## The match as an editor snapshot; {} with a status line while a save would
+## lose part of it (GameSession.save_data).
 func _serialize_current() -> Dictionary:
-	var mode_str: String = "solo"
-	match NetworkManager.mode:
-		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
-		NetworkManager.Mode.LESSON: mode_str = GameSerializer.MODE_LESSON
-	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _table.has_kind(TableView.SeatKind.BOT) else ""
-	var d_names: Array[String] = [
-		DecklistManager.get_player_deck_name(0),
-		DecklistManager.get_player_deck_name(1),
-	]
-	var data := GameSerializer.serialize_game_state(
-			_session.game_state, _session.first_player_id, mode_str,
-			diff_str, d_names, randi())
+	var data := _session.save_data()
+	if data.is_empty():
+		_set_status(EFFECT_OPEN)
+		return {}
 	data["editor_snapshot"] = true
 	return data
 
@@ -954,7 +956,10 @@ func _serialize_current() -> Dictionary:
 func _on_save_pressed() -> void:
 	if _board == null or _session.turn_manager == null:
 		return
-	var path := GameSerializer.save_game_to_file(_serialize_current())
+	var data := _serialize_current()
+	if data.is_empty():
+		return
+	var path := GameSerializer.save_game_to_file(data)
 	_set_status("Saved snapshot: %s" % path.get_file() if not path.is_empty() else "Save failed.")
 
 
@@ -978,9 +983,11 @@ func _on_save_lesson_pressed() -> void:
 	seed_spin.tooltip_text = "Seeds every shuffle after the load; Restart repeats them"
 	vbox.add_child(_labeled("Game seed", seed_spin))
 	dialog.confirmed.connect(func() -> void:
+		var current := _serialize_current()
+		if current.is_empty():
+			return
 		var data := BoardEditor.lesson_snapshot(
-				BoardEditor.patch_snapshot(_serialize_current(), flow_patch.call()),
-				int(seed_spin.value))
+				BoardEditor.patch_snapshot(current, flow_patch.call()), int(seed_spin.value))
 		var path := GameSerializer.save_game_to_file(data)
 		_set_status("Saved lesson snapshot: %s" % path.get_file() if not path.is_empty() else "Save failed."))
 	_free_when_hidden(dialog)
@@ -999,6 +1006,7 @@ func _on_load_pressed() -> void:
 		var entry: Dictionary = saves[i]
 		var tag: String = "★ " if entry.get("is_favorite", false) else ""
 		menu.add_item("%s%s — turn %s" % [tag, entry.get("timestamp", "?"), entry.get("turn_number", "?")], i)
+		menu.set_item_disabled(i, not AllTogetherSetup.can_open(entry))
 	menu.id_pressed.connect(func(id: int) -> void:
 		_load_snapshot(str(saves[id]["path"])))
 	menu.popup_hide.connect(menu.queue_free)
@@ -1008,7 +1016,7 @@ func _on_load_pressed() -> void:
 
 func _load_snapshot(path: String) -> void:
 	var data := GameSerializer.load_save_file(path)
-	if data.is_empty():
+	if data.is_empty() or not AllTogetherSetup.can_open(data):
 		_set_status("Failed to load %s" % path.get_file())
 		return
 	_play_snapshot(data)
@@ -1020,6 +1028,9 @@ func _load_snapshot(path: String) -> void:
 ## current scene is LessonSelect / LessonScene, not the board.
 func _play_snapshot(data: Dictionary) -> void:
 	NetworkManager.mode = GameSerializer.load_mode(str(data.get("mode", "")), NetworkManager.mode)
+	# An All Together snapshot keeps its table (seats, bot difficulties, format)
+	# for the load and Rematch, as Extras' Load Game does.
+	LocalTableSetup.apply_save(data)
 	GameSerializer.pending_load = data
 	NetworkManager.change_scene(GAME_BOARD_SCENE)
 
@@ -1033,7 +1044,9 @@ func _on_turn_pressed() -> void:
 	dialog.add_child(vbox)
 	var flow_patch: Callable = _add_flow_controls(vbox)
 	dialog.confirmed.connect(func() -> void:
-		_play_snapshot(BoardEditor.patch_snapshot(_serialize_current(), flow_patch.call())))
+		var current := _serialize_current()
+		if not current.is_empty():
+			_play_snapshot(BoardEditor.patch_snapshot(current, flow_patch.call())))
 	_free_when_hidden(dialog)
 	add_child(dialog)
 	dialog.popup_centered(Vector2i(340, 260))

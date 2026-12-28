@@ -194,7 +194,7 @@ func test_gigan_claims_its_zone_in_the_first_assignment_pass() -> void:
 func _answer_during(bot: BotPlayer, card: Dictionary, prompt_key: String) -> int:
 	var out := {"pick": -1}
 	await bot.effect_handler.check_timing.run_effect(1, card,
-		func() -> void: out["pick"] = bot._score_choice_options(YES_NO, tr(prompt_key)))
+		func() -> void: out["pick"] = bot._score_choice_options(YES_NO, prompt_key))
 	return out["pick"]
 
 
@@ -212,7 +212,7 @@ func test_001_declines_to_advance_an_opponent_into_zone_6() -> void:
 
 func test_001_answers_only_its_own_prompt() -> void:
 	# Another yes/no shown while -001 resolves (e.g. a nested replacement
-	# prompt) is left to the keyword scorer (first option here).
+	# prompt) is left to the option scorer (first option here).
 	var bot := _make_bot({"current_monster": Real.instance(GODZILLA_2026), "monster_zone": 5, "rage": 1},
 		{"monster_zone": 5})
 	assert_int(await _answer_during(bot, _me(bot).current_monster, "STR_EFF_BTN_YES")).is_equal(0)
@@ -256,9 +256,9 @@ func test_025_declines_with_no_step_2_card_left_in_the_deck() -> void:
 
 func test_opponents_resolving_card_does_not_answer_for_the_bot() -> void:
 	# The hint speaks for its owner only: the same -001 prompt with the
-	# opponent's card active falls back to the keyword scorer (first option).
+	# opponent's card active falls back to the option scorer (first option).
 	var bot := _make_bot({"monster_zone": 5}, {"current_monster": Real.instance(GODZILLA_2026), "monster_zone": 5})
 	var out := {"pick": -1}
 	await bot.effect_handler.check_timing.run_effect(0, _opp(bot).current_monster,
-		func() -> void: out["pick"] = bot._score_choice_options(YES_NO, tr(PROMPT_001)))
+		func() -> void: out["pick"] = bot._score_choice_options(YES_NO, PROMPT_001))
 	assert_int(out["pick"]).is_equal(0)

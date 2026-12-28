@@ -12,6 +12,12 @@ extends RefCounted
 ## The base is all no-ops; GameSession starts with a LocalMatchCommands and a
 ## client board installs a RemoteMatchCommands in _ready.
 ##
+## Every `resolve_*` answer but the coin flip's names the seat answering
+## first (the ANSWER intent's seat): the engine takes an answer only from
+## the seat it asked (SignalPlayerInput;
+## hunterdurbin/godzilla-sim-issue-tracker#336). A client sends no seat: the
+## host answers for the sender's.
+##
 ## `scripts/tools/check_board_intents.py` fails on an engine or RPC send made
 ## anywhere on the board side but here.
 
@@ -22,7 +28,7 @@ func submit_action(_action: CardEnums.ActionType, _params: Dictionary = {}) -> v
 
 
 ## Answer a draw / next-turn advance confirmation.
-func resolve_confirmation() -> void:
+func resolve_confirmation(_seat: int) -> void:
 	pass
 
 
@@ -32,59 +38,59 @@ func resolve_first_player(_chosen_id: int) -> void:
 	pass
 
 
-func resolve_choice(_index: int) -> void:
+func resolve_choice(_seat: int, _index: int) -> void:
 	pass
 
 
 ## `{}` = skip.
-func resolve_deck_search(_selected: Dictionary) -> void:
+func resolve_deck_search(_seat: int, _selected: Dictionary) -> void:
 	pass
 
 
-func resolve_deck_arrange(_keep: Array[Dictionary], _discard: Array[Dictionary]) -> void:
+func resolve_deck_arrange(_seat: int, _keep: Array[Dictionary], _discard: Array[Dictionary]) -> void:
 	pass
 
 
 ## `[]` = skip.
-func resolve_card_select(_selected: Array[Dictionary]) -> void:
+func resolve_card_select(_seat: int, _selected: Array[Dictionary]) -> void:
 	pass
 
 
 ## Dismiss a public reveal. Only the engine's side waits on it: a client has
 ## nothing to send.
-func resolve_cards_revealed() -> void:
+func resolve_cards_revealed(_seat: int) -> void:
 	pass
 
 
-func resolve_monster_rankup(_index: int) -> void:
+func resolve_monster_rankup(_seat: int, _index: int) -> void:
 	pass
 
 
-func resolve_hand_discard(_player_id: int, _hand_indices: Array[int]) -> void:
-	pass
-
-
-## -1 = skip.
-func resolve_hand_card_selection(_hand_index: int) -> void:
+func resolve_hand_discard(_seat: int, _hand_indices: Array[int]) -> void:
 	pass
 
 
 ## -1 = skip.
-func resolve_zone_target(_zone_index: int) -> void:
+func resolve_hand_card_selection(_seat: int, _hand_index: int) -> void:
+	pass
+
+
+## -1 = skip.
+func resolve_zone_target(_seat: int, _zone_index: int) -> void:
 	pass
 
 
 ## `[]` = decline (up-to mode).
-func resolve_zones_target(_zone_indices: Array[int]) -> void:
+func resolve_zones_target(_seat: int, _zone_indices: Array[int]) -> void:
 	pass
 
 
-func resolve_strategy_target(_strategy_index: int) -> void:
+func resolve_strategy_target(_seat: int, _strategy_index: int) -> void:
 	pass
 
 
 ## The opponent chosen (a player id) for PlayerInput.choose_opponent — All
 ## Together, host / solo only until a client can sit at that table
 ## (hunterdurbin/godzilla-sim-issue-tracker#211 row 5): no RPC carries it.
-func resolve_opponent_choice(_chosen_player_id: int) -> void:
+func resolve_opponent_choice(_seat: int, _chosen_player_id: int) -> void:
 	pass

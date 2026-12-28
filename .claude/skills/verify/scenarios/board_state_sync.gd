@@ -51,7 +51,7 @@ func run(driver: Node) -> void:
 	v.h.perform_evolution(0, 4)  # not awaited: the search prompt waits
 	await v.wait(1.5)
 	v.shot("F1_evolve_search")
-	v.tm.player_input.resolve_deck_search(target)
+	v.tm.player_input.resolve_deck_search(0, target)
 	await v.wait(1.0)
 	v.close_overlays()
 	v.note("F zone5 stack=%d top=%s" % [p0.get_zone_stack(4).size(), CardUtils.base_id(p0.get_zone_top_card(4))])

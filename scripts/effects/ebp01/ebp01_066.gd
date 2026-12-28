@@ -12,13 +12,16 @@ extends CardEffect
 ## Edge cases: None
 ## Rules: None
 ## Interactions: None
-## Implementation notes: Strategy counter immunity via get_counter_immunity_threshold
+## Implementation notes: Strategy counter immunity via get_counter_immunity_threshold.
+##   "by your opponent's effect" (相手の効果でこれを手札から捨てた時) is the
+##   declared caused_by_opponent key.
 
 
 func get_bot_tags() -> Array[String]:
 	return ["boosts_threat", "weakens_opponent"]
 
 
+const ON_DISCARD_FROM_HAND_ABILITIES := [{"caused_by_opponent": true}]
 func on_discard_from_hand(ctx: EffectContext) -> void:
 	ctx.effect_handler.gain_rage(ctx.owner.player_id, 2, ctx.card_data.get("id", ""))
 

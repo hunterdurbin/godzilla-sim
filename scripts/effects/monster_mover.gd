@@ -10,7 +10,14 @@ extends EffectModule
 ##     (11.3) runs through CheckTiming and the "when your monster advances"
 ##     abilities enter standby. Only an advance `from_invasion` (5.13) fires
 ##     <When invading> (12.3) and can move past zone 8 for victory through
-##     invasion (5.13.1.1.2); any other advance stops at zone 8.
+##     invasion (5.13.1.1.2); any other advance stops at zone 8. Rulings:
+##     Q679/Q753 "Q: Does 【When Invading】 also trigger from advancement during
+##     the End Phase or from card effects? A: No, it does not. The monster card
+##     must advance as a result of invading." Q694/Q748 "Q: If a monster card
+##     in zone 8 will advance due to a card's ability, do I achieve a Victory
+##     through Invasion? A: No, you do not. Victory through Invasion will only
+##     occur as a result of manual advancing. In such a situation, the monster
+##     card will remain in zone 8."
 ##   * `retreat_to_zone` — step by step with per-step Crush; no advance
 ##     triggers.
 ##   * `teleport` — straight to a zone without crossing the zones between;
@@ -70,6 +77,18 @@ func advance(player_id: int, steps: int, from_invasion: bool) -> bool:
 	## changes 5.13.1.1) — victory through invasion (5.13.1.1.2), returned
 	## as true — and otherwise stops.
 	## Every step emits GameEvents.monster_advanced.
+	## Q645: <When invading> "activates once for each zone the card actually
+	## moves forward as a result of the invade action" (one entry per step
+	## below). Q656/Q787 "Q: Your opponent has a battle card in their Zone 8,
+	## and this card is in Zone 7. If you invade by discarding a card with an
+	## Invade value of 2, can you destroy your opponent's battle card with the
+	## 【When Invading】 ability right after advancing 1 zone, then advance 1
+	## more zone and achieve a Victory through Invasion? A: No, you may not.
+	## Resolve all advancement from invading first, then resolve the 【When
+	## Invading】 ability. At the time this card advances, the effect has not
+	## resolved yet, so the battle card has not been destroyed, and this card
+	## will remain in Zone 8." (Entries only resolve at the next check
+	## timing, after the whole move.)
 	var victory := _advance_steps(player_id, steps, from_invasion)
 	change_finish.close_fold()
 	return victory
@@ -108,7 +127,8 @@ func _advance_steps(player_id: int, steps: int, from_invasion: bool) -> bool:
 		# replacement saved it (10.2.1.3). Protection does not stop it, Q227:
 		# "Q: If your monster moves due to an opponent’s effect or counter
 		# into a zone with a card that “cannot be destroyed,” is it
-		# destroyed? A: Yes, they will be destroyed." The advance, crush
+		# destroyed? A: Yes, they will be destroyed." (Repeated verbatim as
+		# Q803 for EBP05-040.) The advance, crush
 		# included, comes before <When invading> resolves; Q137: "Q: Which
 		# resolves first: the 【When Invading】 effect, or the monster card’s
 		# advancement from invading? A: Monster card effects that activate

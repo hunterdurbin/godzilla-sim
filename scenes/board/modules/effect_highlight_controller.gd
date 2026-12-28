@@ -10,6 +10,8 @@ extends Node
 var _board: GameBoard
 var _session: GameSession
 var _table: TableView
+## A host mirrors the highlights to the remote seats through it.
+var _sync: MultiplayerSync
 
 # Tracks the Card node that received the most recent effect-card highlight so
 # unhighlight can clear it by reference even if its card_data later mutates
@@ -27,6 +29,7 @@ func _ready() -> void:
 	_board = get_parent() as GameBoard
 	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
+	_sync = BoardModule.find_multiplayer_sync(self)
 	_session.session_started.connect(_bind_session)
 	_session.match_reset.connect(_on_match_reset)
 
@@ -53,19 +56,13 @@ func _on_match_reset() -> void:
 ## them, e.g. ESD03-008's kept zones must be visible to both players.
 func _on_effect_zone_highlighted(pid: int, zone_index: int) -> void:
 	if _table.has_remote_seats():
-		for peer_id in NetworkManager.peer_player_map:
-			if peer_id != multiplayer.get_unique_id():
-				RpcLogger.log_send("effect_zone_highlighted", 8)
-				_board._sync._rpc_effect_zone_highlighted.rpc_id(peer_id, pid, zone_index)
+		_sync.send_to_peers(_sync._rpc_effect_zone_highlighted, [pid, zone_index])
 	apply_zone_highlight(pid, zone_index, true)
 
 
 func _on_effect_zone_unhighlighted(pid: int, zone_index: int) -> void:
 	if _table.has_remote_seats():
-		for peer_id in NetworkManager.peer_player_map:
-			if peer_id != multiplayer.get_unique_id():
-				RpcLogger.log_send("effect_zone_unhighlighted", 8)
-				_board._sync._rpc_effect_zone_unhighlighted.rpc_id(peer_id, pid, zone_index)
+		_sync.send_to_peers(_sync._rpc_effect_zone_unhighlighted, [pid, zone_index])
 	apply_zone_highlight(pid, zone_index, false)
 
 
@@ -82,19 +79,13 @@ func apply_zone_highlight(pid: int, zone_index: int, highlighted: bool) -> void:
 
 func _on_effect_card_highlighted(pid: int, card_id: String) -> void:
 	if _table.has_remote_seats():
-		for peer_id in NetworkManager.peer_player_map:
-			if peer_id != multiplayer.get_unique_id():
-				RpcLogger.log_send("effect_card_highlighted", 4 + card_id.length())
-				_board._sync._rpc_effect_card_highlighted.rpc_id(peer_id, pid, card_id)
+		_sync.send_to_peers(_sync._rpc_effect_card_highlighted, [pid, card_id])
 	apply_card_highlight(pid, card_id, true)
 
 
 func _on_effect_card_unhighlighted(pid: int, card_id: String) -> void:
 	if _table.has_remote_seats():
-		for peer_id in NetworkManager.peer_player_map:
-			if peer_id != multiplayer.get_unique_id():
-				RpcLogger.log_send("effect_card_unhighlighted", 4 + card_id.length())
-				_board._sync._rpc_effect_card_unhighlighted.rpc_id(peer_id, pid, card_id)
+		_sync.send_to_peers(_sync._rpc_effect_card_unhighlighted, [pid, card_id])
 	apply_card_highlight(pid, card_id, false)
 
 

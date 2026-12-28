@@ -18,63 +18,70 @@ extends RefCounted
 ## turn, turn 0, the START phase, nothing playable.
 
 
-## One seat's display values, as PlayerBoard.sync_to_state takes them.
+## One seat's display values, as PlayerBoard.sync_to_display takes them.
 class SeatDisplay extends RefCounted:
 	## The seat's player state (a client's: rebuilt from each broadcast, the
 	## hidden areas of another seat empty).
 	var player: PlayerState
-	## The counter labels: the CP total's and the threat level's modifier.
-	var cp_mod: int = 0
-	var threat_mod: int = 0
-	## Per battle zone (8): the CP modifier on its card.
-	var zone_cp_mods: Array[int] = []
-	## Per strategy slot: the CP modifier on its card.
-	var strategy_cp_mods: Array[int] = []
+	## The seat's Total breakdowns (TotalBreakdown Shares) in the board's
+	## views (ModifierBreakdown.board_cp / board_threat): its counter power
+	## total and its threat level. The labels sum them, the CP / threat
+	## badges and the chips read them. [] = no engine numbers.
+	var cp_shares: Array = []
+	var threat_shares: Array = []
 	## Per zone: the play-rank modifier for a card played there.
 	var zone_rank_mods: Array[int] = []
-	var monster_cp_mod: int = 0
 	## Parallel to the hand: each card's play-cost modifier and its counter
 	## power preview (EffectQueries.get_hand_cp_preview, or a variable base).
 	var hand_rank_mods: Array[int] = []
 	var hand_power_mods: Array[int] = []
-	## PlayerBoard.sync_to_state's badge marks: `zone_cp` (variable printed
-	## bases), `threat`, `zone_no_engage`, `zone_total_cp`; {} with no
-	## effect handler on a host.
-	var badge_marks: Dictionary = {}
+	## The [counter power, threat level] totals a replay recorded
+	## (ReplayData.totals_of), shown by the labels in place of the Shares'
+	## sums: a replay keeps no Shares. [] on a live board.
+	var recorded_totals: Array[int] = []
+
+	## The counter power total the CP label shows.
+	func cp_total() -> int:
+		if recorded_totals.size() == 2:
+			return recorded_totals[0]
+		return MatchView.shown_total(cp_shares, player, false)
+
+	## The threat level the threat label shows.
+	func threat_total() -> int:
+		if recorded_totals.size() == 2:
+			return recorded_totals[1]
+		return MatchView.shown_total(threat_shares, player, true)
 
 	## Every display value but the player, for comparing two records
-	## (the adapter contract test).
+	## (the adapter contract test); recorded_totals is a replay's, never theirs.
 	func values() -> Dictionary:
 		return {
-			"cp_mod": cp_mod, "threat_mod": threat_mod,
-			"zone_cp_mods": zone_cp_mods, "strategy_cp_mods": strategy_cp_mods,
-			"zone_rank_mods": zone_rank_mods, "monster_cp_mod": monster_cp_mod,
+			"cp_shares": cp_shares, "threat_shares": threat_shares,
+			"zone_rank_mods": zone_rank_mods,
 			"hand_rank_mods": hand_rank_mods, "hand_power_mods": hand_power_mods,
-			"badge_marks": badge_marks,
 		}
 
 
 ## `list[seat]`, or `fallback` past its end: a per-seat list shorter than
-## the table (the host's Head-to-head-only counter labels, a snapshot's
-## lists) answers the no-label value for the seats it lacks.
+## the table (a snapshot's lists) answers the no-label value for the seats
+## it lacks.
 static func entry_or(list: Array, seat: int, fallback: Variant) -> Variant:
 	return list[seat] if seat >= 0 and seat < list.size() else fallback
 
 
-## PlayerBoard.sync_to_state's badge marks from one seat's breakdowns (the
-## board's views: ModifierBreakdown.in_cp_view / in_threat_view): the
-## resolved variable printed bases ("counter power / threat level X") for
-## the plain-value badges, the zones whose card does not engage (5.16.1, the
-## greyed CP) and the battle cards' "add … to your total" bonuses
-## (EBP05-022). The host reads the breakdowns from its effect handler, a
-## client from the broadcast (no extra sync fields).
-static func badge_marks(zone_cp: Array, threat: Array, zone_total_cp: Array) -> Dictionary:
-	return {
-		"zone_cp": ModifierBreakdown.variable_zone_bases(zone_cp),
-		"threat": ModifierBreakdown.variable_base(threat, "threat_var_base"),
-		"zone_no_engage": ModifierBreakdown.non_engaging_zones(zone_cp),
-		"zone_total_cp": ModifierBreakdown.zone_amounts(zone_total_cp),
-	}
+## The Shares a board shows for `player`: `shares`, or with no engine
+## numbers ([]) its printed total as Shares (TotalBreakdown.printed_*_shares;
+## an empty board's or a replay's).
+static func shown_shares(shares: Array, seat_player: PlayerState, threat: bool) -> Array:
+	if not shares.is_empty() or seat_player == null:
+		return shares
+	return TotalBreakdown.printed_threat_shares(seat_player) if threat \
+			else TotalBreakdown.printed_cp_shares(seat_player)
+
+
+## The total a board's label shows: the sum of shown_shares.
+static func shown_total(shares: Array, seat_player: PlayerState, threat: bool) -> int:
+	return TotalBreakdown.sum(shown_shares(shares, seat_player, threat))
 
 
 ## True once there is a match to show: a host's TurnManager, a client's
@@ -114,18 +121,36 @@ func phase() -> CardEnums.GamePhase:
 	return CardEnums.GamePhase.START
 
 
-## Every seat's display values, by seat ([] with no match). A host shows no
-## counter labels for seats past 1 (ModifierBreakdown.counter_labels is
-## Head-to-head only, until hunterdurbin/godzilla-sim-issue-tracker#233).
+## The turn seat's counter opponent while its counter phase has chosen one
+## (GameState.counter_opponent_id, AT-5.4.1), else -1. A client's view has
+## none until online All Together
+## (hunterdurbin/godzilla-sim-issue-tracker#236).
+func counter_opponent() -> int:
+	return -1
+
+
+## Whether `_seat` is isolated now (GameState.is_isolated, AT-5.4.2): its
+## cards have no abilities until the turn seat's counter phase ends.
+func is_isolated(_seat: int) -> bool:
+	return false
+
+
+## Every seat's display values, by seat ([] with no match).
 func seat_displays() -> Array[SeatDisplay]:
 	var out: Array[SeatDisplay] = []
 	return out
 
 
-## `seat`'s threat label modifier (the threat HUD, bug reports); 0 when
-## there is none.
-func threat_mod(_seat: int) -> int:
-	return 0
+## `seat`'s threat level Total breakdown in the board's view (Shares;
+## ModifierBreakdown.board_threat); [] with no engine numbers.
+func threat_shares(_seat: int) -> Array:
+	return []
+
+
+## `seat`'s threat level as its board shows it (the threat HUD, bug
+## reports): the sum of threat_shares, or the printed threat level.
+func threat_total(seat: int) -> int:
+	return shown_total(threat_shares(seat), player(seat), true)
 
 
 ## The modifier-source entries of a zoomed card (ModifierBreakdown entry

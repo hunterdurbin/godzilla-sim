@@ -21,7 +21,8 @@ extends EffectModule
 ##     adds it as a fixed "cp_double" term.
 
 ## Card-dict key of the 5.19.1 counter-power increases on a battle card: an
-## Array of {turn, amount, source_id, source_name, owner, src_loc}. Per-copy
+## Array of {turn, amount, source_id, source_name, owner, src_loc (a
+## BoardLocation)}. Per-copy
 ## state lives on the card dict (effect instances are shared across copies);
 ## the turn stamp makes a leftover entry inert after the turn, and LeaveZone
 ## drops it when the card leaves the zones (10.8.2).
@@ -90,7 +91,7 @@ func double_counter_power_for_turn(player_id: int, zone_indices: Array[int], sou
 	# One breakdown pass: each card's increase is its own, so stamping one
 	# zone does not change another zone's value at first application.
 	var modifiers := queries.get_zone_cp_modifiers(player_id)
-	var src_loc := source_location(game_state, source_owner_id, source_card)
+	var src_loc := BoardLocation.of_card(game_state, source_owner_id, source_card)
 	var total: int = 0
 	for zone_idx in zone_indices:
 		var card := player.get_zone_top_card(zone_idx)
@@ -135,17 +136,3 @@ static func end_on_leaving_the_zones(card: Dictionary) -> void:
 func _is_this_turn(entry: Dictionary) -> bool:
 	return int(entry.get("turn", -1)) == game_state.turn_number
 
-
-static func source_location(state: GameState, owner_id: int, card: Dictionary) -> String:
-	## The source card's board location label for ModifierBreakdown ("monster",
-	## "z<idx>", "strategy", or "" when it is not on the board), from
-	## CheckTiming.card_location_ref. LastingModifier records it too.
-	var ref := CheckTiming.card_location_ref(state, owner_id, card)
-	match str(ref["kind"]):
-		"monster":
-			return "monster"
-		"zone":
-			return "z%d" % int(ref["index"])
-		"strategy":
-			return "strategy"
-	return ""

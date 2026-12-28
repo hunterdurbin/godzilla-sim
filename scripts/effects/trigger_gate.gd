@@ -248,8 +248,9 @@ func _key_passes(key: String, value: Variant, card: Dictionary, event: TriggerEv
 func _keywords_pass(event: TriggerEvent, ability: Dictionary) -> bool:
 	## Step 2: the condition keywords, against the master's board.
 	var own_zone: int = _game_state.players[event.master_id].monster_zone
+	# A trigger event happens in the live turn: live.
 	if bool(ability.get("dominate", false)) and not TriggerFilters.dominate_holds(
-			_game_state, event.master_id, event.turn_player_id, event.phase):
+			_game_state, event.master_id, event.turn_player_id, event.phase, true):
 		return false
 	if ability.has("awakening") and not PlayerState.awakening_holds(own_zone, int(ability["awakening"])):
 		return false
@@ -282,11 +283,17 @@ func _lost_abilities(card: Dictionary, note: bool) -> bool:
 
 func _context(card: Dictionary, event: TriggerEvent, ability: int) -> EffectContext:
 	## The match's context; an opponent watcher's event names the opponent it
-	## is about (TriggerEvent.against), who is its ctx.opponent.
+	## is about (TriggerEvent.against), who is its ctx.opponent. An ability
+	## that triggers "by your opponent's effect" ("caused_by_opponent") names
+	## the controller of that effect: its text's next "your opponent" is the
+	## same player ("by your opponent's effect, and their monster card is in
+	## zones 4-8", EBP01-059).
 	var ctx: EffectContext = _make_ctx.call(event.master_id, card)
 	ctx.ability = ability
 	if event.against_id >= 0:
 		ctx.name_opponent(_game_state.players[event.against_id])
+	elif bool(_ability(card, event.method, ability).get("caused_by_opponent", false)):
+		ctx.name_opponent(_game_state.players[event.cause_player_id])
 	return ctx
 
 

@@ -29,26 +29,29 @@ func get_bot_tags() -> Array[String]:
 
 
 func get_bot_destroy_whose(prompt: String) -> CardEnums.Whose:
-	return CardEnums.Whose.ANY if prompt == tr("STR_EFF_EBP01_064_PROMPT") else CardEnums.Whose.OPPONENTS
+	return CardEnums.Whose.ANY if prompt == "STR_EFF_EBP01_064_PROMPT" else CardEnums.Whose.OPPONENTS
 
 
 func on_enter(ctx: EffectContext) -> void:
 	var options: Array[String] = []
 	var option_ids: Array[int] = []
+	var facts: Array[Dictionary] = []
 
 	# Option 0: Destroy 1 rank 4 or lower (always available if targets exist)
 	var has_r4_targets: bool = not ctx.effect_handler.get_zones_in_rank_range(
 		ctx.opponent.player_id, -1, 4).is_empty()
 	if has_r4_targets:
-		options.append(tr("STR_EFF_EBP01_064_CHOICE_A"))
+		options.append("STR_EFF_EBP01_064_CHOICE_A")
 		option_ids.append(0)
+		facts.append({"destroys": 1, "max_rank": 4})
 
 	# Option 1: Destroy zone + adjacent (requires 4+ own battle cards)
 	if ctx.owner.get_battle_card_zone_indices().size() >= 4:
 		var has_opp_cards: bool = not ctx.opponent.get_battle_card_zone_indices().is_empty()
 		if has_opp_cards:
-			options.append(tr("STR_EFF_EBP01_064_CHOICE_B"))
+			options.append("STR_EFF_EBP01_064_CHOICE_B")
 			option_ids.append(1)
+			facts.append({"destroys_all": true})
 
 	if options.is_empty():
 		return
@@ -58,7 +61,7 @@ func on_enter(ctx: EffectContext) -> void:
 		chosen_id = option_ids[0]
 	else:
 		var chosen_idx: int = await ctx.effect_handler.select_choice(
-			ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_ONE"))
+			ctx.owner.player_id, options, "STR_EFF_CHOOSE_ONE", [], -1, facts)
 		if chosen_idx < 0 or chosen_idx >= option_ids.size():
 			chosen_id = option_ids[0]
 		else:
@@ -69,9 +72,9 @@ func on_enter(ctx: EffectContext) -> void:
 			await ctx.effect_handler.destroy_zone_target(
 				ctx.owner.player_id, ctx.opponent,
 				func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) <= 4,
-				tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 4)
+				PromptText.of("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT", [4]))
 		1:
 			var all_zones: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7]
 			await ctx.effect_handler.destroy_zone_and_adjacent(
 				ctx.owner.player_id, ctx.opponent, all_zones,
-				tr("STR_EFF_EBP01_064_PROMPT"), CardEnums.Whose.ANY)
+				"STR_EFF_EBP01_064_PROMPT", CardEnums.Whose.ANY)

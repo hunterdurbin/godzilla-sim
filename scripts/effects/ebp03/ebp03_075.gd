@@ -36,7 +36,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 
 	var chosen := await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, valid_zones,
-		tr("STR_EFF_EBP03_075_PROMPT"))
+		"STR_EFF_EBP03_075_PROMPT")
 	if chosen < 0:
 		return
 

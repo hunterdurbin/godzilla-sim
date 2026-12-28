@@ -3,12 +3,13 @@ extends RefCounted
 
 ## The prompt chrome an engine prompt's ask draws around its picks
 ## (hunterdurbin/godzilla-sim-issue-tracker#259): the action buttons locked,
-## the prompt row with the engine's text (and a status line, when the ask
-## has one; the status alone for an ask with no engine text), and the mini previews of the effect's source card and the card
-## being placed above it, shown once when the ask opens. A BoardAsk holds
-## one and calls `render` from its own render and `clear` from its own clear;
-## what the ask lights (zones, slots, hand cards) and its buttons stay its
-## own.
+## the prompt row with the engine's text, naming the card being placed in the
+## UI's language (CardNames), and a status line, when the ask has one (alone,
+## for an ask with no engine text), and the mini previews of the effect's
+## source card and the card being placed above it, shown once when the ask
+## opens. A BoardAsk holds one and calls `render` from its own render and
+## `clear` from its own clear; what the ask lights (zones, slots, hand cards)
+## and its buttons stay its own.
 
 var _text: String = ""
 var _source_id: String = ""
@@ -28,7 +29,7 @@ func _init(prompt_text: String, source_id: String = "", placed_id: String = "") 
 ## previews only on the first call.
 func render(ctx: AskContext, status: String = "") -> void:
 	ctx.disable_actions()
-	var row := ctx.translate(_text)
+	var row := CardNames.in_text(PromptText.shown(_text), _placed_id)
 	if status.is_empty():
 		ctx.show_prompt_row(row)
 	else:

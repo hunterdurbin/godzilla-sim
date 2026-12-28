@@ -9,9 +9,9 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Only while this card is on top of one of your zones. Two
 ##   copies in play reduce by 2 (each is its own modifier).
-## Rules: None
+## Rules: Q717 "Q: Do these effects stack? A: Yes."
 ## Interactions: Enables EBP05-026 / EBP05-029 (no Mothra → do not engage).
-## Implementation notes: No official EBP05 rulings yet. Zone battle cards'
+## Implementation notes: Zone battle cards'
 ##   hand-play rank modifiers (get_hand_play_rank_modifier) are summed by
 ##   EffectQueries.get_play_rank_breakdown.
 

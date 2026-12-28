@@ -32,7 +32,7 @@ func run(v: Node) -> void:
 	GamepadInput._map = GlyphDB.default_map() # hermetic pad bindings
 	await _until_main(v, 0)
 	var asks: BoardAsks = v.board.asks
-	var sel: SelectionController = v.board.selection
+	var choice: ChoicePanel = v.board.choice_panel
 	var mobile: bool = v.board.mobile.is_mobile_layout
 	v.note("mobile=%s" % mobile)
 
@@ -40,29 +40,29 @@ func run(v: Node) -> void:
 	var answers: Array[int] = []
 	_ask(v, answers, "Choose an option")
 	await v.wait(0.6)
-	var panel: ChoicePanel = sel.choice_panel()
+	var panel := choice.control()
 	if panel == null:
 		v.note("FAIL no choice panel")
 		return
 	var header: Label = panel.get_node("ChoiceInner/ChoiceHeader")
 	var thumbs: Array[bool] = []
-	for btn in panel.buttons:
+	for btn in choice.buttons:
 		thumbs.append(btn.icon != null)
 	v.note("A open=%s view=%s options=%s header='%s' thumbs=%s action_panel=%s prompt_row=%s tracker_collapsed=%s rect=%s" % [
 		asks.is_open(ChoiceAsk.KIND), asks.view, asks.view.options, header.text, thumbs,
 		v.board.action_panel.visible, v.board.action_prompt_panel.visible, v.board.turn_tracker.is_collapsed(),
 		panel.get_global_rect()])
 	v.shot("a1_choice_panel")
-	if panel.buttons.size() != 3 or thumbs != [true, false, true] or header.text != "Choose an option" \
+	if choice.buttons.size() != 3 or thumbs != [true, false, true] or header.text != "Choose an option" \
 			or asks.view.offered != [0, 1, 2] or not asks.view.mandatory:
 		v.note("FAIL the panel does not show the three options as asked")
 		return
-	_click(v, panel.buttons[1].get_global_rect().get_center())
+	_click(v, choice.buttons[1].get_global_rect().get_center())
 	await v.wait(0.5)
 	v.note("A answered %s open=%s panel=%s action_panel=%s" % [
-		answers, asks.is_open(), sel.choice_panel(), v.board.action_panel.visible])
+		answers, asks.is_open(), choice.control(), v.board.action_panel.visible])
 	v.shot("a2_answered")
-	if answers != [1] or asks.is_open() or sel.choice_panel() != null:
+	if answers != [1] or asks.is_open() or choice.control() != null:
 		v.note("FAIL the click on the second option did not answer 1")
 		return
 
@@ -72,13 +72,12 @@ func run(v: Node) -> void:
 	v.board.input_router.policy = policy
 	_ask(v, answers, "Choose an option (two is refused)")
 	await v.wait(0.6)
-	panel = sel.choice_panel()
 	var disabled: Array[bool] = []
-	for btn in panel.buttons:
+	for btn in choice.buttons:
 		disabled.append(btn.disabled)
 	v.note("B offered=%s disabled=%s" % [asks.view.offered, disabled])
 	v.shot("b1_option_refused")
-	_click(v, panel.buttons[1].get_global_rect().get_center())
+	_click(v, choice.buttons[1].get_global_rect().get_center())
 	await v.wait(0.4)
 	_key(v, KEY_ESCAPE)
 	await v.wait(0.4)
@@ -88,7 +87,7 @@ func run(v: Node) -> void:
 			or not asks.is_open(ChoiceAsk.KIND):
 		v.note("FAIL the refused option was offered or answered, or Esc closed the choice")
 		return
-	_click(v, sel.choice_panel().buttons[2].get_global_rect().get_center())
+	_click(v, choice.buttons[2].get_global_rect().get_center())
 	await v.wait(0.5)
 	v.note("B answered %s open=%s" % [answers, asks.is_open()])
 	v.board.input_router.policy = null
@@ -102,8 +101,7 @@ func run(v: Node) -> void:
 	await _pad(v, JOY_BUTTON_DPAD_LEFT) # wakes the pad
 	await v.wait(0.4)
 	var nav: Node = v.board.get_node("GamepadBoardNav")
-	panel = sel.choice_panel()
-	var hint := _hint_text(panel.hint_row)
+	var hint := _hint_text(choice.hint_row)
 	v.note("C cursor=%s mode=%s hint='%s' (board='%s')" % [
 		nav._element, nav._mode, hint, v.board.tr("STR_GB_HINT_BOARD")])
 	v.shot("c1_pad_landing")

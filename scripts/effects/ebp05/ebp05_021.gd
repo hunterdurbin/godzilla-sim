@@ -16,9 +16,13 @@ extends CardEffect
 ##   top of the deck), you must resolve them one at a time." Each placement
 ##   changes the discard pile, so each resolves on its own. Only the topmost
 ##   card's ability is active (3.2.3.1), so a buried copy does not trigger.
+##   Official Q&A: Q716 "Q: Can the card you discarded to gain 【Rage】 itself
+##   be placed under this card? A: Yes, you may." Q737 "Q: If 【Rage】 increases
+##   by more than 1, does it activate the same number of times? A: Yes, it
+##   does."
 ## Interactions: The placed cards stay in the invading monster's stack when a
 ##   monster is played on top (3.3.2, 3.2.4).
-## Implementation notes: No official EBP05 rulings yet. No bot tag: the
+## Implementation notes: No bot tag: the
 ##   placement changes no score the bot reads.
 
 
@@ -34,7 +38,7 @@ func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void
 	if not bot_can_fulfill_on_rage_changed(ctx.owner, ctx.opponent):
 		return
 	var chosen: Dictionary = await ctx.effect_handler.search_discard(
-		ctx.owner.player_id, _is_king_ghidorah_monster, tr("STR_EFF_EBP05_021_PROMPT"), true)
+		ctx.owner.player_id, _is_king_ghidorah_monster, "STR_EFF_EBP05_021_PROMPT", true)
 	if chosen.is_empty():
 		return
 	var placed: Array[Dictionary] = [chosen]

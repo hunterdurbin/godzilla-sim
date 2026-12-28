@@ -13,9 +13,15 @@ extends Node
 ## lines and chat arrive through the board's ClientBoard / HostBoard
 ## adapters.
 
+## A chat line's length cap: the local fields' max_length, and what a
+## received line is cut to.
+const CHAT_MAX_LENGTH := 200
+
 var _board: Node
 var _session: GameSession
 var _table: TableView
+## The host's log broadcast buffer and the chat send.
+var _sync: MultiplayerSync
 
 ## Log entries are Dictionaries (tokens rendered by GameLog.render) or
 ## Strings (legacy/system messages, translated by the board).
@@ -39,6 +45,7 @@ var _cursor_hover: bool = false
 func _ready() -> void:
 	_board = get_parent()
 	_table = BoardModule.find_table(self)
+	_sync = BoardModule.find_multiplayer_sync(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node == null:
 		push_error("[LogChat] No GameSession sibling — log signals will not bind.")
@@ -50,12 +57,15 @@ func _ready() -> void:
 	_chat_input = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/ChatInput")
 	_chat_char_count = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/CharCount")
 	if _chat_input:
+		_chat_input.max_length = CHAT_MAX_LENGTH
 		_chat_input.text_submitted.connect(_on_chat_submitted)
 		_chat_input.text_changed.connect(_on_chat_text_changed)
 		# Click (or the controller's pad_chat button) only — dpad focus
 		# navigation must never wander into the chat field, where the pad
 		# goes dead until an escape press.
 		_chat_input.focus_mode = Control.FOCUS_CLICK
+	if _chat_char_count:
+		_chat_char_count.text = str(CHAT_MAX_LENGTH)
 	_log_panel = _board.get_node_or_null("LogPanel")
 	set_process(false)
 	# Zone/strategy/hand prompts all toggle the ActionPrompt panel; mirror its
@@ -112,7 +122,7 @@ func scroll_log(lines: int) -> void:
 ## LB-focused log panel.
 func focus_chat() -> void:
 	if _board.mobile.is_mobile_layout:
-		_board.mobile.open_chat_bar()
+		_board.mobile.chat_bar.open()
 	elif _chat_input and _chat_input.is_visible_in_tree():
 		_chat_input.grab_focus()
 
@@ -143,12 +153,21 @@ func append_message(token: Dictionary) -> void:
 	log_tokens.append(token)
 	_show(token)
 	if _table.has_remote_seats() and NetworkManager.is_host():
-		_board._sync.queue_log_token(token)
+		_sync.queue_log_token(token)
 
 
 ## Append an entry received from the host (state-broadcast envelope) — same
-## rendering, but never re-buffered for broadcast.
-func append_remote_entry(entry) -> void:
+## rendering, but never re-buffered for broadcast. A host sends tokens only:
+## anything else would reach the BBCode as written, and is dropped.
+func append_remote_entry(entry: Variant) -> void:
+	if typeof(entry) == TYPE_DICTIONARY:
+		append_local_entry(entry)
+
+
+## Append this screen's own line (a token, or a String the view translates):
+## never re-buffered for broadcast. A String is shown as BBCode: pass only a
+## constant STR_ key or already-escaped text, never remote or file input.
+func append_local_entry(entry: Variant) -> void:
 	log_tokens.append(entry)
 	_show(entry)
 
@@ -190,24 +209,25 @@ func dispatch_chat(text: String) -> void:
 	log_tokens.append(token)
 	_show(token)
 	if _table.has_remote_seats():
-		RpcLogger.log_send("receive_chat", 4 + filtered.length())
-		_board._sync._rpc_receive_chat.rpc(_table.viewer(), filtered)
+		_sync.send_to_peers(_sync._rpc_receive_chat, [_table.viewer(), filtered])
 
 
 # --- Remote receive (bodies for the MultiplayerSync forwarders) ---
 
 ## Host -> Client: log message (legacy raw-string path; kept for compatibility)
 func receive_log(text: String) -> void:
-	log_tokens.append(text)
-	_show(text)
+	append_local_entry(GameLog.escape_bbcode(text))
 
 
 ## Any peer -> Any peer: chat message
 func receive_chat(sender_player_id: int, text: String) -> void:
 	if sender_player_id < 0 or sender_player_id > 1:
 		return
-	var filtered := ChatFilter.filter(text)
+	var line := ChatFilter.strip_controls(text.left(CHAT_MAX_LENGTH), " ")
+	if line.strip_edges().is_empty():
+		return
+	var filtered := ChatFilter.filter(line)
 	var token := {"type": "chat", "sender_id": sender_player_id, "text": filtered}
 	log_tokens.append(token)
 	_show(token)
-	_board.mobile.notify_chat_message()
+	_board.mobile.trays.notify_chat_message()

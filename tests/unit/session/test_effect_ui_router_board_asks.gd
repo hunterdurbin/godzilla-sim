@@ -56,11 +56,11 @@ func test_every_board_ask_key_is_a_board_asks_kind() -> void:
 
 
 func test_open_board_ask_hands_the_kind_seat_and_args_to_the_asks() -> void:
-	_router.open_board_ask("choice", 1, [["yes", "no"], "choose", ["", ""], [{}, {}]])
+	_router.open_board_ask("choice", 1, [["yes", "no"], "choose", ["", ""], [{}, {}], []])
 
 	assert_int(_asks.opened.size()).is_equal(1)
 	if _asks.opened.size() == 1:
-		assert_array(_asks.opened[0]).is_equal(["choice", 1, [["yes", "no"], "choose", ["", ""], [{}, {}]]])
+		assert_array(_asks.opened[0]).is_equal(["choice", 1, [["yes", "no"], "choose", ["", ""], [{}, {}], []]])
 
 
 func test_a_cueing_ask_cues_only_off_its_seats_turn() -> void:

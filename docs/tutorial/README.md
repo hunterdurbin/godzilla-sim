@@ -138,7 +138,8 @@ the shortest worked example of both.
 4. **Strings.** Add the rows to `translations/strings.csv`, English and
    Japanese (terms: [ja-glossary.md](ja-glossary.md); a shipped step
    without `ja` fails `test_lesson_course.gd`); `[b]…[/b]` for the
-   script's bold, the same tags in both columns. Run `tests/import.sh` so the `.translation` files are rebuilt.
+   script's bold, the same tags in both columns. Run `tests/import.sh` so
+   the `.translation` files are rebuilt.
    **Then replace the script's quoted draft text with the keys** (one per
    step, keeping the step's structure, rules citations and open questions):
    from then on the CSV is the only copy of the wording, and
@@ -182,7 +183,7 @@ English one is missing or wrong.
 
 **Japanese.** The `ja` column of the step rows uses the Japanese rules'
 terms, the Japanese card names and the board's `ja` button labels; the
-terms, their sources and the choices awaiting maintainer review are in
+terms, their sources and the wording the rules have no term for are in
 [ja-glossary.md](ja-glossary.md) (hunterdurbin/godzilla-sim-issue-tracker#200).
 A new or reworded step updates its `ja` cell too
 (`tests/unit/tutorial/test_lesson_course.gd` fails on a step without

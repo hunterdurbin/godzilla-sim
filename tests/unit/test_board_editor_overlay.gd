@@ -1,6 +1,6 @@
 extends GdUnitTestSuite
 
-## BoardEditorOverlayUI logic guards: the debug/local-only gate, the
+## BoardEditorOverlayUI logic guards: the developer-tool/local-only gate, the
 ## per-click-target placement option lists, and applying placement ops
 ## through a real BoardEditor.
 
@@ -24,7 +24,7 @@ func _op_ids(options: Array) -> Array:
 
 # --- Gate ---
 
-func test_can_edit_requires_debug_local_running() -> void:
+func test_can_edit_requires_offered_local_running() -> void:
 	assert_bool(BoardEditorOverlayUI.can_edit(true, false, true)).is_true()
 	assert_bool(BoardEditorOverlayUI.can_edit(false, false, true)).is_false()
 	assert_bool(BoardEditorOverlayUI.can_edit(true, true, true)).is_false()
@@ -81,7 +81,7 @@ func test_deck_discard_monster_deck_options() -> void:
 # --- Arming slots so EMPTY slots emit clicks while placing ---
 # Slot only emits slot_clicked when it holds a card or in_selection_mode is
 # set (slot.gd _on_gui_input) — the editor must arm slots like the
-# SelectionController does, or placing onto empty zones silently no-ops.
+# ActionOffers does, or placing onto empty zones silently no-ops.
 
 const SLOT_SCENE := preload("res://scenes/slots/Slot.tscn")
 

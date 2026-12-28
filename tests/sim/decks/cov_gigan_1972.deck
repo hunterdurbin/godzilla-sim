@@ -1,0 +1,28 @@
+# Coverage deck: EBP02-042 Gigan(1972), rank 2 — <Enter> you may discard a
+# King Ghidorah or Megalon card: the opponent's Rage -2; the bot keeps the
+# card while that would take nothing
+# (hunterdurbin/godzilla-sim-issue-tracker#391). The Gigan line of
+# cov_green_gigan.deck with King Ghidorah and Megalon battle cards.
+# Opponent: any, e.g. ESD02 Starter.
+[monster deck]
+1 EBP02-041
+1 EBP02-042
+1 EBP02-043
+1 EBP02-044
+
+[main deck]
+3 EBP02-041
+3 EBP02-042
+3 EBP02-043
+2 EBP02-044
+4 EBP02-059
+4 EBP02-063
+4 EBP02-064
+4 EBP03-059
+4 EBP03-063
+4 EBP03-065
+4 EBP03-066
+2 EBP02-066
+4 EBP02-068
+4 EBP04-064
+1 EBP02-070

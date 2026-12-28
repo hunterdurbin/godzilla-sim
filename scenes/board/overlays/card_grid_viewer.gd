@@ -4,7 +4,9 @@ extends ColorRect
 ## Shared script for the passive card-grid viewer overlays (discard pile,
 ## monster deck, zone stack). Shows a read-only stacked/flat card gallery
 ## with a title, optional stacked toggle, and close button; clicking the
-## dimmed background also closes.
+## dimmed background also closes. Off the board (the replay viewer) there is
+## no EffectUIRouter: the screen sets `zoom_request`, and the stacked toggle
+## stays as the person left it.
 ##
 ## Two special modes layer on top for specific viewers:
 ##  - rank-up selection (monster deck viewer): mandatory pick of a monster,
@@ -18,6 +20,10 @@ const CARD_SCENE: PackedScene = preload("res://scenes/cards/Card.tscn")
 @export var panel_name: String = "Panel"
 ## Shown in the grid when there are no cards to display ("" = show nothing).
 @export var empty_text_key: String = ""
+
+## func(card_data, play_cost_modifier): zooms a card of the list. Set by a
+## screen with no router; the board's is the router's `card_zoom_request`.
+var zoom_request: Callable = Callable()
 
 var _router: EffectUIRouter
 var _title: Label
@@ -43,7 +49,7 @@ var _revealed_active: bool = false
 
 func _ready() -> void:
 	visible = false
-	z_index = 100
+	z_index = BoardZ.PROMPT_OVERLAY
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
 	BoardModule.bind_match_reset(self, _on_match_reset)
 	var vbox := get_node(panel_name + "/VBox")
@@ -93,7 +99,9 @@ func _pad_focus_provider() -> Control:
 
 
 ## Passive view of a card list with a pre-translated title.
-func show_cards(p_cards: Array, title: String) -> void:
+## `offers_stacked` false hides the stacked toggle and lists every card (a
+## stack, whose order matters).
+func show_cards(p_cards: Array, title: String, offers_stacked: bool = true) -> void:
 	if rankup_selecting:
 		# A mandatory rank-up pick is pending (possibly minimized): never let
 		# the passive viewer overwrite the blocking prompt — just restore it.
@@ -103,7 +111,9 @@ func show_cards(p_cards: Array, title: String) -> void:
 	cards.assign(p_cards)
 	_title.text = title
 	if _stacked:
-		_stacked.set_pressed_no_signal(_router.match_stacked_view if _router else true)
+		_stacked.visible = offers_stacked
+		if _router:
+			_stacked.set_pressed_no_signal(_router.match_stacked_view)
 	_view_board.visible = false
 	_set_close_hints()
 	visible = true
@@ -132,7 +142,7 @@ func show_rankup(monsters: Array, valid_indices: Array[int], prompt: String, res
 	for child in _grid.get_children():
 		child.queue_free()
 
-	var zoom: Callable = _router.card_zoom_request if _router else Callable()
+	var zoom := _zoom_callback()
 	for i in range(monsters.size()):
 		var card_data: Dictionary = monsters[i]
 		var card: Control = CARD_SCENE.instantiate()
@@ -183,6 +193,13 @@ func try_close() -> void:
 	_close_view()
 
 
+## End a cards-revealed view unanswered (the engine moved past it;
+## EffectUIRouter.register_closer). A passive view stays.
+func close_revealed_unanswered() -> void:
+	if _revealed_active:
+		_close_view()
+
+
 ## Hide and empty the viewer, ending the cards-revealed mode.
 func _close_view() -> void:
 	visible = false
@@ -222,8 +239,8 @@ func _refresh() -> void:
 		_wire_focus()
 		return
 
-	var zoom: Callable = _router.card_zoom_request if _router else Callable()
-	var stacked: bool = _stacked != null and _stacked.button_pressed
+	var zoom := _zoom_callback()
+	var stacked: bool = _stacked != null and _stacked.visible and _stacked.button_pressed
 	if stacked:
 		var groups := OverlayGridUtil.group_cards(cards)
 		for group in groups:
@@ -263,9 +280,14 @@ func _make_card(card_data: Dictionary, zoom: Callable) -> Control:
 	return card
 
 
+func _zoom_callback() -> Callable:
+	return _router.card_zoom_request if _router else zoom_request
+
+
 func _on_card_zoom(card: Control) -> void:
-	if _router and _router.card_zoom_request.is_valid() and "card_data" in card:
-		_router.card_zoom_request.call(card.card_data, 0)
+	var zoom := _zoom_callback()
+	if zoom.is_valid() and "card_data" in card:
+		zoom.call(card.card_data, 0)
 
 
 func _on_stacked_toggled(_value: bool) -> void:

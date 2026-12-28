@@ -31,7 +31,7 @@ func _colored(card: Dictionary, color: int) -> Dictionary:
 
 
 func _threat(handler: EffectHandler, pid: int = 0) -> int:
-	return handler.queries.get_effective_threat_level(pid)
+	return handler.get_effective_threat_level(pid)
 
 
 func _phase_start(state: GameState, handler: EffectHandler, phase: CardEnums.GamePhase) -> void:
@@ -304,10 +304,10 @@ func test_ebp05_009_odd_zone_threat_even_zone_counter_power() -> void:
 	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-009"), "monster_zone": 3}})
 	var handler := _handler(state)
 	assert_int(_threat(handler)).is_equal(25000)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 	state.players[0].monster_zone = 4
 	assert_int(_threat(handler)).is_equal(20000)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(5000)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(5000)
 
 
 func test_ebp05_009_enter_in_zones_1_to_5_lowers_opponent_rage() -> void:
@@ -384,6 +384,41 @@ func test_ebp05_014_sends_a_king_ghidorah_card_from_deck_to_discard() -> void:
 	assert_array(_ids(picks[0]["matching"])).is_equal(["KG"])
 	assert_array(_ids(state.players[0].discard_pile)).is_equal(["KG"])
 	assert_int(state.players[0].main_deck.size()).is_equal(2)
+
+
+func _enter_014_counting_shuffles(deck: Array, input: ScriptedPlayerInput) -> Dictionary:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-014"),
+		"main_deck": deck}})
+	var handler := _handler(state, input)
+	var shuffles: Array[int] = [0]
+	handler.events.card_flight.connect(func(flight: Dictionary) -> void:
+		if flight[CardFlight.KEY_CAUSE] == CardFlight.CAUSE_DECK_SHUFFLE:
+			shuffles[0] += 1)
+	await _enter(handler)
+	return {"state": state, "shuffles": shuffles[0]}
+
+
+func test_ebp05_014_found_discards_it_and_shuffles_q799() -> void:
+	var kg := Cards.battle(2, 2000, "KG", [CardEnums.CardTrait.KING_GHIDORAH])
+	var r := await _enter_014_counting_shuffles([Cards.battle(1, 1000, "A"), kg], ScriptedPlayerInput.new())
+	var state: GameState = r["state"]
+	assert_array(_ids(state.players[0].discard_pile)).is_equal(["KG"])
+	assert_int(state.players[0].main_deck.size()).is_equal(1)
+	assert_int(r["shuffles"]).is_equal(1)
+
+
+func test_ebp05_014_nothing_found_leaves_the_deck_but_still_shuffles_q799() -> void:
+	var input := ScriptedPlayerInput.new()
+	var r := await _enter_014_counting_shuffles([Cards.battle(1, 1000, "A")], input)
+	var state: GameState = r["state"]
+	assert_array(state.players[0].discard_pile).is_empty()
+	assert_int(state.players[0].main_deck.size()).is_equal(1)
+	assert_int(r["shuffles"]).is_equal(1)
+	# Nothing matches: the prompt must still offer a skip (no human softlock).
+	var picks := input.calls_of("search_cards")
+	assert_int(picks.size()).is_equal(1)
+	if picks.size() == 1:
+		assert_bool(picks[0]["allow_skip"]).is_true()
 
 
 # --- EBP05-015 / -017: <When Invading> if a MINUS ZERO card was discarded

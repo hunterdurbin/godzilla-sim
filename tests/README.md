@@ -10,7 +10,7 @@ binary (e.g. `/Users/hunterdurbin/Downloads/Godot.app/Contents/MacOS/Godot`).
 | **Sim** (behavioral) | `sim/` | Bot-vs-bot self-play; seed-matched `[SimResult]` diffs detect behavior drift between branches | `./tests/sim/run_sim_diff.sh <godot> [base_ref] …` |
 | **Tooling self-tests** | `sim/test_*.sh`, `test_import_noise.sh` | The sim-diff and import tooling against a fake Godot; CI's `Tooling Self-Tests` workflow runs them on PRs touching that tooling (not a required check) | `./tests/sim/test_sim_verdicts.sh` (and the others) |
 
-Plus `ui/` — board/UI scenes, run by `tests/ui/run_ui_tests.sh` (§ UI tests): the controller-nav tests, `ChoicePanelGeometryTest`, `BoardIntentTraceTest` (golden of the BoardIntents real input produces, ADR 0009; offer probes are not recorded), `IntentPolicyBoardTest` (a fixture IntentPolicy allowing one battle card's play into Zone 2: the offers narrow to it, every other drag, click and pad press is refused and signalled, a refused answer keeps its prompt open, looking still works; hunterdurbin/godzilla-sim-issue-tracker#184), and `StrategyZoneChoiceTest` (the strategy-zone pick of a strategy play by mouse and pad, and no pick with one free zone; hunterdurbin/godzilla-sim-issue-tracker#189), plus the tutorial's `BoardTargetsTest`, `LessonModeBootTest`, `LessonHoldTeardownTest`, `LessonRunnerTeardownTest`, `LessonLayerTest`, `LessonSelectPadNavTest` (lesson select with the controller: course, checkmarks, Continue, Exit) and `LessonPlaythroughTest` (a shipped lesson, `LESSON_PATH`, played step by step by mouse, drag or pad; `scenes/tutorial/README.md` § Tests). The board-input refactor tickets run `run_ui_tests.sh` as their standard check; CI runs only the lesson playthroughs: `tests/ui/run_lesson_playthroughs.sh <godot> [--mode mouse|pad|mobile|all]...` plays every shipped lesson (a `lesson_course.gd` row whose file exists), one headless Godot each, polling the log for the PASS line and killing its own PID (headless Godot can wedge at exit); a non-PASS, a `SCRIPT ERROR` or no verdict in `$LESSON_TIMEOUT` (240 s) fails. The `Lesson Playthroughs` job of `tests.yml` runs the mouse mode on every PR (~1.5 min locally, +~1.5-2.5 min of CI in its own job beside Unit Tests); `nightly-sim.yml` runs pad + mobile nightly. A lesson ticket adds nothing: its file appearing in the course is enough. On a flake fix the driver's timing, don't retry. A test that builds a GameBoard sets `FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF` first (or extends `lesson_ui_driver.gd`, which does), so settings.cfg's animation speed cannot hold its presses mid-flight (`scripts/tools/check_ui_test_flight_mode.py`; hunterdurbin/godzilla-sim-issue-tracker#300). A synthetic physical joypad press in these tests needs its release event: GamepadInput injects a rebindable action once per press and drops repeats until the release (#224), so an unreleased A swallows every later A.
+Plus `ui/` — board/UI scenes, run by `tests/ui/run_ui_tests.sh` (§ UI tests): the controller-nav tests, `PadElementKindsTest` (golden of what the pad cursor's A and Y do on each element kind, prompt by prompt), `ChoicePanelGeometryTest`, `BoardIntentTraceTest` (golden of the BoardIntents real input produces, ADR 0009; offer probes are not recorded), `IntentPolicyBoardTest` (a fixture IntentPolicy allowing one battle card's play into Zone 2: the offers narrow to it, every other drag, click and pad press is refused and signalled, a refused answer keeps its prompt open, looking still works; hunterdurbin/godzilla-sim-issue-tracker#184), `AudioQuitFlushTest` (a `--verbose` leak check: quitting through `AppQuit.quit` while the two longest sounds play leaks no playback; hunterdurbin/godzilla-sim-issue-tracker#313), `TurnTrackerQuitTest` (a `--verbose` leak check: quitting while a phase transition's timer is pending leaks no timer; hunterdurbin/godzilla-sim-issue-tracker#317), `StoppedAudioQuitTest` (a `--verbose` leak check: quitting in the frame a sound and the music are stopped leaks no playback; hunterdurbin/godzilla-sim-issue-tracker#317), `PlayDragGateTest` (a hand card dragged at a phase step's confirmation, with the action buttons locked or after the game ended plays nothing and locks nothing; while the board awaits an action it plays; hunterdurbin/godzilla-sim-issue-tracker#367), `TotalBreakdownHoverTest` (a CP / threat total's breakdown frame by frame under real pointer motion: whole in the next frame, gone in the next frame, swapped with no frame between; hunterdurbin/godzilla-sim-issue-tracker#401), `LeaveWaitTest` (Main Menu waiting for the replays to reach the client, by pad, Escape and from the mobile menu; hunterdurbin/godzilla-sim-issue-tracker#378), `MobileChromeTest` (the mobile layout's FAB, trays, unread badge, chat field, tree order and late safe-area insets by touch; hunterdurbin/godzilla-sim-issue-tracker#310), `MobileEdgeMenuTest` (the mobile layout's End Main / Confirm / Cancel inside the screen and the safe area, the open "..." menu over everything else, and touch taps and scrolls in the card overlays; hunterdurbin/godzilla-sim-issue-tracker#394), `SaveDuringEffectTest` (Save Game grey, and no save written, from an effect's first question to its last, on desktop and mobile; hunterdurbin/godzilla-sim-issue-tracker#411; enabled at the pauses after a phase's work, whose saves load at them; hunterdurbin/godzilla-sim-issue-tracker#417), and `StrategyZoneChoiceTest` (the strategy-zone pick of a strategy play by mouse and pad, and no pick with one free zone; hunterdurbin/godzilla-sim-issue-tracker#189), plus the tutorial's `BoardTargetsTest`, `LessonModeBootTest`, `LessonHoldTeardownTest`, `LessonRunnerTeardownTest`, `LessonLayerTest`, `LessonSelectPadNavTest` (lesson select with the controller: course, checkmarks, Continue, Exit) and `LessonPlaythroughTest` (a shipped lesson, `LESSON_PATH`, played step by step by mouse, drag or pad; `scenes/tutorial/README.md` § Tests). The board-input refactor tickets run `run_ui_tests.sh` as their standard check; CI runs only the lesson playthroughs: `tests/ui/run_lesson_playthroughs.sh <godot> [--mode mouse|pad|mobile|all]...` plays every shipped lesson (a `lesson_course.gd` row whose file exists), one headless Godot each, polling the log for the PASS line and killing its own PID (headless Godot can wedge at exit); a non-PASS, a `SCRIPT ERROR` or no verdict in `$LESSON_TIMEOUT` (240 s) fails. The `Lesson Playthroughs` job of `tests.yml` runs the mouse mode on every PR (~1.5 min locally, +~1.5-2.5 min of CI in its own job beside Unit Tests); `nightly-sim.yml` runs pad + mobile nightly. A lesson ticket adds nothing: its file appearing in the course is enough. On a flake fix the driver's timing, don't retry. A test that builds a GameBoard sets `FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF` first (or extends `lesson_ui_driver.gd`, which does), so the test does not depend on settings.cfg's animation speed: flights hide cards and hold counts until they land, and a test that read them mid-flight would race the queue (`scripts/tools/check_ui_test_flight_mode.py`; hunterdurbin/godzilla-sim-issue-tracker#300). A synthetic physical joypad press in these tests needs its release event: GamepadInput injects a rebindable action once per press and drops repeats until the release (#224), so an unreleased A swallows every later A.
 
 **Animation smoke** (headful, not CI): `.claude/skills/verify/animation_smoke.sh <godot> [out_dir]`
 writes one screenshot per card-flight kind (`verify` skill § Animation smoke).
@@ -104,6 +104,26 @@ symlinked one is skipped with a warning), settings at their defaults.
   fails a `project.godot` that sets either key (feature-tagged forms
   included).
 
+## Headful launches: no focus stealing (macOS)
+
+A headful Godot run activates its window and pulls keyboard focus from
+whatever you are typing in (hunterdurbin/godzilla-sim-issue-tracker#339).
+Every headful launcher (`.claude/skills/verify/{scenario,smoke,leak_check}.sh`
+and so `animation_smoke.sh`, `tests/harness/run_pilot.sh`, `run_listen.sh`)
+starts Godot as `tests/headful_launch.sh "$GODOT" --path . ... &`. The helper
+records the frontmost app, `exec`s Godot (so `$!` is Godot's own PID: the
+log polling and `kill -9` of a wedged Godot are unchanged) and a detached
+watcher re-activates that app once Godot's window exists (polled for at most
+6 s through `osascript`; no-op off macOS or without Accessibility
+permission). The window still opens and renders; screenshots are unaffected.
+Clicking into a Godot window during those first seconds is undone too.
+`HEADFUL_FOCUS=1` keeps Godot's focus and turns all of this off (old behaviour);
+`HEADFUL_RESTORE_APP=<name>` names the app to return to (the pilot runners
+export it once so both pilots return to the same app, not to the first window); `HEADFUL_SCREEN=N`
+passes `--screen N` (a second monitor). `--headless` launches stay direct.
+`scripts/tools/check_headful_launch.py` fails a direct headful `"$GODOT"
+--path` launch in a shell script.
+
 ## settings.cfg guard
 
 `GameSettings.save()` writes every setting from memory. A test that sets a
@@ -136,6 +156,7 @@ checkout) trips it as well.
 ```
 tests/
 ├── run_unit_tests.sh    # headless gdUnit4 runner (also used by CI)
+├── headful_launch.sh    # headful Godot launcher: macOS focus restored after the window opens (HEADFUL_FOCUS=1 off, HEADFUL_SCREEN=N) — § Headful launches
 ├── settings_guard.sh    # settings.cfg leak guard (+ .py compare, _seed.gd) — § settings.cfg guard
 ├── unit/                # suites: core/, effects/ (+ effects/cards/), input/, …
 ├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd,
@@ -169,6 +190,9 @@ tests/
 - **Core/rules tests** build card Dictionaries by hand via
   `fixtures/cards.gd` — no CardData dependency, so pure-logic suites run
   without the card database.
+- **Save/load (GameSerializer) suites** may use real cards
+  (`Real.instance(id)`): the serializer rebuilds cards by id through CardData,
+  so a hand-built card does not survive a round trip.
 - **Per-card effect tests** use `fixtures/real_cards.gd`
   (`Real.instance(id)`) — real card dicts, never raw CardData templates.
   Cluster/bespoke membership ledger: `unit/effects/cards/classification.md`.

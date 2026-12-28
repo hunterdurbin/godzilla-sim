@@ -6,11 +6,13 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Rank is the effective field rank (rank modifiers apply).
-## Rules: None
+## Rules: Q646 "Q: Are your own battle cards also destroyed? A: Yes, they will
+##   be destroyed." Q681 "Q: Is this effect mandatory? A: Yes."
 ## Interactions: Revenge triggers from both boards resolve after the sweep
 ##   (destroy_zones defers them per 10.4.3).
-## Implementation notes: Owner's board is swept first, then the opponent's
-##   (same order as ESD03-008).
+## Implementation notes: Owner's board is swept first, then each opponent's
+##   (same order as ESD03-008), from targets chosen before any is destroyed.
+##   At an All Together table every opponent's board is (AT-6.2.1).
 
 const MAX_RANK := 3
 
@@ -24,12 +26,12 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 
 
 func on_enter(ctx: EffectContext) -> void:
-	var own_targets := _low_rank_zones(ctx, ctx.owner)
-	var opp_targets := _low_rank_zones(ctx, ctx.opponent)
-	if not own_targets.is_empty():
-		await ctx.effect_handler.destroy_zones(ctx.owner, own_targets)
-	if not opp_targets.is_empty():
-		await ctx.effect_handler.destroy_zones(ctx.opponent, opp_targets)
+	var players: Array[PlayerState] = [ctx.owner]
+	players.append_array(ctx.opponents)
+	var targets := players.map(func(player: PlayerState) -> Array[int]: return _low_rank_zones(ctx, player))
+	for i in players.size():
+		if not targets[i].is_empty():
+			await ctx.effect_handler.destroy_zones(players[i], targets[i])
 
 
 func _low_rank_zones(ctx: EffectContext, player: PlayerState) -> Array[int]:

@@ -17,6 +17,7 @@ const _LOCALE_CYCLE := ["en", "ja"]
 
 
 func _ready() -> void:
+	player_name_edit.max_length = ChatFilter.NAME_MAX_LENGTH
 	player_name_edit.text = GameSettings.player_name
 	player_name_edit.text_changed.connect(_on_player_name_changed)
 	automation_button.pressed.connect(_on_automation_pressed)
@@ -197,6 +198,11 @@ func _on_turn_alert_selected(index: int) -> void:
 
 func _on_animation_speed_selected(index: int) -> void:
 	GameSettings.animation_speed = index
+	GameSettings.save()
+
+
+func _on_total_breakdown_order_selected(index: int) -> void:
+	GameSettings.total_breakdown_order = index
 	GameSettings.save()
 
 
@@ -400,6 +406,11 @@ func _on_automation_pressed() -> void:
 		["STR_OPTIONS_ANIMATION_OFF", "STR_OPTIONS_ANIMATION_FAST",
 		"STR_OPTIONS_ANIMATION_NORMAL"],
 		GameSettings.animation_speed, _on_animation_speed_selected)
+
+	# Total breakdown order (item index == GameSettings.TotalBreakdownOrder)
+	_add_option_row(vbox, tr("STR_OPTIONS_TOTAL_BREAKDOWN_ORDER"),
+		["STR_OPTIONS_TOTAL_BREAKDOWN_BATTLE_FIRST", "STR_OPTIONS_TOTAL_BREAKDOWN_STRATEGY_FIRST"],
+		GameSettings.total_breakdown_order, _on_total_breakdown_order_selected)
 
 	_add_close_button(outer, popup)
 	_show_modal(popup)

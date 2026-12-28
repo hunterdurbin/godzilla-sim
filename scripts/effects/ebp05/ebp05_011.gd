@@ -12,7 +12,8 @@ extends CardEffect
 ## Rules: An effect play ignores rank (8.3.1 restricts only the Activate
 ##   action); playing it activates it (5.9.1).
 ## Interactions: Same play as EBP01-060.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: No card-specific rulings (only the generic <Enter>
+##   rulings Q755/Q756/Q758 apply).
 
 
 const GVD_NAME := "Godzilla vs. Destoroyah"
@@ -33,7 +34,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if not bot_can_fulfill_on_enter(ctx.owner, ctx.opponent):
 		return
 	var selected := await ctx.effect_handler.choose_discard_card(
-		ctx.owner.player_id, _is_gvd, tr("STR_EFF_EBP05_011_PROMPT"))
+		ctx.owner.player_id, _is_gvd, "STR_EFF_EBP05_011_PROMPT")
 	if selected.is_empty():
 		return
 	ctx.effect_handler.play_strategy_from_effect(ctx.owner.player_id, selected)

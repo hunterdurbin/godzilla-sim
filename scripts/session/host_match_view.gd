@@ -50,40 +50,42 @@ func phase() -> CardEnums.GamePhase:
 	return state.current_phase if state != null else CardEnums.GamePhase.START
 
 
+func counter_opponent() -> int:
+	var state := _state()
+	return state.counter_opponent_id if state != null else -1
+
+
+func is_isolated(seat: int) -> bool:
+	var state := _state()
+	return state != null and seat >= 0 and seat < state.players.size() and state.is_isolated(seat)
+
+
 func seat_displays() -> Array[MatchView.SeatDisplay]:
 	var out: Array[MatchView.SeatDisplay] = []
 	var state := _state()
 	if state == null:
 		return out
 	var eh := _session.turn_manager.effect_handler
-	var labels := _session.compute_counter_label_mods()
+	var totals := _session.compute_total_breakdowns()
 	for seat in range(state.players.size()):
 		var d := MatchView.SeatDisplay.new()
 		var p: PlayerState = state.players[seat]
 		d.player = p
-		# Silent past seat 1 on purpose until
-		# hunterdurbin/godzilla-sim-issue-tracker#233 (the All Together
-		# counter HUD): ModifierBreakdown.counter_labels is Head-to-head only.
-		d.cp_mod = entry_or(labels.get("cp", []), seat, 0)
-		d.threat_mod = entry_or(labels.get("threat", []), seat, 0)
-		d.zone_cp_mods.assign(entry_or(labels.get("zone_cp", []), seat, []))
-		d.strategy_cp_mods.assign(entry_or(labels.get("strategy_cp", []), seat, []))
-		d.monster_cp_mod = entry_or(labels.get("monster_cp", []), seat, 0)
+		d.cp_shares = entry_or(totals["cp"], seat, [])
+		d.threat_shares = entry_or(totals["threat"], seat, [])
 		if eh:
-			var q := eh.queries
-			d.zone_rank_mods.assign(q.get_zone_rank_modifiers(seat))
+			d.zone_rank_mods.assign(eh.queries.get_zone_rank_modifiers(seat))
 			d.hand_rank_mods.assign(_session.compute_hand_rank_mods(p))
 			d.hand_power_mods.assign(_session.compute_hand_power_mods(p))
-			d.badge_marks = badge_marks(
-					ModifierBreakdown.in_cp_view(q, seat, func() -> Array: return q.get_zone_cp_breakdown(seat)),
-					ModifierBreakdown.in_threat_view(q, seat, func() -> Array: return q.get_threat_level_breakdown(seat)),
-					ModifierBreakdown.zone_total_cp(q, seat))
 		out.append(d)
 	return out
 
 
-func threat_mod(seat: int) -> int:
-	return _session.threat_label_mod(seat)
+func threat_shares(seat: int) -> Array:
+	var tm := _session.turn_manager
+	if tm == null or tm.effect_handler == null or seat < 0 or seat >= tm.game_state.players.size():
+		return []
+	return ModifierBreakdown.board_threat(tm.effect_handler.queries, seat)
 
 
 func zoom_entries(seat: int, location: String, index: int) -> Array:

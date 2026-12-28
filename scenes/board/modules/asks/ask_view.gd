@@ -43,7 +43,7 @@ var count: int = 0
 ## "Up to": a multi-pick ask answers with any number of picks up to `count`
 ## (none declines).
 var up_to: bool = false
-## An option ask (the choice): its options' texts, untranslated, in the
+## An option ask (the choice): its options' prompt texts, in the
 ## engine's order (`offered` holds the indices of those pressable now).
 ## Empty for every other ask.
 var options: Array[String] = []
@@ -86,8 +86,8 @@ func only_picks_changed_from(other: AskView) -> bool:
 ## Whether a redraw from `other` to this view leaves the controller cursor
 ## where it is (GameBoard re-announces the ask otherwise, which lands the
 ## cursor on its first element): a toggle that changed only the picks, or a
-## `fixed_stops` ask whose redraw changed at most what it offers (a card
-## flight ending, a policy change). False for a null `other`.
+## `fixed_stops` ask whose redraw changed at most what it offers (a policy
+## change). False for a null `other`.
 func keeps_cursor_from(other: AskView) -> bool:
 	if only_picks_changed_from(other):
 		return true

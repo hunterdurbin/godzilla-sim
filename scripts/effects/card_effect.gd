@@ -132,7 +132,7 @@ func when_invading_copy_variant(_ctx: EffectContext, _from_zone: int, _to_zone: 
 	## on_when_invading reads its zones or ctx.metadata (the step's crush)
 	## returns what it reads. Read at the order prompt, after the step's
 	## crush outcome is stamped. The prompt shows it next to the copy, so
-	## return a short translated phrase (tr) naming that step.
+	## return a short prompt text (PromptText) naming that step.
 	return ""
 
 
@@ -368,14 +368,16 @@ func area_change_still_applies(_ctx: EffectContext) -> bool:
 
 
 func can_be_played(_ctx: EffectContext) -> bool:
-	## Return false if this card has a play restriction that prevents it from being played.
-	## Checked before rank/zone validation in the rules engine.
+	## Return false if this card has a play restriction that prevents it from being
+	## played, by the Play action or by an effect (Q215): no zone is legal for it
+	## then (EnterZone.rule_legal_zones).
 	return true
 
 
 func get_required_play_zones(_ctx: EffectContext) -> Array[int]:
 	## Return a non-empty Array of allowed zone indices to restrict which zones this card
-	## can be placed in. Empty array = no restriction (any valid zone allowed).
+	## can be played in, by the Play action or by an effect (EnterZone.rule_legal_zones).
+	## Empty array = no restriction (any valid zone allowed).
 	return []
 
 
@@ -383,7 +385,18 @@ func apply_play_cost(_ctx: EffectContext, _zone_index: int) -> bool:
 	## Called after a battle card is popped from hand but before placement.
 	## Also called for monster cards with alternate play costs (zone_index = -1).
 	## Override to prompt the player for an optional cost (e.g., discard a card).
-	## Return true if the card should be played, false to cancel (restore to hand).
+	## Return whether the cost was paid; never re-check the play's rank here.
+	## The engine decides what a decline means (PlayActions,
+	## hunterdurbin/godzilla-sim-issue-tracker#333): a battle card still plays
+	## when its rank fits without its own play-rank reduction
+	## (RulesEngine.battle_rank_fits_without_own_reduction), else the play is
+	## cancelled (card back to hand); an unpaid monster alternate cost cancels.
+	## Contract for a battle card's optional cost: the card's own play-rank
+	## modifier (get_play_rank_modifier_for_card on itself) must equal what
+	## the cost pays for, and be nonzero only while the cost is payable — the
+	## engine offers the play with it and drops exactly it on a decline
+	## (EffectQueries.get_own_play_rank_modifier). EBP04-045: -2 only while
+	## the hand holds a non-blue battle card to discard.
 	## zone_index is the target zone (0-indexed), or -1 for monsters.
 	return true
 
@@ -812,6 +825,15 @@ func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cos
 	return false
 
 
+func bot_can_fulfill_with_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary) -> bool:
+	## On the invading monster's effect: false when an invasion paid with
+	## `_cost_card`, the cost the bot settled on, would not fire the ability
+	## bot_can_fulfill_on_when_invading answered for, e.g. EBP01-007 with an
+	## Invade 1 card and its battle card two zones ahead. A bot invading only
+	## for that payoff then holds (BotInvasion._decide_invade).
+	return true
+
+
 func bot_wants_invasion(_owner: PlayerState, _opponent: PlayerState) -> bool:
 	## On the invading monster's effect: true when invading this turn would
 	## make an ability of it fire that is not a <When Invading> one (those
@@ -852,8 +874,8 @@ func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictiona
 	## asks its owner `select_choice` (`_card` is the instance resolving, as
 	## CheckTiming.active_card), e.g. the yes/no of an optional cost. Answer
 	## only the card's own prompt (match `_prompt`): any prompt the bot sees
-	## while the ability resolves is asked. -1 = no opinion: the bot's
-	## generic keyword scorer answers. `_effect_handler` is the bot's, for a
+	## while the ability resolves is asked. -1 = no opinion: the bot
+	## scores what the options do (select_choice's `facts`). `_effect_handler` is the bot's, for a
 	## choice that asks the query its effect asks (EBP05-035:
 	## opponent_rage_reducible_now); null outside the bot.
 	return -1
@@ -867,6 +889,19 @@ func get_bot_zone_target(_owner: PlayerState, _opponent: PlayerState, _card: Dic
 	## card's own prompt (match `_prompt`). -1 = no opinion: the bot's zone
 	## pickers answer.
 	return -1
+
+
+func bot_wants_hand_card(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _prompt: String, _effect_handler: EffectHandler = null) -> bool:
+	## Whether what the discard buys is worth a card, when this card's own
+	## resolving ability asks its owner for an optional discard from hand
+	## (`select_hand_card` with allow_skip; `_card` and `_effect_handler` as
+	## in get_bot_choice), e.g. EBP03-034's "You may discard 1 strategy card".
+	## Answer only the card's own prompt (match `_prompt`). true: the bot
+	## picks as usual. false: it declines, unless a card it may discard would
+	## play itself into an empty zone
+	## (BotSelections.pick_triggering_discard) — so not for `take_hand_card`
+	## or `choose_hand_card`, which discard nothing.
+	return true
 
 
 ## Bot fulfill methods — per-trigger activation checks.
@@ -920,6 +955,12 @@ func bot_can_fulfill_on_phase_start(_owner: PlayerState, _opponent: PlayerState,
 
 
 func bot_can_fulfill_on_monster_played(_owner: PlayerState, _opponent: PlayerState) -> bool:
+	return true
+
+
+func bot_can_fulfill_on_invasion_observed(_owner: PlayerState, _opponent: PlayerState, _effect_handler: EffectHandler = null) -> bool:
+	## `_effect_handler` as in bot_prefers_invasion_cost; null when the
+	## caller has none.
 	return true
 
 
@@ -1019,6 +1060,20 @@ static func opponent_rage_reducible_now(_owner: PlayerState, opponent: PlayerSta
 	return effect_handler.queries.get_reducible_rage_by_opponent(opponent.player_id) > 0
 
 
+static func has_legal_zone_facing_opponent_monster(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler) -> bool:
+	## For the bot hint of a card whose <Enter> needs "the same column as your
+	## opponent's monster card" (is_in_opponent_monster_column), asked before
+	## a zone is picked: the card may be played into at least one own zone
+	## facing it (4.4.5.4 is symmetric) — not our monster's zone, not a
+	## blocked one (EffectHandler.legal_play_zones). Occupied zones count
+	## (Overload). Without a handler, only that some zone faces it.
+	var facing := get_opponent_column_zones(opponent.monster_zone - 1)
+	if effect_handler == null:
+		return not facing.is_empty()
+	var legal := effect_handler.legal_play_zones(owner.player_id, {})
+	return facing.any(func(zone_idx: int) -> bool: return zone_idx in legal)
+
+
 # --- Monster stack utilities ---
 
 static func monster_has_trait(player: PlayerState, trait_id: int) -> bool:
@@ -1083,7 +1138,11 @@ static func get_adjacent_zones(zone_idx: int) -> Array[int]:
 	## The SAME player's zones adjacent to zone_idx (0-indexed) — rule
 	## 4.4.5.2 without its cross-board pair (zone 8 and the opponent's zone
 	## 8). For texts that only reach "your" zones (or only the opponent's);
-	## get_adjacent_zone_refs is the whole rule.
+	## get_adjacent_zone_refs is the whole rule. Q805 (and Q565): "if this card
+	## is in Zone 8, it refers to both Zones 3 and 7. If it is in Zone 1, it
+	## refers only to Zone 2." Q815: "“Adjacent zones” are zones connected
+	## horizontally or vertically. For example, Zone 7 is adjacent to Zones 4,
+	## 6, and 8.
 	## Back row: [1][2][3][4][5], Front row: [6][7][8]
 	## Columns: 3+8, 4+7, 5+6
 	match zone_idx:
@@ -1117,7 +1176,10 @@ static func get_opponent_column_zones(zone_idx: int) -> Array[int]:
 	## Get the opponent's zone indices in the same column as the given zone.
 	## Accounts for 180° board mirroring between players. Columns between
 	## players are pairwise (4.4.5.4; hunterdurbin/godzilla-sim-issue-tracker#211
-	## row 9): every opponent faces you across this same two-player layout, so
+	## row 9; Q688/Q813: "“Same column” refers to zones aligned vertically. For
+	## example, your Zones 3 and 8 correspond to your opponent’s Zones 8 and 3
+	## as the same column."): every opponent faces you across this same
+	## two-player layout, so
 	## the indices hold for any opponent — read them on the board of the
 	## opponent the effect resolves against (ctx.opponent once resolved or
 	## named; get_opponent_column_zones_with_cards takes that board).

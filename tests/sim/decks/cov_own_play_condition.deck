@@ -1,0 +1,29 @@
+# Coverage deck (hunterdurbin/godzilla-sim-issue-tracker#393): EBP01-073
+# Godzilla Against Mechagodzilla ("cannot be played if you have 7 or fewer
+# monster cards in your discard pile") with two effects that play it:
+# ESD05-005 Engineered Future (from the discard pile, the highest rank there;
+# EBP01-073, rank 7, is the highest in this deck) and EBP05-051 Find the
+# Anomaly! (the milled card). Godzilla(1954) mills monster cards. Also
+# EBP02-077 Chibi Godzilla and its EBP02-T04 token: pair it with
+# cov_space_godzilla.deck, which blocks zones for them (EBP02-055).
+[monster deck]
+1 EBP01-001
+1 EBP01-002
+1 EBP01-003
+1 EBP01-004
+
+[main deck]
+3 EBP01-001
+3 EBP01-002
+3 EBP01-003
+3 EBP01-004
+3 EBP01-012
+3 EBP01-013
+4 EBP01-016
+4 EBP01-017
+4 EBP01-018
+4 EBP02-011
+4 EBP01-073
+4 EBP02-077
+4 EBP05-051
+4 ESD05-005

@@ -11,7 +11,20 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: A player with 0 or 1 battle cards isn't prompted (nothing to
 ##   choose); a lone kept card is still announced.
-## Rules: None
+## Rules: Q651 "Q: Can I use this card even if my monster card is rank II or
+##   lower, either player has no battle cards in their zones, or my 【Rage】 is
+##   2 or less? A: Yes, you can." Q652 "Q: Even if my monster card is rank II
+##   or lower, can I activate the effect that makes my opponent discard from
+##   their hand as long as my 【Rage】 is 3 or more? A: Yes, you can." Q653 "Q:
+##   When resolving this effect to "keep 1 card and destroy all others," I
+##   chose a battle card that has battle cards stacked underneath it from
+##   【Evolution】 or similar effects. Are the "battle cards underneath" also
+##   destroyed and placed in the discard pile? A: No, they are not. Basically,
+##   cards stacked together because of 【Evolution】 or similar effects are
+##   treated collectively as "1 card." Therefore, the "Battle Cards underneath
+##   it" remain as they are." Q696 "Q: When an effect makes the opponent
+##   discard cards, who chooses which cards are discarded? A: The opponent
+##   chooses."
 ## Interactions: None
 ## Implementation notes: Owner picks first, then the opponent (routed to the
 ##   opponent's input — UI/RPC/bot). Each pick is made public via
@@ -55,7 +68,7 @@ func _choose_kept_zone(ctx: EffectContext, player: PlayerState) -> int:
 	var kept: int = occupied[0]
 	if occupied.size() > 1:
 		var chosen: int = await ctx.effect_handler.select_zone_target(
-			player.player_id, player.player_id, occupied, tr("STR_EFF_ESD03_008_KEEP_PROMPT"))
+			player.player_id, player.player_id, occupied, "STR_EFF_ESD03_008_KEEP_PROMPT")
 		# Defensive: an invalid answer still keeps exactly one card.
 		if chosen in occupied:
 			kept = chosen

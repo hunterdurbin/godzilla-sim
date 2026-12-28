@@ -76,8 +76,9 @@ func position_hands() -> void:
 	# Cap mobile hand width so cards don't cover action buttons
 	const MOBILE_MAX_HAND_WIDTH := 700.0
 
-	# On mobile, center hands on the viewport (scene) center.
-	var viewport_center_x := get_viewport().get_visible_rect().size.x / 2.0
+	# On mobile, center hands on the viewport (scene) center, or with the
+	# boards where a narrow screen shifts them.
+	var viewport_center_x: float = get_viewport().get_visible_rect().size.x / 2.0 + _board.mobile.board_shift
 
 	# Local player hand: visible, centered in hand space
 	if local_space and local_hand:
@@ -99,17 +100,16 @@ func position_hands() -> void:
 		# Position local hand button stack at the bottom, left of the max-width hand edge
 		if on_mobile and not local_hand.managed_cards.is_empty():
 			var hand_stack := _board.get_node("HandButtonStack") as HBoxContainer
-			var stack_w := 150.0
+			var stack_w := MobileLayout.HAND_STACK_W
 			var stack_h := 60.0
 			var cards_left: float = center_x - width / 2.0
 			hand_stack.anchor_left = 0.0
 			hand_stack.anchor_right = 0.0
 			hand_stack.anchor_top = 1.0
 			hand_stack.anchor_bottom = 1.0
-			var min_left := maxf(20.0, _board.mobile.safe_left + 4.0)
-			hand_stack.offset_left = maxf(min_left, cards_left - stack_w)
+			hand_stack.offset_left = _mobile_stack_left(cards_left - stack_w)
 			hand_stack.offset_right = hand_stack.offset_left + stack_w
-			var bot_pad := maxf(20.0, _board.mobile.safe_bottom + 4.0)
+			var bot_pad := maxf(20.0, _board.mobile.safe_area.bottom + 4.0)
 			hand_stack.offset_top = - (stack_h + bot_pad - 4.0)
 			hand_stack.offset_bottom = - bot_pad
 
@@ -131,38 +131,81 @@ func position_hands() -> void:
 		opponent_hand.max_width = width
 		opponent_hand.arrange_cards(false)
 
-	# Position opponent hand button stack at top of screen, left of the max-width hand edge
-	if on_mobile and opponent_hand and not opponent_hand.managed_cards.is_empty():
-		var opp_stack := _board.get_node("OpponentHandButtonStack") as HBoxContainer
-		var stack_w := 150.0
-		var stack_h := 60.0
-		var opp_width: float = opponent_hand.max_width
-		var opp_center_x := opponent_hand.global_position.x
-		var cards_left: float = opp_center_x - opp_width / 2.0
+	if on_mobile:
+		_place_mobile_top_left(opponent_hand)
+
+
+## Where a mobile hand button stack starts: at `beside_hand` (its hand's left
+## edge), or in the safe area's corner on a narrow screen, which leaves the
+## boards the most room (hunterdurbin/godzilla-sim-issue-tracker#389).
+func _mobile_stack_left(beside_hand: float) -> float:
+	var min_left: float = _board.mobile.left_edge()
+	return min_left if _board.mobile.is_narrow() else maxf(min_left, beside_hand)
+
+
+## The mobile layout's top-left corner: the opponent hand button stack at the
+## top, left of the max-width hand edge (once that hand has cards), and under
+## it the bot-cards toggle (at a bot table) and Save Game (where it is built),
+## with the end screen's rematch deck pick under Save Game. The column is
+## placed below the stack's row whether or not the stack has been
+## (hunterdurbin/godzilla-sim-issue-tracker#316). On a narrow screen the deck
+## pick is no wider than the column, which the boards keep clear of.
+func _place_mobile_top_left(opponent_hand: Node2D) -> void:
+	const STACK_W := MobileLayout.HAND_STACK_W
+	const STACK_H := 60.0
+	const BUTTON_H := 36.0
+	const GAP := 4.0
+	const PICK_W := 240.0
+	var opp_stack := _board.get_node("OpponentHandButtonStack") as HBoxContainer
+	var narrow: bool = _board.mobile.is_narrow()
+	# Use generous minimum top padding to avoid iOS screen-edge gesture zone
+	# and to sit below the phase label
+	var top_pad := maxf(40.0, _board.mobile.safe_area.top + 24.0)
+	var dealt: bool = opponent_hand != null and not opponent_hand.managed_cards.is_empty()
+	if dealt or narrow:
+		var cards_left: float = opponent_hand.global_position.x - opponent_hand.max_width / 2.0 if dealt else 0.0
 		opp_stack.anchor_left = 0.0
 		opp_stack.anchor_right = 0.0
 		opp_stack.anchor_top = 0.0
 		opp_stack.anchor_bottom = 0.0
-		var opp_min_left := maxf(20.0, _board.mobile.safe_left + 4.0)
-		opp_stack.offset_left = maxf(opp_min_left, cards_left - stack_w)
-		opp_stack.offset_right = opp_stack.offset_left + stack_w
-		# Use generous minimum top padding to avoid iOS screen-edge gesture zone
-		# and to sit below the phase label
-		var top_pad := maxf(40.0, _board.mobile.safe_top + 24.0)
+		opp_stack.offset_left = _mobile_stack_left(cards_left - STACK_W)
+		opp_stack.offset_right = opp_stack.offset_left + STACK_W
 		opp_stack.offset_top = top_pad
-		opp_stack.offset_bottom = top_pad + stack_h
+		opp_stack.offset_bottom = top_pad + STACK_H
 
-		# The bot-cards toggle (HandController.bot_cards_button) below the opponent hand stack
-		var bot_btn: Button = _board.hand.bot_cards_button
-		if bot_btn:
-			bot_btn.anchor_left = 0.0
-			bot_btn.anchor_right = 0.0
-			bot_btn.anchor_top = 0.0
-			bot_btn.anchor_bottom = 0.0
-			bot_btn.offset_left = opp_stack.offset_left
-			bot_btn.offset_right = opp_stack.offset_right
-			bot_btn.offset_top = top_pad + stack_h + 4.0
-			bot_btn.offset_bottom = top_pad + stack_h + 4.0 + 36.0
+	var left := _mobile_stack_left(opp_stack.offset_left)
+	var top := top_pad + STACK_H + GAP
+	# HandController.bot_cards_button
+	var bot_btn: Button = _board.hand.bot_cards_button
+	if bot_btn:
+		# Save Game's size: the Japanese text is wider than the column at the
+		# default one.
+		if narrow:
+			if not bot_btn.has_theme_font_size_override("font_size"):
+				bot_btn.add_theme_font_size_override("font_size", 14)
+		else:
+			bot_btn.remove_theme_font_size_override("font_size")
+		bot_btn.anchor_left = 0.0
+		bot_btn.anchor_right = 0.0
+		bot_btn.anchor_top = 0.0
+		bot_btn.anchor_bottom = 0.0
+		bot_btn.offset_left = left
+		bot_btn.offset_right = left + STACK_W
+		bot_btn.offset_top = top
+		bot_btn.offset_bottom = top + BUTTON_H
+		top += BUTTON_H + GAP
+	var pick_place := Vector2(left, top)
+	var save: Button = _board.system_menu.save_game_button
+	if save:
+		save.position = pick_place
+		pick_place.y += save.size.y + GAP
+	elif not narrow:
+		pick_place = EndGameController.REMATCH_PICK_PLACE
+	var pick: Control = _board.end_game.rematch_deck_select
+	if pick:
+		pick.custom_minimum_size.x = STACK_W if narrow else PICK_W
+		pick.size.x = 0.0 # down to its minimum
+		pick.position = pick_place
 
 
 ## Shrinks `btn`'s font until its text fits (mobile only; a no-op on desktop).
@@ -259,17 +302,23 @@ func update_hand_visibility() -> void:
 		_board.board_for(seat).set_hand_face_down(_hand_face_down(seat))
 
 
-## Whether `seat`'s hand shows face down at this screen.
+## Whether `seat`'s hand shows face down at this screen (`hand_face_down`).
 func _hand_face_down(seat: int) -> bool:
-	if _table.has_remote_seats():
-		# Multiplayer: local player always face-up, opponent always face-down
-		return not _table.shows_hand(seat)
-	if _table.has_kind(TableView.SeatKind.BOT):
-		# Bot mode: P1 (human) face-up, P2 (bot) follows the bot-cards toggle
-		# (HandController.bot_cards_button)
-		return seat != 0 and not _board.hand.bot_cards_shown()
-	if _table.is_lesson():
-		# Lesson: the scripted seat's hand is face down, the human's face up
-		return _session.is_automated_seat(seat)
-	# Solo: every hand always face-up
+	return hand_face_down(_table, seat, _board.hand.bot_cards_shown(),
+			_session.is_automated_seat(seat))
+
+
+## Whether `seat`'s hand shows face down at a screen seated as `table`:
+## multiplayer, every hand but this screen's; Solo v Bot, each bot's unless
+## `bot_cards_shown` (HandController.bot_cards_button) and never the human's,
+## at any seat (a replay's Play From Here seats you where you watched,
+## hunterdurbin/godzilla-sim-issue-tracker#346); a lesson, the scripted
+## seat's (`automated`); hotseat Solo, none. Pure (tests/unit/board/test_hand_face_down.gd).
+static func hand_face_down(table: TableView, seat: int, bot_cards_shown: bool, automated: bool) -> bool:
+	if table.has_remote_seats():
+		return not table.shows_hand(seat)
+	if table.has_kind(TableView.SeatKind.BOT):
+		return table.kind(seat) == TableView.SeatKind.BOT and not bot_cards_shown
+	if table.is_lesson():
+		return automated
 	return false

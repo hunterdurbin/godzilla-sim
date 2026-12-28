@@ -66,7 +66,7 @@ func _offer_place_under(ctx: EffectContext) -> void:
 				CardEnums.CardTrait.WEAPON,
 				CardEnums.CardTrait.GODZILLA_THE_RIDE,
 			]),
-		tr("STR_EFF_EPR_016_PROMPT"),
+		"STR_EFF_EPR_016_PROMPT",
 		true)
 
 	if not selected.is_empty():

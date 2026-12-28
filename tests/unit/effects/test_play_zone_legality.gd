@@ -38,14 +38,31 @@ func test_legal_play_zones_near_a_zone_keeps_only_its_legal_neighbours() -> void
 	assert_array(handler.legal_play_zones(0, {}, 0)).contains_exactly([1])
 
 
-func test_legal_play_zones_ignores_the_cards_required_zones() -> void:
-	# EBP04-067 "can only be played in zone 8" restricts the Play action only;
-	# an effect names its own zone (scripts/effects/README.md).
+func test_legal_play_zones_keeps_to_the_cards_required_zones() -> void:
+	# EBP04-067 "This card can only be played in zone 8." binds a play by an
+	# effect too (JA 「これはエリア８にしか出現できない。」, the verb of every
+	# play; hunterdurbin/godzilla-sim-issue-tracker#387, EC-1 in
+	# comprehensive_rules/edge-cases.md). Closest ruling, Q215 (EBP01-073):
+	# "Q: Even when played by another effect or swapped with a card in hand,
+	# must this card still meet its appearance conditions? A: Yes, it does."
 	var s := _setup()
 	var handler: EffectHandler = s["effect_handler"]
-	var earth := Real.instance("EBP04-067")
-	assert_array(handler.get_card_required_play_zones(0, earth)).contains_exactly([7])
-	assert_array(handler.legal_play_zones(0, earth)).contains_exactly([0, 1, 2, 4, 5, 6, 7])
+	assert_array(handler.legal_play_zones(0, Real.instance("EBP04-067"))).contains_exactly([7])
+	# Near zone 3 (neighbours 2, 4, 8) only zone 8; near zone 1 none.
+	assert_array(handler.legal_play_zones(0, Real.instance("EBP04-067"), 2)).contains_exactly([7])
+	assert_array(handler.legal_play_zones(0, Real.instance("EBP04-067"), 0)).is_empty()
+
+
+func test_a_card_whose_required_zone_is_not_legal_cannot_be_played() -> void:
+	# Q269 (EBP02-055): "Q: If there is a mandatory effect to “play” a card and
+	# another effect that says it “cannot be played,” what happens? A: It cannot
+	# be played. In general, “cannot” takes priority."
+	var s := _setup()
+	s["state"].players[0].monster_zone = 8
+	var handler: EffectHandler = s["effect_handler"]
+	assert_array(handler.legal_play_zones(0, Real.instance("EBP04-067"))).is_empty()
+	assert_bool(handler.can_card_be_played(0, Real.instance("EBP04-067"))).is_false()
+	assert_bool(handler.can_card_be_played(0, Cards.battle(1, 3000, "ANY"))).is_true()
 
 
 func test_play_from_hand_into_monster_zone_is_not_played() -> void:

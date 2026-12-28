@@ -33,6 +33,48 @@ static func battle_rank_limit(state: GameState, player_id: int) -> int:
 	return state.most_advanced_zone(state.get_opponents(player_id))
 
 
+## Whether `card`, still in `player`'s hand, may be played into `zone_index`
+## by rank without its own play-rank reduction — what a declined optional
+## play cost leaves (CardEffect.apply_play_cost: EBP04-045, ESC01-001;
+## hunterdurbin/godzilla-sim-issue-tracker#333): the rank cost
+## can_play_battle_card_at_zone checks, less EffectQueries.get_own_play_rank_modifier;
+## every other modifier and the card's zone modifier stay. Rule legality is
+## not re-asked (the play was offered).
+static func battle_rank_fits_without_own_reduction(q: EffectQueries, player: PlayerState,
+		card: Dictionary, zone_index: int) -> bool:
+	return _battle_rank_fits(q, player, card, zone_index, false)
+
+
+## The rank cost of playing battle card `card` from `player`'s hand into
+## `zone_index` (_battle_rank_zones, one zone).
+static func _battle_rank_fits(q: EffectQueries, player: PlayerState, card: Dictionary,
+		zone_index: int, with_own: bool) -> bool:
+	return not _battle_rank_zones(q, player, card, [zone_index], with_own).is_empty()
+
+
+## Those of `zones` whose rank cost battle card `card` meets from `player`'s
+## hand (8.2.1; at All Together against the most advanced opponent's
+## zone, AT-5.3.2.1): its rank with the play-rank modifiers and its zone
+## modifier is at most battle_rank_limit. A zone whose battle card hosts the
+## card on top ignores its rank (EBP05-031), as does a card whose own text
+## lets it (EffectQueries.ignores_play_rank, EBP05-060). `with_own` false
+## leaves out the card's own self-modifier (battle_rank_fits_without_own_reduction).
+static func _battle_rank_zones(q: EffectQueries, player: PlayerState, card: Dictionary,
+		zones: Array[int], with_own: bool) -> Array[int]:
+	if zones.is_empty() or q.ignores_play_rank(player.player_id, card):
+		return zones
+	var rank: int = int(card.get("rank", 99)) + q.get_play_rank_modifier(player.player_id, card)
+	if not with_own:
+		rank -= q.get_own_play_rank_modifier(player.player_id, card)
+	var limit := battle_rank_limit(q.game_state, player.player_id)
+	var fits: Array[int] = []
+	for zi in zones:
+		if rank + q.get_zone_play_rank_modifier(player.player_id, card, zi) <= limit \
+				or q.is_play_on_top_hosted(player.player_id, card, zi):
+			fits.append(zi)
+	return fits
+
+
 ## The hand size the end-phase draw refills to (7.5.4): 5; at All Together,
 ## after the advance, the monster's zone number when it is in zones 6–8
 ## (AT-5.3.3.1, AT-5.3.3.2; changes 7.5.4).
@@ -107,35 +149,19 @@ func validate_action(state: GameState, action: CardEnums.ActionType, params: Dic
 
 
 func get_playable_battle_cards(player: PlayerState, opponent: PlayerState) -> Array[int]:
-	## Returns hand indices of battle cards that can be played
+	## Hand indices of the battle cards the Play action offers: with at least
+	## one zone they may be played into (get_valid_zones_for_card; none while
+	## a play restriction applies, e.g. EBP01-073's discard pile requirement).
+	## Playing one indicates "1 of your zones that your invading monster does
+	## not occupy" (10.5.2.1.2), so a card none of whose zones is legal cannot
+	## be played: EBP04-067 (zone 8 only) while the player's monster holds
+	## zone 8, or an opponent blocks it (EBP02-055)
+	## (hunterdurbin/godzilla-sim-issue-tracker#381).
 	var indices: Array[int] = []
-	var valid_zones := get_valid_zones_for_battle_card(player, opponent)
-	if valid_zones.is_empty():
-		return indices
-	var rank_limit := battle_rank_limit(queries.game_state, player.player_id)
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
-		if card.get("card_type") == CardEnums.CardType.BATTLE:
-			# Check play restrictions (e.g. EBP01-073 discard pile requirement)
-			if not queries.can_card_be_played(player.player_id, card):
-				continue
-			var base_rank: int = card.get("rank", 99)
-			base_rank += queries.get_play_rank_modifier(player.player_id, card)
-			if base_rank <= rank_limit or queries.ignores_play_rank(player.player_id, card):
-				indices.append(i)
-			else:
-				# Check if any zone provides enough rank reduction, or lets the
-				# card be played on top of its battle card ignoring rank
-				# (EBP05-031).
-				for zi in valid_zones:
-					var zone_mod: int = queries.get_zone_play_rank_modifier(player.player_id, card, zi)
-					if zone_mod != 0 and base_rank + zone_mod <= rank_limit:
-						indices.append(i)
-						break
-					if queries.is_play_on_top_hosted(player.player_id, card, zi) \
-							and EnterZone.is_rule_legal(queries, player, card, zi, false):
-						indices.append(i)
-						break
+		if CardUtils.is_battle(card) and not get_valid_zones_for_card(card, player, opponent).is_empty():
+			indices.append(i)
 	return indices
 
 
@@ -147,35 +173,28 @@ func get_valid_zones_for_battle_card(player: PlayerState, _opponent: PlayerState
 	## are legal: the play overloads them (11.5). Like every Play / Invade
 	## rule here, it reads the player's opponents (GameState.get_opponents),
 	## whichever `opponent` the caller named.
-	return EnterZone.rule_legal_zones(queries, player, {}, false)
+	return EnterZone.rule_legal_zones(queries, player, {})
 
 
-func get_valid_zones_for_card(card: Dictionary, player: PlayerState, opponent: PlayerState) -> Array[int]:
-	## Returns zone indices where a specific battle card can be played (rank-aware).
-	var valid: Array[int] = []
-	for zi in get_valid_zones_for_battle_card(player, opponent):
-		if can_play_battle_card_at_zone(card, zi, player, opponent):
-			valid.append(zi)
-	return valid
+func get_valid_zones_for_card(card: Dictionary, player: PlayerState, _opponent: PlayerState) -> Array[int]:
+	## The zone indices battle card `card` may be played into: every zone
+	## can_play_battle_card_at_zone accepts (rule legality, the card's own play
+	## restriction and zone limit included, and the rank cost).
+	if not CardUtils.is_battle(card):
+		return []
+	return _battle_rank_zones(queries, player, card,
+			EnterZone.rule_legal_zones(queries, player, card), true)
 
 
 func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: PlayerState, _opponent: PlayerState) -> bool:
-	## Cost legality (rank vs the opponent's monster zone — at All Together
-	## the most advanced opponent's, AT-5.3.2.1 — with modifiers) is
-	## checked here; rule legality is asked of EnterZone. A zone whose battle
-	## card hosts the card on top ignores its rank (EBP05-031), as does a card
-	## whose own text lets it (EffectQueries.ignores_play_rank, EBP05-060).
+	## Cost legality (rank vs the opponent's monster zone, 8.2.1 — at All
+	## Together the most advanced opponent's, AT-5.3.2.1 — with modifiers:
+	## _battle_rank_zones) is checked here; rule legality is asked of EnterZone.
 	if card.get("card_type") != CardEnums.CardType.BATTLE:
 		return false
-	if queries.is_play_on_top_hosted(player.player_id, card, zone_index) \
-			or queries.ignores_play_rank(player.player_id, card):
-		return EnterZone.is_rule_legal(queries, player, card, zone_index, false)
-	var effective_rank: int = card.get("rank", 99)
-	effective_rank += queries.get_play_rank_modifier(player.player_id, card)
-	effective_rank += queries.get_zone_play_rank_modifier(player.player_id, card, zone_index)
-	if effective_rank > battle_rank_limit(queries.game_state, player.player_id):
+	if not _battle_rank_fits(queries, player, card, zone_index, true):
 		return false
-	return EnterZone.is_rule_legal(queries, player, card, zone_index, false)
+	return EnterZone.is_rule_legal(queries, player, card, zone_index)
 
 
 func get_playable_strategy_cards(player: PlayerState) -> Array[int]:
@@ -201,19 +220,18 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 	## free of a play restriction, with a rule-legal zone, and their rank
 	## without the raise fits the opponent's monster zone.
 	var kept_out: Array[int] = []
-	if get_valid_zones_for_battle_card(player, opponent).is_empty():
-		return kept_out  # nothing is playable for a reason other than rank
 	var playable := get_playable_battle_cards(player, opponent)
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
-		if not CardUtils.is_battle(card) or i in playable \
-				or not queries.can_card_be_played(player.player_id, card):
+		if not CardUtils.is_battle(card) or i in playable:
 			continue
 		var raise: int = 0
 		for entry: Dictionary in queries.get_opponent_battle_hand_rank_breakdown(player.player_id, card):
 			raise += maxi(0, int(entry.get("amount", 0)))
 		if raise == 0:
 			continue
+		if EnterZone.rule_legal_zones(queries, player, card).is_empty():
+			continue  # a play restriction, or no zone may take it, whatever its rank
 		var rank: int = int(card.get("rank", 99)) + queries.get_play_rank_modifier(player.player_id, card) - raise
 		if rank <= battle_rank_limit(queries.game_state, player.player_id):
 			kept_out.append(i)
@@ -280,6 +298,9 @@ func get_discardable_cards_for_invade(player: PlayerState, _opponent: PlayerStat
 	# is still permitted as a discard-only invade for hand cycling. _invade skips
 	# `<when invading>` and other movement-triggered effects when no zones are
 	# crossed, so this is just a free discard with the invasion cost paid.
+	# Q674/Q754: "Q: Your opponent has a battle card in their Zone 8. Can your
+	# monster card in Zone 8 with a 【When Invading】 ability “discard a card to
+	# invade, not advance, but activate only the ability”? A: No, you may not."
 	for i in range(player.hand.size()):
 		if player.hand[i].get("invasion_icon", 0) > 0:
 			indices.append(i)
@@ -340,6 +361,13 @@ func get_playable_monsters(player: PlayerState) -> Array[int]:
 	## Includes Burst monsters: a card with Burst N can be played when current monster is rank N.
 	## Limited to 1 monster play per turn (including burst). None while the
 	## topmost monster card is an <Overlord> (EnterZone.can_play_monster_on_top).
+	## Q654/Q773: "Q: Can you play monster cards via 【Burst】 any number of times
+	## in the same turn? A: No, you may not. As with a normal play, you can use
+	## 【Burst】 only once in each of your turns. Once you play a monster via
+	## 【Burst】, you cannot use 【Burst】 or play a monster normally for the rest
+	## of that turn." Q771: a 【Burst】 monster of the same rank as the current
+	## monster cannot be played with Burst instead of normally (it is listed
+	## once, as a normal play: Burst applies only to a rank mismatch).
 	var indices: Array[int] = []
 	var cur_rank: int = player.current_monster.get("rank", 0)
 	var cur_traits: Array = player.current_monster.get("traits", [])
@@ -414,9 +442,13 @@ func compute_counter_numbers(state: GameState) -> Dictionary:
 ## `counterer`'s counter numbers against `defender`'s monster:
 ## {total_cp, threat, rage_threat, effect_threat, immunity_threshold,
 ## prevented, gap, lands}. The one place the counter terms are summed: the
-## bots and the board's CP/threat numbers read it too. The effects are
-## evaluated as of `counterer`'s counter phase (EffectQueries.in_counter_view)
-## from any phase or turn, so turn-gated effects and the counter-phase-only
+## bots and the board's CP/threat numbers read it too. The totals are the
+## Total breakdown's (TotalBreakdown, reached through the injected queries:
+## `q.totals`): total_cp is the sum of the counterer's counter power Shares
+## (a battle card that cannot engage, 5.16.1, adds 0), threat the sum of the
+## defender's threat level Shares. The effects are evaluated as of
+## `counterer`'s counter phase (EffectQueries.in_counter_view) from any
+## phase or turn, so turn-gated effects and the counter-phase-only
 ## engagement restriction apply as they will in that counter. The game state
 ## is not changed. A null `q` gives the printed numbers. `projected_cp` is CP
 ## a caller expects the counterer to add before that counter (the KAIJU
@@ -434,10 +466,10 @@ static func counter_numbers(q: EffectQueries, counterer: PlayerState, defender: 
 	var prevented := false
 	if q:
 		var terms: Dictionary = q.in_counter_view(counterer.player_id,
-				func() -> Dictionary: return _effect_terms(q, counterer.player_id, defender.player_id, total_cp))
+				func() -> Dictionary: return _effect_terms(q, counterer.player_id, defender.player_id, projected_cp))
 		total_cp = terms["total_cp"]
-		effect_threat = terms["effect_threat"]
-		threat += effect_threat
+		effect_threat = int(terms["threat"]) - threat
+		threat = terms["threat"]
 		immunity_threshold = terms["immunity_threshold"]
 		prevented = terms["prevented"]
 	return {
@@ -457,14 +489,11 @@ static func counter_numbers(q: EffectQueries, counterer: PlayerState, defender: 
 
 ## The effect terms of counter_numbers, read inside the counterer's view.
 static func _effect_terms(q: EffectQueries, counterer_id: int, defender_id: int,
-		printed_cp: int) -> Dictionary:
-	# Battle cards that cannot engage (5.16.1) add nothing: their whole
-	# counter power comes back out.
-	var total_cp: int = printed_cp + q.get_counter_power_modifier(counterer_id) \
-			- q.get_non_engaging_cp(counterer_id)
+		projected_cp: int) -> Dictionary:
+	var total_cp: int = TotalBreakdown.sum(q.totals.cp(counterer_id)) + projected_cp
 	return {
 		"total_cp": total_cp,
-		"effect_threat": q.get_threat_level_modifier(defender_id),
+		"threat": TotalBreakdown.sum(q.totals.threat(defender_id)),
 		"immunity_threshold": q.get_counter_immunity_threshold(defender_id),
 		# Full counter prevention (e.g. EBP04-014/031/032): no retreat, no rank
 		# up — counter simply doesn't happen. Distinct from counter immunity
@@ -522,7 +551,8 @@ func _can_invade(player: PlayerState) -> bool:
 	if queries.is_own_invasion_blocked(player.player_id):
 		return false
 	# Note: a defended opponent zone 8 does NOT block the action — the invade
-	# still resolves as a discard-only invade (monster just doesn't advance).
+	# still resolves as a discard-only invade (monster just doesn't advance;
+	# no <When Invading>, Q674/Q754).
 	return _has_invasion_card(player)
 
 

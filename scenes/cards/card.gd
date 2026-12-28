@@ -211,7 +211,7 @@ func _on_mouse_press() -> void:
 		return
 	is_dragging = true
 	drag_offset = pointer_position - global_position
-	z_index = 100
+	z_index = BoardZ.DRAG
 	drag_started.emit()
 
 
@@ -227,7 +227,7 @@ func _on_mouse_release() -> void:
 	is_dragging = false
 	is_snap_previewing = false
 	_hover_active = false
-	z_index = 0
+	z_index = BoardZ.BOARD
 	drag_ended.emit()
 
 
@@ -271,7 +271,7 @@ func _on_touch_release() -> void:
 		is_dragging = false
 		is_snap_previewing = false
 		_hover_active = false
-		z_index = 0
+		z_index = BoardZ.BOARD
 		drag_ended.emit()
 
 
@@ -293,7 +293,7 @@ func _on_touch_motion() -> void:
 				# Exceeded dead zone — start drag
 				_touch_press_pending = false
 				is_dragging = true
-				z_index = 100
+				z_index = BoardZ.DRAG
 				drag_started.emit()
 			# If can't drag, keep _touch_press_pending true so release
 			# still emits card_clicked (finger slip on selectable card)
@@ -325,7 +325,7 @@ func _on_mouse_entered() -> void:
 			if not tween or not tween.is_running():
 				_pre_hover_position = position
 		_hover_active = true
-		z_index = 50
+		z_index = BoardZ.HOVER
 		_animate_hover(true)
 	if not is_face_down and not card_data.is_empty():
 		card_hover_started.emit(self )
@@ -406,7 +406,7 @@ func set_card_data_dict(data: Dictionary) -> void:
 		card_name = raw_name
 		card_description = raw_desc
 	else:
-		card_name = _tr_card("CARD_%s_NAME" % id, raw_name)
+		card_name = CardNames.of(id, raw_name)
 		card_description = _tr_card("CARD_%s_DESC" % id, raw_desc)
 	# Load effect script if specified (skip in display-only contexts like deck builder)
 	if not skip_effect_load:
@@ -776,7 +776,7 @@ func set_attention_highlight(enabled: bool, border_color: Color = Color(0.25, 0.
 			overlay.name = "AttentionOverlay"
 			overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			overlay.z_index = 3
+			overlay.z_index = BoardZ.CARD_ATTENTION
 			var style := StyleBoxFlat.new()
 			style.bg_color = Color(0, 0, 0, 0)
 			style.border_width_left = 4
@@ -828,7 +828,7 @@ func _update_display() -> void:
 				if not cb_path.is_empty():
 					var image := Image.load_from_file(cb_path)
 					if image:
-						_custom_card_back_texture = ImageTexture.create_from_image(image)
+						_custom_card_back_texture = card_texture(image)
 			var tex: Texture2D = null
 			if _custom_card_back_texture and _should_use_custom_back():
 				tex = _custom_card_back_texture
@@ -870,7 +870,7 @@ func _update_display() -> void:
 				if image:
 					if is_strategy:
 						image.rotate_90(CLOCKWISE)
-					var tex := ImageTexture.create_from_image(image)
+					var tex := card_texture(image)
 					custom_cache[card_number] = tex
 					card_image.texture = tex
 					return
@@ -887,9 +887,21 @@ func _update_display() -> void:
 			if image:
 				if is_strategy:
 					image.rotate_90(CLOCKWISE)
-				var tex := ImageTexture.create_from_image(image)
+				var tex := card_texture(image)
 				cache[cache_key] = tex
 				card_image.texture = tex
+
+
+## A card image (art or back) as a texture with mipmaps: a card drawn
+## smaller than its art (a mini All Together board, the mobile opponent
+## board) samples a smaller level instead of skipping texels, so it reads
+## smooth instead of jagged (hunterdurbin/godzilla-sim-issue-tracker#337,
+## decision Q173). Costs a third more texture memory per image. The
+## TextureRects that draw them filter LINEAR_WITH_MIPMAPS (Card.tscn).
+static func card_texture(image: Image) -> ImageTexture:
+	if not image.has_mipmaps():
+		image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 
 static func _apply_rage_marker_texture(card_image: TextureRect) -> void:
@@ -906,7 +918,7 @@ static func _apply_rage_marker_texture(card_image: TextureRect) -> void:
 		if not custom_path.is_empty():
 			var image := Image.load_from_file(custom_path)
 			if image:
-				_rage_marker_custom_texture = ImageTexture.create_from_image(image)
+				_rage_marker_custom_texture = card_texture(image)
 	var tex: Texture2D = null
 	if _rage_marker_custom_texture and GameSettings.custom_rage_marker_enabled:
 		tex = _rage_marker_custom_texture

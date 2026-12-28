@@ -23,16 +23,19 @@ harness_cleanup() {
   done
 }
 
-# Keep the display awake while this runner lives (macOS `caffeinate -d`):
+# Keep the machine awake while this runner lives (macOS `caffeinate -dimsu`):
 # Godot stops drawing while the display is off, which parks a headful
-# pilot's screenshots (hunterdurbin/godzilla-sim-issue-tracker#296). It
+# pilot's screenshots (hunterdurbin/godzilla-sim-issue-tracker#296), and
+# the audio mixer stops while the machine idles or sleeps, so every sound
+# still playing leaks at exit (hunterdurbin/godzilla-sim-issue-tracker#313:
+# the whole 4-player SFX pool). It
 # runs beside the Godot processes, not as their parent, so a tracked Godot
 # PID is still Godot's own. caffeinate is tracked too: the EXIT trap kills
 # it, and `-w $$` ends it when the runner dies without the trap (SIGKILL).
 # No caffeinate (Linux): nothing to do.
 harness_keep_awake() {
   command -v caffeinate >/dev/null 2>&1 || return 0
-  caffeinate -d -w $$ &
+  caffeinate -dimsu -w $$ &
   harness_track $!
 }
 
@@ -111,6 +114,33 @@ harness_wait_exit() {
     sleep 1
     waited=$((waited + 1))
   done
+}
+
+# Wait for a game's two clients (PIDs $1 and $2) and set EA and EB to their
+# exit codes. When one fails, the other is killed (exit 137): it would only
+# wait out the server's grace for the missing player.
+harness_wait_pair() {
+  while kill -0 "$1" 2>/dev/null && kill -0 "$2" 2>/dev/null; do
+    sleep 0.5
+  done
+  if ! kill -0 "$1" 2>/dev/null; then
+    wait "$1"; EA=$?
+    [ "$EA" -eq 0 ] || kill -9 "$2" 2>/dev/null
+    wait "$2"; EB=$?
+  else
+    wait "$2"; EB=$?
+    [ "$EB" -eq 0 ] || kill -9 "$1" 2>/dev/null
+    wait "$1"; EA=$?
+  fi
+}
+
+# Print why connections closed: each client log's ($2...) own line, and the
+# reasons in $1/server.log (every game's so far: the server knows no games).
+harness_print_closes() {
+  local dir="$1"
+  shift
+  grep -h "FAIL: connection closed" "$@" | sed 's/^/  /'
+  grep -h "^WARNING: \[ConnMgr\].* closing\|^\[ConnMgr\].* closing" "$dir/server.log" | sed 's/^/  server: /'
 }
 
 # The leak report a `godot --verbose` run prints at exit, one

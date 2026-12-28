@@ -15,6 +15,8 @@ const _VOLUME_DB := [
 ]
 
 var _player: AudioStreamPlayer
+## Every playback started and not yet known freed (AppQuit.track_playback).
+var _playbacks: Array[WeakRef] = []
 
 
 func _ready() -> void:
@@ -31,12 +33,26 @@ func _ready() -> void:
 
 	if GameSettings.music_volume > 0:
 		_player.volume_db = _VOLUME_DB[GameSettings.music_volume]
-		_player.play()
+		_start()
+
+
+func _start() -> void:
+	_player.play()
+	AppQuit.track_playback(_playbacks, _player)
+
+
+## Stop the music and return weak refs to the playbacks started here and
+## maybe still held, one stopped earlier included: the AudioServer drops a
+## stopped one on its next mix pass, and AppQuit waits for that before quitting (a playback still registered at quit
+## leaks). The track stays loaded: set_volume can start it again.
+func release_playbacks() -> Array[WeakRef]:
+	if _player != null:
+		_player.stop()
+	return _playbacks.duplicate()
 
 
 func stop_playback() -> void:
-	# Called by SfxManager's window-close handler (and _exit_tree as a
-	# fallback) so the playback isn't reported as leaked at exit.
+	# _exit_tree's fallback, for quit paths that bypass AppQuit.
 	if _player:
 		_player.stop()
 		_player.stream = null
@@ -47,9 +63,11 @@ func _exit_tree() -> void:
 
 
 func set_volume(level: int) -> void:
+	if AppQuit.is_quitting():
+		return
 	if level <= 0:
 		_player.stop()
 	elif _player.stream:
 		_player.volume_db = _VOLUME_DB[mini(level, VolumeLevels.COUNT - 1)]
 		if not _player.playing:
-			_player.play()
+			_start()

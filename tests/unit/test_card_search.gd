@@ -62,3 +62,23 @@ func test_trait_fuzzy_match() -> void:
 	var mon := Cards.monster(1, 6000, [CardEnums.CardTrait.GODZILLA], "MON")
 	var criteria: Array = CardSearch.parse(CardEnums.trait_to_string(CardEnums.CardTrait.GODZILLA).to_lower())
 	assert_bool(CardSearch.matches(mon, criteria)).is_true()
+
+
+func test_trait_search_alias_matches() -> void:
+	# The -0.0 trait's printed name has no "minus zero" in it; the alias does.
+	var mon := Cards.monster(1, 6000, [CardEnums.CardTrait.MINUS_ZERO], "MON")
+	assert_bool(CardSearch.matches(mon, CardSearch.parse("minus zero"))).is_true()
+	assert_bool(CardSearch.matches(mon, CardSearch.parse("!minus zero"))).is_false()
+	assert_bool(CardSearch.matches(_weak(), CardSearch.parse("minus zero"))).is_false()
+
+
+func test_printing_override_replaces_traits() -> void:
+	# Made-up card: Mothra as printed in English, Rodan in the Japanese printing.
+	var mon := Cards.monster(1, 6000, [CardEnums.CardTrait.MOTHRA], "MON")
+	mon["traits_by_printing"] = {"ja": [CardEnums.CardTrait.RODAN]}
+	var mothra := CardSearch.parse(CardEnums.trait_to_string(CardEnums.CardTrait.MOTHRA).to_lower())
+	var rodan := CardSearch.parse(CardEnums.trait_to_string(CardEnums.CardTrait.RODAN).to_lower())
+	assert_bool(CardSearch.matches(mon, mothra)).is_true()
+	assert_bool(CardSearch.matches(mon, rodan)).is_false()
+	assert_bool(CardSearch.matches(mon, mothra, "ja")).is_false()
+	assert_bool(CardSearch.matches(mon, rodan, "ja")).is_true()

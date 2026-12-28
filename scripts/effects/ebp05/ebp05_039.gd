@@ -11,9 +11,10 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: A card underneath — it evolved from Little Godzilla, or was
 ##   played on top of a card — destroys every strategy card, no prompt.
-## Rules: None
+## Rules: Q802 "Q: When destroying a strategy card, can you also destroy those
+##   outside the strategy area? A: No, you may not."
 ## Interactions: EBP05-033 Little Godzilla evolves into it.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:
@@ -41,6 +42,6 @@ func on_enter(ctx: EffectContext) -> void:
 			await ctx.effect_handler.destroy_strategy_zone(ctx.opponent, strat_idx)
 		return
 	var chosen: int = await ctx.effect_handler.select_strategy_target(
-		ctx.owner.player_id, ctx.opponent.player_id, occupied, tr("STR_EFF_DESTROY_OPP_STRATEGY"))
+		ctx.owner.player_id, ctx.opponent.player_id, occupied, "STR_EFF_DESTROY_OPP_STRATEGY")
 	if chosen >= 0:
 		await ctx.effect_handler.destroy_strategy_zone(ctx.opponent, chosen)

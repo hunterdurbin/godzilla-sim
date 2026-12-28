@@ -14,14 +14,39 @@ extends RefCounted
 ## Decision methods take only the data needed to decide — state mutation
 ## (discarding the chosen cards, moving the monster, ...) stays with the
 ## caller.
+##
+## Every `prompt`, `title` and option text is a prompt text (PromptText): a
+## `STR_` key, with its values packed, never a finished sentence. The screen
+## that shows it puts it into its player's language
+## (hunterdurbin/godzilla-sim-issue-tracker#403).
 
 ## The end phase's hand refill (7.5.4), as `step_reached`'s `step`.
 const STEP_END_REFILL := &"end_refill"
+
+## Whether a deck search also offers "don't evolve" beside its skip: not at
+## all, for an Evolve, or for an Evolve whose zone can't be played into (the
+## search offers nothing to pick; the bot declines it).
+enum SearchDecline { NONE, EVOLVE, EVOLVE_BLOCKED }
+
+## The search_cards answer "don't evolve": no search, so no shuffle. A skip
+## ({}) is a search that chose no card.
+const DECLINED_SEARCH: Dictionary = {"declined": true}
+
+
+## True for the DECLINED_SEARCH answer, also after its JSON round trip.
+static func is_declined_search(answer: Dictionary) -> bool:
+	var declined: Variant = answer.get("declined")
+	return declined is bool and declined
 
 
 ## Drop any pending decision state at match teardown. Base is stateless.
 func teardown() -> void:
 	pass
+
+
+## Whether the engine is waiting for an answer. The base answers at once.
+func has_open_decision() -> bool:
+	return false
 
 
 ## Choose one of `options` (parallel `prompt` text). Returns the 0-based index.
@@ -30,8 +55,9 @@ func choose_option(_player_id: int, options: Array[String], _prompt: String) -> 
 
 
 ## Pick a card from `matching` (subset of `all_cards`, both display copies).
-## Returns the chosen card dict, or {} to skip / when nothing matches.
-func search_cards(_player_id: int, matching: Array[Dictionary], _all_cards: Array[Dictionary], _prompt: String, _allow_skip: bool) -> Dictionary:
+## Returns the chosen card dict, or {} to skip / when nothing matches, or
+## DECLINED_SEARCH when `decline` offers it.
+func search_cards(_player_id: int, matching: Array[Dictionary], _all_cards: Array[Dictionary], _prompt: String, _allow_skip: bool, _decline: SearchDecline = SearchDecline.NONE) -> Dictionary:
 	return matching[0] if not matching.is_empty() else {}
 
 

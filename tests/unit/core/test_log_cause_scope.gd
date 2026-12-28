@@ -80,7 +80,7 @@ class EffectMay:
 
 	func on_enter(ctx: EffectContext) -> void:
 		var choice: int = await ctx.effect_handler.select_choice(ctx.owner.player_id,
-				["Yes", "No"] as Array[String], "Draw 1?")
+				["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"] as Array[String], "Draw 1?")
 		if choice == 0:
 			ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
 
@@ -731,7 +731,10 @@ func test_a_paid_cost_nests_under_its_play() -> void:
 
 
 func test_a_declined_cost_logs_the_cancel_and_no_play() -> void:
+	# Rank 3 against the opponent's zone 1: declined, the play cannot go
+	# ahead without the cost (hunterdurbin/godzilla-sim-issue-tracker#333).
 	var payer := _card("PAYER", PATH_COST)
+	payer["rank"] = 3
 	var state := States.make_state({"p0": {"hand": [payer], "main_deck": _deck(5),
 			"monster_deck": [Cards.monster(3, 5000, [CardEnums.CardTrait.GODZILLA], "UNDER")]}})
 	var input := ScriptedPlayerInput.new()

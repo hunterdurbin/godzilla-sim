@@ -17,9 +17,21 @@ extends CardEffect
 ##   zone (5.11.1.3).
 ## Rules: <Overlord> (12.11) is engine-enforced (EnterZone.can_play_monster_on_top,
 ##   hunterdurbin/godzilla-sim-issue-tracker#54), not by this script.
+##   Official Q&A: Q714 "Q: For an ability that says “by doing X, do Y,” is
+##   placing cards under this card mandatory? A: No, it is not mandatory. For
+##   effects that say “by doing X, do Y,” you may choose not to do X. If you
+##   do not, Y does not occur." Q736 "Q: Can you choose the battle cards to
+##   play from among cards including those this card itself sent to the
+##   discard pile? A: Yes, you may." Q789 "Q: When resolving an effect that
+##   says “by doing X, do Y,” can you perform it with fewer than the specified
+##   amount? A: No, you may not. For example, if an effect says “discard all
+##   cards from your hand,” you cannot choose to keep 1 card. Similarly, if it
+##   says “stack 2 monster cards under this,” you cannot choose to stack only
+##   1." Q786: when the deck is too short to discard the top X, discard what
+##   it holds; no new deck is formed.
 ## Interactions: A MINUS ZERO monster placed underneath (e.g. EBP05-005, also
 ##   an <Overlord>) does not block plays: only the topmost card counts.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:
@@ -43,7 +55,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 		return
 	var placed: Array[Dictionary] = await ctx.effect_handler.select_cards_from_pool(
 		ctx.owner.player_id, minus_zero, ctx.owner.discard_pile.duplicate(),
-		tr("STR_EFF_EBP05_019_PLACE"), 3)
+		"STR_EFF_EBP05_019_PLACE", 3)
 	if placed.size() != 3:
 		return
 	ctx.effect_handler.place_cards_under_monster(ctx.owner.player_id, placed)
@@ -51,7 +63,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 	await ctx.effect_handler.destroy_zone_targets(
 		ctx.owner.player_id, ctx.opponent,
 		func(_card: Dictionary) -> bool: return true,
-		3, tr("STR_EFF_EBP05_019_DESTROY"))
+		3, "STR_EFF_EBP05_019_DESTROY")
 
 	await ctx.mill(3)
 
@@ -60,11 +72,11 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 		return
 	var to_play: Array[Dictionary] = await ctx.effect_handler.select_cards_from_pool(
 		ctx.owner.player_id, king_ghidorah, ctx.owner.discard_pile.duplicate(),
-		tr("STR_EFF_EBP05_019_PLAY"), 0, 3)
+		"STR_EFF_EBP05_019_PLAY", 0, 3)
 	if to_play.is_empty():
 		return
 	await ctx.effect_handler.play_battle_cards_in_zones(
-		ctx.owner, to_play, tr("STR_EFF_EBP05_019_PLAY_PICK"), [], true)
+		ctx.owner, to_play, "STR_EFF_EBP05_019_PLAY_PICK", [], true)
 
 
 func _discard_matching(owner: PlayerState, filter: Callable) -> Array[Dictionary]:

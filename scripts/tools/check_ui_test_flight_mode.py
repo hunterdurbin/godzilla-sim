@@ -4,9 +4,10 @@
 A board UI test (tests/ui/*.gd) that builds a GameBoard must set
 `FlightQueue.forced_mode` itself or extend the lesson driver
 (tests/ui/lesson_ui_driver.gd, which sets it). Otherwise the speed comes
-from the player's settings.cfg: at Fast or Normal a press sent while a card
-flies is held by BoardInputRouter (FlightQueue.is_busy), so the test races
-the queue and times out on one machine but not another
+from the player's settings.cfg: at Fast or Normal a flight hides its cards
+and holds pile and rage counts until it lands, so a test that reads the
+board mid-flight races the queue and fails on one machine but not another;
+pinning the speed keeps the test independent of settings.cfg
 (hunterdurbin/godzilla-sim-issue-tracker#300; the flights landed in
 hunterdurbin/godzilla-sim-issue-tracker#239).
 

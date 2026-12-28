@@ -10,6 +10,9 @@ extends Control
 ## Dedicated server: symmetric — one player creates a room and shares the
 ## code, the other joins, both submit a deck, and the SERVER starts the
 ## match (scene change driven by NetworkManager on START; no start button).
+##
+## Either way the match starts only once both decks are legal (LobbyDecks). A
+## private match has no format, so only the deck-building rules apply.
 
 @onready var host_button: Button = $CenterContainer/VBoxContainer/HostPanel/HostButton
 @onready var code_label: Label = $CenterContainer/VBoxContainer/HostPanel/CodeLabel
@@ -20,16 +23,15 @@ extends Control
 @onready var deck_select: VBoxContainer = $CenterContainer/VBoxContainer/DeckSelect
 @onready var start_button: Button = $CenterContainer/VBoxContainer/StartButton
 @onready var back_button: Button = $CenterContainer/VBoxContainer/BackButton
+@onready var decks: LobbyDecks = $LobbyDecks
 
-# Relay-mode state
-var _host_deck_ready: bool = false
-var _client_deck_received: bool = false
-var _client_deck_name: String = ""
 # Dedicated-server state
 var _seated: bool = false
 var _deck_sent: bool = false
 
 var _version_mismatch_shown: bool = false
+## Why the last joiner is gone, on a line of its own, "" from the next one on.
+var _joiner_left_text: String = ""
 
 
 func _ready() -> void:
@@ -51,7 +53,9 @@ func _ready() -> void:
 	else:
 		NetworkManager.player_connected.connect(_on_player_connected)
 		NetworkManager.player_disconnected.connect(_on_player_disconnected)
-		NetworkManager.version_verified_ok.connect(_update_start_button)
+		NetworkManager.version_verified_ok.connect(_refresh)
+		NetworkManager.room_closed.connect(_on_room_closed)
+	decks.changed.connect(_refresh)
 
 	DecklistManager.clear_selections()
 
@@ -74,22 +78,19 @@ func _on_host_pressed() -> void:
 		return
 
 	_set_buttons_locked(true)
+	_show_code("")
 	status_label.text = tr("STR_ONLINE_CONNECTING_RELAY")
 
 	var err := await NetworkManager.host_online()
 	if err != OK:
-		status_label.text = tr("STR_ONLINE_RELAY_FAILED_FMT") % err
-		_set_buttons_locked(false)
+		_open_lobby(tr("STR_ONLINE_RELAY_FAILED_FMT") % err)
 		return
 
-	code_label.text = NetworkManager.get_game_code()
-	copy_button.visible = true
+	_show_code(NetworkManager.get_game_code())
 
 	# Register the already-selected deck now that we know we're the host
-	if not deck_select.current_selection.is_empty():
-		_host_deck_ready = DecklistManager.select_deck_for_player(0, deck_select.current_selection)
-
-	status_label.text = tr("STR_ONLINE_SHARE_CODE")
+	_on_deck_selected(deck_select.current_selection)
+	_refresh()
 
 
 func _on_join_pressed() -> void:
@@ -106,15 +107,20 @@ func _on_join_pressed() -> void:
 		return
 
 	_set_buttons_locked(true)
+	_show_code("")
 	status_label.text = tr("STR_ONLINE_CONNECTING_RELAY")
 
-	var err := await NetworkManager.join_online(code)
-	if err != OK:
-		status_label.text = tr("STR_ONLINE_CONNECT_FAILED_FMT") % err
-		_set_buttons_locked(false)
-		return
+	_on_join_finished(await NetworkManager.join_online(code))
 
-	status_label.text = tr("STR_ONLINE_CONNECTING_HOST")
+
+## A message newer than the join's own (connected, a refused deck, a version
+## mismatch) stays.
+func _on_join_finished(err: Error) -> void:
+	var newer := status_label.text != tr("STR_ONLINE_CONNECTING_RELAY")
+	if err != OK:
+		_open_lobby(status_label.text if newer else tr("STR_ONLINE_CONNECT_FAILED_FMT") % err)
+	elif not newer:
+		status_label.text = tr("STR_ONLINE_CONNECTING_HOST")
 
 
 func _on_deck_selected(deck_name: String) -> void:
@@ -123,84 +129,96 @@ func _on_deck_selected(deck_name: String) -> void:
 
 	if NetworkManager.USE_DEDICATED_SERVER:
 		if _seated:
-			_send_deck(deck_name)
+			_deck_sent = true
+			decks.pick(deck_name)
 		return
 
-	if NetworkManager.is_host():
-		_host_deck_ready = DecklistManager.select_deck_for_player(0, deck_name)
-		_update_start_button()
-	elif NetworkManager.is_multiplayer():
-		var data := DecklistManager.load_decklist(deck_name)
-		if data.is_empty():
-			return
-		var payload := JSON.stringify({
-			"deck_name": deck_name,
-			"monster": data["monster"],
-			"main": data["main"],
-		})
-		_rpc_send_deck_data.rpc_id(NetworkManager.host_peer_id, payload)
-		status_label.text = tr("STR_LAN_DECK_SENT_FMT") % deck_name
+	if NetworkManager.is_host() or (NetworkManager.is_multiplayer() and NetworkManager.opponent_connected):
+		decks.pick(deck_name)
 
 
 # --- Relay flow (host-client) ---
 
 func _on_player_connected(_peer_id: int) -> void:
 	if NetworkManager.is_host():
-		status_label.text = tr("STR_LAN_OPPONENT_CONNECTED_HOST")
-		_update_start_button()
+		_joiner_left_text = ""
+		decks.opponent_joined()
 	else:
 		deck_select.set_header(tr("STR_DS_SELECT_YOUR_DECK"))
-		if not deck_select.current_selection.is_empty():
-			_on_deck_selected(deck_select.current_selection)
-		else:
-			status_label.text = tr("STR_LAN_CONNECTED_SELECT_DECK")
+		_on_deck_selected(deck_select.current_selection)
+	_refresh()
 
 
 func _on_player_disconnected(_peer_id: int) -> void:
-	if _version_mismatch_shown:
-		return
-	if not NetworkManager.version_verified:
-		status_label.text = tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
+	if not host_button.disabled:
+		return # out of the room already, and the lobby keeps saying why
+	var message := tr("STR_LAN_OPPONENT_DISCONNECTED") if NetworkManager.version_verified \
+			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
+	if NetworkManager.is_host():
+		_wait_for_the_next(message)
 	else:
-		status_label.text = tr("STR_LAN_OPPONENT_DISCONNECTED")
+		_open_lobby(message)
+
+
+## The host's own link closed, and the room with it, whoever was in it.
+func _on_room_closed() -> void:
+	NetworkManager.disconnect_game()
+	_open_lobby(tr("STR_PUBLIC_CONNECTION_FAILED"))
+	_show_code("")
+
+
+## The host's joiner left and the room is still open: Host and Join stay
+## locked, and `message` goes above what a waiting host reads.
+func _wait_for_the_next(message: String) -> void:
+	_joiner_left_text = message + "\n"
+	decks.opponent_left()
+	_refresh()
+
+
+## Out of the room (or never in it), whatever the way: `message` says which,
+## and Host and Join are open again.
+func _open_lobby(message: String) -> void:
+	decks.opponent_left()
 	_set_buttons_locked(false)
 	start_button.visible = false
-	_client_deck_received = false
-	_client_deck_name = ""
+	status_label.text = message
+
+
+## The room's code to share, "" when there is no room of ours.
+func _show_code(code: String) -> void:
+	code_label.text = code
+	copy_button.visible = not code.is_empty()
 
 
 func _on_start_pressed() -> void:
 	SfxManager.play("ui_click")
-	if not NetworkManager.is_host():
+	if not _can_start():
 		return
 	NetworkManager.start_lan_game()
 
 
-func _update_start_button() -> void:
-	if not NetworkManager.is_host():
-		start_button.visible = false
-		return
-	var can_start: bool = NetworkManager.opponent_connected and NetworkManager.version_verified and _host_deck_ready and _client_deck_received
-	start_button.visible = can_start
-	start_button.disabled = not can_start
-	if can_start:
-		status_label.text = tr("STR_LAN_OPPONENT_DECK_READY")
+func _can_start() -> bool:
+	return NetworkManager.is_host() and NetworkManager.opponent_connected \
+			and NetworkManager.version_verified and decks.both_legal()
 
 
-## Client sends their deck data to host (relay/LAN host-client only)
-@rpc("any_peer", "call_remote", "reliable")
-func _rpc_send_deck_data(payload_json: String) -> void:
-	if not NetworkManager.is_host():
-		return
-	var data: Dictionary = JSON.parse_string(payload_json)
-	if data.is_empty():
-		return
-	_client_deck_name = data.get("deck_name", "Unknown")
-	var monster_entries: Array = data.get("monster", [])
-	var main_entries: Array = data.get("main", [])
-	DecklistManager.set_player_deck_from_entries(1, _client_deck_name, monster_entries, main_entries)
-	_client_deck_received = true
-	_update_start_button()
+## The Start button (relay host) and the status line, from the connection and
+## both decks.
+func _refresh() -> void:
+	start_button.visible = _can_start()
+	start_button.disabled = not _can_start()
+	if NetworkManager.mode == NetworkManager.Mode.ONLINE:
+		_refresh_server_status()
+	elif _can_start():
+		decks.show_status(status_label, tr("STR_LAN_OPPONENT_DECK_READY"))
+	elif NetworkManager.is_host():
+		var waiting := not NetworkManager.opponent_connected
+		decks.show_status(status_label, _joiner_left_text + tr("STR_ONLINE_SHARE_CODE") if waiting
+				else tr("STR_LAN_OPPONENT_CONNECTED_HOST"), waiting)
+	elif decks.own_state() == DeckCheck.State.NONE:
+		decks.show_status(status_label, tr("STR_LAN_CONNECTED_SELECT_DECK"))
+	else:
+		decks.show_status(status_label, tr("STR_LAN_DECK_SENT_FMT") % deck_select.current_selection)
 
 
 # --- Dedicated-server flow (symmetric) ---
@@ -229,31 +247,27 @@ func _on_room_created(code: String) -> void:
 
 func _on_seated(_room: String, _player_id: int) -> void:
 	_seated = true
-	if not deck_select.current_selection.is_empty():
-		_send_deck(deck_select.current_selection)
-	elif not copy_button.visible:
+	_on_deck_selected(deck_select.current_selection)
+	if deck_select.current_selection.is_empty() and not copy_button.visible:
 		# Joiner without a deck picked yet
 		status_label.text = tr("STR_LAN_CONNECTED_SELECT_DECK")
 
 
-func _send_deck(deck_name: String) -> void:
-	if NetworkManager.send_deck_to_server(deck_name):
-		_deck_sent = true
-		status_label.text = tr("STR_LAN_DECK_SENT_FMT") % deck_name
-
-
 func _on_lobby_update(info: Dictionary) -> void:
-	if not bool(info.get("opponent_connected", false)):
+	decks.apply_server_lobby(info)
+
+
+func _refresh_server_status() -> void:
+	if not NetworkManager.opponent_connected:
 		if _seated:
-			status_label.text = tr("STR_LAN_OPPONENT_DISCONNECTED") if _deck_sent else tr("STR_ONLINE_SHARE_CODE")
-		return
-	if bool(info.get("you_deck_ready", false)):
-		if bool(info.get("opponent_deck_ready", false)):
-			status_label.text = tr("STR_LAN_OPPONENT_DECK_READY")
-		else:
-			status_label.text = tr("STR_ONLINE_WAITING_OPPONENT_DECK")
+			decks.show_status(status_label, tr("STR_LAN_OPPONENT_DISCONNECTED") if _deck_sent
+					else tr("STR_ONLINE_SHARE_CODE"), true)
+	elif decks.own_state() == DeckCheck.State.NONE:
+		decks.show_status(status_label, tr("STR_LAN_CONNECTED_SELECT_DECK"))
+	elif decks.both_legal():
+		decks.show_status(status_label, tr("STR_LAN_OPPONENT_DECK_READY"))
 	else:
-		status_label.text = tr("STR_LAN_CONNECTED_SELECT_DECK")
+		decks.show_status(status_label, tr("STR_ONLINE_WAITING_OPPONENT_DECK"))
 
 
 func _on_server_error(code: String) -> void:
@@ -274,18 +288,22 @@ func _on_server_error(code: String) -> void:
 # --- Shared ---
 
 func _on_connection_failed() -> void:
-	status_label.text = tr("STR_ONLINE_CONNECTION_FAILED_RETRY")
-	_set_buttons_locked(false)
+	_open_lobby(tr("STR_ONLINE_CONNECTION_FAILED_RETRY"))
+	_show_code("")
 
 
 func _on_version_mismatch(local_version: String, remote_version: String) -> void:
 	_version_mismatch_shown = true
-	status_label.text = tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_version, remote_version]
-	_set_buttons_locked(false)
-	start_button.visible = false
+	_open_lobby(tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_version, remote_version])
+	_show_code("")
 
 
+## Host, Join and the code field, locked while in a room. Entering one
+## forgets an earlier version mismatch.
 func _set_buttons_locked(locked: bool) -> void:
+	_joiner_left_text = ""
+	if locked:
+		_version_mismatch_shown = false
 	host_button.disabled = locked
 	join_button.disabled = locked
 	code_edit.editable = not locked

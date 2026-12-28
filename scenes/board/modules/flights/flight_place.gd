@@ -30,6 +30,10 @@ extends RefCounted
 
 ## Bumped by `reset`: a hold made before it does nothing.
 var epoch: int = 0
+## The stand-ins this place made when a hold started and has not handed
+## over yet (`_wait`), each with where it stands now: `reset` frees them,
+## `follow_layout` re-poses them.
+var _waiting: Array[Waiting] = []
 
 
 ## A flight's end at this place, in the frame it is queued: start holding
@@ -70,10 +74,60 @@ func is_viewers_side() -> bool:
 	return true
 
 
-## Drop every hold and show everything (FlightQueue.clear).
+## Drop every hold and show everything (FlightQueue.clear): the stand-ins
+## still waiting are freed.
 func reset() -> void:
 	epoch += 1
+	for w in _waiting:
+		if w.is_live():
+			w.card.queue_free()
+	_waiting.clear()
 	_reset()
+
+
+## Re-pose every stand-in still waiting to take off where its place stands
+## now (FlightQueue calls it each frame while busy). A board's places move
+## while flights wait behind earlier groups: an All Together turn change
+## grows the turn seat's board and shrinks the others
+## (AllTogetherLayout.on_turn_changed), a window resize reflows every board,
+## and the layout never waits for the queue
+## (hunterdurbin/godzilla-sim-issue-tracker#335). A stand-in whose place is
+## not shown now stays where it last stood.
+func follow_layout() -> void:
+	if _waiting.is_empty():
+		return
+	var live: Array[Waiting] = []
+	for w in _waiting:
+		if not w.is_live():
+			continue
+		live.append(w)
+		var now: FlightPose = w.pose_now.call()
+		if now.shown:
+			FlightQueue.put_card(w.card, now.card_xf(w.card.size))
+	_waiting = live
+
+
+## The stand-ins waiting to take off here now (not freed), oldest first.
+## For the tests and verify scenarios.
+func waiting_stand_ins() -> Array[Control]:
+	var out: Array[Control] = []
+	for w in _waiting:
+		if w.is_live():
+			out.append(w.card)
+	return out
+
+
+## Stand-in `card` waits to take off; `pose_now` (`func() -> FlightPose`)
+## says where it stands as its place is laid out now (`follow_layout`).
+## For an adapter, as it makes the stand-in.
+func _wait(card: Control, pose_now: Callable) -> void:
+	_waiting.append(Waiting.new(card, pose_now))
+
+
+## Stand-in `card` took off: no longer this place's to follow or free.
+## For an adapter, as it hands the stand-in over.
+func _stop_waiting(card: Control) -> void:
+	_waiting = _waiting.filter(func(w: Waiting) -> bool: return w.card != card)
 
 
 ## What `reset` drops, for an adapter.
@@ -89,4 +143,27 @@ static func stand_in_if_shown(held: LeavingHold, k: int, make: Callable) -> Cont
 	if held.leg.stage == null:
 		return null
 	var stood := held.pose(k)
-	return make.call(held.leg.stage, stood) if stood.shown else null
+	if not stood.shown:
+		return null
+	var made: Control = make.call(held.leg.stage, stood)
+	FlightQueue.note_origin(made, held.leg)
+	return made
+
+
+## A stand-in waiting to take off (`_wait`) and where it stands now.
+class Waiting:
+	extends RefCounted
+
+	## The stand-in: it may be freed (read it only through `is_live`).
+	var card: Control
+	## `func() -> FlightPose`: where it stands as its place is laid out now.
+	var pose_now: Callable
+
+	func _init(stand_in: Control, pose_fn: Callable) -> void:
+		card = stand_in
+		pose_now = pose_fn
+
+	## Whether the stand-in is still in the tree to follow (not freed, not
+	## queued for deletion).
+	func is_live() -> bool:
+		return is_instance_valid(card) and not card.is_queued_for_deletion()

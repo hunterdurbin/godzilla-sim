@@ -55,17 +55,95 @@ viewport stays 1280x720 — canvas_items stretch, keep aspect — so a 1280x800
 capture is the letterboxed 1280x720 content and 1920x1080 is 1.5x), and
 `SCENARIO_SEATS=3|4` seats an All Together table, every seat played at this
 screen (`GameBoard.session_config_override`; no menu offers the table yet).
-`SCENARIO_LOCAL=<seat>` draws that seat at the bottom.
+`SCENARIO_LOCAL=<seat>` draws that seat at the bottom and
+`SCENARIO_LOCALE=en|ja` runs the game in that language, over the one
+settings.cfg holds (in memory only); a run that is not in it, before or after
+the scenario, prints `[Scenario] FAIL asked for locale ...` and fails.
+`scenarios/card_names_locale.gd` (`SCENARIO_LOCALE=ja`, then `en`) checks
+that the pending effects, choice buttons, zone prompt and ability banner name
+cards in that language (hunterdurbin/godzilla-sim-issue-tracker#320); read
+its `RESULT` line.
 `scenarios/at_choose_opponent.gd` (`SCENARIO_SEATS=4`) drives the All
 Together choose-opponent prompt: a PICK_ANY pick across three opponents by
 mouse and by controller, a SINGLE pick and a counter tie.
+`scenarios/at_counter_hud.gd` (`SCENARIO_SEATS=3|4`) shoots the All Together
+turn tracker and counter-point standings, a counter tie, the counter phase
+with the other opponents greyed out (no abilities) and a counter-point
+victory's end panel.
+`scenarios/at_chrome_overlaps.gd` (`SCENARIO_SEATS=4`, and without it for
+the Head-to-head placement) shoots a prompt's effect-source preview and the
+end screen's rematch deck pick: neither may overlap the standings or an
+opponent's board (hunterdurbin/godzilla-sim-issue-tracker#327, #332); read
+its `RESULT` line.
+`scenarios/bot_quiet_board.gd` (`SCENARIO_BOT=1`, and with
+`SCENARIO_SEATS=4` for a table of bots) checks that no bot answer starts
+while the flight queue is busy (hunterdurbin/godzilla-sim-issue-tracker#256);
+read its `RESULT` line.
+`scenarios/catch_up_actions.gd` (with `SCENARIO_BOT=1` for its bot part)
+checks that the flight queue catches up instead of holding a person's
+actions (hunterdurbin/godzilla-sim-issue-tracker#338): Gain Rage three times
+0.1 s apart, each taken at once, the rage cards launching in order; then a
+battle card played the moment seat 0's turn comes with the bot's flights
+still queued; read its `RESULT` line.
 `scenarios/at_first_player.gd` (`SCENARIO_SEATS=3`, with or without
 `SCENARIO_BOT=1`) checks that the drawn first player starts, with no chooser.
+`scenarios/at_standins_follow_layout.gd` (`SCENARIO_SEATS=4`) queues an
+opponent's flights behind blocking ones and lays the row out for two other
+turns: every waiting stand-in must stay in its place (`RESULT ... outside=0
+loose=0`; hunterdurbin/godzilla-sim-issue-tracker#335).
+`scenarios/at_bot_flights/run.sh <godot> <out_dir> [minutes] [--mode=spectate|h2h]
+[--seats=3|4] [--seed=<n>]` is its long form: an all-bot game (seat 0 a bot
+too) at Normal speed, checking the waiting stand-ins every half second and
+hearing the Quiet board safety net (`FlightQueue.loose_card_freed`), then a
+drain; `BOT_RES=<w>x<h>` sets the window. Done = `AT BOT FLIGHTS PASS`.
 `scenarios/viewers.gd` (desktop and `SCENARIO_MOBILE=1`) clicks through the
 board's looking (LookController): the discard pile, the monster deck, a
 zone's stack, the monster's zone with its monster stack, a strategy card
 with the stacks under it (EBP05-058), a right-click zoom, and a deck search
-parked on the minimize chip while a viewer opens; read its `RESULT` line.
+parked on the minimize chip while a viewer opens, and the hover preview;
+read its `RESULT` line.
+`scenarios/replay_looking.gd` does the same in the replay viewer, in a
+Head-to-head and an All Together replay: the hover preview over the log,
+left clicks that list a place (main deck included), right clicks that zoom
+its top card, a zoom over a list and Esc closing them in turn; read its
+`RESULT` line.
+`scenarios/replay_totals.gd` (desktop, `SCENARIO_MOBILE=1` and
+`SCENARIO_SEATS=4`) stages totals that are not the printed ones and
+compares the replay viewer's CP and threat labels with the live board's at
+each step (Head-to-head: through a counter phase EBP02-029 doubles a card in,
+and after the turn change) (hunterdurbin/godzilla-sim-issue-tracker#359); read its
+`RESULT` line.
+`scenarios/board_layers.gd` (desktop, `SCENARIO_MOBILE=1`, and
+`SCENARIO_SEATS=4 SCENARIO_LOCAL=0`) checks the draw layers (BoardZ,
+hunterdurbin/godzilla-sim-issue-tracker#255): a Showcase over the
+follow-up destroy's stand-ins queued with it, a deck search and a card zoom
+over the flights still playing; read its `RESULT` lines. It assumes seat 0
+is drawn at the bottom (its destroyed zones 6-8 sit mid-board there, and its
+unawaited `search_deck(0, …)` opens on the viewer's board): keep that if you
+change the seat setup.
+`scenarios/total_breakdown_badges.gd` hovers both seats' CP and threat
+labels in both Total breakdown orders, then walks the pad cursor onto them:
+the badges' order, running totals (none on the first), the struck badge,
+the bonus, the rage band, the pill, the scrim, badges hidden and restored,
+an in-place update and the mirrored board's on-screen bottom-right corner
+(hunterdurbin/godzilla-sim-issue-tracker#238), and that opening, leaving and
+moving between totals each take one drawn frame (`TIMING` lines,
+hunterdurbin/godzilla-sim-issue-tracker#401); read its `RESULT` line (the
+wrapper's `SCENARIO PASS` does not look at it). Run it with
+`HEADFUL_FOCUS=1` when the shots all come out the same: a window that is
+covered stops drawing on macOS.
+`scenarios/play_drag.gd` drags a hand card with real mouse events: a legal
+drop, one the rules do not allow, one outside every target, and a drag while
+an ask is open (PlayDrag, hunterdurbin/godzilla-sim-issue-tracker#367); run it
+with `HEADFUL_FOCUS=1` and read its `RESULT` line.
+`scenarios/play_drag_confirmation.gd` (`SCENARIO_BOT=1`, `HEADFUL_FOCUS=1`)
+drags a card at the player's own Draw step: it must play nothing and leave
+the Draw button usable; read its `RESULT` line.
+`scenarios/card_previews.gd` (desktop, `SCENARIO_SEATS=4` and
+`SCENARIO_MOBILE=1`) shoots the prompt's mini previews, the pending effect
+joining and leaving them, and two choices with a card behind each option
+(CardPreviews and ChoicePanel, hunterdurbin/godzilla-sim-issue-tracker#368);
+read its `RESULT` line.
 `scenarios/board_layout.gd` shoots the board on every seat's turn
 (`turn_<seat>`, flights off, solid turn outline): run it before and after a
 board layout change at a fixed seed and diff the PNGs.
@@ -176,8 +254,15 @@ func _shot(n: String) -> void:
 
 Run **headfully** (viewport capture needs rendering), after
 `tests/agent_user_dir.sh` (§ User data):
-`godot --path . res://__verify_driver.tscn` — pass user args after `--`
-(e.g. `-- --mobile-check` if the driver reads `OS.get_cmdline_user_args()`).
+`tests/headful_launch.sh godot --path . res://__verify_driver.tscn` — pass user
+args after `--` (e.g. `-- --mobile-check` if the driver reads
+`OS.get_cmdline_user_args()`), backgrounded (`... > "$LOG" 2>&1 &`; `$!` is
+Godot's PID). Always launch headful runs through
+`tests/headful_launch.sh` (what the wrappers do): a bare headful Godot steals
+keyboard focus on macOS; the helper `exec`s Godot (same PID for `$!`, log
+polling and `kill -9`) and re-activates the app that was frontmost once Godot's
+window exists. `HEADFUL_FOCUS=1` keeps the old behaviour, `HEADFUL_SCREEN=N`
+opens the window on screen N (`--screen N`).
 
 ## Driving the game
 

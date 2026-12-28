@@ -284,6 +284,35 @@ func test_ebp05_034_destroyed_by_opponent_effect_plays_a_copy_from_deck() -> voi
 	assert_array(_ids(state.players[0].main_deck)).is_equal(["OTHER"])
 
 
+func _count_deck_shuffles(handler: EffectHandler) -> Array[int]:
+	var n: Array[int] = [0]
+	handler.events.card_flight.connect(func(flight: Dictionary) -> void:
+		if flight[CardFlight.KEY_CAUSE] == CardFlight.CAUSE_DECK_SHUFFLE:
+			n[0] += 1)
+	return n
+
+
+func test_ebp05_034_shuffles_the_deck_when_a_copy_is_found() -> void:
+	var state := States.make_state({"p0": {"zone_cards": {6: Real.instance("EBP05-034")},
+		"main_deck": [Cards.battle(1, 1000, "OTHER"), Real.instance("EBP05-034", 1)]}})
+	var handler := _handler(state, ScriptedPlayerInput.new())
+	var shuffles := _count_deck_shuffles(handler)
+	await _as_effect_of(handler, 1, Cards.battle(1, 1000, "OPP"),
+			func() -> void: await handler.destroy_zones(state.players[0], [6] as Array[int]))
+	assert_int(shuffles[0]).is_equal(1)
+
+
+func test_ebp05_034_shuffles_the_deck_when_no_copy_is_left_q799() -> void:
+	var state := States.make_state({"p0": {"zone_cards": {6: Real.instance("EBP05-034")},
+		"main_deck": [Cards.battle(1, 1000, "OTHER")]}})
+	var handler := _handler(state, ScriptedPlayerInput.new())
+	var shuffles := _count_deck_shuffles(handler)
+	await _as_effect_of(handler, 1, Cards.battle(1, 1000, "OPP"),
+			func() -> void: await handler.destroy_zones(state.players[0], [6] as Array[int]))
+	assert_int(shuffles[0]).is_equal(1)
+	assert_int(state.players[0].main_deck.size()).is_equal(1)
+
+
 func test_ebp05_034_own_effect_or_crush_does_not_trigger() -> void:
 	var state := States.make_state({"p0": {"zone_cards": {6: Real.instance("EBP05-034")},
 		"main_deck": [Real.instance("EBP05-034", 1)]}})

@@ -24,10 +24,10 @@ extends Node
 ## pointer press that places a battle card (`pointer_pressed`, #180). Each
 ## becomes a staging intent that BoardAsks runs (`BoardAsks.stage`: the
 ## play stages and the engine prompts are its asks,
-## hunterdurbin/godzilla-sim-issue-tracker#260) — a drag pickup
-## SelectionController (`SelectionController.stage`) —, or a commit. A press
-## that only means something while an ask is open (a click with none open, an
-## invalid zone) makes no intent.
+## hunterdurbin/godzilla-sim-issue-tracker#260) — or, for a
+## drag pickup, PlayDrag (`PlayDrag.begin`), or a commit. A press that only
+## means something while an ask is open (a click with none open, an invalid
+## zone) makes no intent.
 ##
 ## Controller (hunterdurbin/godzilla-sim-issue-tracker#182): GamepadBoardNav
 ## names the element under its cursor and calls the entry points below
@@ -97,7 +97,8 @@ var _table: TableView
 ## host adapter while an engine runs, the client one otherwise).
 var _match: MatchView:
 	get: return _session.match
-var _sel: SelectionController
+var _offers: ActionOffers
+var _drag: PlayDrag
 ## Router-owned button -> the handler its `pressed` runs; `press_button`
 ## runs the same handler for the pad.
 var _button_handlers: Dictionary = {}
@@ -117,10 +118,11 @@ func _ready() -> void:
 
 
 ## Connect the board widgets that make intents. Called from the board's
-## _ready right after SelectionController.setup, before the mobile layout
+## _ready right after ActionOffers.setup, before the mobile layout
 ## connects the FAB's collapse-on-press (which must run after the press).
 func setup() -> void:
-	_sel = _board.selection
+	_offers = _board.action_offers
+	_drag = _board.play_drag
 	_button_handlers = {
 		_board.btn_play_battle: _on_action_pressed.bind(CardEnums.ActionType.PLAY_BATTLE),
 		_board.btn_play_strategy: _on_action_pressed.bind(CardEnums.ActionType.PLAY_STRATEGY),
@@ -163,16 +165,20 @@ func policy_answers_changed() -> void:
 ## A probe names only what the gesture has chosen so far (a BEGIN_ACTION has
 ## no card, a PICK_HAND_CARD no zone) and carries source `BoardIntent.PROBE`.
 func allows(probe: BoardIntent) -> bool:
-	return probe.is_never_refused() or (not _held_by_flights(probe) and policy.allows(probe))
+	return probe.is_never_refused() or policy.allows(probe)
 
 
-## Card flights are playing and `intent` is game-action input, which waits
-## for the queue to empty (FlightQueue.holds;
-## hunterdurbin/godzilla-sim-issue-tracker#239 row 13). Not a refusal: the
-## offers re-derive when the queue drains (FlightQueue.busy_changed).
-func _held_by_flights(intent: BoardIntent) -> bool:
+## A person's game action is never held by the card flights: the queue
+## catches up instead (FlightQueue.catch_up;
+## hunterdurbin/godzilla-sim-issue-tracker#338, amending
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 13). Told on each commit
+## but the engine's own auto-skipped confirmations.
+func _catch_up_flights(intent: BoardIntent) -> void:
+	if intent.source == &"auto_skip":
+		return
 	var queue := _flight_queue()
-	return queue != null and queue.holds(intent)
+	if queue != null:
+		queue.catch_up()
 
 
 ## The board's FlightQueue; null on a board without one (tests).
@@ -188,8 +194,6 @@ func _flight_queue() -> FlightQueue:
 ## (nothing is sent).
 func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 	if _is_twin(intent):
-		return false
-	if _held_by_flights(intent):
 		return false
 	if not allows(intent):
 		_refuse(intent)
@@ -208,8 +212,8 @@ func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 		var asks := _asks()
 		if asks != null and asks.owns(intent):
 			asks.stage(intent)
-		else:
-			_sel.stage(intent) # A drag pickup
+		elif intent.is_drag_pickup():
+			_drag.begin(intent)
 		return true
 	# A PLAY names its card by id: resolve it now, so a commit is never
 	# announced that cannot be sent (handlers gate on the hand index first).
@@ -220,6 +224,7 @@ func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 			push_warning("[BoardInputRouter] %s: card not in hand" % intent)
 			return false
 	intent_committed.emit(intent)
+	_catch_up_flights(intent)
 	_note_drop(intent)
 	_execute(intent, hand_index)
 	return true
@@ -276,19 +281,19 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 				params["zone_index"] = intent.zone
 			if intent.strategy_idx >= 0:
 				params["strategy_index"] = intent.strategy_idx
-			_board._before_action_sent()
+			_board.before_action_sent()
 			_session.commands.submit_action(intent.action, params)
 		BoardIntent.Kind.END_MAIN:
 			var asks := _asks()
 			if asks != null:
 				asks.close_stage() # End Main's own press, with a stage somehow open
-			_board._before_action_sent()
+			_board.before_action_sent()
 			_session.commands.submit_action(CardEnums.ActionType.PASS)
 		BoardIntent.Kind.ANSWER:
 			_answer(intent, commands)
 		BoardIntent.Kind.CONFIRM_ADVANCE:
-			_board._close_advance_confirmation()
-			commands.resolve_confirmation()
+			_board.close_advance_confirmation()
+			commands.resolve_confirmation(intent.seat)
 		BoardIntent.Kind.CHOOSE_FIRST_PLAYER:
 			commands.resolve_first_player(int(intent.value))
 		BoardIntent.Kind.CONCEDE:
@@ -321,8 +326,8 @@ func _on_cancel_pressed() -> void:
 ## zones target's picks, once their count is met; the End Main
 ## confirmation's END_MAIN).
 func _on_confirm_pressed() -> void:
-	if _board._awaiting_confirmation:
-		submit(BoardIntent.confirm_advance(_board._confirmation_seat, &"confirm_button"))
+	if _board.awaiting_confirmation:
+		submit(BoardIntent.confirm_advance(_board.confirmation_seat, &"confirm_button"))
 		return
 	var asks := _asks()
 	if asks != null and not asks.skip(&"skip"):
@@ -342,7 +347,7 @@ func _on_hand_card_selected(card: Control, _visual_index: int, hand: CardManager
 ## (signalled) lights no drop target and plays nothing; the drag goes on as
 ## a reorder of the hand fan, which is never refused.
 func _on_hand_drag_started(card: Control, hand: CardManager) -> void:
-	var intent := _sel.drag_pick_intent(hand, card)
+	var intent := _drag.pickup_intent(hand, card)
 	if intent:
 		submit(intent)
 
@@ -350,7 +355,7 @@ func _on_hand_drag_started(card: Control, hand: CardManager) -> void:
 ## A dragged hand card released at `drop_position` (the release event's
 ## point, never the OS cursor): a drop on a lit target submits its PLAY.
 func _on_hand_drag_ended(card: Control, drop_position: Vector2) -> void:
-	_sel.drop_dragged_card(card, drop_position)
+	_drag.drop(card, drop_position)
 
 
 ## A zone slot click (`zone` 0-based) on `board_pid`'s board — a slot's
@@ -438,9 +443,9 @@ func _asks() -> BoardAsks:
 	return _board.get("asks") if _board else null
 
 
-## A press on option `index` of the choice panel (its button's click, or
-## SelectionController.press_choice_button for the pad's A): the open ask's
-## option, for its chooser (BoardAsks.choose_option).
+## A press on option `index` of the choice panel (its button's click, or the
+## pad's A through `press_button`): the open ask's option, for its chooser
+## (BoardAsks.choose_option).
 func choice_option_pressed(index: int) -> void:
 	var asks := _asks()
 	if asks != null:
@@ -471,16 +476,23 @@ func strategy_slot_clicked(board_pid: int, strategy_idx: int) -> void:
 ## is chrome (hand sort and toggles, trays, menus, sound, the FAB toggle):
 ## no game action, so it is pressed the way the pointer presses it — the one
 ## press the pad still synthesizes, and only here. A mobile FAB action
-## button also collapses the FAB, as its click does (MobileLayout wires that
+## button also collapses the FAB, as its click does (MobileFab wires that
 ## to the button's own `pressed`, which a handler call skips).
 func press_button(btn: BaseButton) -> void:
 	var handler: Callable = _button_handlers.get(btn, Callable())
 	if handler.is_valid():
 		handler.call()
-		if _board.mobile.is_fab_action_button(btn):
-			_board.mobile.collapse_fab_instant()
-	elif not _sel.press_choice_button(btn):
-		btn.pressed.emit()
+		if _board.mobile.fab.is_action_button(btn):
+			_board.mobile.fab.collapse_instant()
+		return
+	var option: int = _board.choice_panel.option_of(btn)
+	if option >= 0:
+		# Even a disabled one: the policy refuses it, signalled.
+		choice_option_pressed(option)
+		return
+	if btn.toggle_mode:
+		btn.button_pressed = not btn.button_pressed # emits toggled
+	btn.pressed.emit()
 
 
 ## A on a hand card while its hand is in selection mode: the pick a click on
@@ -496,7 +508,7 @@ func pick_hand_card(hand: CardManager, card: Control) -> void:
 ## card's pick, the intents of pressing the button and clicking the card.
 ## False when nothing was picked: an ask is already open, the policy
 ## refuses the card's pick for `action` (signalled), the card pick would
-## not offer `card` (`SelectionController.offers_hand_play`: the rules, or
+## not offer `card` (`ActionOffers.offers_hand_play`: the rules, or
 ## the policy's PLAY for a pick that commits), or the policy refuses the
 ## BEGIN_ACTION — all decided before any play stage opens. Should the
 ## opened pick still not offer `card`, the pad backs out of the stage it
@@ -513,7 +525,7 @@ func play_hand_card(hand: CardManager, card: Control, action: CardEnums.ActionTy
 		pick.source = &"pad"
 		_refuse(pick)
 		return false
-	if not _sel.offers_hand_play(card, action):
+	if not _offers.offers_hand_play(card, action):
 		return false
 	submit(BoardIntent.begin_action(seat, action, &"pad"))
 	if not asks.is_open(CardPickStage.KIND):
@@ -540,30 +552,30 @@ func cancel_key() -> bool:
 func _answer(intent: BoardIntent, commands: MatchCommands) -> void:
 	match intent.prompt:
 		&"deck_search":
-			commands.resolve_deck_search(intent.value)
+			commands.resolve_deck_search(intent.seat, intent.value)
 		&"card_select":
-			commands.resolve_card_select(_cards(intent.value))
+			commands.resolve_card_select(intent.seat, _cards(intent.value))
 		&"deck_arrange":
-			commands.resolve_deck_arrange(_cards(intent.value["keep"]), _cards(intent.value["discard"]))
+			commands.resolve_deck_arrange(intent.seat, _cards(intent.value["keep"]), _cards(intent.value["discard"]))
 		&"monster_rankup":
-			commands.resolve_monster_rankup(int(intent.value))
+			commands.resolve_monster_rankup(intent.seat, int(intent.value))
 		&"cards_revealed":
-			commands.resolve_cards_revealed()
+			commands.resolve_cards_revealed(intent.seat)
 		&"choice":
-			commands.resolve_choice(int(intent.value))
+			commands.resolve_choice(intent.seat, int(intent.value))
 		&"zone_target":
-			commands.resolve_zone_target(intent.zone)
+			commands.resolve_zone_target(intent.seat, intent.zone)
 		&"zones_target":
 			var zones: Array[int] = []
 			zones.assign(intent.value)
-			commands.resolve_zones_target(zones)
+			commands.resolve_zones_target(intent.seat, zones)
 		&"strategy_target":
-			commands.resolve_strategy_target(intent.strategy_idx)
+			commands.resolve_strategy_target(intent.seat, intent.strategy_idx)
 		&"opponent_choice":
-			commands.resolve_opponent_choice(int(intent.value))
+			commands.resolve_opponent_choice(intent.seat, int(intent.value))
 		&"hand_card_selection":
 			# "" = skip (-1); an id no longer in the hand also answers -1.
-			commands.resolve_hand_card_selection(_hand_index(intent.seat, intent.card_id))
+			commands.resolve_hand_card_selection(intent.seat, _hand_index(intent.seat, intent.card_id))
 		&"hand_discard":
 			commands.resolve_hand_discard(intent.seat, _hand_indices(intent.seat, intent.value))
 		_:

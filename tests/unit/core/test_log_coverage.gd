@@ -15,7 +15,8 @@ const PATH_REVENGE := "test://log_coverage_revenge"
 const PATH_INVADE_MILL := "test://log_coverage_invade_mill"
 
 
-## A battle card whose optional play cost is always declined.
+## A battle card whose optional play cost is always declined (its rank
+## decides whether the play still goes ahead).
 class DeclinedCost:
 	extends CardEffect
 
@@ -280,7 +281,9 @@ func test_cards_shuffled_into_the_deck_are_counted_unless_revealed() -> void:
 # --- Actions and turn flow ---------------------------------------------------
 
 func test_a_cancelled_play_is_logged() -> void:
-	var card := _with_script(Cards.battle(1, 5000, "COST"), PATH_COST)
+	# Rank 3 against the opponent's zone 1: declined, the play cannot go
+	# ahead without the cost (hunterdurbin/godzilla-sim-issue-tracker#333).
+	var card := _with_script(Cards.battle(3, 5000, "COST"), PATH_COST)
 	var state := States.make_state({"p0": {"hand": [card]}})
 	var session := _session(state)
 	(session["effect_handler"] as EffectHandler).registry.register_for_test(PATH_COST, DeclinedCost.new(),

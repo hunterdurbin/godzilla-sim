@@ -7,13 +7,14 @@
 | `card_database.gd` | **Autoload `CardData`** — the card template database. Indexes the set files into `CARD_TEMPLATES`; public surface: `get_card_by_id()`, `get_main_deck()`, `get_monster_deck()`, `get_esd01_main_deck()`, printing helpers (`printing_for_format`, `get_printed_field`, `apply_printing`) |
 | `sets/card_set_<set>.gd` | Per-set card data, one file per set (ebp01–05, epr, esd01–05, esc01, efc01, system) — **data only**, each exposing `CARDS: Array[Dictionary]` |
 | `card_enums.gd` | `CardEnums` — all card-related enums (colors, types, traits, …) |
-| `deck_validator.gd` | `DeckValidator` — static deck-legality checks (50-card main, 4-monster rank 1–4, copy limits, ≤10 invade-2 cards, resonance); returns translation-key errors |
-| `decklist_manager.gd` | **Autoload `DecklistManager`** — `.deck` files under `user://decklists/` (subfolders = folders), per-player deck selection, build/preview/validate; all-decks clipboard bundle (`export_all_decks_text` / `plan_import` → `apply_import`, previewed in a confirm dialog: `[deck] <folder>/<name>` blocks in the single-deck format, never overwrites a saved deck: identical = skipped, different = saved as `<name> (imported)`) — how decks move between stable/unstable apps on Android/iOS/Flatpak |
+| `deck_validator.gd` | `DeckValidator` — static deck-legality checks (50-card main, 4-monster rank 1–4, counts of at least 1, copy limits (`copy_limit`: 4, or 50 for `unlimited_copies`), ≤10 invade-2 cards, resonance); returns translation-key errors |
+| `decklist_manager.gd` | **Autoload `DecklistManager`** — `.deck` files under `user://decklists/` (subfolders = folders), per-player deck selection (`get_player_deck_entries` is a selection's serialization form, replayed by `set_player_deck_from_entries`; AT saves carry it; `selection_matches_disk(seat)` says whether a selection holds the same cards as the deck of its name on disk, false when there is none: the rematch pick marks a loaded save's edited deck "(from save)", hunterdurbin/godzilla-sim-issue-tracker#356), build/validate; all-decks clipboard bundle (`export_all_decks_text` / `plan_import` → `apply_import`, previewed in a confirm dialog: `[deck] <folder>/<name>` blocks in the single-deck format, never overwrites a saved deck: identical = skipped, different = saved as `<name> (imported)`) — how decks move between stable/unstable apps on Android/iOS/Flatpak |
 | `decklog_importer.gd` | `DecklogImporter` — imports decks from Bushiroad Deck Log (EN/JP endpoints); strips `+`/`++` alt-art suffixes, prepends `E` |
-| `format_validator.gd` | `FormatValidator` — formats (`FORMATS`: rumble_west, rumble_east, unrestricted, bulkzilla; GLOSSARY.md § Format) and per-format pool/restriction validation |
+| `deck_check.gd` | `DeckCheck` — the check of a deck before a match starts: readable (shape, whole-number counts, at most `MAX_ENTRIES` entries and `MAX_QUANTITY` cards per section), then legal in the format (`FormatValidator`; "" = deck-building rules only). Asked by the lobbies, the server's rooms and a rematch; its `errors` are for the deck's owner only (`shown_to_others`) |
+| `format_validator.gd` | `FormatValidator` — formats (`FORMATS`: rumble_west, rumble_east, unrestricted, bulkzilla; GLOSSARY.md § Format) and per-format pool/restriction validation; `FormatValidator.get_card_limit` is the per-card copy limit (0 for a card the format bans) the deck builder shows and blocks at |
 | `pools/bulkzilla_card_pool.gd` | `BulkzillaCardPool` — static allow-list spliced into the BULKZILLA format |
 | `pools/card_artwork_fix_pool.gd` | `CardArtworkFixPool` — per-release artwork cache-invalidation entries consumed by `ArtworkDownloader.apply_fix_pool()` |
-| `all_together/ledger.md`, `all_together/opponent_scope.gd` | The All Together opponent-scope ledger (ADR 0011, hunterdurbin/godzilla-sim-issue-tracker#215): one row per scripted card with its scope (`SINGLE` / `PICK_ANY` / `EACH` / `NONE`), status (`works` / `ruled` / `banned`) and proposed ruling. `opponent_scope.gd` (`AllTogetherOpponentScope`) is generated from the ledger by `scripts/tools/check_all_together_ledger.py --write`; not wired into the engine yet |
+| `all_together/ledger.md`, `all_together/opponent_scope.gd` | The All Together opponent-scope ledger (ADR 0011, hunterdurbin/godzilla-sim-issue-tracker#215): one row per scripted card with its scope (`SINGLE` / `PICK_ANY` / `EACH` / `NONE`), status (`works` / `ruled` / `banned`) and proposed ruling. `opponent_scope.gd` (`AllTogetherOpponentScope`) is generated from the ledger by `scripts/tools/check_all_together_ledger.py --write`; `EffectModule.resolve_opponent` reads its scopes |
 
 ## Card Dictionary schema (the important keys)
 
@@ -52,6 +53,8 @@ picks etc.) — re-map to the canonical dict by id, don't trust field types.
    (ESD01-016 -> EPR-004) goes in `FormatValidator.ERRATA_REPLACED_BY`
    instead: banned in every format, Unrestricted included, and the validator's
    error says which number to use instead.
+   A reprint of a restricted card goes in that format's `restricted_*` lists
+   by id too (Q664: a version without the annotation is the same card).
 6. Regenerate trigger_map (pre-commit hook does it; never while a headless
    run is live).
 7. Give it a row in `all_together/ledger.md` (scope, status, deciding

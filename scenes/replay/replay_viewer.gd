@@ -2,13 +2,37 @@ extends Control
 
 ## Replay viewer: renders state snapshots with PlayerBoard.sync_to_state().
 ## Snapshots are captured per-interaction (every board state change), so
-## stepping forward/back shows each card play, draw, etc.
+## stepping forward/back shows each card play, draw, etc. The CP and threat
+## labels show the totals each snapshot recorded (ReplayData.totals_of), the
+## printed ones in a replay recorded before them
+## (hunterdurbin/godzilla-sim-issue-tracker#359).
+##
+## Head-to-head: seat 1's board mirrored on top, seat 0's below, both hands
+## face up in their own panels, watched from seat 0. All Together
+## (hunterdurbin/godzilla-sim-issue-tracker#346, part c of #235; spec Q252–Q255,
+## Q259): watched from the recorder's seat (`ReplaySeats.recorder_seat`) and
+## switched with the seat picker (one button per seat in the top bar); the
+## watched seat's board at the bottom and every other seat's in a row above it
+## (ReplayTableLayout, AllTogetherLayout's "Mix" layout); one hand panel,
+## face up, showing the watched seat's hand and naming its seat (hidden
+## information stays omniscient: switch seats to see another hand); the log
+## reads "You" for the watched seat, whose turn banners take the "mine"
+## accent; the standings (counter points out of 10, the counter opponent's
+## VS, the isolated seats dimmed with their boards greyed out) from each
+## snapshot (`ReplaySeats.standings`); Play From Here seats you in the
+## watched seat at a full All Together save (`ReplaySeats.play_from_here_save`).
+## Desktop only, as the All Together board.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
-## The seat a replay is watched from: its boards' `viewer_seat` (seat 1's
-## board is mirrored on top), not NetworkManager's seat
-## (hunterdurbin/godzilla-sim-issue-tracker#286).
+## The seat a Head-to-head replay is watched from: its boards'
+## `viewer_seat` (seat 1's board is mirrored on top), not NetworkManager's
+## seat (hunterdurbin/godzilla-sim-issue-tracker#286). An All Together
+## replay opens from the recorder's seat (`_seat`).
 const REPLAY_VIEWER_SEAT := 0
+const ACTIVE_COLOR := Color(0.9, 0.7, 0.1, 1)
+const INACTIVE_COLOR := Color(0.7, 0.7, 0.7, 1)
+## Room between the hover preview's card and the log panel's edge.
+const PREVIEW_MARGIN := 12.0
 
 var _replay: ReplayData
 var _snapshot_index: int = 0
@@ -21,9 +45,23 @@ var player_board_scene: PackedScene = preload("res://scenes/board/PlayerBoard.ts
 var log_outline_scene: PackedScene = preload("res://scenes/board/hud/LogOutlineOverlay.tscn")
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 ## Each seat's PlayerBoard, by seat (index = player id), as
-## GameBoard.player_boards (the FlightQueue finds them there). Two seats:
-## replays are Head-to-head.
+## GameBoard.player_boards (the FlightQueue finds them there). Rebuilt when
+## the watched seat changes (`_build_boards`).
 var player_boards: Array[Control] = []
+## The seat the replay is watched from: every board's `viewer_seat`, the
+## log's "You", the one hand panel's seat at an All Together table and the
+## seat Play From Here seats you in. Seat 0 at Head-to-head.
+var _seat: int = REPLAY_VIEWER_SEAT
+## The All Together board's row (null at Head-to-head).
+var _table_layout: ReplayTableLayout = null
+## The All Together standings (null at Head-to-head), above the log.
+var standings: StandingsPanel = null
+## The All Together seat picker (null at Head-to-head), in the top bar.
+var seat_picker: SeatPicker = null
+## The seat picker's buttons by seat ([] at Head-to-head).
+var seat_buttons: Array[Button] = []
+## Every seat's name as shown (ReplaySeats.display_names), read once.
+var _names: Array[String] = []
 ## Plays the snapshot's recorded card flights when a step shows it (ADR 0012,
 ## hunterdurbin/godzilla-sim-issue-tracker#239 rows 6, 14); a seek cancels
 ## whatever is flying and lands on the end state.
@@ -62,24 +100,13 @@ var _player_states: Array = []  # Array of PlayerState
 
 const PHASE_KEYS := ["STR_RV_PHASE_START", "STR_RV_PHASE_MAIN", "STR_RV_PHASE_COUNTER", "STR_RV_PHASE_END"]
 
-# Card preview (hover)
-var _preview_container: Control
-var _preview_bg: Panel
-var _preview_card: Control
-
-# Card zoom overlay (right-click)
-var _zoom_overlay: ColorRect
-var _zoom_container: CenterContainer
-var _zoom_shown_frame: int = 0
-
-# Gallery overlay (discard, deck, monster deck, zone stack)
-var _gallery_overlay: ColorRect
-var _gallery_title: Label
-var _gallery_grid: GridContainer
-var _gallery_stacked_toggle: CheckButton
-var _gallery_scroll: ScrollContainer
-var _gallery_close_btn: Button
-var _gallery_cards: Array[Dictionary] = []
+## The board's looking overlays, mounted here
+## (hunterdurbin/godzilla-sim-issue-tracker#360 rows 21-24): one card list for
+## every place (zone, strategy card, piles), the card zoom over it, and the
+## hover preview over the log.
+@onready var card_list: CardGridViewerUI = $CardListOverlay
+@onready var card_zoom: CardZoomOverlayUI = $CardZoomOverlay
+var hover_preview: HoverPreview
 
 # Controller support
 var _pad_hint_row: OverlayHintRow
@@ -95,8 +122,9 @@ func _ready() -> void:
 
 	GamepadHelper.push_focus_context(self, _default_pad_focus)
 	GamepadHelper.gamepad_detected.connect(_wire_pad_mesh)
-	GamepadHelper.context_stack_changed.connect(_on_context_stack_changed)
+	GamepadHelper.context_stack_changed.connect(_refresh_pad_hints)
 	get_viewport().gui_focus_changed.connect(_on_gui_focus_changed)
+	_setup_looking()
 
 	if not _replay or _replay.snapshots.is_empty():
 		turn_label.text = tr("STR_RV_NO_REPLAY_DATA")
@@ -104,33 +132,25 @@ func _ready() -> void:
 		_wire_pad_mesh()
 		return
 
-	# Create player boards
-	var seat1_board: Control = player_board_scene.instantiate()
-	seat1_board.player_id = 1
-	seat1_board.viewer_seat = REPLAY_VIEWER_SEAT
-	seat1_board.is_mirrored = true
-	seat1_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	board_column.add_child(seat1_board)
-
-	var divider := ColorRect.new()
-	divider.custom_minimum_size = Vector2(0, 2)
-	divider.color = Color(0.5, 0.5, 0.6, 0.8)
-	board_column.add_child(divider)
-
-	var seat0_board: Control = player_board_scene.instantiate()
-	seat0_board.player_id = 0
-	seat0_board.viewer_seat = REPLAY_VIEWER_SEAT
-	seat0_board.is_mirrored = false
-	seat0_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	board_column.add_child(seat0_board)
-	player_boards.assign([seat0_board, seat1_board])
+	_seat = ReplaySeats.recorder_seat(_replay)
+	_names = ReplaySeats.display_names(_replay)
+	_build_boards()
 
 	_flights = FlightQueue.new()
 	_flights.name = "FlightQueue"
-	_hand_places.assign([HandPanelPlace.new(p1_hand_grid, REPLAY_VIEWER_SEAT == 0),
-			HandPanelPlace.new(p2_hand_grid, REPLAY_VIEWER_SEAT == 1)])
+	_build_hand_places()
 	_flights.places = _flight_place
 	add_child(_flights)
+	# A long turn line (a name of 24 letters) is cut, not pushing the picker off.
+	turn_label.clip_text = true
+	turn_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if _replay.is_all_together():
+		# One hand panel, the watched seat's; the standings take the other's place.
+		p2_hand_panel.visible = false
+		_build_standings()
+		_build_seat_picker()
+		board_column.resized.connect(_fit_table)
+		_fit_table.call_deferred()
 
 	# Set up turn slider
 	turn_slider.max_value = _replay.snapshots.size() - 1
@@ -145,23 +165,18 @@ func _ready() -> void:
 	next_turn_button.pressed.connect(_on_next_turn_pressed)
 	play_pause_button.pressed.connect(_on_play_pause_pressed)
 	play_from_here_button.pressed.connect(_on_play_from_here_pressed)
+	if not _is_mode_offered(): # Off at every step, so it says why at every step.
+		play_from_here_button.tooltip_text = tr(AllTogetherSetup.NOT_OFFERED_KEY)
 
-	# Connect board signals for preview, zoom, and gallery
-	for pboard in player_boards:
-		_connect_board_signals(pboard)
-
-	# Log chip hover previews; a replay names both players (no "You") and
-	# names hidden cards as hidden chips (hunterdurbin/godzilla-sim-issue-tracker#123 row 18).
-	log_view.viewer_seat = GameLog.NO_VIEWER
+	# Log chip hover previews; a Head-to-head replay names both players (no
+	# "You"), an All Together one reads "You" for the watched seat; both name
+	# hidden cards as hidden chips (hunterdurbin/godzilla-sim-issue-tracker#123 row 18).
+	log_view.viewer_seat = _log_viewer_seat()
 	log_view.names_hidden = true
 	log_view.card_hovered.connect(_on_log_card_hovered)
 	log_view.card_unhovered.connect(_hide_card_preview)
 	_build_log_outline()
 
-	# Build overlay UIs
-	_build_preview_container()
-	_build_zoom_overlay()
-	_build_gallery_overlay()
 
 	# Version mismatch warning
 	var current_version: String = ProjectSettings.get_setting("application/config/version", "")
@@ -171,23 +186,170 @@ func _ready() -> void:
 		warning.add_theme_color_override("font_color", Color(1.0, 0.8, 0.2))
 		warning.add_theme_font_size_override("font_size", 13)
 		$VBoxContainer/TopBar.add_child(warning)
+	# Set player names for log display (an All Together clash told apart)
+	GameLog.player_names = _names.duplicate()
 
-	# Set player names for log display
-	GameLog.player_names = _replay.player_names.duplicate()
-
-	# Controller hint row — above both overlays (zoom z=200), ctx-driven.
+	# Controller hint row, hidden while an overlay (with its own) is open.
 	_build_pad_hint_row()
 
 	# Render first snapshot (meshes the pad focus graph at its end)
 	_render_snapshot(0)
 
 
+## Whether Play From Here may start at `snap`: a boundary snapshot (no
+## effect pending); at an All Together table only where the build offers the
+## mode (hunterdurbin/godzilla-sim-issue-tracker#406).
+func can_play_from(snap: Dictionary) -> bool:
+	return bool(snap.get("is_boundary", false)) \
+			and _is_mode_offered()
+
+
+## Whether this build offers the replay's mode: Head-to-head always.
+func _is_mode_offered() -> bool:
+	return AllTogetherSetup.is_offered() or not _replay.is_all_together()
+
+
+## The watched seat (`_seat`).
+func watched_seat() -> int:
+	return _seat
+
+
+## Watch the replay from `seat` (the seat picker; All Together only): its
+## board at the bottom, its hand in the panel, "You" in the log; the step
+## shown stays, drawn again with nothing flying.
+func watch_seat(seat: int) -> void:
+	if not _replay.is_all_together() or seat == _seat \
+			or seat < 0 or seat >= ReplaySeats.seat_count(_replay):
+		return
+	_flights.clear()
+	# Whatever was hovered or opened belonged to the old perspective.
+	_hide_card_preview()
+	card_zoom.hide_zoom()
+	card_list.try_close()
+	_seat = seat
+	_build_boards()
+	_build_hand_places()
+	_fit_table.call_deferred()
+	seat_picker.select(seat)
+	log_view.viewer_seat = _log_viewer_seat()
+	log_view.clear()
+	_log_snapshot_end = 0
+	_render_snapshot(_snapshot_index)
+
+
+## The log's reader: no one at Head-to-head (both players named), the
+## watched seat at an All Together table.
+func _log_viewer_seat() -> int:
+	return _seat if _replay.is_all_together() else GameLog.NO_VIEWER
+
+
+## Every seat's PlayerBoard as the watched seat sees the table, its signals
+## connected (`player_boards`), in place of any built before. Head-to-head:
+## seat 1 mirrored on top, a divider, seat 0 below. All Together: the
+## opponents' row (ReplayTableLayout) and the watched seat's board under it.
+func _build_boards() -> void:
+	for child in board_column.get_children():
+		board_column.remove_child(child)
+		child.queue_free()
+	player_boards.clear()
+	_table_layout = null
+	if not _replay.is_all_together():
+		var seat1_board := _new_board(1, true)
+		board_column.add_child(seat1_board)
+		var divider := ColorRect.new()
+		divider.custom_minimum_size = Vector2(0, 2)
+		divider.color = Color(0.5, 0.5, 0.6, 0.8)
+		board_column.add_child(divider)
+		var seat0_board := _new_board(0, false)
+		board_column.add_child(seat0_board)
+		player_boards.assign([seat0_board, seat1_board])
+	else:
+		for seat in range(ReplaySeats.seat_count(_replay)):
+			player_boards.append(_new_board(seat, seat != _seat))
+		_table_layout = ReplayTableLayout.build(board_column, player_boards, _seat)
+	for pboard in player_boards:
+		_connect_board_signals(pboard)
+
+
+func _new_board(seat: int, mirrored: bool) -> Control:
+	var pboard: Control = player_board_scene.instantiate()
+	pboard.name = "Player%dBoard" % (seat + 1)
+	pboard.player_id = seat
+	pboard.viewer_seat = _seat
+	pboard.is_mirrored = mirrored
+	pboard.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return pboard
+
+
+## The All Together row sized for the board column now.
+func _fit_table() -> void:
+	if _table_layout != null:
+		_table_layout.fit(board_column.size)
+
+
+## Per seat, its hand's flight place (`_flight_place`): each Head-to-head
+## seat's own panel; at an All Together table the one panel for the watched
+## seat and no row for the others (their hand cards land with no flight).
+func _build_hand_places() -> void:
+	if not _replay.is_all_together():
+		_hand_places.assign([HandPanelPlace.new(p1_hand_grid, REPLAY_VIEWER_SEAT == 0),
+				HandPanelPlace.new(p2_hand_grid, REPLAY_VIEWER_SEAT == 1)])
+		return
+	_hand_places.clear()
+	for seat in range(ReplaySeats.seat_count(_replay)):
+		_hand_places.append(HandPanelPlace.new(p1_hand_grid if seat == _seat else null, seat == _seat))
+
+
+## The seat picker in the top bar, before Exit, the watched seat's down.
+func _build_seat_picker() -> void:
+	seat_picker = SeatPicker.new()
+	seat_picker.build(_names, _seat)
+	seat_buttons = seat_picker.buttons
+	seat_picker.seat_picked.connect(_on_seat_picked)
+	var top_bar := $VBoxContainer/TopBar as HBoxContainer
+	top_bar.add_child(seat_picker)
+	top_bar.move_child(seat_picker, exit_button.get_index())
+
+
+func _on_seat_picked(seat: int) -> void:
+	SfxManager.play("ui_click")
+	watch_seat(seat)
+	# The rebuilt hand rows re-meshed; the cursor stays on the picker.
+	if GamepadHelper.is_using_gamepad() and seat < seat_buttons.size():
+		seat_buttons[seat].grab_focus()
+
+
+## The standings panel above the log (StandingsPanel, as the board's).
+func _build_standings() -> void:
+	standings = StandingsPanel.new()
+	standings.build(ReplaySeats.seat_count(_replay))
+	log_panel.get_parent().add_child(standings)
+	log_panel.get_parent().move_child(standings, log_panel.get_index())
+
+
+## The standings and the greyed-out boards at `snap` (ReplaySeats.standings):
+## ► the turn seat (* the first player), the counter points out of the 10
+## that win (AT-3.2.1), the counter opponent's VS (AT-5.4.1) and every
+## isolated seat dimmed, its board greyed out (AT-5.4.2). The watched
+## seat's name is marked ●.
+func _refresh_standings(snap: Dictionary) -> void:
+	var entries := ReplaySeats.standings(_replay, snap)
+	for entry: Dictionary in entries:
+		var seat: int = entry["seat"]
+		if seat == _seat:
+			entry["name"] = "● " + str(entry["name"])
+		var pboard := board_for(seat) as PlayerBoardScript
+		if pboard != null:
+			pboard.set_isolated(entry["isolated"])
+	standings.show_standings(entries)
+
+
 func _exit_tree() -> void:
 	GamepadHelper.pop_focus_context(self)
 	if GamepadHelper.gamepad_detected.is_connected(_wire_pad_mesh):
 		GamepadHelper.gamepad_detected.disconnect(_wire_pad_mesh)
-	if GamepadHelper.context_stack_changed.is_connected(_on_context_stack_changed):
-		GamepadHelper.context_stack_changed.disconnect(_on_context_stack_changed)
+	if GamepadHelper.context_stack_changed.is_connected(_refresh_pad_hints):
+		GamepadHelper.context_stack_changed.disconnect(_refresh_pad_hints)
 	if get_viewport().gui_focus_changed.is_connected(_on_gui_focus_changed):
 		get_viewport().gui_focus_changed.disconnect(_on_gui_focus_changed)
 
@@ -203,6 +365,7 @@ func _connect_board_signals(board: Control) -> void:
 	board.card_preview_cleared.connect(_hide_card_preview)
 	board.zone_slot_clicked.connect(_on_zone_clicked)
 	board.zone_slot_right_clicked.connect(_on_zone_right_clicked)
+	board.strategy_slot_clicked.connect(_on_strategy_clicked)
 	board.strategy_slot_right_clicked.connect(_on_strategy_right_clicked)
 	board.discard_clicked.connect(_on_discard_clicked)
 	board.deck_clicked.connect(_on_deck_clicked)
@@ -255,14 +418,13 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 	var players_data: Array = snap.get("players", [])
 	_player_states.clear()
 	var pad_focus := _captured_hand_focus()
-	if players_data.size() >= 2:
-		var ps0 := GameSerializer.deserialize_to_player_state(players_data[0])
-		var ps1 := GameSerializer.deserialize_to_player_state(players_data[1])
-		_player_states = [ps0, ps1]
+	if players_data.size() >= player_boards.size():
+		for seat in range(player_boards.size()):
+			_player_states.append(GameSerializer.deserialize_to_player_state(players_data[seat]))
 		for pboard in player_boards:
 			pboard.reset_visuals()
-		board_for(0).sync_to_state(ps0)
-		board_for(1).sync_to_state(ps1)
+		for seat in range(player_boards.size()):
+			board_for(seat).sync_to_state(_player_states[seat], ReplayData.totals_of(snap, seat))
 
 		# Where this step's flights leaving a hand take off: the hand panels
 		# as the step before showed them.
@@ -271,17 +433,24 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 				hand.remember()
 			else:
 				hand.forget()
-		# Sync hand displays
-		var p1_name: String = _replay.player_names[0] if _replay.player_names.size() > 0 else "P1"
-		var p2_name: String = _replay.player_names[1] if _replay.player_names.size() > 1 else "P2"
-		_sync_hand_display(p1_hand_grid, p1_hand_title, ps0.hand, p1_name)
-		_sync_hand_display(p2_hand_grid, p2_hand_title, ps1.hand, p2_name)
+		if _replay.is_all_together():
+			_sync_watched_hand(current_pid)
+			_table_layout.set_turn(current_pid)
+			_refresh_standings(snap)
+		else:
+			# Sync hand displays
+			var p1_name: String = _replay.player_names[0] if _replay.player_names.size() > 0 else "P1"
+			var p2_name: String = _replay.player_names[1] if _replay.player_names.size() > 1 else "P2"
+			var ps0: PlayerState = _player_states[0]
+			var ps1: PlayerState = _player_states[1]
+			_sync_hand_display(p1_hand_grid, p1_hand_title, ps0.hand,
+					tr("STR_RV_HAND_TITLE_FMT") % [p1_name, ps0.hand.size()])
+			_sync_hand_display(p2_hand_grid, p2_hand_title, ps1.hand,
+					tr("STR_RV_HAND_TITLE_FMT") % [p2_name, ps1.hand.size()])
 
-		# Highlight active player's hand title
-		var active_color := Color(0.9, 0.7, 0.1, 1)
-		var inactive_color := Color(0.7, 0.7, 0.7, 1)
-		p1_hand_title.add_theme_color_override("font_color", active_color if current_pid == 0 else inactive_color)
-		p2_hand_title.add_theme_color_override("font_color", active_color if current_pid == 1 else inactive_color)
+			# Highlight active player's hand title
+			p1_hand_title.add_theme_color_override("font_color", ACTIVE_COLOR if current_pid == 0 else INACTIVE_COLOR)
+			p2_hand_title.add_theme_color_override("font_color", ACTIVE_COLOR if current_pid == 1 else INACTIVE_COLOR)
 
 	# Display accumulated log lines up to (and including) this snapshot:
 	# stepping forward appends the new snapshots' lines (the log is
@@ -301,7 +470,7 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 	prev_turn_button.disabled = index <= 0
 	next_button.disabled = index >= total_steps - 1
 	next_turn_button.disabled = index >= total_steps - 1
-	play_from_here_button.disabled = not snap.get("is_boundary", false)
+	play_from_here_button.disabled = not can_play_from(snap)
 
 	# The hand rows were rebuilt — re-mesh and put the pad cursor back.
 	_wire_pad_mesh()
@@ -328,12 +497,23 @@ func _flight_place(loc: Dictionary) -> FlightPlace:
 	return (player_boards[seat] as PlayerBoardScript).flight_place(LogPlace.area_of(loc), LogPlace.index_of(loc))
 
 
-func _sync_hand_display(grid: HBoxContainer, title: Label, hand_cards: Array, player_name: String) -> void:
+## The one hand panel at an All Together table: the watched seat's hand,
+## its title naming the seat, gold on that seat's turn.
+func _sync_watched_hand(turn_seat: int) -> void:
+	var ps: PlayerState = _player_states[_seat]
+	_sync_hand_display(p1_hand_grid, p1_hand_title, ps.hand, tr("STR_RV_SEAT_HAND_TITLE_FMT")
+			.replace("{SEAT}", str(_seat + 1)).replace("{NAME}", _names[_seat])
+			.replace("{N}", str(ps.hand.size())))
+	p1_hand_title.add_theme_color_override("font_color", ACTIVE_COLOR if turn_seat == _seat else INACTIVE_COLOR)
+
+
+## `hand_cards` in `grid`, `title` reading `title_text`.
+func _sync_hand_display(grid: HBoxContainer, title: Label, hand_cards: Array, title_text: String) -> void:
 	# Clear existing cards
 	for child in grid.get_children():
 		child.queue_free()
 
-	title.text = tr("STR_RV_HAND_TITLE_FMT") % [player_name, hand_cards.size()]
+	title.text = title_text
 
 	for card_data in hand_cards:
 		var card: Control = card_scene.instantiate()
@@ -374,447 +554,126 @@ func _on_hand_card_hover_ended(_card: Control) -> void:
 	_hide_card_preview()
 
 
-# --- Card preview (hover) ---
+# --- Looking ---
 
-func _build_preview_container() -> void:
-	_preview_container = Control.new()
-	_preview_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_preview_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview_container.z_index = 50
-	_preview_container.visible = false
-	log_panel.add_child(_preview_container)
-
-	_preview_bg = Panel.new()
-	_preview_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg_style := StyleBoxFlat.new()
-	bg_style.bg_color = Color(0.0, 0.0, 0.0, 0.6)
-	bg_style.corner_radius_top_left = 8
-	bg_style.corner_radius_top_right = 8
-	bg_style.corner_radius_bottom_left = 8
-	bg_style.corner_radius_bottom_right = 8
-	_preview_bg.add_theme_stylebox_override("panel", bg_style)
-	_preview_container.add_child(_preview_bg)
-
-	_preview_card = card_scene.instantiate()
-	_preview_card.drag_enabled = false
-	_preview_card.hover_scale = 1.0
-	_preview_card.hover_lift = 0.0
-	_preview_container.add_child(_preview_card)
-	_set_mouse_filter_ignore_recursive(_preview_card)
+func _setup_looking() -> void:
+	hover_preview = HoverPreview.new(card_scene)
+	hover_preview.area = _preview_area
+	hover_preview.z_index = BoardZ.REPLAY_PREVIEW
+	add_child(hover_preview)
+	card_list.zoom_request = _show_card_zoom
+	card_zoom.on_hidden = _on_card_zoom_hidden
+	# Focus context only: nothing focusable inside, so focus stays on the
+	# card behind the dim and handle_input swallows the pad's moves.
+	GamepadHelper.register_modal(card_zoom, func() -> Control: return null)
 
 
+## The hover preview's place, upright or sideways: over the log.
+func _preview_area(_sideways: bool) -> Rect2:
+	var rect := log_panel.get_global_rect().grow(-PREVIEW_MARGIN)
+	rect.position -= global_position
+	return rect
+
+
+## Badges stay hidden: a replay knows only printed values
+## (hunterdurbin/godzilla-sim-issue-tracker#359).
 func _show_card_preview(data: Dictionary, _play_cost_modifier: int = 0, _power_preview: int = 0) -> void:
-	if data.is_empty():
-		return
-	_preview_card.set_card_data_dict(data)
-	var is_strategy: bool = data.get("card_type", -1) == CardEnums.CardType.STRATEGY
-	if is_strategy:
-		_show_strategy_preview()
-	else:
-		_show_normal_preview()
-
-
-func _show_normal_preview() -> void:
-	# Center the card within the log panel area
-	var container_size := _preview_container.size
-	var card_ratio := 5.0 / 7.0
-	var margin := 12.0
-	var card_w := container_size.x - margin * 2
-	var card_h := card_w / card_ratio
-	if card_h > container_size.y - margin * 2:
-		card_h = container_size.y - margin * 2
-		card_w = card_h * card_ratio
-	var card_pos := Vector2(
-		(container_size.x - card_w) / 2.0,
-		(container_size.y - card_h) / 2.0
-	)
-	var padding := 6.0
-	_preview_bg.position = card_pos - Vector2(padding, padding)
-	_preview_bg.size = Vector2(card_w, card_h) + Vector2(padding * 2, padding * 2)
-	_preview_card.size = Vector2(card_w, card_h)
-	_preview_card.position = card_pos
-	_preview_card.pivot_offset = Vector2(card_w, card_h) / 2.0
-	_preview_card.scale = Vector2.ONE
-	_preview_card.rotation = 0.0
-	_preview_container.visible = true
-
-
-func _show_strategy_preview() -> void:
-	# Center the rotated strategy card within the log panel area
-	var container_size := _preview_container.size
-	var card_ratio := 5.0 / 7.0
-	var margin := 12.0
-	# Rotated -90: visual_w = card_h, visual_h = card_w
-	var visual_w := container_size.x - margin * 2
-	var card_h := visual_w  # un-rotated height = visual width
-	var card_w := card_h * card_ratio  # un-rotated width
-	var visual_h := card_w
-	if visual_h > container_size.y - margin * 2:
-		visual_h = container_size.y - margin * 2
-		card_w = visual_h
-		card_h = card_w / card_ratio
-		visual_w = card_h
-	var card_pos := Vector2(
-		(container_size.x - visual_w) / 2.0,
-		(container_size.y - visual_h) / 2.0
-	)
-	_preview_card.size = Vector2(card_w, card_h)
-	_preview_card.pivot_offset = Vector2(card_w, card_h) / 2.0
-	_preview_card.rotation = -PI / 2.0
-	_preview_card.scale = Vector2.ONE
-	_preview_card.position = card_pos + Vector2((visual_w - card_w) / 2.0, (visual_h - card_h) / 2.0)
-	var padding := 6.0
-	_preview_bg.position = card_pos - Vector2(padding, padding)
-	_preview_bg.size = Vector2(visual_w, visual_h) + Vector2(padding * 2, padding * 2)
-	_preview_container.visible = true
+	hover_preview.show_card(data)
 
 
 func _hide_card_preview() -> void:
-	if _preview_container:
-		_preview_container.visible = false
+	hover_preview.hide()
 
 
-# --- Card zoom overlay (right-click) ---
-
-func _build_zoom_overlay() -> void:
-	_zoom_overlay = ColorRect.new()
-	_zoom_overlay.color = Color(0, 0, 0, 0.7)
-	_zoom_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_zoom_overlay.z_index = 200
-	_zoom_overlay.visible = false
-	_zoom_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(_zoom_overlay)
-
-	_zoom_container = CenterContainer.new()
-	_zoom_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_zoom_container.mouse_filter = Control.MOUSE_FILTER_PASS
-	_zoom_overlay.add_child(_zoom_container)
-
-	# Focus context only — nothing focusable inside; focus stays on the
-	# control behind the dim, so _input swallows the pad twins while visible.
-	GamepadHelper.register_modal(_zoom_overlay, func() -> Control: return null)
+## No modifier entries, so the zoom's modifier panel stays hidden
+## (hunterdurbin/godzilla-sim-issue-tracker#359).
+func _show_card_zoom(card_data: Dictionary, _play_cost_modifier: int = 0) -> void:
+	if not card_data.is_empty():
+		card_zoom.show_card(card_data)
 
 
-func _show_card_zoom(card_data: Dictionary) -> void:
-	for child in _zoom_container.get_children():
-		child.queue_free()
-
-	var card: Control = card_scene.instantiate()
-	card.set_card_data_dict(card_data)
-	card.is_selectable = false
-	card.drag_enabled = false
-	card.hover_scale = 1.0
-	card.hover_lift = 0.0
-	card.mouse_filter = Control.MOUSE_FILTER_PASS
-
-	var is_strategy: bool = card_data.get("card_type") == CardEnums.CardType.STRATEGY
-	if is_strategy:
-		var portrait_size := Vector2(405, 567)
-		var wrapper := Control.new()
-		wrapper.custom_minimum_size = Vector2(portrait_size.y, portrait_size.x)  # 567x405
-		wrapper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_zoom_container.add_child(wrapper)
-		card.custom_minimum_size = Vector2.ZERO
-		card.size = portrait_size
-		card.pivot_offset = portrait_size / 2.0
-		card.rotation = deg_to_rad(-90)
-		card.position = Vector2(
-			(wrapper.custom_minimum_size.x - portrait_size.x) / 2.0,
-			(wrapper.custom_minimum_size.y - portrait_size.y) / 2.0
-		)
-		wrapper.add_child(card)
-	else:
-		card.custom_minimum_size = Vector2(405, 567)
-		_zoom_container.add_child(card)
-
-	_zoom_overlay.visible = true
-	_zoom_shown_frame = Engine.get_process_frames()
+## As on the board: no press held before the zoom fires after it.
+func _on_card_zoom_hidden() -> void:
+	for pboard in player_boards:
+		for slot in (pboard as PlayerBoardScript).zone_slots:
+			slot.reset_input_state()
 
 
-func _hide_card_zoom() -> void:
-	_zoom_overlay.visible = false
-	for child in _zoom_container.get_children():
-		child.queue_free()
-
-
-# --- Gallery overlay (discard, deck, monster deck, zone stack) ---
-
-func _build_gallery_overlay() -> void:
-	_gallery_overlay = ColorRect.new()
-	_gallery_overlay.color = Color(0, 0, 0, 0.6)
-	_gallery_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_gallery_overlay.z_index = 100
-	_gallery_overlay.visible = false
-	_gallery_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	_gallery_overlay.gui_input.connect(_on_gallery_overlay_input)
-	add_child(_gallery_overlay)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_PASS
-	_gallery_overlay.add_child(center)
-
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(700, 0)
-	# Set max height to 75% viewport via anchors on the center container
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.12, 0.12, 0.15, 0.95)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	panel.add_theme_stylebox_override("panel", style)
-	center.add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(vbox)
-
-	# Title row with stacked toggle
-	var title_row := HBoxContainer.new()
-	vbox.add_child(title_row)
-
-	_gallery_title = Label.new()
-	_gallery_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_gallery_title.add_theme_font_size_override("font_size", 18)
-	_gallery_title.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
-	title_row.add_child(_gallery_title)
-
-	_gallery_stacked_toggle = CheckButton.new()
-	_gallery_stacked_toggle.text = tr("STR_RV_STACKED")
-	_gallery_stacked_toggle.add_theme_font_size_override("font_size", 13)
-	_gallery_stacked_toggle.toggled.connect(_on_gallery_stacked_toggled)
-	title_row.add_child(_gallery_stacked_toggle)
-
-	# Scrollable grid
-	_gallery_scroll = ScrollContainer.new()
-	_gallery_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_gallery_scroll.custom_minimum_size = Vector2(0, 400)
-	vbox.add_child(_gallery_scroll)
-
-	_gallery_grid = GridContainer.new()
-	_gallery_grid.columns = 4
-	_gallery_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_gallery_grid.add_theme_constant_override("h_separation", 8)
-	_gallery_grid.add_theme_constant_override("v_separation", 8)
-	_gallery_scroll.add_child(_gallery_grid)
-
-	# Close button
-	_gallery_close_btn = Button.new()
-	_gallery_close_btn.text = tr("STR_RV_CLOSE")
-	_gallery_close_btn.custom_minimum_size = Vector2(100, 36)
-	_gallery_close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_gallery_close_btn.pressed.connect(_hide_gallery)
-	vbox.add_child(_gallery_close_btn)
-
-	# Chrome joins the pad mesh but must not show mouse focus rings.
-	GamepadHelper.make_pad_focusable(_gallery_stacked_toggle)
-	GamepadHelper.make_pad_focusable(_gallery_close_btn)
-	GamepadHelper.register_modal(_gallery_overlay, _gallery_pad_provider)
-
-
-func _show_gallery(title: String, cards: Array, show_stacked: bool = true) -> void:
-	_gallery_cards.clear()
-	for c in cards:
-		_gallery_cards.append(c)
-	_gallery_title.text = tr("STR_RV_GALLERY_TITLE_FMT") % [title, cards.size()]
-	_gallery_stacked_toggle.visible = show_stacked
-	_gallery_stacked_toggle.set_pressed_no_signal(false)
-	_gallery_overlay.visible = true
-	_refresh_gallery_grid()
-
-
-func _hide_gallery() -> void:
-	_gallery_overlay.visible = false
-	for child in _gallery_grid.get_children():
-		child.queue_free()
-	_gallery_cards.clear()
-
-
-func _refresh_gallery_grid() -> void:
-	# The cards are freed on every refresh — capture the pad spot first.
-	var pad_idx := OverlayGridUtil.focused_index(_gallery_grid)
-	for child in _gallery_grid.get_children():
-		child.queue_free()
-
-	if _gallery_cards.is_empty():
-		var empty_label := Label.new()
-		empty_label.text = tr("STR_RV_NO_CARDS")
-		empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_gallery_grid.add_child(empty_label)
-		_wire_gallery_pad()
-		return
-
-	var stacked := _gallery_stacked_toggle.button_pressed
-	if stacked:
-		var groups := _group_cards(_gallery_cards)
-		for group in groups:
-			var card: Control = card_scene.instantiate()
-			card.set_card_data_dict(group["card_data"])
-			card.is_selectable = false
-			card.drag_enabled = false
-			_set_gallery_hover(card)
-			card.card_right_clicked.connect(_on_gallery_card_right_clicked)
-			_gallery_grid.add_child(card)
-			_add_count_badge(card, group["count"])
-	else:
-		for card_data in _gallery_cards:
-			var card: Control = card_scene.instantiate()
-			card.set_card_data_dict(card_data)
-			card.is_selectable = false
-			card.drag_enabled = false
-			_set_gallery_hover(card)
-			card.card_right_clicked.connect(_on_gallery_card_right_clicked)
-			_gallery_grid.add_child(card)
-
-	_wire_gallery_pad()
-	if pad_idx >= 0:
-		OverlayGridUtil.focus_index(_gallery_grid, pad_idx, _gallery_close_btn)
-
-
-func _on_gallery_overlay_input(event: InputEvent) -> void:
-	# Clicks on the dark area outside the panel dismiss the gallery
-	if event is InputEventMouseButton and event.pressed:
-		_hide_gallery()
-		get_viewport().set_input_as_handled()
-
-
-func _on_gallery_stacked_toggled(_value: bool) -> void:
-	_refresh_gallery_grid()
-
-
-func _on_gallery_card_right_clicked(card: Control) -> void:
-	if "card_data" in card and not card.card_data.is_empty():
-		_show_card_zoom(card.card_data)
-
-
-func _set_gallery_hover(card: Control) -> void:
-	card.hover_scale = 1.05
-	card.hover_lift = 0.0
-	card.gui_input.connect(_on_gallery_card_input.bind(card))
-
-
-func _on_gallery_card_input(event: InputEvent, card: Control) -> void:
-	if not (event is InputEventMouseButton and event.pressed):
-		return
-	if event.button_index == MOUSE_BUTTON_RIGHT:
-		if "card_data" in card and not card.card_data.is_empty():
-			_show_card_zoom(card.card_data)
-
-
-func _group_cards(cards: Array[Dictionary]) -> Array[Dictionary]:
-	var groups: Dictionary = {}
-	var order: Array[String] = []
-	for card_data in cards:
-		var tid := _get_card_template_id(card_data)
-		if groups.has(tid):
-			groups[tid]["count"] += 1
-		else:
-			groups[tid] = {"card_data": card_data, "count": 1}
-			order.append(tid)
-	var result: Array[Dictionary] = []
-	for tid in order:
-		result.append(groups[tid])
-	return result
-
-
-func _get_card_template_id(card_data: Dictionary) -> String:
-	var id: String = card_data.get("id", "")
-	var parts := id.split("_")
-	return parts[0] if not parts.is_empty() else id
-
-
-func _add_count_badge(card: Control, count: int) -> void:
-	if count <= 1:
-		return
-	var badge := Label.new()
-	badge.text = "x%d" % count
-	badge.add_theme_font_size_override("font_size", 16)
-	badge.add_theme_color_override("font_color", Color.YELLOW)
-	badge.add_theme_color_override("font_outline_color", Color.BLACK)
-	badge.add_theme_constant_override("outline_size", 4)
-	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	badge.offset_left = -40
-	badge.offset_right = -4
-	badge.offset_top = 10
-	card.add_child(badge)
-
-
-# --- Board signal handlers ---
+# --- Board signal handlers: a left click lists a place, a right click zooms
+# its top card, as on the board (row 22) ---
 
 func _on_zone_clicked(zone_num: int, pid: int) -> void:
-	if pid < _player_states.size():
-		var state: PlayerState = _player_states[pid]
-		var zone_idx := zone_num - 1
-		var stack: Array = state.get_zone_stack(zone_idx)
-		if stack.size() > 1:
-			var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-			_show_gallery(tr("STR_RV_ZONE_STACK_TITLE_FMT") % [pname, zone_num], stack, false)
-		elif stack.size() == 1:
-			_show_card_zoom(stack[0])
-		else:
-			if state.monster_zone == zone_num and not state.current_monster.is_empty():
-				_show_card_zoom(state.current_monster)
+	_list_place(pid, BoardIntent.PLACE_ZONE, zone_num - 1,
+			tr("STR_RV_ZONE_STACK_TITLE_FMT") % [_player_name(pid), zone_num])
 
 
 func _on_zone_right_clicked(zone_num: int, pid: int) -> void:
-	if pid < _player_states.size():
-		var state: PlayerState = _player_states[pid]
-		var zone_idx := zone_num - 1
-		var stack: Array = state.get_zone_stack(zone_idx)
-		if stack.size() > 1:
-			var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-			_show_gallery(tr("STR_RV_ZONE_STACK_TITLE_FMT") % [pname, zone_num], stack, false)
-		elif stack.size() == 1:
-			_show_card_zoom(stack[0])
-		else:
-			# Check if monster is in this zone
-			if state.monster_zone == zone_num and not state.current_monster.is_empty():
-				_show_card_zoom(state.current_monster)
+	_zoom_place(pid, BoardIntent.PLACE_ZONE, zone_num - 1)
+
+
+func _on_strategy_clicked(strategy_idx: int, pid: int) -> void:
+	_list_place(pid, BoardIntent.PLACE_STRATEGY, strategy_idx,
+			tr("STR_RV_STRATEGY_STACK_TITLE_FMT") % [_player_name(pid), strategy_idx + 1])
 
 
 func _on_strategy_right_clicked(strategy_idx: int, pid: int) -> void:
-	if pid < _player_states.size():
-		var state: PlayerState = _player_states[pid]
-		if strategy_idx < state.strategy_zones.size():
-			var card_data: Dictionary = state.strategy_zones[strategy_idx]
-			if not card_data.is_empty():
-				_show_card_zoom(card_data)
+	_zoom_place(pid, BoardIntent.PLACE_STRATEGY, strategy_idx)
 
 
 func _on_discard_clicked(pid: int) -> void:
-	if pid < _player_states.size():
-		var state: PlayerState = _player_states[pid]
-		var cards: Array[Dictionary] = state.discard_pile.duplicate(true)
-		cards.reverse()
-		var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-		_show_gallery(tr("STR_RV_DISCARD_TITLE_FMT") % pname, cards)
-
-
-func _on_deck_clicked(pid: int) -> void:
-	if pid < _player_states.size():
-		var state: PlayerState = _player_states[pid]
-		var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-		_show_gallery(tr("STR_RV_MAIN_DECK_TITLE_FMT") % pname, state.main_deck.duplicate(true))
+	_list_place(pid, BoardIntent.PLACE_DISCARD, -1, tr("STR_RV_DISCARD_TITLE_FMT") % _player_name(pid))
 
 
 func _on_monster_deck_clicked(pid: int) -> void:
+	_list_place(pid, BoardIntent.PLACE_MONSTER_DECK, -1,
+			tr("STR_RV_MONSTER_DECK_TITLE_FMT") % _player_name(pid))
+
+
+## The main deck is the replay's own: the live board never shows it, so
+## PlaceContent has no such place.
+func _on_deck_clicked(pid: int) -> void:
 	if pid < _player_states.size():
 		var state: PlayerState = _player_states[pid]
-		var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-		_show_gallery(tr("STR_RV_MONSTER_DECK_TITLE_FMT") % pname, state.monster_deck.duplicate(true))
+		_show_card_list(state.main_deck.duplicate(true),
+				tr("STR_RV_MAIN_DECK_TITLE_FMT") % _player_name(pid), true)
+
+
+## List the cards at `place` (PlaceContent, as the board does) under the
+## replay's own `title`, which names the player; an empty zone or strategy
+## slot lists nothing.
+func _list_place(pid: int, place: StringName, index: int, title: String) -> void:
+	var content := _place_content(pid, place, index)
+	if content != null:
+		_show_card_list(content.cards, title,
+				place in [BoardIntent.PLACE_DISCARD, BoardIntent.PLACE_MONSTER_DECK])
+
+
+func _zoom_place(pid: int, place: StringName, index: int) -> void:
+	var content := _place_content(pid, place, index)
+	if content != null:
+		_show_card_zoom(content.cards[0])
+
+
+func _place_content(pid: int, place: StringName, index: int) -> PlaceContent:
+	return PlaceContent.of(_player_states[pid], place, index) if pid < _player_states.size() else null
+
+
+func _show_card_list(cards: Array, title: String, offers_stacked: bool) -> void:
+	card_list.show_cards(cards, tr("STR_RV_GALLERY_TITLE_FMT") % [title, cards.size()], offers_stacked)
+
+
+func _player_name(pid: int) -> String:
+	return _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
 
 
 # --- Log hover ---
 
 func _build_log_outline() -> void:
-	## Above the boards and hand panels, below the zoom / gallery overlays
-	## built after it; ignores the mouse.
+	## Above the boards and hand panels, below the card list and the zoom
+	## (BoardZ); ignores the mouse.
 	_log_outline = log_outline_scene.instantiate() as LogOutlineOverlay
-	# Under the card preview (z 50): the scene's z 60 is the board's.
-	_log_outline.z_index = 49
+	# Under a hover (BoardZ.REPLAY_LOG_OUTLINE): the scene's LOG_OUTLINE is the board's.
+	_log_outline.z_index = BoardZ.REPLAY_LOG_OUTLINE
 	add_child(_log_outline)
 	_log_outline.players_provider = func() -> Array: return _player_states
 	_log_outline.rect_provider = _log_outline_rects
@@ -823,10 +682,24 @@ func _build_log_outline() -> void:
 
 func _log_outline_rects(loc: Dictionary, card: bool) -> Array[Rect2]:
 	var side := LogPlace.side_of(loc)
-	if LogPlace.area_of(loc) == LogPlace.AREA_HAND and (side == 0 or side == 1):
-		# The replay shows each hand face up in its own panel.
-		return [(p1_hand_panel if side == 0 else p2_hand_panel).get_global_rect()] as Array[Rect2]
+	if LogPlace.area_of(loc) == LogPlace.AREA_HAND:
+		var panel := _hand_panel_of(side)
+		# The replay shows a hand face up in its panel; at an All Together
+		# table only the watched seat's.
+		var rects: Array[Rect2] = []
+		if panel != null:
+			rects.append(panel.get_global_rect())
+		return rects
 	return LogOutlineOverlay.board_rects(player_boards, loc, card)
+
+
+## The panel showing `seat`'s hand, or null for a hand no panel shows.
+func _hand_panel_of(seat: int) -> PanelContainer:
+	if _replay.is_all_together():
+		return p1_hand_panel if seat == _seat else null
+	if seat == 0:
+		return p1_hand_panel
+	return p2_hand_panel if seat == 1 else null
 
 
 ## `seat`'s PlayerBoard (`player_boards`), or null for a seat the replay
@@ -844,40 +717,22 @@ func _on_log_card_hovered(card_id: String) -> void:
 # --- Input handling (Escape dismissal) ---
 
 func _input(event: InputEvent) -> void:
-	# Zoom overlay: any click, pad B, or Escape dismisses (gui_input can't
-	# reach the overlay because card's internal children consume mouse events)
-	if _zoom_overlay and _zoom_overlay.visible:
-		if GamepadHelper.is_cancel_press(event):
-			# Act on the LEADING pad_cancel; the mirrored twins are swallowed
-			# so they can't fall through to the gallery/back handlers below.
-			if not GamepadHelper.is_swallowed_cancel(event):
-				GamepadHelper.swallow_cancel_twins()
-				_hide_card_zoom()
-			get_viewport().set_input_as_handled()
-			return
-		# The control behind the dim (hand/gallery card) still holds real
-		# focus: swallow the injected pad twins so the mirrored ui_* can't
-		# crawl its mesh under the zoom (card_zoom_overlay does the same).
-		if event is InputEventAction and event.pressed and event.action in [
-				&"pad_nav_up", &"pad_nav_down", &"pad_nav_left", &"pad_nav_right",
-				&"ui_up", &"ui_down", &"ui_left", &"ui_right",
-				&"ui_accept", &"pad_confirm", &"pad_inspect", &"pad_end_main"]:
-			get_viewport().set_input_as_handled()
-			return
-		if event is InputEventMouseButton and event.pressed:
-			if (Engine.get_process_frames() - _zoom_shown_frame) > 2:
-				_hide_card_zoom()
-				get_viewport().set_input_as_handled()
-			return
-
-	# Gallery overlay: pad B / Escape dismisses
-	if _gallery_overlay and _gallery_overlay.visible:
-		if GamepadHelper.is_cancel_press(event):
-			if not GamepadHelper.is_swallowed_cancel(event):
-				GamepadHelper.swallow_cancel_twins()
-				_hide_gallery()
-			get_viewport().set_input_as_handled()
-			return
+	# B / Esc closes the zoom, then the card list. Act on the LEADING press;
+	# its mirrored twins are swallowed so they can't fall through to the list
+	# or the exit below.
+	if (card_zoom.visible or card_list.visible) and GamepadHelper.is_cancel_press(event):
+		if not GamepadHelper.is_swallowed_cancel(event):
+			GamepadHelper.swallow_cancel_twins()
+			if card_zoom.visible:
+				card_zoom.hide_zoom()
+			else:
+				card_list.try_close()
+		get_viewport().set_input_as_handled()
+		return
+	# The zoom's pinch / pan / magnify / badge toggle / click to close.
+	if card_zoom.handle_input(event):
+		get_viewport().set_input_as_handled()
+		return
 
 	# Keyboard shortcuts for navigation
 	if not _replay or _replay.snapshots.is_empty():
@@ -950,8 +805,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _wire_pad_mesh() -> void:
 	if not GamepadHelper.is_using_gamepad():
 		return
+	var top_row: Array[Control] = []
+	top_row.assign(seat_buttons)
+	top_row.append(exit_button)
 	OverlayGridUtil.wire_band_stack([
-		{"row": [exit_button] as Array[Control]},
+		{"row": top_row},
 		{"row": _hand_cards(p2_hand_grid)},
 		{"row": _hand_cards(p1_hand_grid)},
 		{"row": [prev_turn_button, prev_button, play_pause_button, next_button,
@@ -959,10 +817,6 @@ func _wire_pad_mesh() -> void:
 		{"row": [speed_slider] as Array[Control]},
 		{"row": [turn_slider] as Array[Control]},
 	])
-	# A gallery opened with the mouse must become walkable after a mid-session
-	# flip to pad (gamepad_detected routes here).
-	if _gallery_overlay != null and _gallery_overlay.visible:
-		_wire_gallery_pad()
 
 
 func _hand_cards(grid: HBoxContainer) -> Array[Control]:
@@ -1000,31 +854,9 @@ func _restore_hand_focus(captured: Dictionary) -> void:
 	).call_deferred()
 
 
-func _gallery_pad_provider() -> Control:
-	var cards := OverlayGridUtil.grid_cards(_gallery_grid)
-	if not cards.is_empty():
-		return cards[0]
-	return _gallery_close_btn
-
-
-func _wire_gallery_pad() -> void:
-	if not GamepadHelper.is_using_gamepad():
-		return
-	OverlayGridUtil.wire_overlay_focus(_gallery_grid,
-			[_gallery_stacked_toggle] as Array[Control],
-			[_gallery_close_btn] as Array[Control])
-	for card in OverlayGridUtil.grid_cards(_gallery_grid):
-		if not card.focus_entered.is_connected(_on_gallery_card_focus_entered):
-			card.focus_entered.connect(_on_gallery_card_focus_entered.bind(card))
-
-
-func _on_gallery_card_focus_entered(card: Control) -> void:
-	_gallery_scroll.ensure_control_visible(card)
-
-
 func _build_pad_hint_row() -> void:
 	_pad_hint_row = OverlayHintRow.new()
-	_pad_hint_row.z_index = 250
+	_pad_hint_row.z_index = BoardZ.PAD_HINT_ROW
 	add_child(_pad_hint_row)
 	# Margin 56 clears the transport row that spans the bottom edge.
 	_pad_hint_row.set_anchors_and_offsets_preset(
@@ -1038,29 +870,15 @@ func _on_gui_focus_changed(_control: Control) -> void:
 	_refresh_pad_hints()
 
 
-func _on_context_stack_changed() -> void:
-	# The zoom/gallery contexts are ours (the row floats above them and
-	# describes them); any other modal on top hides the row until it closes.
-	if _pad_hint_row == null:
-		return
-	if not GamepadHelper.is_top_context(self) and _overlay_ctx().is_empty():
-		_pad_hint_row.visible = false
-	else:
-		_refresh_pad_hints()
-
-
-func _overlay_ctx() -> String:
-	if _zoom_overlay != null and _zoom_overlay.visible:
-		return "zoom"
-	if _gallery_overlay != null and _gallery_overlay.visible:
-		return "gallery"
-	return ""
-
-
+## The bare screen's hints; none while an overlay is open (it shows its own)
+## or another modal is on top.
 func _refresh_pad_hints() -> void:
 	if _pad_hint_row == null:
 		return
-	var ctx := {"overlay": _overlay_ctx(), "area": "chrome"}
+	if not GamepadHelper.is_top_context(self):
+		_pad_hint_row.set_hints([])
+		return
+	var ctx := {"area": "chrome"}
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	if focus_owner != null:
 		if focus_owner.get_parent() == p1_hand_grid \
@@ -1075,15 +893,6 @@ func _refresh_pad_hints() -> void:
 			hint["action2"] = h["action2"]
 		hints.append(hint)
 	_pad_hint_row.set_hints(hints)
-
-
-# --- Helpers ---
-
-func _set_mouse_filter_ignore_recursive(node: Control) -> void:
-	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in node.get_children():
-		if child is Control:
-			_set_mouse_filter_ignore_recursive(child)
 
 
 # --- Navigation ---
@@ -1145,23 +954,18 @@ func _on_turn_slider_changed(value: float) -> void:
 func _on_play_from_here_pressed() -> void:
 	SfxManager.play("ui_click")
 	var snap: Dictionary = _replay.snapshots[_snapshot_index]
-	# Build a save-compatible dict from the current snapshot + replay metadata
-	GameSerializer.pending_load = {
-		"version": 1,
-		"turn_number": snap.get("turn_number", 1),
-		"current_player_id": snap.get("current_player_id", 0),
-		"current_phase": snap.get("phase", 0),
-		"current_sub_phase": snap.get("sub_phase", 0),
-		"player_names": Array(_replay.player_names),
-		"first_player_id": _replay.first_player_id,
-		"mode": "solo",
-		"bot_difficulty": "",
-		"deck_names": Array(_replay.deck_names),
-		"game_seed": _replay.game_seed,
-		"players": snap.get("players", []),
-	}
+	if not can_play_from(snap):
+		return
+	# A save of the current snapshot + replay metadata; at an All Together
+	# table a full one, you in the watched seat and every other seat a bot.
+	# The seat you leave (the recorder's) plays at the menu's bot difficulty.
+	var data := ReplaySeats.play_from_here_save(_replay, snap, _seat,
+			BotConfig.difficulty_at_table(NetworkManager.bot_difficulty, true))
 	NetworkManager.mode = NetworkManager.Mode.SOLO
-	NetworkManager.local_player_id = 0
+	# Seats the table again (Solo v Bot) or clears a stale one (Head-to-head).
+	LocalTableSetup.apply_save(data)
+	NetworkManager.local_player_id = _seat
+	GameSerializer.pending_load = data
 	NetworkManager.change_scene("res://scenes/board/GameBoard.tscn")
 
 

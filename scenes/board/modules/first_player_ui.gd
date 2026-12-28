@@ -19,6 +19,7 @@ var _table: TableView
 
 var choosing: bool = false
 var chooser_id: int = -1 # Player who gets to decide
+var _buttons: Control = null # the go first / go second row, while it is up
 
 
 func _ready() -> void:
@@ -64,9 +65,9 @@ func finish() -> void:
 ## Locks the board while the first player is decided: the action buttons,
 ## Concede and the action row.
 func _lock_board() -> void:
-	_board.selection.disable_action_buttons()
+	_board.action_offers.disable_action_buttons()
 	_board.btn_concede.disabled = true
-	_board._set_action_buttons_visible(false)
+	_board.set_action_buttons_visible(false)
 
 
 func _show_waiting() -> void:
@@ -81,8 +82,11 @@ func _show_choice() -> void:
 	_board.card_select_prompt.text = tr("STR_GB_COIN_FLIP_WON")
 	_board.action_prompt_panel.visible = true
 	_show_local_starter_monster()
+	if _buttons != null:
+		return # asked again (a resync) with the row still up
 
 	var container := VBoxContainer.new()
+	_buttons = container
 	container.name = "FirstPlayerContainer"
 	if _board.mobile.is_mobile_layout:
 		container.anchor_left = 0.3
@@ -91,7 +95,7 @@ func _show_choice() -> void:
 		container.anchor_bottom = 1.0
 		container.offset_top = -90.0
 		container.offset_bottom = -4.0
-		container.z_index = 55
+		container.z_index = BoardZ.HUD
 		_board.add_child(container)
 	else:
 		_board.action_panel.add_child(container)
@@ -133,18 +137,15 @@ func _show_local_starter_monster() -> void:
 	var temp_state := PlayerState.new(_table.viewer())
 	temp_state.current_monster = rank1
 	temp_state.monster_zone = int(rank1.get("start_zone", 1))
-	if local_board.has_method("_sync_monster"):
-		local_board._sync_monster(temp_state, 0, 0)
+	local_board.show_monster_alone(temp_state)
 
 
 func _cleanup_ui() -> void:
-	var container: Node = _board.action_panel.get_node_or_null("FirstPlayerContainer")
-	if not container:
-		container = _board.get_node_or_null("FirstPlayerContainer")
-	if container:
-		container.queue_free()
+	if _buttons != null:
+		_buttons.queue_free()
+		_buttons = null
 	_board.action_prompt_panel.visible = false
-	_board._set_action_buttons_visible(true)
+	_board.set_action_buttons_visible(true)
 	_board.btn_concede.disabled = false
 
 
@@ -160,7 +161,8 @@ func _on_chosen(go_first: bool) -> void:
 
 
 # --- Client RPC bodies (MultiplayerSync gates the direction; the board's
-# ClientBoard adapter calls these; the host's answer goes to MatchHost) ---
+# ClientBoard adapter calls these; the host's answer goes to MatchHost). The
+# host repeats them on a resync, so each may find its state already here. ---
 
 ## Host -> Client: tell the client to wait while the host chooses
 func rpc_waiting() -> void:
@@ -177,5 +179,5 @@ func rpc_choice_requested() -> void:
 
 ## Host -> Client: tell waiting client to restore action panel after coin flip
 func rpc_cleanup() -> void:
-	choosing = false
-	_cleanup_ui()
+	if choosing:
+		finish()

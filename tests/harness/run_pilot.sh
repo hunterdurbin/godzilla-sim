@@ -5,7 +5,9 @@
 #
 # Usage: ./tests/harness/run_pilot.sh [rematches] [godot_binary] [drill]
 #   drill: claimwin — the joiner quits mid-game and the creator claims the
-#          win (the server runs with an 8 s reconnect grace for it).
+#          win (the server runs with an 8 s reconnect grace for it). In both
+#          claim drills the joiner goes after its first action, and a match
+#          that ends before that fails the run at once.
 #          claimwin-return — the joiner drops its link mid-game and holds
 #          off; the creator claims the win (8 s grace) and waits; the joiner
 #          reconnects and must see the end panel with the result
@@ -13,6 +15,9 @@
 #          nodraw — simulates a window that stops drawing: each pilot's
 #          first board screenshot has its drawn-frame signal withheld; both must
 #          still PASS, each logging `shot skipped: window not drawing`.
+# PILOT_LANGS=<creator>,<joiner> (each en or ja): the pilots play in these
+#   languages, and one FAILs when a prompt it was shown reads in another
+#   (hunterdurbin/godzilla-sim-issue-tracker#403).
 # Port: $PORT if set, else the first free one from 12091 (retried if a
 # concurrent run takes it first). Only the processes this run starts are
 # killed (tests/harness/lib.sh).
@@ -21,7 +26,7 @@
 # (both for a match run and claimwin-return; the creator for claimwin), the
 # joiner of claimwin-return logs `drill: end panel after reconnect`, no log
 # has DESYNC or SCRIPT ERROR, and the runner ends with `PILOT PASS`.
-# On macOS the run holds `caffeinate -d` (harness_keep_awake).
+# On macOS the run holds `caffeinate -dimsu` (why: harness_keep_awake in tests/harness/lib.sh).
 
 set -u
 
@@ -60,10 +65,12 @@ main() {
   PILOT_FLAGS+=(--port="$PORT") # after the start: a retry can move PORT
   echo "server on port $PORT (logs: $LOGDIR)"
 
-  "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_creator" > "$LOGDIR/a.log" 2>&1 &
+  # Both pilots give the focus back to the app in front now (tests/headful_launch.sh).
+  export HEADFUL_RESTORE_APP="$(tests/headful_launch.sh --frontmost)"
+  tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" ${PILOT_LANGS:+--lang="${PILOT_LANGS%,*}"} --shots="$LOGDIR/shots_creator" > "$LOGDIR/a.log" 2>&1 &
   harness_track $!
   sleep 3
-  "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_joiner" > "$LOGDIR/b.log" 2>&1 &
+  tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" ${PILOT_LANGS:+--lang="${PILOT_LANGS#*,}"} --shots="$LOGDIR/shots_joiner" > "$LOGDIR/b.log" 2>&1 &
   harness_track $!
 
   WAIT_LOGS=()

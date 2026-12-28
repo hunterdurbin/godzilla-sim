@@ -10,7 +10,7 @@ extends HandPlace
 ##
 ## Leaving: by id, a hand card still shown (a client: its flights arrive
 ## before their state), else one removed this frame (a host: the engine
-## syncs the board before it emits); an id the hand does not show (an
+## syncs the board before it emits; unshown when it was still flying in); an id the hand does not show (an
 ## opponent's face-down hand on a client holds placeholders) takes a
 ## removed card, else the last face-down one — the card the state's
 ## shrinking hand will drop — shown face down, its data unknown.
@@ -27,7 +27,7 @@ var board: PlayerBoardScript
 var _departed: Array[FlightPose] = []
 var _departed_now := FrameList.new(_departed)
 ## Hand cards made this frame that no flight has claimed yet (`_fresh_now`;
-## as HandPlace._waiting: an element may be freed).
+## an element may be freed: read it only after `is_instance_valid`).
 var _fresh: Array[Control] = []
 var _fresh_now := FrameList.new(_fresh)
 
@@ -41,10 +41,18 @@ func is_viewers_side() -> bool:
 	return board.is_viewers_board()
 
 
-## A sync removes `card` from the hand (before it is freed).
+## A sync removes `card` from the hand (before it is freed). A card still
+## flying in (hidden for its flight: a person answered a prompt with it
+## before it landed, hunterdurbin/godzilla-sim-issue-tracker#338) is not
+## shown where it stood — its own flight draws it — so nothing stands in for
+## it there: it is drawn once, as on a client, whose flights come before the
+## state and find no shown card.
 func note_departed(card: Control) -> void:
 	_departed_now.renew()
-	_departed.append(FlightPose.of_card(card))
+	var stood := FlightPose.of_card(card)
+	if PlayerBoardScript.is_in_flight(card):
+		stood.shown = false
+	_departed.append(stood)
 
 
 ## A sync makes `card` in the hand.
@@ -131,6 +139,13 @@ func _bounds() -> Rect2:
 
 func _claims_late() -> bool:
 	return true
+
+
+## The board's hand (its CardManager): a stand-in made where a hand card
+## stood moves with it (an opponent's hand follows its board across the All
+## Together row).
+func _anchor() -> CanvasItem:
+	return board.hand_manager if is_instance_valid(board) and is_instance_valid(board.hand_manager) else null
 
 
 ## Also shows every hand card still hidden for a flight, claimed or not.

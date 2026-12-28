@@ -252,8 +252,14 @@ func cancel() -> void:
 ## ready_to_restart. On success this quits the app; on failure it emits
 ## `failed` with the install rolled back.
 func restart() -> void:
+	# Audio first, as a best effort (AppQuit.release_audio): the quit below
+	# cannot wait on frames, the new process is already running. If the swap
+	# finishes before the mixer's next pass, a --verbose run may print a leak
+	# line at exit; nothing else.
+	AppQuit.release_audio()
 	var reason := swap_in(_target["path"], _payload, _final_path, _staging.path_join(REPLACED_DIR_NAME))
 	if not reason.is_empty():
+		MusicManager.set_volume(GameSettings.music_volume) # the music back on
 		_fail(reason)
 		return
 	var path := _final_path
@@ -261,7 +267,7 @@ func restart() -> void:
 		OS.create_process("/usr/bin/open", ["-n", path])
 	else:
 		OS.create_process(path, [])
-	get_tree().quit()
+	get_tree().quit() # check_bare_quit.py ALLOWED: audio released above
 
 
 func _ready() -> void:

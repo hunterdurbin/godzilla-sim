@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 ## (hunterdurbin/godzilla-sim-issue-tracker#276): the reset is
 ## `session.reset_match()`, emitted here on a stub GameBoard holding the
 ## session (SessionTree, with this suite's StubBoard), with the module under
-## test as its child. SelectionController and
+## test as its child. ActionOffers and
 ## TurnTrackerModule need the real board's nodes: GamepadBoardNavTest's
 ## rematch leg checks them, with every module, on the real GameBoard.
 
@@ -24,24 +24,24 @@ class StubBoard extends Node:
 	var action_prompt_panel := Control.new()
 	var action_buttons_shown := false
 	var tracker_collapse_updates := 0
-	var selection := StubSelection.new()
+	var card_previews := StubPreviews.new()
 
 	func _init() -> void:
 		for node: Node in [end_game_panel, btn_concede, action_panel, action_prompt_panel]:
 			add_child(node)
 
-	func _set_action_buttons_visible(vis: bool) -> void:
+	func set_action_buttons_visible(vis: bool) -> void:
 		action_buttons_shown = vis
 
-	func _update_tracker_collapse() -> void:
+	func update_tracker_collapse() -> void:
 		tracker_collapse_updates += 1
 
 
-class StubSelection extends RefCounted:
-	var stack_hover_cleared := 0
+class StubPreviews extends RefCounted:
+	var pending_cleared := 0
 
-	func clear_stack_hover_preview() -> void:
-		stack_hover_cleared += 1
+	func clear_pending() -> void:
+		pending_cleared += 1
 
 
 ## Stands in for DeckSelect (the rematch deck picker).
@@ -100,7 +100,6 @@ func test_end_game_controller_forgets_the_finished_match() -> void:
 	end_game.game_ended_by_disconnect = true
 	end_game.rematch_deck_changed = true
 	end_game.rematch_deck_name = "Blue Mech"
-	end_game.stats_uploaded = true
 
 	_session.reset_match()
 
@@ -112,7 +111,6 @@ func test_end_game_controller_forgets_the_finished_match() -> void:
 	assert_bool(deck_select.disabled).is_false()
 	assert_bool(end_game.rematch_deck_changed).is_false()
 	assert_str(end_game.rematch_deck_name).is_empty()
-	assert_bool(end_game.stats_uploaded).is_false()
 
 
 func test_reconnect_controller_restarts_its_disconnect_clock() -> void:
@@ -170,7 +168,7 @@ func test_effect_stack_panel_empties_and_lets_the_tracker_expand() -> void:
 
 	assert_bool(stack.has_rows()).is_false()
 	assert_int(_board.tracker_collapse_updates).is_equal(1)
-	assert_int(_board.selection.stack_hover_cleared).is_equal(1)
+	assert_int(_board.card_previews.pending_cleared).is_equal(1)
 
 
 func test_effect_highlight_drops_the_attention_pulse() -> void:
@@ -223,7 +221,7 @@ func test_player_board_clears_its_cards_and_its_hand() -> void:
 	_board.add_child(hand)
 	pboard.hand_manager = hand
 	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")}, "monster_zone": 1}})
-	pboard.sync_to_state(state.players[0], 0, 0, [], [], [], 0, [], [], {})
+	pboard.sync_to_state(state.players[0])
 	assert_bool(pboard.zone_slots[2].has_card()).is_true()
 	hand.add_card(Control.new(), false)
 
@@ -240,7 +238,7 @@ func test_player_board_drops_its_field_flight_holds_with_no_queue_clear() -> voi
 	var stage := Control.new()
 	_board.add_child(stage)
 	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")}, "monster_zone": 1}})
-	pboard.sync_to_state(state.players[0], 0, 0, [], [], [], 0, [], [], {})
+	pboard.sync_to_state(state.players[0])
 	var card := BoardReads.card_at(pboard, LogPlace.AREA_ZONE, 2)
 	var id := str(card.card_data.get("id", ""))
 	var here := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
@@ -260,6 +258,6 @@ func test_player_board_drops_its_field_flight_holds_with_no_queue_clear() -> voi
 
 	assert_int(BoardReads.stand_ins(stage).size()).override_failure_message("stand-in freed") \
 			.is_equal(0)
-	pboard.sync_to_state(state.players[0], 0, 0, [], [], [], 0, [], [], {})
+	pboard.sync_to_state(state.players[0])
 	assert_bool(PlayerBoardScript.is_in_flight(BoardReads.card_at(pboard, LogPlace.AREA_ZONE, 2))) \
 			.override_failure_message("the hold is dropped: the card shows").is_false()

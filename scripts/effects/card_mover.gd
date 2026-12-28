@@ -20,6 +20,8 @@ var _token_serial: int = 0
 ## from there (CardFlight; hunterdurbin/godzilla-sim-issue-tracker#248).
 ## Not game state: only where a flight leaves from.
 var _taken_from: Dictionary[String, Dictionary] = {}
+## The card an effect play is asking its player a zone for (card_asking_zone).
+var _card_asking_zone: Dictionary = {}
 
 ## Why cards leave the hand for the discard pile (discard_from_hand).
 enum DiscardCause {
@@ -342,12 +344,18 @@ func discard_hand_to(player_id: int, target_count: int) -> Array[Dictionary]:
 	return discarded_cards
 
 
-func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
+func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true,
+		decline: PlayerInput.SearchDecline = PlayerInput.SearchDecline.NONE) -> Dictionary:
 	## Search a player's deck for cards matching filter. Shows UI for player choice.
 	## Returns the selected card (already removed from deck, deck shuffled).
 	## Settles the shuffle (`_settle_shuffle`: its CAUSE_DECK_SHUFFLE flight);
 	## the card flies from the deck when a primitive puts it somewhere (take_origin).
 	## Returns empty dict if no matches found or (when allow_skip) player skips.
+	## Q697/Q796/Q799: with no suitable target left in the deck, "Nothing will
+	## happen. Shuffle the deck and continue the game." Q798: a player may
+	## choose not to find a valid card (allow_skip).
+	## `decline` (an Evolve's) also offers not searching at all: an empty dict
+	## with the deck unshuffled (Q124, perform_evolution).
 	var player := game_state.players[player_id]
 	var matching: Array[Dictionary] = []
 	for card in player.main_deck:
@@ -357,8 +365,16 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 	_highlight_active_effect()
 	# Not redundant: SignalPlayerInput's override is a coroutine.
 	@warning_ignore("redundant_await")
-	var selected: Dictionary = await input.search_cards(player_id, matching, player.main_deck.duplicate(), prompt, allow_skip)
+	var selected: Dictionary = await input.search_cards(player_id, matching, player.main_deck.duplicate(), prompt,
+			allow_skip or matching.is_empty(), decline)
 	_unhighlight_active_effect()
+	if PlayerInput.is_declined_search(selected):
+		if decline != PlayerInput.SearchDecline.NONE:
+			h.log_scope.note_declined()
+			return {}
+		# A decline this search never offered: take it as a skip.
+		push_error("[CardMover] search_deck: a declined answer to a search that offers no decline; skipped")
+		selected = {}
 	if allow_skip and selected.is_empty() and not matching.is_empty():
 		h.log_scope.note_declined()
 
@@ -387,7 +403,8 @@ func _settle_shuffle(player_id: int) -> void:
 func arrange_deck_cards(player_id: int, cards: Array[Dictionary], prompt: String) -> Dictionary:
 	## Present cards to the player for reordering and optional discarding.
 	## Returns {"keep": Array[Dictionary], "discard": Array[Dictionary]}.
-	## "keep" is ordered: first element = top of deck.
+	## "keep" is ordered: first element = top of deck. Both hold the dicts of
+	## `cards` themselves (_take_picks): the answer only names them.
 	if cards.is_empty():
 		return {"keep": [], "discard": []}
 
@@ -396,7 +413,8 @@ func arrange_deck_cards(player_id: int, cards: Array[Dictionary], prompt: String
 	@warning_ignore("redundant_await")
 	var result: Dictionary = await input.arrange_deck(player_id, cards, prompt)
 	_unhighlight_active_effect()
-	return result
+	var pool: Array[Dictionary] = cards.duplicate()
+	return {"keep": _take_picks(pool, result.get("keep", [])), "discard": _take_picks(pool, result.get("discard", []))}
 
 
 func arrange_deck_top(player_id: int, count: int, prompt: String) -> Dictionary:
@@ -544,11 +562,12 @@ func shuffle_hand_into_deck(player_id: int) -> int:
 	return cards.size()
 
 
-func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1, pool_filter: Callable = Callable()) -> Array[Dictionary]:
+func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1) -> Array[Dictionary]:
 	## Ask a player to select between min_count and max_count cards from the matching pool.
 	## If max_count == -1, it defaults to min_count (exact count required).
-	## pool_filter is an optional Callable(card: Dictionary, selection: Array[Dictionary]) -> bool
-	## that dynamically disables pool cards based on the current selection.
+	## The resolving card's PICK_COLOR_LIMITS const (PickLimits) limits the picks
+	## further ("up to 1 red and up to 1 blue"): the overlay offers by it, and
+	## the host judges a remote player's answer by it.
 	## Player may skip (returns empty array) or must select within the count range to confirm.
 	## Returns the selected cards, or empty array if skipped.
 	## The caller is responsible for removing selected cards from their source.
@@ -557,7 +576,6 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	if matching.size() < min_count:
 		return []
 
-	h._card_select_pool_filter = pool_filter
 	_highlight_active_effect()
 	# Not redundant: SignalPlayerInput's override is a coroutine.
 	@warning_ignore("redundant_await")
@@ -565,15 +583,18 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	_unhighlight_active_effect()
 	if min_count == 0 and result.is_empty() and not matching.is_empty():
 		h.log_scope.note_declined()
-	h._card_select_pool_filter = Callable()
-	# Map picks back to the canonical offered dicts by per-copy id: remote
-	# players answer with minimal {"id": ...} dicts (JSON over RPC), and
-	# callers move the returned dicts between zones — a non-canonical dict
-	# would leave the original card in place and insert a stub copy.
-	# Multiset semantics: duplicate ids consume distinct pool entries.
+	return _take_picks(matching.duplicate(), result)
+
+
+func _take_picks(pool: Array[Dictionary], picks: Array) -> Array[Dictionary]:
+	## The canonical dicts of `pool` that an answer's `picks` name by per-copy
+	## id, in the picks' order, removed from `pool`: remote players answer with
+	## minimal {"id": ...} dicts (JSON over RPC), and callers move the returned
+	## dicts between zones — a non-canonical dict would leave the original card
+	## in place and insert a stub copy. Multiset semantics: duplicate ids
+	## consume distinct pool entries; a pick with none left is dropped.
 	var canonical: Array[Dictionary] = []
-	var pool: Array[Dictionary] = matching.duplicate()
-	for pick in result:
+	for pick: Dictionary in picks:
 		var pick_id: String = str(pick.get("id", ""))
 		for i in range(pool.size()):
 			if str(pool[i].get("id", "")) == pick_id:
@@ -745,7 +766,7 @@ func reveal_deck_top(player_id: int, count: int, title_key: String = "STR_EFF_RE
 	var revealed := take_deck_top(player_id, count)
 	if revealed.is_empty():
 		return revealed
-	await h.reveal_cards(player_id, revealed, tr(title_key))
+	await h.reveal_cards(player_id, revealed, title_key)
 	return revealed
 
 
@@ -824,9 +845,22 @@ func perform_evolution(player_id: int, zone_idx: int) -> bool:
 	## Reads evolution_rank and evolution_trait from the zone's top card,
 	## searches deck for a matching battle card, and stacks it on top.
 	## Evolve is a play from the deck: it fires <Enter> and the "when played"
-	## watchers (played_from_deck=true). Returns true if evolution occurred;
-	## false, without searching, for a zone it can't be played into (the
-	## monster's zone, a zone the opponent blocks — EnterZone).
+	## watchers (played_from_deck=true). Returns true if evolution occurred.
+	## The deck search offers "don't evolve" beside its skip: a skip searched
+	## and shuffles (Q798 "If a valid card exists in the deck when searching,
+	## can you choose not to find it? A: Yes, you may."; 12.6.2
+	## "探した場合、山札をシャッフルする"), declining does neither (Q124 "Q: At
+	## the start of the Main Phase, can I choose not to activate Evolution at
+	## all, including the searching and shuffling of my deck? A: Yes, you
+	## may." / "Q: メインフェイズ開始時にあえて進化させない、山札も見ず
+	## シャッフルもしないということはできますか？ A: はい、できます。"). An
+	## effect's "evolve" offers it too (Q234/Q457 "Since 【Evolution】 itself is
+	## optional, …" / "【進化】そのものが任意なので、…").
+	## A card that may not be played into this zone is not offered: its own
+	## play condition is not met, or its required zones leave this one out.
+	## For a zone it can't be played into (the monster's zone, a zone the
+	## opponent blocks — EnterZone) the search offers nothing to pick
+	## (_search_for_blocked_evolve); false whatever the answer.
 	var player := game_state.players[player_id]
 	var zone_card := player.get_zone_top_card(zone_idx)
 	if zone_card.is_empty():
@@ -836,9 +870,9 @@ func perform_evolution(player_id: int, zone_idx: int) -> bool:
 	var evo_trait: int = zone_card.get("evolution_trait", -1)
 	if evo_rank < 0 or evo_trait < 0:
 		return false
-	# Evolve is a play (出現): a zone it can't be played into (the monster's
-	# zone, an EBP02-055 block — Q270) evolves nothing, so skip the search.
+	var search_prompt: String = PromptText.of("STR_EFF_SEARCH_EVOLVE_FMT", [evo_rank])
 	if not enter_zone.can_enter(player_id, {}, zone_idx):
+		await _search_for_blocked_evolve(player_id, zone_idx)
 		return false
 
 	var selected := await search_deck(
@@ -849,8 +883,10 @@ func perform_evolution(player_id: int, zone_idx: int) -> bool:
 			if card.get("rank", 0) > evo_rank:
 				return false
 			var traits: Array = card.get("traits", [])
-			return evo_trait in traits,
-		tr("STR_EFF_SEARCH_EVOLVE_FMT") % evo_rank
+			return evo_trait in traits and enter_zone.can_enter(player_id, card, zone_idx),
+		search_prompt,
+		true,
+		PlayerInput.SearchDecline.EVOLVE
 	)
 
 	if selected.is_empty():
@@ -860,6 +896,34 @@ func perform_evolution(player_id: int, zone_idx: int) -> bool:
 	# marks itself as played through evolution (e.g. ESD02-010) and fires
 	# the "when played" watchers as a deck play (EBP04-028, EBP04-072).
 	return enter_zone.enter(player_id, selected, zone_idx, EnterZone.Source.EVOLUTION)
+
+
+func _search_for_blocked_evolve(player_id: int, zone_idx: int) -> void:
+	## An Evolve into a zone it can't be played into (the monster's zone,
+	## 5.11.1.1; an EBP02-055 block — Q270 "Q: Does this effect also prevent
+	## cards from being played via effects such as 【Evolution】? A: Yes, it
+	## does." / "この効果は【進化】などのカードの効果による出現も「できない」
+	## のですか？ A: はい、そうです。") evolves nothing, but the search and the
+	## shuffle are still the player's to make
+	## (hunterdurbin/godzilla-sim-issue-tracker#328): the Japanese 12.6.2 ties
+	## the shuffle to the search, not the evolve — "山札から…交戦カードを 1 枚
+	## 探して公開してよい。公開した場合、このカードをその公開したカードに進化
+	## させる。探した場合、山札をシャッフルする" ("If you searched, shuffle the
+	## deck"; the English "If you revealed a card, play that card …, and
+	## shuffle the deck" reads as if the shuffle needs the reveal). A search
+	## needs no playable target (5.8.1.2 "there is no guarantee that there are
+	## cards with that information in the deck"; Q123/Q697 "Nothing will
+	## happen. Shuffle the deck and continue the game." / "特に何も起こりま
+	## せん。 見た山札をシャッフルしてゲームを続けます。"), and only the
+	## impossible part is skipped (1.3.2 "If anything attempts to make a
+	## player do something they can only partially perform, then the player
+	## only performs the part they can."). So: the deck search, its prompt
+	## naming the reason, with nothing to pick (no card found could be
+	## played); skip shuffles, "don't evolve" (Q124, perform_evolution) leaves
+	## the deck unshuffled.
+	await search_deck(player_id, func(_card: Dictionary) -> bool: return false,
+			PromptText.of("STR_EFF_EVOLVE_BLOCKED_FMT", [zone_idx + 1]), true,
+			PlayerInput.SearchDecline.EVOLVE_BLOCKED)
 
 
 func evolve_zones_in_order(player_id: int, eligible_zones: Array[int]) -> void:
@@ -874,12 +938,14 @@ func evolve_zones_in_order(player_id: int, eligible_zones: Array[int]) -> void:
 		else:
 			var options: Array[String] = []
 			var option_card_ids: Array[String] = []
+			var facts: Array[Dictionary] = []
 			for ez in remaining:
 				var card := player.get_zone_top_card(ez)
-				options.append(tr("STR_EFF_ZONE_OPTION_FMT") % [ez + 1, card.get("name", "?")])
+				options.append(PromptText.of("STR_EFF_ZONE_OPTION_FMT", [ez + 1, PromptText.card(card)]))
 				option_card_ids.append(CardUtils.base_id(card))
+				facts.append({"evolves_zone": ez})
 			var chosen: int = await h.select_choice(
-				player_id, options, tr("STR_EFF_CHOOSE_EVOLVE_ZONE"), option_card_ids)
+				player_id, options, "STR_EFF_CHOOSE_EVOLVE_ZONE", option_card_ids, -1, facts)
 			zi = remaining.pop_at(chosen)
 		await perform_evolution(player_id, zi)
 
@@ -887,8 +953,9 @@ func evolve_zones_in_order(player_id: int, eligible_zones: Array[int]) -> void:
 func legal_play_zones(player_id: int, card: Dictionary, near_zone: int = -1) -> Array[int]:
 	## The zones an effect may play `card` into for `player_id`: not the zone
 	## holding its master's invading monster (5.11.1.1), nor a zone the
-	## opponent blocks (EBP02-055) — EnterZone owns the rule for every source.
-	## An effect names its own zone, so the card's required zones don't apply.
+	## opponent blocks (EBP02-055), nor one outside the card's required zones
+	## (EBP04-067), and none while the card's own play condition is not met
+	## (EBP01-073, Q215) — EnterZone owns the rule for every source.
 	## near_zone >= 0 keeps only the zones adjacent to it ("in a zone adjacent
 	## to this card"). An empty `card` asks for any card.
 	var zones := enter_zone.legal_zones(player_id, card)
@@ -934,7 +1001,7 @@ func create_tokens_in_zones(player: PlayerState, token_id: String, count: int, c
 	## Let the player select zones to place up to count tokens. Tokens can overload
 	## occupied zones; when placing multiple from one effect each must go to a different
 	## zone (rule 5.11.1.3). candidate_zones restricts the offered zones (e.g. adjacency);
-	## when empty, any legal zone is allowed. prompt_key is a tr() key formatted with
+	## when empty, any legal zone is allowed. prompt_key is a `STR_` key whose %d is
 	## the number of tokens still to place. Returns the number of tokens actually placed.
 	var token: Dictionary = {"id": token_id}
 	var place := func(z: int) -> bool: return create_token_in_zone(player, token_id, z)
@@ -942,7 +1009,7 @@ func create_tokens_in_zones(player: PlayerState, token_id: String, count: int, c
 	var used_zones: Array[int] = []
 	for _i in range(count):
 		var zone_idx: int = await _prompt_zone_and_enter(player.player_id, token, candidate_zones,
-				used_zones, tr(prompt_key) % (count - placed), false, place)
+				used_zones, PromptText.of(prompt_key, [count - placed]), false, place)
 		if zone_idx < 0:
 			break
 		used_zones.append(zone_idx)
@@ -953,30 +1020,41 @@ func create_tokens_in_zones(player: PlayerState, token_id: String, count: int, c
 func play_battle_cards_in_zones(player: PlayerState, cards: Array[Dictionary], pick_prompt: String, candidate_zones: Array[int] = [], from_discard: bool = false, max_count: int = -1) -> Array[Dictionary]:
 	## Play battle cards from `cards`, each into a DIFFERENT zone (rule 5.11.1.3).
 	## The player is shown the card picker for each card (including the last, so they see
-	## what they are placing) and chooses its zone; the zone prompt lists the still-
-	## available zones. Cards may overload occupied zones, but no
-	## zone is reused within this call. candidate_zones restricts the offered zones (e.g.
+	## what they are placing; only a card with an available zone can be picked) and
+	## chooses its zone; the zone prompt lists the still-available zones. Cards may
+	## overload occupied zones, but no zone is reused within this call, and the only
+	## zone a card still to be played has left is kept for it (`_zones_to_avoid`). candidate_zones restricts the offered zones (e.g.
 	## adjacency); empty means any legal zone. from_discard plays each card out of
 	## the discard pile instead of the deck. max_count caps how many
-	## are played (-1 = no cap). Stops when no available zone remains or a
-	## zone prompt comes back unanswered.
+	## are played (-1 = no cap). Stops when no card left has an available zone
+	## or a zone prompt comes back unanswered.
 	## Returns the cards that were not played (caller decides their fate).
 	var pid := player.player_id
 	var remaining := cards.duplicate()
 	var used_zones: Array[int] = []
 	var played: int = 0
 	while not remaining.is_empty() and (max_count < 0 or played < max_count):
-		if _open_zones(pid, {}, candidate_zones, used_zones).is_empty():
+		var playable: Array[Dictionary] = []
+		for c: Dictionary in remaining:
+			if not _open_zones(pid, c, candidate_zones, used_zones).is_empty():
+				playable.append(c)
+		if playable.is_empty():
 			break
 		# Always present the card picker — even for the final card — so the player
 		# sees which card they are about to place.
-		var card: Dictionary = await select_from_cards(pid, remaining, remaining, pick_prompt, false)
+		var card: Dictionary = await select_from_cards(pid, playable, remaining, pick_prompt, false)
 		if card.is_empty():
-			card = remaining[0]   # mandatory pick — fall back to first
+			card = playable[0]   # mandatory pick — fall back to first
 		remaining.erase(card)
 		var source := EnterZone.Source.DISCARD if from_discard else EnterZone.Source.DECK
-		var zone_idx: int = await _prompt_zone_and_enter(pid, card, candidate_zones, used_zones,
-				tr("STR_EFF_PLAY_ZONES_FMT") % card.get("name", "card"), false, _enter_at(pid, card, source))
+		# With a cap, a card left waiting need not be played: hold no zone for it.
+		var all_fit: bool = max_count < 0 or remaining.size() < max_count - played
+		var waiting: Array[Dictionary] = []
+		if all_fit:
+			waiting = remaining
+		var avoid := _zones_to_avoid(pid, card, waiting, candidate_zones, used_zones)
+		var zone_idx: int = await _prompt_zone_and_enter(pid, card, candidate_zones, avoid,
+				PromptText.of("STR_EFF_PLAY_ZONES_FMT", [PromptText.card(card)]), false, _enter_at(pid, card, source))
 		if zone_idx < 0:
 			# Not played; the caller decides its fate — unless a refused deck
 			# entry already put it back on the deck bottom (EnterZone).
@@ -986,6 +1064,24 @@ func play_battle_cards_in_zones(player: PlayerState, cards: Array[Dictionary], p
 		used_zones.append(zone_idx)
 		played += 1
 	return remaining
+
+
+func _zones_to_avoid(player_id: int, card: Dictionary, waiting: Array[Dictionary],
+		candidate_zones: Array[int], used_zones: Array[int]) -> Array[int]:
+	## The zones not to offer `card` while the effect still has the `waiting`
+	## cards to play: `used_zones`, and any zone that is the only one left for
+	## a waiting card (EBP04-067: zone 8), unless `card` has no other. 5.11.1.3:
+	## "If multiple battle cards are to be played at the same time, if the
+	## zone(s) they are played to can be chosen, they must be played to
+	## different zones if possible."
+	var avoid: Array[int] = used_zones.duplicate()
+	for other: Dictionary in waiting:
+		var open := _open_zones(player_id, other, candidate_zones, used_zones)
+		if open.size() == 1 and open[0] not in avoid:
+			avoid.append(open[0])
+	if _open_zones(player_id, card, candidate_zones, avoid).is_empty():
+		return used_zones
+	return avoid
 
 
 func _open_zones(player_id: int, card: Dictionary, candidate_zones: Array[int],
@@ -1016,12 +1112,24 @@ func _prompt_zone_and_enter(player_id: int, card: Dictionary, candidate_zones: A
 	var open := _open_zones(player_id, card, candidate_zones, used_zones)
 	if open.is_empty():
 		return -1
-	prompt += " " + tr("STR_EFF_AVAILABLE_ZONES_FMT") % _format_zone_list(open)
+	prompt = PromptText.of("STR_EFF_WITH_ZONES_FMT", [
+			prompt, PromptText.of("STR_EFF_AVAILABLE_ZONES_FMT", [_format_zone_list(open)])])
+	_card_asking_zone = card
 	var zone_idx: int = await h.select_zone_target(
 		player_id, player_id, open, prompt, can_skip, CardUtils.base_id(card))
+	_card_asking_zone = {}
 	if zone_idx < 0:
 		return -1
 	return zone_idx if enter_at.call(zone_idx) else -1
+
+
+func card_asking_zone() -> Dictionary:
+	## The card an effect is about to play, while its player is asked for the
+	## zone (_prompt_zone_and_enter); {} otherwise. It tells a zone prompt
+	## that plays a card from one that targets a card; the bot asks
+	## (BotZonePicker.prefer_empty_for_self_play). Not on the prompt request,
+	## so the PlayerInput port and its RPC adapters stay unchanged.
+	return _card_asking_zone
 
 
 func _format_zone_list(zones: Array[int]) -> String:
@@ -1052,7 +1160,8 @@ func move_zone_card_to_deck_bottom(player: PlayerState, card_data: Dictionary) -
 
 
 func apply_play_cost(player_id: int, card_data: Dictionary, zone_index: int) -> bool:
-	## Call the card's apply_play_cost hook. Returns true if play should proceed.
+	## Call the card's apply_play_cost hook. Returns whether the cost was paid
+	## (true when the card has none); PlayActions decides what a decline means.
 	var effect := get_effect(card_data)
 	if not effect:
 		return true
@@ -1062,9 +1171,9 @@ func apply_play_cost(player_id: int, card_data: Dictionary, zone_index: int) -> 
 	check_timing.note_effect_resolving(player_id, card_data)
 	var saved := check_timing.open_controller(player_id, card_data)
 	@warning_ignore("redundant_await")
-	var proceed: bool = await effect.apply_play_cost(ctx, zone_index)
+	var paid: bool = await effect.apply_play_cost(ctx, zone_index)
 	check_timing.close_controller(saved)
-	return proceed
+	return paid
 
 
 func move_zone_stack(player: PlayerState, from_zone: int, to_zone: int) -> void:
@@ -1087,6 +1196,9 @@ func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
 	## Nothing moves when either top card cannot be moved
 	## (EffectQueries.can_zone_card_move, EBP05-044; each refusing card is
 	## noted and logged, CheckTiming.note_passive_stopped cannot_move).
+	## Q740 "Q: Can this card be moved by “swap zones”? A: No, it cannot.
+	## “Swapping the zones” of 2 battle cards also counts as movement, so it
+	## cannot be swapped either."
 	var movable_a := enter_zone.can_move_now(player.player_id, zone_a)
 	var movable_b := enter_zone.can_move_now(player.player_id, zone_b)
 	if not movable_a or not movable_b:
@@ -1111,20 +1223,25 @@ func play_from_discard(player_id: int, card_data: Dictionary, zone_idx: int = -1
 	## If zone_idx is -1, the player selects a legal zone (the card stays in
 	## the discard pile while they choose).
 	## Returns the zone index where the card was placed, or -1 — the card
-	## stays in the discard pile — if zone_idx can't be played into (the
-	## monster's zone, 5.11.1.1, or a zone the opponent blocks, EBP02-055),
-	## or, when prompting, no zone is legal or the prompt comes back unanswered.
+	## stays in the discard pile, or goes back on it when search_discard took
+	## it out (EnterZone.return_unplayed) — if zone_idx can't be played into
+	## (`legal_play_zones`), or, when prompting, no zone is legal or the
+	## prompt comes back unanswered.
 	var enter_at := _enter_at(player_id, card_data, EnterZone.Source.DISCARD)
 	if zone_idx >= 0:
 		return zone_idx if enter_at.call(zone_idx) else -1
-	return await _prompt_zone_and_enter(player_id, card_data, [], [],
-			tr("STR_EFF_PLAY_FROM_DISCARD_ZONE_FMT") % card_data.get("name", "card"), false, enter_at)
+	var placed: int = await _prompt_zone_and_enter(player_id, card_data, [], [],
+			PromptText.of("STR_EFF_PLAY_FROM_DISCARD_ZONE_FMT", [PromptText.card(card_data)]), false, enter_at)
+	if placed < 0:
+		enter_zone.return_unplayed(player_id, card_data)
+	return placed
 
 
 func play_from_discard_or_skip(player_id: int, card_data: Dictionary, prompt: String, zone_filter: Callable = Callable()) -> int:
 	## 'May'-style helper: prompt the player for a zone (with skip), then play
 	## the card from discard there. If the player skips or no zones are valid,
-	## the card stays in discard and -1 is returned.
+	## -1 is returned and the card stays in the discard pile, or goes back on
+	## it when search_discard took it out (EnterZone.return_unplayed).
 	## zone_filter is an optional Callable(zone_idx: int) -> bool to restrict
 	## the offered zones; if omitted, any legal zone is offered.
 	var candidates: Array[int] = []
@@ -1133,9 +1250,13 @@ func play_from_discard_or_skip(player_id: int, card_data: Dictionary, prompt: St
 			if zone_filter.call(i):
 				candidates.append(i)
 		if candidates.is_empty():
+			enter_zone.return_unplayed(player_id, card_data)
 			return -1
-	return await _prompt_zone_and_enter(player_id, card_data, candidates, [], prompt, true,
+	var placed: int = await _prompt_zone_and_enter(player_id, card_data, candidates, [], prompt, true,
 			_enter_at(player_id, card_data, EnterZone.Source.DISCARD))
+	if placed < 0:
+		enter_zone.return_unplayed(player_id, card_data)
+	return placed
 
 
 func play_battle_card_from_hand(player_id: int, card_data: Dictionary, zone_idx: int) -> bool:
@@ -1145,8 +1266,8 @@ func play_battle_card_from_hand(player_id: int, card_data: Dictionary, zone_idx:
 	## "add it to your hand... you may play it" effects (e.g. EBP04-077) so the
 	## card's hand stop stays observable to sequencing-sensitive triggers —
 	## don't stage the card in the discard pile to reuse play_from_discard.
-	## Returns false (not played — the card stays in hand) for the monster's
-	## zone (5.11.1.1) or a zone the opponent blocks (EBP02-055).
+	## Returns false (not played — the card stays in hand) for a zone it may
+	## not enter (`legal_play_zones`).
 	return enter_zone.enter(player_id, card_data, zone_idx, EnterZone.Source.HAND)
 
 
@@ -1158,10 +1279,10 @@ func play_battle_card_from_deck(player_id: int, card_data: Dictionary, zone_idx:
 	## Pass stack_on_top=true for "play on top of" effects (e.g. Star Falcon placing a
 	## Moguera card on top of Land Moguera) so the existing stack is preserved instead of
 	## overloaded/discarded.
-	## Returns false for the monster's zone (5.11.1.1) or a zone the opponent
-	## blocks (EBP02-055): not played, so the card stays in the deck. Callers take it out of the deck first (the play's
-	## log line can be written before the card lands, while it is in flight: EnterZone), so it goes
-	## back on the bottom (the effect's own shuffle, if any, still follows).
+	## Returns false for a zone it may not enter (`legal_play_zones`): not
+	## played, so the card stays in the deck. Callers take it out of the deck
+	## first (the play's log line can be written before the card lands, while
+	## it is in flight: EnterZone), so it goes back on the bottom (the effect's own shuffle, if any, still follows).
 	return enter_zone.enter(player_id, card_data, zone_idx, EnterZone.Source.DECK, true, stack_on_top)
 
 
@@ -1385,14 +1506,17 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 	## the zones they are played in.)" (EBP05-058,
 	## hunterdurbin/godzilla-sim-issue-tracker#65 row 4): take every stack
 	## placed under `strategy_card` and play each, still stacked
-	## (EnterZone.enter_stack): no rank or required-zone restriction, the top
-	## card's <Enter> fires. The owner picks which stack goes next
+	## (EnterZone.enter_stack): no rank restriction, the top card's <Enter>
+	## fires. The owner picks which stack goes next
 	## (select_from_cards over the top cards, when more than one is left) and
 	## its zone (select_zone), each stack into a different zone if possible
-	## (5.11.1.3). A stack with no zone it may enter (the monster's zone, an
-	## opponent's lock — Q270 on EBP02-055: "Q: Does this effect also prevent
-	## cards from being played via effects such as 【Evolution】? A: Yes, it
-	## does.") goes to the discard pile, tokens removed from
+	## (5.11.1.3; `_zones_to_avoid` keeps the only zone a waiting stack has
+	## left for it). A stack with no zone it may enter (the monster's zone,
+	## outside the top card's required zones — EBP04-067 — or any while the top
+	## card's own play condition is not met — EBP01-073; both EC-3 in
+	## comprehensive_rules/edge-cases.md — or an opponent's lock — Q270 on
+	## EBP02-055: "Q: Does this effect also prevent cards from being played via
+	## effects such as 【Evolution】? A: Yes, it does.") goes to the discard pile, tokens removed from
 	## the game (9.1.4.2). Prompts; returns the number of stacks played.
 	var pid := player_id
 	var player := game_state.players[pid]
@@ -1406,7 +1530,7 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 			for s: Array in remaining:
 				tops.append(s[0])
 			var picked: Dictionary = await select_from_cards(pid, tops, tops,
-					tr("STR_EFF_PLAY_STACK_PICK"), false)
+					"STR_EFF_PLAY_STACK_PICK", false)
 			for s: Array in remaining:
 				if not picked.is_empty() and s[0].get("id", "") == picked.get("id", ""):
 					stack = s
@@ -1416,12 +1540,19 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 		# left the area).
 		var strat_idx := player.get_strategy_zone_index_of(str(strategy_card.get("id", "")))
 		var top: Dictionary = stack[0]
-		var candidates: Array[int] = []
-		if _open_zones(pid, top, [], used_zones).is_empty():
-			used_zones.clear()  # "if possible" (5.11.1.3): every zone is taken
+		# "If possible" (5.11.1.3): with every zone taken all open again; a
+		# card whose own zones are taken reuses those alone.
+		var waiting: Array[Dictionary] = []
+		for s: Array in remaining:
+			waiting.append(s[0])
+		var avoid: Array[int] = []
+		if _open_zones(pid, {}, [], used_zones).is_empty():
+			used_zones.clear()
+		if not _open_zones(pid, top, [], used_zones).is_empty():
+			avoid = _zones_to_avoid(pid, top, waiting, [], used_zones)
 		var enter_at := func(z: int) -> bool: return enter_zone.enter_stack(pid, stack, z, strat_idx)
-		var zone_idx: int = await _prompt_zone_and_enter(pid, top, candidates, used_zones,
-				tr("STR_EFF_PLAY_ZONES_FMT") % top.get("name", "card"), false, enter_at)
+		var zone_idx: int = await _prompt_zone_and_enter(pid, top, [], avoid,
+				PromptText.of("STR_EFF_PLAY_ZONES_FMT", [PromptText.card(top)]), false, enter_at)
 		if zone_idx < 0:
 			banish_or_discard(player, stack)
 			# Settled as PILE traffic (ChangeFinish, ADR 0013): the line, then

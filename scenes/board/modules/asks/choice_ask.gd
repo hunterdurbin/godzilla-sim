@@ -21,7 +21,7 @@ const KIND := &"choice"
 
 ## The seat choosing.
 var chooser: int = -1
-## The options' texts, untranslated.
+## The options' texts, as the engine sent them.
 var options: Array[String] = []
 
 var _prompt: String = ""
@@ -29,23 +29,26 @@ var _prompt: String = ""
 var _card_ids: Array[String] = []
 ## Each option's board location (card_location_ref dict, {} for none).
 var _source_refs: Array = []
+## The cards the prompt names (base ids).
+var _named_ids: Array[String] = []
 var _shown := false
 
 
 func _init(player_id: int, option_texts: Array, prompt: String, card_ids: Array = [],
-		source_refs: Array = []) -> void:
+		source_refs: Array = [], named_ids: Array = []) -> void:
 	chooser = player_id
 	options.assign(option_texts)
 	_prompt = prompt
 	_card_ids.assign(card_ids)
 	_source_refs = source_refs.duplicate()
+	_named_ids.assign(named_ids)
 
 
 func render(ctx: AskContext) -> AskView:
 	ctx.disable_actions()
 	if not _shown:
 		_shown = true
-		ctx.show_choice_panel(options, _prompt, _card_ids, _source_refs)
+		ctx.show_choice_panel(_shown_options(), _shown_prompt(), _card_ids, _source_refs)
 	var offered: Array[int] = []
 	for i in range(options.size()):
 		if ctx.allows(_answer(i, BoardIntent.PROBE)):
@@ -76,6 +79,22 @@ func stage(intent: BoardIntent, _ctx: AskContext) -> BoardAsk:
 
 func clear(ctx: AskContext) -> void:
 	ctx.hide_choice_panel()
+
+
+## The prompt as shown, in this player's language.
+func _shown_prompt() -> String:
+	var shown := PromptText.shown(_prompt)
+	for card_id in _named_ids:
+		shown = CardNames.in_text(shown, card_id)
+	return shown
+
+
+## The options as shown, in this player's language.
+func _shown_options() -> Array[String]:
+	var shown: Array[String] = []
+	for i in range(options.size()):
+		shown.append(CardNames.in_label(PromptText.shown(options[i]), _card_ids[i] if i < _card_ids.size() else ""))
+	return shown
 
 
 func _answer(option: int, source: StringName) -> BoardIntent:

@@ -7,10 +7,16 @@ extends CardEffect
 ##
 ## Tested: Yes
 ## Known issues: None
-## Edge cases: None
-## Rules: None
+## Edge cases: EC-5 (comprehensive_rules/edge-cases.md, a question for a judge):
+##   an effect that discards several cards gives <Rage> +2 for each of them.
+##   Q455, about EBP03-015 / -016 / -017: "Q: If you discard multiple cards,
+##   does it trigger that many times? A: Yes, they do."
+## Rules: 「相手の効果であなたが手札を捨てるたび」 (Whenever you discard from your
+##   hand by your opponent's effect): whose effect it is decides, on either
+##   player's turn; the Gain Rage action and the invasion cost are no effect.
 ## Interactions: None
-## Implementation notes: None
+## Implementation notes: "by your opponent's effect" is the declared
+##   caused_by_opponent key on both abilities.
 
 
 func get_bot_tags() -> Array[String]:
@@ -24,12 +30,11 @@ func on_discard_from_hand(ctx: EffectContext) -> void:
 		return
 	await ctx.effect_handler.play_from_discard_or_skip(
 		ctx.owner.player_id, ctx.card_data,
-		tr("STR_EFF_PLACE_DISCARD_FMT") % ctx.card_data.get("name", "card"))
+		PromptText.of("STR_EFF_PLACE_DISCARD_FMT", [PromptText.card(ctx.card_data)]))
 
 
-const ON_HAND_CARD_DISCARDED_ABILITIES := [{"own_turn": false}]
+const ON_HAND_CARD_DISCARDED_ABILITIES := [{"caused_by_opponent": true}]
 func on_hand_card_discarded(ctx: EffectContext, _discarded_card: Dictionary) -> void:
-	# Rage +2 when ANY hand card discarded by opponent + this is in area 8
 	var my_zone: int = find_zone_of_card(ctx)
 	if my_zone != 7: # Must be zone 8 (index 7)
 		return

@@ -83,6 +83,30 @@ func test_search_deck_removes_selected_and_shuffles() -> void:
 	assert_int(input.calls[0]["matching"].size()).is_equal(2)
 
 
+func test_search_deck_with_no_match_always_offers_a_skip() -> void:
+	# A mandatory search (allow_skip false) with nothing matching must still
+	# be skippable at the PlayerInput boundary, or a human is stuck on a
+	# dimmed deck (Q799: the search then just shuffles).
+	var state := States.make_state({"p0": {"main_deck": [Cards.strategy(1, "S")]}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _make_handler(state, input)
+
+	var selected: Dictionary = await handler.search_deck(
+		0, func(card: Dictionary) -> bool: return card.get("card_type") == CardEnums.CardType.BATTLE,
+		"p", false)
+
+	assert_bool(selected.is_empty()).is_true()
+	assert_bool(input.calls[0]["allow_skip"]).is_true()
+
+
+func test_search_deck_mandatory_with_a_match_has_no_skip() -> void:
+	var state := States.make_state({"p0": {"main_deck": [Cards.battle(1, 5000, "A")]}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _make_handler(state, input)
+	await handler.search_deck(0, func(_c: Dictionary) -> bool: return true, "p", false)
+	assert_bool(input.calls[0]["allow_skip"]).is_false()
+
+
 func test_search_discard_skip_returns_empty() -> void:
 	var state := States.make_state()
 	state.players[0].discard_pile.append(Cards.battle(1, 5000, "A"))
@@ -126,6 +150,52 @@ func test_select_choice_passes_options_and_clears_card_ids() -> void:
 
 	assert_int(index).is_equal(1)
 	assert_array(handler.choice_card_ids).is_empty()
+
+
+## Notes the facts published while the prompt is open.
+class _FactsInput extends ScriptedPlayerInput:
+	var handler: EffectHandler
+	var seen: Array[Dictionary] = []
+
+	func choose_option(player_id: int, options: Array[String], prompt: String) -> int:
+		seen = handler.choice_option_facts.duplicate(true)
+		return super(player_id, options, prompt)
+
+
+func test_select_choice_publishes_the_option_facts_while_open_and_clears_them() -> void:
+	var input := _FactsInput.new()
+	var handler := _make_handler(States.make_state(), input)
+	input.handler = handler
+
+	await handler.select_choice(0, ["a", "b"], "choose", [], -1, [{"gains_rage": 3}, {}])
+
+	assert_array(input.seen).is_equal([{"gains_rage": 3}, {}])
+	assert_array(handler.choice_option_facts).is_empty()
+
+	await handler.select_choice(0, ["Yes", "No"], "choose")
+	assert_array(input.seen).is_empty()
+	input.handler = null
+
+
+func test_choose_up_to_count_publishes_each_count() -> void:
+	var input := _FactsInput.new()
+	var handler := _make_handler(States.make_state(), input)
+	input.handler = handler
+	await handler.choose_up_to_count(0, 2, "STR_EFF_DESTROY_OPP_RANK_LOWER_FMT", "choose")
+	assert_array(input.seen).is_equal([{"count": 2}, {"count": 1}, {"count": 0}])
+	input.handler = null
+
+
+func test_select_choice_reports_facts_the_bot_cannot_read() -> void:
+	var handler := _make_handler(States.make_state(), ScriptedPlayerInput.new())
+	@warning_ignore("redundant_await")
+	await assert_error(func() -> void:
+		await handler.select_choice(0, ["a"], "choose", [], -1, [{"destroy": 1}])) \
+			.is_push_error("select_choice: unknown fact 'destroy'")
+	@warning_ignore("redundant_await")
+	await assert_error(func() -> void:
+		await handler.select_choice(0, ["a", "b"], "choose", [], -1, [{}])) \
+			.is_push_error("select_choice: 1 facts for 2 options")
 
 
 func test_select_zone_target_empty_zones_short_circuits() -> void:
@@ -195,14 +265,14 @@ func test_destroy_zones_within_rank_budget_is_one_multi_select_with_budget() -> 
 	var handler := _make_handler(state, input)
 
 	var destroyed: Array[Dictionary] = await handler.destroy_zones_within_rank_budget(
-		0, state.players[1], 5, "budget %d")
+		0, state.players[1], 5, "STR_EFF_DESTROY_OPP_RANK_LOWER_FMT")
 
 	assert_int(input.calls.size()).is_equal(1)
 	var prompt_call: Dictionary = input.calls[0]
 	assert_str(prompt_call["kind"]).is_equal("select_zones")
 	assert_array(prompt_call["valid"]).contains_exactly([0, 1, 2])  # rank 6 never fits
 	assert_bool(prompt_call["up_to"]).is_true()
-	assert_str(str(prompt_call["prompt"])).is_equal("budget 5")
+	assert_str(str(prompt_call["prompt"])).is_equal("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT[5]")
 	assert_dict(prompt_call["constraints"]).is_equal({"weights": {0: 3, 1: 2, 2: 4}, "budget": 5})
 	assert_int(destroyed.size()).is_equal(2)
 	assert_array(state.players[1].get_battle_card_zone_indices()).contains_exactly([2, 3])

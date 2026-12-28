@@ -2,15 +2,14 @@
 
 The terms used in the Japanese (`ja`) column of the `STR_TUTORIAL_LNN_STEP_MM`
 rows of `translations/strings.csv`
-(hunterdurbin/godzilla-sim-issue-tracker#200). **Draft for maintainer
-review**: the maintainer checks the Japanese before it is final.
+(hunterdurbin/godzilla-sim-issue-tracker#200). The maintainer accepted the
+texts on 2026-12-28.
 
 Sources: `comprehensive_rules/rules-ja.txt` (ver. 1.06; the line number is
 where the term is defined or first used), `comprehensive_rules/qa-ja.txt`,
 the Japanese card text in `translations/cards.csv` (`ja` column), and the
 game's own `ja` UI strings in `translations/strings.csv` where the step
-names a button the player presses. A rules term wins over an older UI
-string (see "UI strings that disagree with the rules" below).
+names a button the player presses.
 
 ## Rules terms
 
@@ -118,12 +117,12 @@ As the board's `ja` UI renders them, so the step names what the player sees.
 | End Main | メイン終了 | `STR_GB_END_MAIN` |
 | Next / Back | 次へ / 戻る | `STR_LESSON_NEXT` / `STR_LESSON_BACK` |
 
-## Needs maintainer review
+## Wording without a rules term
 
 - **等級アップ** (rank up, Lessons 07, 11, 15, 16; the Lesson 07 title). The
   rules have no noun for it: 5.15.1.2 only says the next-rank card becomes
   the new 進攻怪獣, and qa-ja.txt has no 等級アップ or ランクアップ. Kept the
-  coined term, as the ticket says.
+  coined term.
 - **あなたの怪獣** for "your monster". The rules say 進攻怪獣, the cards
   あなたの怪獣カード; the steps introduce 進攻怪獣 in Lesson 01 and then use
   the shorter あなたの怪獣 / 相手の怪獣.
@@ -139,19 +138,3 @@ As the board's `ja` UI renders them, so the step names what the player sees.
   on 覚醒 kept from the English; the rules say 無効 / 有効.
 - **遅れている / 並びました** (Lesson 15, "behind" / "level"): plain words,
   no rules term.
-
-## UI strings that disagree with the rules
-
-Fixed in this change (tutorial callouts and one effect prompt):
-
-| Key | Was | Now | Why |
-|---|---|---|---|
-| `STR_LESSON_CALLOUT_RANK` | ランク | 等級 | rules 2.3 |
-| `STR_LESSON_CALLOUT_COUNTER_POWER` | カウンターパワー | 撃退力 | rules 2.7 |
-| `STR_LESSON_CALLOUT_INVASION_ICON` | 侵攻アイコン | 進攻アイコン | rules 2.8 (the rules never write 侵攻) |
-| `STR_EFF_EBP05_003_SELECT` | <侵攻2>を持つカード… | <足2>を持つカード… | the Japanese cards print the Step-2 icon as <足２> (e.g. `CARD_EBP01-015_DESC`); the other effect prompts already say <足2> |
-
-Left alone (outside the tutorial; for a later UI pass):
-`STR_ZOOM_MOD_SEC_RANK` ランク, `STR_ZOOM_MOD_SEC_THREAT` 脅威レベル,
-`STR_ZOOM_MOD_SEC_POWER` カウンターパワー, `STR_DB_MAXCP_PARAM_RAGE` 激昂,
-`STR_PAD_PLAY_CARD_RAGE` レイジに使う, `STR_DB_INVASION_STEP2` 進行：2.

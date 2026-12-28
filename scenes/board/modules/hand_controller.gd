@@ -96,8 +96,9 @@ func _local_space() -> Control:
 
 
 ## The other Head-to-head seat's hand (the opponent hand buttons); null at
-## an All Together table, which hides the buttons
-## (hunterdurbin/godzilla-sim-issue-tracker#232).
+## an All Together table, where the toggle drops every opponent's fan
+## (AllTogetherLayout) and the sort button hides
+## (hunterdurbin/godzilla-sim-issue-tracker#232, hunterdurbin/godzilla-sim-issue-tracker#233).
 func _opponent_hand() -> Node2D:
 	return _board.hand_for(_table.head_to_head_opponent_seat())
 
@@ -132,6 +133,12 @@ func _on_opponent_hand_toggle_pressed() -> void:
 	opponent_hand_expanded = not opponent_hand_expanded
 	_board.opponent_hand_toggle_button.text = "▲" if opponent_hand_expanded else "▼"
 
+	if _board.all_together_layout.active:
+		# Every opponent's fan drops over its board, or goes back off the
+		# top edge (AllTogetherLayout.position_opponent_hands reads
+		# raise_offset; hunterdurbin/godzilla-sim-issue-tracker#233).
+		_board.all_together_layout.position_opponent_hands()
+		return
 	var opp_hand := _opponent_hand()
 	var opp_space := _opponent_space()
 	if not opp_space or not opp_hand:

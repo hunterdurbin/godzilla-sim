@@ -44,9 +44,10 @@ extends Node
 ## closes an open one quietly (`close_stage`).
 ##
 ## Offers re-derive inside the module: on the router's `policy_changed` (a
-## new policy, a lesson's answers moving on) and on the FlightQueue's
-## `busy_changed` (card flights done), the open ask renders again
-## (`refresh`). No caller asks for it.
+## new policy, a lesson's answers moving on) the open ask renders again
+## (`refresh`). No caller asks for it. Card flights never narrow an offer (a
+## person's action is never held by them:
+## hunterdurbin/godzilla-sim-issue-tracker#338).
 
 ## The open ask's offers changed, or it opened or closed.
 signal view_changed(view: AskView)
@@ -86,9 +87,6 @@ func _ready() -> void:
 	var router := get_parent().get_node_or_null("BoardInputRouter") as BoardInputRouter
 	if router:
 		router.policy_changed.connect(refresh)
-	var flights := get_parent().get_node_or_null("FlightQueue") as FlightQueue
-	if flights:
-		flights.busy_changed.connect(refresh.unbind(1))
 	var session_node := get_parent().get_node_or_null("GameSession")
 	if session_node is GameSession:
 		_session = session_node
@@ -103,6 +101,14 @@ func _bind_session() -> void:
 	var pin: SignalPlayerInput = tm.player_input
 	if not pin.opponent_choice_requested.is_connected(_on_opponent_choice_requested):
 		pin.opponent_choice_requested.connect(_on_opponent_choice_requested)
+	watch_decisions(pin)
+
+
+## Close an ask the engine moves past (`_on_decision_settled`) on `pin`'s
+## `decision_settled`; the session's input on session start. Idempotent.
+func watch_decisions(pin: SignalPlayerInput) -> void:
+	if not pin.decision_settled.is_connected(_on_decision_settled):
+		pin.decision_settled.connect(_on_decision_settled)
 
 
 func _on_opponent_choice_requested(player_id: int, choices: Array[int], prompt: String,
@@ -113,6 +119,26 @@ func _on_opponent_choice_requested(player_id: int, choices: Array[int], prompt: 
 	if kind == PlayerInput.OpponentChoice.TARGET_BOARD:
 		pick = _session.turn_manager.effect_handler.target_board_pick
 	open(OpponentChoiceAsk.new(player_id, choices, prompt, kind, pick))
+
+
+## The engine took an answer to `kind` asked of `seat` and moved on
+## (SignalPlayerInput.decision_settled; host / solo board): an engine
+## prompt's ask still open for it after this frame — answered some other way
+## than through it — closes, so nothing stays on screen and its prompt line
+## (AskPrompt) clears (hunterdurbin/godzilla-sim-issue-tracker#336). Deferred:
+## the ask's own answer closes it as its step cleanup, after the engine has
+## taken the answer, and the engine may open that seat's next ask of the
+## same kind meanwhile (a different ask: it stays).
+func _on_decision_settled(kind: String, seat: int) -> void:
+	if _ask == null or view.play_stage or view.kind != StringName(kind) or view.chooser != seat:
+		return
+	_close_if_still_open.call_deferred(_ask)
+
+
+func _close_if_still_open(ask: BoardAsk) -> void:
+	if _ask == ask:
+		push_warning("[BoardAsks] closing %s: the engine moved past it" % view)
+		close()
 
 
 ## Opens `ask` (null: as `close`). Forgets any handed value.
@@ -244,7 +270,7 @@ func cancel_key() -> bool:
 
 
 ## Whether the router stages `intent` here (every staging intent but a drag
-## pickup, which is SelectionController's): with no ask open, the openers
+## pickup, which is PlayDrag's): with no ask open, the openers
 ## of a play stage (BEGIN_ACTION, BEGIN_END_MAIN); an open engine prompt's
 ## picks (their prompt is its kind); an open play stage's intents (named by
 ## no prompt — CANCEL, the card pick's PICK_HAND_CARD — or by its kind).
@@ -305,8 +331,8 @@ func point(gesture: BoardGesture) -> void:
 		_ask.point(gesture, ctx)
 
 
-## Re-derives the open ask's offers (the router's `policy_changed`, the
-## FlightQueue's `busy_changed`; tests call it directly).
+## Re-derives the open ask's offers (the router's `policy_changed`; tests
+## call it directly).
 func refresh() -> void:
 	if _ask != null:
 		_render()
@@ -356,9 +382,11 @@ func _hand_discard_ask(seat: int, count: int, source_id: String) -> BoardAsk:
 	return HandDiscardAsk.new(seat, count, source_id)
 
 
-## `card_ids` / `source_refs`: each option's card and board location.
-func _choice_ask(seat: int, options: Array, prompt: String, card_ids: Array, source_refs: Array) -> BoardAsk:
-	return ChoiceAsk.new(seat, options, prompt, card_ids, source_refs)
+## `card_ids` / `source_refs`: each option's card and board location;
+## `named_ids`: the cards the prompt names.
+func _choice_ask(seat: int, options: Array, prompt: String, card_ids: Array, source_refs: Array,
+		named_ids: Array) -> BoardAsk:
+	return ChoiceAsk.new(seat, options, prompt, card_ids, source_refs, named_ids)
 
 
 func _input(event: InputEvent) -> void:

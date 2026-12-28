@@ -33,7 +33,7 @@ func on_enter(ctx: EffectContext) -> void:
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
 		func(card): return ctx.field_rank(card, ctx.opponent.player_id) <= 5,
-		tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 5)
+		PromptText.of("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT", [5]))
 
 
 const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false}]
@@ -54,7 +54,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 
 	await ctx.effect_handler.destroy_chosen_zone(
 		ctx.owner.player_id, ctx.opponent, valid_zones,
-		tr("STR_EFF_EBP03_008_PROMPT"))
+		"STR_EFF_EBP03_008_PROMPT")
 
 
 func _has_color_battle_in_zones(ctx: EffectContext, color: CardEnums.CardColor) -> bool:

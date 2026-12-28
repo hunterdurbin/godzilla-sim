@@ -167,30 +167,57 @@ func test_ebp04_052_no_play_when_opp_monster_in_zones_1_3() -> void:
 	assert_int(state.players[0].discard_pile.size()).is_equal(1)
 
 
-func test_ebp04_052_zone8_gains_2_rage_when_opp_effect_discards_hand_cards() -> void:
-	var card := Real.instance("EBP04-052")
-	var state := States.make_state({"current_player_id": 1, "p0": {"zone_cards": {7: card}}})
-	var s := _session(state)
+## Player 0's Rage after `count` cards left their hand on `turn_player`'s turn,
+## with EBP04-052 in `zone` (0-based). EFFECT: an effect of `controller`
+## discards them; any other cause is player 0's own action.
+func _ebp04_052_rage_after_discard(controller: int, turn_player: int, count: int = 1, zone: int = 7,
+		cause: CardMover.DiscardCause = CardMover.DiscardCause.EFFECT) -> int:
+	var hand: Array[Dictionary] = []
+	for i in count:
+		hand.append(Cards.battle(2, 2000, "D%d" % i) if i % 2 == 0 else Cards.strategy(2, "D%d" % i))
+	var state := States.make_state({
+		"current_player_id": turn_player,
+		"p0": {"zone_cards": {zone: Real.instance("EBP04-052")}, "hand": hand.duplicate()},
+	})
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	if cause == CardMover.DiscardCause.EFFECT:
+		await handler.check_timing.run_effect(controller, Cards.strategy(2, "FX"), func() -> void:
+			await handler.discard_hand_to(0, 0))
+	else:
+		handler.mover.discard_from_hand(0, hand, cause)
+	await handler.check_timing.resolve()
+	assert_int(state.players[0].discard_pile.size()).is_equal(count)
+	return state.players[0].rage
 
-	s["effect_handler"].dispatcher.trigger_hand_card_discarded(0, Cards.battle(2, 2000, "D"))
-	await s["effect_handler"].check_timing.resolve()
-	assert_int(state.players[0].rage).is_equal(2)
 
-	# Outside zone 8: no gain.
-	var card2 := Real.instance("EBP04-052", 1)
-	var state2 := States.make_state({"current_player_id": 1, "p0": {"zone_cards": {4: card2}}})
-	var s2 := _session(state2)
-	s2["effect_handler"].dispatcher.trigger_hand_card_discarded(0, Cards.battle(2, 2000, "D"))
-	await s2["effect_handler"].check_timing.resolve()
-	assert_int(state2.players[0].rage).is_equal(0)
+func test_ebp04_052_zone8_gains_2_rage_when_opp_effect_discards_on_either_turn() -> void:
+	assert_int(await _ebp04_052_rage_after_discard(1, 1)).override_failure_message("opponent's turn").is_equal(2)
+	assert_int(await _ebp04_052_rage_after_discard(1, 0)).override_failure_message("own turn").is_equal(2)
 
-	# Own turn: its declaration gates it off.
-	var card3 := Real.instance("EBP04-052", 2)
-	var state3 := States.make_state({"p0": {"zone_cards": {7: card3}}})
-	var s3 := _session(state3)
-	s3["effect_handler"].dispatcher.trigger_hand_card_discarded(0, Cards.battle(2, 2000, "D"))
-	await s3["effect_handler"].check_timing.resolve()
-	assert_int(state3.players[0].rage).is_equal(0)
+
+func test_ebp04_052_zone8_no_rage_when_own_effect_discards_on_either_turn() -> void:
+	assert_int(await _ebp04_052_rage_after_discard(0, 1)).override_failure_message("opponent's turn").is_equal(0)
+	assert_int(await _ebp04_052_rage_after_discard(0, 0)).override_failure_message("own turn").is_equal(0)
+
+
+func test_ebp04_052_zone8_no_rage_when_no_effect_discards() -> void:
+	# The Gain Rage discard and the invasion cost are the player's own action.
+	for cause: CardMover.DiscardCause in [CardMover.DiscardCause.GAIN_RAGE, CardMover.DiscardCause.INVASION_COST]:
+		assert_int(await _ebp04_052_rage_after_discard(-1, 0, 1, 7, cause)).is_equal(0)
+
+
+func test_ebp04_052_zone8_gains_2_rage_per_card_one_effect_discards() -> void:
+	# EC-5 (comprehensive_rules/edge-cases.md): per card, as Q455 rules for
+	# EBP03-015 / -016 / -017.
+	assert_int(await _ebp04_052_rage_after_discard(1, 1, 2)).is_equal(4)
+	assert_int(await _ebp04_052_rage_after_discard(1, 0, 3)).is_equal(6)
+
+
+func test_ebp04_052_no_rage_outside_zone_8() -> void:
+	# Zone 1 holds player 0's monster, which would crush it.
+	for zone in range(1, 7):
+		assert_int(await _ebp04_052_rage_after_discard(1, 1, 1, zone)) \
+				.override_failure_message("zone %d" % (zone + 1)).is_equal(0)
 
 
 # --- EBP04-053: enter swaps two of your battle cards ---
@@ -462,7 +489,7 @@ func test_ebp04_067_requires_zone_8_and_enter_creates_token_in_zone_3() -> void:
 	var s := _session(state)
 	var handler: EffectHandler = s["effect_handler"]
 
-	assert_array(handler.get_card_required_play_zones(0, card)).contains_exactly([7])
+	assert_array(handler.queries.get_card_required_play_zones(0, card)).contains_exactly([7])
 
 	handler.dispatcher.trigger_enter(0, card)
 	await handler.check_timing.resolve()

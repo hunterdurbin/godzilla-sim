@@ -33,6 +33,9 @@ var virtual_peer: RoomVirtualPeer
 var api: SceneMultiplayer
 var board: HeadlessBoard
 var match_started: bool = false
+## START went out: the clients are loading their boards, and the decks are
+## settled. A player who leaves before the match begins reopens the lobby.
+var _start_announced: bool = false
 var match_over: bool = false
 
 ## conn_id -> player_id. Shared by reference with the room's NetContext so
@@ -41,7 +44,7 @@ var peer_player_map: Dictionary = {}
 
 ## Per-player seat records (null = empty seat).
 ## {conn_id, name, token, deck: {monster_deck, main_deck}, deck_name,
-##  decklist, connected, board_ready}
+##  decklist, deck_state (DeckCheck.State), connected, board_ready}
 var seats: Array = [null, null]
 
 
@@ -100,6 +103,7 @@ func seat_player(conn_id: int, pname: String) -> Dictionary:
 				"deck": {},
 				"deck_name": "",
 				"decklist": null,
+				"deck_state": DeckCheck.State.NONE,
 				"connected": true,
 				"disconnected_at_ms": 0,
 				"board_ready": false,
@@ -130,19 +134,25 @@ func peer_for_player(player_id: int) -> int:
 
 # --- Lobby flow ---
 
+## A seat's deck for the match, {deck_name, monster, main}, checked against the
+## room's format (DeckCheck). One that doesn't pass leaves the seat with no
+## deck, so the match can't start until another is sent; a payload with no
+## deck says the player's own check refused it. Ignored once the start is
+## announced.
 func set_deck(conn_id: int, payload: Dictionary) -> void:
 	var pid := player_for_peer(conn_id)
-	if pid < 0 or match_started:
+	if pid < 0 or match_started or _start_announced:
 		return
-	var monster_entries: Array = payload.get("monster", [])
-	var main_entries: Array = payload.get("main", [])
-	var built := DecklistManager.build_deck_from_entries(pid, monster_entries, main_entries)
-	seats[pid]["deck"] = built
-	seats[pid]["deck_name"] = str(payload.get("deck_name", ""))
-	seats[pid]["decklist"] = {
-		"main_entries": main_entries,
-		"monster_deck": built["monster_deck"],
-	}
+	var deck := DeckCheck.check(format, payload)
+	seats[pid]["deck_state"] = deck.state
+	if deck.is_legal():
+		update_seat_deck(pid, deck.deck_name, deck.monster, deck.main)
+	else:
+		if payload.has("monster") or payload.has("main"):
+			push_warning("[Room %s] Refused the deck of player %d" % [code, pid])
+		seats[pid]["deck"] = {}
+		seats[pid]["deck_name"] = ""
+		seats[pid]["decklist"] = null
 	broadcast_lobby_state()
 	_maybe_announce_start()
 
@@ -155,7 +165,8 @@ func mark_board_ready(conn_id: int) -> void:
 	_maybe_start_match()
 
 
-## Pre-match seat status for the lobby UI: who is here and whose deck is in.
+## Pre-match seat status for the lobby UI: who is here and each deck's
+## DeckCheck.State (the other player's as DeckCheck.shown_to_others).
 ## Sent to both connected seats whenever a seat or deck changes.
 func broadcast_lobby_state() -> void:
 	if match_started:
@@ -167,10 +178,10 @@ func broadcast_lobby_state() -> void:
 		var opp = seats[1 - pid]
 		conn_mgr.send_control(conn_id, {
 			"type": "LOBBY",
-			"you_deck_ready": not seats[pid]["deck"].is_empty(),
+			"you_deck": seats[pid]["deck_state"],
 			"opponent_connected": opp != null and opp["connected"],
 			"opponent_name": opp["name"] if opp != null else "",
-			"opponent_deck_ready": opp != null and not opp["deck"].is_empty(),
+			"opponent_deck": DeckCheck.shown_to_others(opp["deck_state"]) if opp != null else DeckCheck.State.NONE,
 		})
 
 
@@ -192,6 +203,7 @@ func _maybe_announce_start() -> void:
 	for pid in range(2):
 		if seats[pid] == null or seats[pid]["deck"].is_empty() or not seats[pid]["lobby_ready"]:
 			return
+	_start_announced = true
 	for pid in range(2):
 		conn_mgr.send_control(seats[pid]["conn_id"], {
 			"type": "START",
@@ -227,7 +239,8 @@ func build_session_config() -> SessionConfig:
 	return config
 
 
-## Swap a seat's deck (rematch deck change). Entries are assumed validated.
+## Give a seat its deck (set_deck, a rematch's changed deck). The entries
+## have passed DeckCheck.
 func update_seat_deck(pid: int, deck_name: String, monster_entries: Array, main_entries: Array) -> void:
 	if seats[pid] == null:
 		return
@@ -258,6 +271,7 @@ func on_connection_closed(conn_id: int) -> void:
 	if not match_started:
 		# Pre-match: free the seat entirely so someone else can take it.
 		seats[pid] = null
+		_start_announced = false
 		broadcast_lobby_state()
 		if peer_for_player(0) < 0 and peer_for_player(1) < 0:
 			emptied.emit()

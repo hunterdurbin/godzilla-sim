@@ -45,7 +45,7 @@ func _hand_face_down(hand: Node) -> Array[bool]:
 
 func _ready() -> void:
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
-	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	# ignores settings.cfg (no flights play).
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	NetworkManager.mode = NetworkManager.Mode.LESSON
 	NetworkManager.local_player_id = NetworkManager.LESSON_HUMAN_SEAT
@@ -56,7 +56,7 @@ func _ready() -> void:
 
 	# --- Scripted seat: no bot, hand face down; the human's face up ---
 	assert(board.session.table.is_lesson(), "board did not boot as a lesson")
-	assert(board.session.bot_player == null, "a lesson started a bot")
+	assert(board.session.bots.is_empty(), "a lesson started a bot")
 	var p2_hand := _hand_face_down(board.hand_for(1))
 	assert(not p2_hand.is_empty() and not p2_hand.has(false),
 		"scripted seat's hand is not face down: %s" % str(p2_hand))

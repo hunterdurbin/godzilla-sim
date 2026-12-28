@@ -124,15 +124,27 @@ func test_no_bot_seeds_only_from_a_save() -> void:
 
 # --- Rematch deck re-pick ---
 
-## Every BOT seat gets a fresh pick (All Together with two bots: both).
-func test_every_bot_seat_is_re_picked() -> void:
+## The Head-to-head bot seat gets a fresh pick.
+func test_the_bot_seat_is_re_picked() -> void:
 	GameSettings.bot_random_deck_enabled = true
 	GameSettings.bot_random_deck_on_rematch = true
 	_pool = ["A", "B"] as Array[String]
 
-	_setup.repick_decks(_table([LOCAL, BOT, BOT]))
+	_setup.repick_decks(_table([LOCAL, BOT]))
 
-	assert_array(_selected).is_equal([[1, "A"], [2, "B"]])
+	assert_array(_selected).is_equal([[1, "A"]])
+
+
+## An All Together table's bots keep their hand-picked decks on a rematch
+## (hunterdurbin/godzilla-sim-issue-tracker#234).
+func test_all_together_bots_keep_their_decks() -> void:
+	GameSettings.bot_random_deck_enabled = true
+	GameSettings.bot_random_deck_on_rematch = true
+	_pool = ["A", "B", "C"] as Array[String]
+
+	_setup.repick_decks(_table([LOCAL, BOT, BOT, BOT]))
+
+	assert_array(_selected).is_empty()
 
 
 func test_no_re_pick_unless_the_random_deck_re_picks_on_rematch() -> void:

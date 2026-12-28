@@ -9,6 +9,8 @@ extends Node
 ##     info button; ←/→ wraps within a row (star/info/label/delete), ↑/↓
 ##     changes rows at the clamped column and reaches the toolbar and Cancel;
 ##     B closes on the leading pad_cancel and restores the opener focus;
+##   - in a build that does not offer All Together, the save list with its
+##     line under the title walks the same, greyed-out row included;
 ##   - the confirm dialog lands on Cancel (never the destructive Confirm) and
 ##     B closes it without firing the callback;
 ##   - the label dialog lands on Cancel with its meshed LineEdit idle; A
@@ -18,6 +20,9 @@ extends Node
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> ExtrasPadNavTest
+
+const BuildKind := preload("res://tests/fixtures/build_kind.gd")
+
 
 func _tick(frames: int) -> void:
 	for i in range(frames):
@@ -63,10 +68,44 @@ func _last_popup(extras: Control) -> PopupPanel:
 	return popup
 
 
-func _row_button(extras: Control, row_idx: int, col: int) -> Button:
-	var row: Node = extras._replay_list_vbox.get_children()[row_idx]
-	var buttons: Array[Control] = extras._row_buttons(row)
-	return buttons[col]
+func _row_button(list: SavedMatchList, row_idx: int, col: int) -> Button:
+	return PadRowList._buttons_of(list._rows._live_rows()[row_idx])[col]
+
+
+## Load Game with an All Together save in the first row, in a `version` build:
+## the same landing and the same way from the toolbar to Cancel, with or
+## without the line under the title. A on a greyed-out row does nothing.
+func _walk_save_list(extras: Control, version: String, greyed: bool) -> void:
+	var build := BuildKind.enter(version)
+	var entries := _fake_replays(2)
+	entries[0]["table"] = int(GameState.Table.ALL_TOGETHER)
+	var chosen: Array[Dictionary] = []
+	extras._show_saved_matches(SavedMatchKind.saves(), entries,
+			func(entry: Dictionary) -> void: chosen.append(entry))
+	await _tick(4)
+	var list: SavedMatchList = _last_popup(extras)
+	var row_button := _row_button(list, 0, 1)
+	assert(list._notice.visible == greyed, "line under the title, %s" % version)
+	assert(row_button.disabled == greyed, "All Together row, %s" % version)
+	assert(GamepadHelper.gui_focus_owner() == row_button,
+		"save list focus not on the first row: %s" % str(GamepadHelper.gui_focus_owner()))
+	if greyed:
+		await _press_button(JOY_BUTTON_A)
+		assert(list.visible and chosen.is_empty(), "A chose a greyed-out row")
+	await _press_button(JOY_BUTTON_DPAD_UP)
+	assert(GamepadHelper.gui_focus_owner() == list._rows._toolbar[1],
+		"dpad up did not reach the toolbar: %s" % str(GamepadHelper.gui_focus_owner()))
+	await _press_button(JOY_BUTTON_DPAD_DOWN)
+	assert(GamepadHelper.gui_focus_owner() == row_button, "dpad down did not return to the first row")
+	await _press_button(JOY_BUTTON_DPAD_DOWN)
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list, 1, 1),
+		"dpad down did not reach the second row")
+	await _press_button(JOY_BUTTON_DPAD_DOWN)
+	assert(list._cancel.has_focus(), "dpad down did not reach Cancel")
+	await _press_button(JOY_BUTTON_B)
+	await _tick(3)
+	assert(not list.visible, "B did not close the save list")
+	BuildKind.restore(build)
 
 
 func _ready() -> void:
@@ -102,36 +141,36 @@ func _ready() -> void:
 	assert(extras.back_button.has_focus(), "dpad down did not reach Back")
 
 	# Replay list: modal context, provider lands on the first row's INFO button.
-	extras._show_replay_list(_fake_replays(3))
+	extras._show_saved_matches(SavedMatchKind.replays(), _fake_replays(3), extras._launch_replay)
 	await _tick(4)
-	var list_popup := _last_popup(extras)
+	var list_popup: SavedMatchList = _last_popup(extras)
 	assert(list_popup.visible, "replay list did not open")
 	assert(GamepadHelper.is_top_context(list_popup), "replay list did not take the focus context")
-	assert(GamepadHelper.gui_focus_owner() == _row_button(extras, 0, 1),
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list_popup, 0, 1),
 		"list focus not on the first row's info button: %s" % str(GamepadHelper.gui_focus_owner()))
 
 	# Row mesh: right walks star/info/label/delete with wrap; down changes rows
 	# at the clamped column; up from the first row reaches the toolbar.
 	await _press_button(JOY_BUTTON_DPAD_RIGHT)
-	assert(GamepadHelper.gui_focus_owner() == _row_button(extras, 0, 2),
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list_popup, 0, 2),
 		"dpad right did not reach the label button")
 	await _press_button(JOY_BUTTON_DPAD_DOWN)
-	assert(GamepadHelper.gui_focus_owner() == _row_button(extras, 1, 2),
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list_popup, 1, 2),
 		"dpad down did not keep the column on the next row")
 	await _press_button(JOY_BUTTON_DPAD_LEFT)
 	await _press_button(JOY_BUTTON_DPAD_LEFT)
-	assert(GamepadHelper.gui_focus_owner() == _row_button(extras, 1, 0),
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list_popup, 1, 0),
 		"dpad left did not walk back to the star button")
 	await _press_button(JOY_BUTTON_DPAD_LEFT)
-	assert(GamepadHelper.gui_focus_owner() == _row_button(extras, 1, 3),
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list_popup, 1, 3),
 		"dpad left did not wrap to the delete button")
 	await _press_button(JOY_BUTTON_DPAD_DOWN)
 	await _press_button(JOY_BUTTON_DPAD_DOWN)
-	assert(extras._replay_cancel.has_focus(),
+	assert(list_popup._cancel.has_focus(),
 		"dpad down past the last row did not reach Cancel: %s" % str(GamepadHelper.gui_focus_owner()))
 	# Cancel is a one-button band: up re-enters the last row at its column 0.
 	await _press_button(JOY_BUTTON_DPAD_UP)
-	assert(GamepadHelper.gui_focus_owner() == _row_button(extras, 2, 0),
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list_popup, 2, 0),
 		"dpad up from Cancel did not re-enter the last row")
 
 	# B closes on the leading pad_cancel; the mirrored twin is swallowed so it
@@ -146,9 +185,12 @@ func _ready() -> void:
 	assert(extras.back_button.has_focus(),
 		"close did not restore the opener focus: %s" % str(get_viewport().gui_get_focus_owner()))
 
+	await _walk_save_list(extras, BuildKind.UNSTABLE, false)
+	await _walk_save_list(extras, BuildKind.STABLE, true)
+
 	# Confirm dialog: lands on Cancel, B closes without confirming.
 	var confirmed := [false]
-	extras._show_confirm("really?", func(): confirmed[0] = true)
+	list_popup._confirm("really?", func(): confirmed[0] = true)
 	await _tick(4)
 	var confirm_popup := _last_popup(extras)
 	var confirm_cancel: Button = confirm_popup.find_children("*", "Button", true, false)[0]
@@ -161,7 +203,7 @@ func _ready() -> void:
 
 	# Label dialog: pad lands on Cancel; the meshed LineEdit sits idle above —
 	# A starts editing, the editing escape keeps the cursor on the field.
-	extras._show_label_dialog("user://fake_replay_0.zst", "")
+	list_popup._ask_label("user://fake_replay_0.zst", "")
 	await _tick(4)
 	var label_popup := _last_popup(extras)
 	var line_edit: LineEdit = label_popup.find_children("*", "LineEdit", true, false)[0]

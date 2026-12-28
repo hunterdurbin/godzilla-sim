@@ -34,6 +34,12 @@ extends CardEffect
 ##   changes at the start of the Counter Phase, how is the battle resolved?
 ##   A: It is determined using the value after all increases and decreases
 ##   are applied."
+##   At an All Together table "your opponent" is the turn player, wherever
+##   they sit: JA 「相手のターン中 撃退フェイズ開始時、そのターン中、これと同じ縦列にいる相手の
+##   交戦カードすべての撃退力を２倍にする」 with AT-6.1.1 (on an opponent's turn, the player
+##   whose turn it is). It doubles nothing while its player is not the
+##   counter opponent (AT-5.4.2: their cards lose all abilities;
+##   hunterdurbin/godzilla-sim-issue-tracker#421).
 ## Interactions: None
 ## Implementation notes: The engine applies the increase
 ##   (double_counter_power_for_turn); get_opponent_doubled_zones names the

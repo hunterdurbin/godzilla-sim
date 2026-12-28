@@ -33,7 +33,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var selected := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,
 		func(_card): return true,
-		tr("STR_EFF_EBP03_032_PROMPT"),
+		"STR_EFF_EBP03_032_PROMPT",
 		true
 	)
 	if selected.is_empty():

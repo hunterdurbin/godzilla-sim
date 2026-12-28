@@ -23,6 +23,15 @@ extends EffectModule
 ##   * `reset` — the start phase (7.2.4): a 5.19.3 set to 0 by a rule (no
 ##     effect controller) unless an on_rage_reset effect intercepts it
 ##     (EBP04-010); a decrease, so floors and prevention apply.
+## Rulings: Q658 "Q: Is there an upper limit to 【Rage】? A: No, there is not."
+## Q695 "Q: Can Rage become a negative value when reduced? A: No, it does not.
+## If 【Rage】 is 0, reducing it has no effect." Q712 "Q: While “【Rage】 cannot be
+## reduced below 3” is in effect, if an effect would “set 【Rage】 to 0,” “reduce
+## it by 2 from 4,” or “reduce it by half,” does it become 0, or 2 or less? A:
+## No. In every case, it is only reduced to 3." Q730 "Q: Is “reduce 【Rage】 by
+## half” included in “reduce 【Rage】”? A: Yes, it is included." (so a
+## reduction prevention and the floor judge `reduce_by_half` and
+## `set_to_zero` as any decrease).
 ## The abilities enter standby; they resolve at the next check timing.
 ## Every change writes the Rage, then ends with one change finish
 ## (ChangeFinish.settle of a Change.rage; ADR 0013,

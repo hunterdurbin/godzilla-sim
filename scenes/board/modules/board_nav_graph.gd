@@ -44,7 +44,8 @@ extends RefCounted
 ## right — only mapped while a prompt shows them).
 ## Button ids: ap_* = action panel + hand stacks + mobile FAB, sys_* = the
 ## corner utility column (desktop) or the runtime-built mobile chrome
-## (sys_menu / sys_cp / sys_log / sys_turns / sys_view), log_panel = the game
+## (sys_menu / sys_cp / sys_log / sys_turns / sys_view, plus the bot-cards
+## toggle sys_bot_cards and Save Game sys_save), log_panel = the game
 ## log/chat panel.
 ##
 ## @tool-safe and scene-free: build() is a pure function of the ctx
@@ -89,6 +90,8 @@ const ROW_TOP_LINE: Array[String] = ["discard", "z5", "z4", "z3", "z2", "z1", "m
 ##
 ##   top r1:  discard | z5 | z4 | z3 | z2 | z1 | monster_deck
 ##   top r2:  deck    | z6 | z7 | z8 | rage | strategy(1 over 0)
+##   totals:  top cp_total (under z7) / threat_total (under rage); bot
+##            threat_total (over rage) / cp_total (over z7)
 ##   bot r1:  strategy(0 over 1) | rage | z8 | z7 | z6 | deck
 ##   bot r2:  monster_deck | z1 | z2 | z3 | z4 | z5 | discard
 ##   hand:    below bot r2
@@ -113,9 +116,13 @@ const PLAYMAT := {
 	# strategy column over bot_z6.
 	"top_deck": {"up": ["top_discard"], "right": ["top_z6"], "down": ["bot_strategy_0"], "left": ["log_panel"]},
 	"top_z6": {"up": ["top_z5"], "right": ["top_z7"], "down": ["bot_strategy_0"], "left": ["top_deck"]},
-	"top_z7": {"up": ["top_z4"], "right": ["top_z8"], "down": ["bot_rage"], "left": ["top_z6"]},
+	"top_z7": {"up": ["top_z4"], "right": ["top_z8"], "down": ["top_cp_total"], "left": ["top_z6"]},
 	"top_z8": {"up": ["top_z3"], "right": ["top_rage"], "down": ["bot_z8"], "left": ["top_z7"]},
-	"top_rage": {"up": ["top_z2"], "right": ["top_strategy_1"], "down": ["bot_z7"], "left": ["top_z8"]},
+	"top_rage": {"up": ["top_z2"], "right": ["top_strategy_1"], "down": ["top_threat_total"], "left": ["top_z8"]},
+	# The totals sit on the divider edge of the mirrored board: CP under z7,
+	# threat under the rage display (TotalBreakdownBadges).
+	"top_cp_total": {"up": ["top_z7"], "right": ["top_z8"], "down": ["bot_threat_total"], "left": ["top_z6"]},
+	"top_threat_total": {"up": ["top_rage"], "right": ["top_strategy_0"], "down": ["bot_cp_total"], "left": ["top_z8"]},
 	# Mirrored strategy column: strategy_1 sits ABOVE strategy_0 on the top board.
 	"top_strategy_1": {"up": ["top_z1", "top_monster_deck"], "right": ["tracker", "sys_export_log"], "down": ["top_strategy_0"], "left": ["top_rage"]},
 	"top_strategy_0": {"up": ["top_strategy_1"], "right": ["tracker"], "down": ["bot_z6"], "left": ["top_rage"]},
@@ -125,9 +132,11 @@ const PLAYMAT := {
 	"bot_strategy_0": {"up": ["top_z6", "top_deck"], "right": ["bot_rage"], "down": ["bot_strategy_1"], "left": ["log_panel"]},
 	"bot_strategy_1": {"up": ["bot_strategy_0"], "right": ["bot_rage"], "down": ["bot_monster_deck", "bot_z1"], "left": ["log_panel"]},
 	"bot_strategy_2": {"up": ["bot_strategy_1"], "right": ["bot_rage"], "down": ["bot_monster_deck", "bot_z1"], "left": ["log_panel"]},
-	"bot_rage": {"up": ["top_z7"], "right": ["bot_z8"], "down": ["bot_z1", "bot_z2"], "left": ["bot_strategy_0"]},
+	"bot_threat_total": {"up": ["top_cp_total"], "right": ["bot_z8"], "down": ["bot_rage"], "left": ["bot_strategy_0"]},
+	"bot_rage": {"up": ["bot_threat_total"], "right": ["bot_z8"], "down": ["bot_z1", "bot_z2"], "left": ["bot_strategy_0"]},
+	"bot_cp_total": {"up": ["top_threat_total"], "right": ["bot_z6"], "down": ["bot_z7"], "left": ["bot_z8"]},
 	"bot_z8": {"up": ["top_z8"], "right": ["bot_z7"], "down": ["bot_z3"], "left": ["bot_rage"]},
-	"bot_z7": {"up": ["top_rage"], "right": ["bot_z6"], "down": ["bot_z4"], "left": ["bot_z8"]},
+	"bot_z7": {"up": ["bot_cp_total"], "right": ["bot_z6"], "down": ["bot_z4"], "left": ["bot_z8"]},
 	"bot_z6": {"up": ["top_strategy_0"], "right": ["bot_deck"], "down": ["bot_z5"], "left": ["bot_z7"]},
 	"bot_deck": {"up": ["top_strategy_0"], "right": ["tracker"], "down": ["bot_discard"], "left": ["bot_z6"]},
 
@@ -233,11 +242,14 @@ const MOBILE_UI := {
 	"ap_fab_main": {"up": ["ap_end_main", "ap_invade", "ap_gain_rage"], "right": [], "down": [], "left": ["hand"]},
 
 	# LEFT edge column, top to bottom: opponent hand stack (split pill,
-	# hotseat/bot only — hidden -> traversed through), CP tray, Log tray,
-	# board-view toggle, local hand stack (split pill).
-	"ap_opp_hand_toggle": {"up": [], "right": ["ap_opp_sort_hand"], "down": ["sys_cp"], "left": []},
-	"ap_opp_sort_hand": {"up": [], "right": ["opp_hand", "top_discard"], "down": ["sys_cp"], "left": ["ap_opp_hand_toggle"]},
-	"sys_cp": {"up": ["ap_opp_hand_toggle"], "right": ["top_deck", "bot_strategy_0"], "down": ["sys_log"], "left": []},
+	# hotseat/bot only — hidden -> traversed through), bot-cards toggle (bot
+	# tables), Save Game (hotseat/bot; both traversed through where absent),
+	# CP tray, Log tray, board-view toggle, local hand stack (split pill).
+	"ap_opp_hand_toggle": {"up": [], "right": ["ap_opp_sort_hand"], "down": ["sys_bot_cards"], "left": []},
+	"ap_opp_sort_hand": {"up": [], "right": ["opp_hand", "top_discard"], "down": ["sys_bot_cards"], "left": ["ap_opp_hand_toggle"]},
+	"sys_bot_cards": {"up": ["ap_opp_hand_toggle"], "right": ["top_discard"], "down": ["sys_save"], "left": []},
+	"sys_save": {"up": ["sys_bot_cards"], "right": ["top_discard"], "down": ["sys_cp"], "left": []},
+	"sys_cp": {"up": ["sys_save"], "right": ["top_deck", "bot_strategy_0"], "down": ["sys_log"], "left": []},
 	"sys_log": {"up": ["sys_cp"], "right": ["bot_strategy_0", "bot_strategy_1"], "down": ["sys_view"], "left": []},
 	"sys_view": {"up": ["sys_log"], "right": ["bot_monster_deck"], "down": ["ap_hand_toggle", "ap_sort_hand"], "left": []},
 	"ap_hand_toggle": {"up": ["sys_view"], "right": ["ap_sort_hand"], "down": [], "left": []},
@@ -333,7 +345,13 @@ static func build(ctx: Dictionary) -> Dictionary:
 		_add_empty_hand_return(map)
 	if mobile:
 		_strip_target(map, "log_panel")
-		_strip_target(map, "sys_save")
+		# The shared playmat row puts Save Game first off the opp discard pile
+		# (its desktop corner). On mobile it sits in the left column: Up stays
+		# the opp hand, Left the Sort buttons, with Save Game behind them.
+		(map["top_discard"]["up"] as Array).erase("sys_save")
+		var discard_left: Array = map["top_discard"]["left"]
+		discard_left.erase("sys_save")
+		discard_left.append("sys_save")
 		# Desktop-only corner column — the "..." menu replaces it on mobile.
 		_strip_target(map, "sys_bug_report")
 		_strip_target(map, "sys_export_log")

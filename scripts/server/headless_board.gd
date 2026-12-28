@@ -9,11 +9,11 @@ extends Node
 ## players run the regular client code path; this board only ever executes
 ## the host path, so MultiplayerSync gets its HostPort and keeps the no-op
 ## ClientBoard (hunterdurbin/godzilla-sim-issue-tracker#44). What stays here
-## is the server's own: the stall watchdog, the stats upload, and the log,
-## flight and game-end wiring.
+## is the server's own: the stall watchdog, the log and flight wiring, the
+## room's part of the stats report, and telling the room the match is over
+## (MatchHost runs the match end).
 ##
-## TODO(M2): sound-event buffering (BoardSfx parity), stats upload, replay
-## send.
+## TODO(M2): replay send.
 
 ## Set by GameRoom right after instantiation.
 var room: Node
@@ -60,15 +60,18 @@ const BOARD_SFX := preload("res://scenes/board/modules/board_sfx.gd")
 func _ready() -> void:
 	_session = get_node("GameSession")
 	_sync = get_node("GameSession/MultiplayerSync")
-	_match_host = _session.host_match(LocalSeats.new(), _room_allows_claim_win)
+	_match_host = _session.host_match(LocalSeats.new(), _room_allows_claim_win, _stats_report_details)
 	_match_host.log_message.connect(_on_log_message)
 	_match_host.match_changed.connect(_note_activity)
+	_match_host.match_ended.connect(_on_match_ended)
 	_match_host.rematch_deck_changed.connect(_on_rematch_deck_changed)
 	_match_host.rematch_agreed.connect(_on_rematch_agreed)
 	_session.session_started.connect(_on_match_built)
 	_sync.host_board = HostPort.new(_match_host)
-	# Sound concern: SfxManager is inert headless, but BoardSfx queues each
-	# sound on MultiplayerSync so clients hear opponent actions.
+	# Sound concern: BoardSfx queues each sound on MultiplayerSync so clients
+	# hear opponent actions. It also plays it here, through SfxManager: the
+	# headless Dummy audio driver still mixes, so the server quits through
+	# AppQuit like the app.
 	var board_sfx: Node = BOARD_SFX.new()
 	board_sfx.name = "BoardSfx"
 	add_child(board_sfx)
@@ -77,14 +80,13 @@ func _ready() -> void:
 ## Build the authoritative session and run the match. Called by GameRoom once
 ## both seats are filled and decks are in.
 func start_match(config: SessionConfig) -> void:
-	# Router hooks (the presentation scene sets these in production): flush
+	# Router hook (the presentation scene sets it in production): flush
 	# buffered state before each prompt RPC so the client answers against
-	# fresh state, and record router prompts for resync replay.
+	# fresh state.
 	var router: EffectUIRouter = get_node("GameSession/EffectUIRouter")
 	router.on_pre_remote_dispatch = func() -> void:
 		_sync.broadcast_state()
 		_sync.flush_broadcast()
-	router.on_pending_interaction = _sync.record_pending_interaction
 
 	# Every seat is played on a client; the server watches from none.
 	_session.bind_server_table(config.seat_count)
@@ -96,7 +98,6 @@ func start_match(config: SessionConfig) -> void:
 ## and every rematch; before MatchHost flips for the first player).
 func _on_match_built() -> void:
 	var tm: TurnManager = _session.turn_manager
-	tm.game_ended.connect(_on_game_ended)
 	# Both log sources, as the board's LogChat binds them: the turn flow's
 	# and the engine's (plays, effects, rule actions, counters).
 	tm.log_message.connect(_on_log_message)
@@ -143,7 +144,7 @@ func _check_stall() -> void:
 		room.code if room else "?", quiet_s,
 		int(tm.game_state.current_phase),
 		TurnManager.FlowState.keys()[tm.flow_state], str(pin.pending_kinds()),
-		str(_sync._pending_interaction).left(160)])
+		_sync.prompts.describe().left(160)])
 
 
 # --- Match wiring ---
@@ -152,60 +153,25 @@ func _on_log_message(token: Dictionary) -> void:
 	_sync.queue_log_token(token)
 
 
-func _on_game_ended(winner_id: int, reason_key: String) -> void:
-	_sync.clear_pending_interaction()
-	_sync.broadcast_state()
-	_sync.flush_broadcast()
-	_sync.send_game_ended(winner_id, reason_key)
-	_upload_stats(winner_id, reason_key)
+## MatchHost ran the match end: the room is told last.
+func _on_match_ended(winner_id: int, reason_key: String) -> void:
 	if room and room.has_method("on_match_ended"):
 		room.on_match_ended(winner_id, reason_key)
 
 
-## Server-side stats report (the clients' upload paths are relay-only).
-## Per-room context goes in via overrides — the singletons the uploader
-## falls back to are per-process and would bleed across rooms.
-func _upload_stats(winner_id: int, reason_key: String) -> void:
+## The room's part of the stats report (MatchHost's stats details): {} when
+## the server or this room reports none.
+func _stats_report_details() -> Dictionary:
 	if room == null or not room.stats_enabled:
-		return
-	var now := Time.get_ticks_msec()
-	var clock: MatchClock = _session.match_clock
-	clock.close_turn(_session.turn_manager.game_state.current_player_id, now)
-	var cfg: SessionConfig = _session.turn_manager.session_config
-	var deck_names: Array = []
-	var decklists: Array = []
-	for i in range(2):
-		deck_names.append(str(cfg.deck_names[i]) if cfg else "")
-		var dl = cfg.decklists[i] if cfg else null
-		if dl != null:
-			decklists.append({
-				"monster": StatsUploader._entries_from_monster_deck(dl.get("monster_deck", [])),
-				"main": dl.get("main_entries", []),
-			})
-		else:
-			decklists.append({"monster": [], "main": []})
-	StatsUploader.upload_game_result(
-		_session.turn_manager.game_state,
-		winner_id,
-		reason_key,
-		_session.first_player_id,
-		clock.elapsed_ms,
-		clock.total_ms(now),
-		reason_key == TurnManager.REASON_OPPONENT_DISCONNECTED,
-		{
-			"format": room.format,
-			"is_public": room.is_public,
-			"reporter": "server",
-			"deck_names": deck_names,
-			"decklists": decklists,
-		},
-	)
+		return {}
+	return {"is_public": room.is_public, "reporter": "server"}
 
 
 # --- Rematch (server-mediated) ---
 # Clients broadcast their rematch request (the opposing client shows it as a
-# peer signal); MatchHost tracks every seat's and announces when all have
-# asked. A changed deck lives on the room's seat, which builds the config.
+# peer signal; a changed deck itself comes here alone); MatchHost tracks
+# every seat's and announces when all have asked. A changed deck lives on the
+# room's seat, which builds the config.
 
 func _on_rematch_deck_changed(seat: int, deck_name: String, monster_entries: Array, main_entries: Array) -> void:
 	room.update_seat_deck(seat, deck_name, monster_entries, main_entries)

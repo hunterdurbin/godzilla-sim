@@ -40,7 +40,7 @@ func test_multiplayer_sync_resets_its_streams() -> void:
 	sync._client_state_version = 5
 	sync._last_sent_versions = {2: 7}
 	sync._client_full_state = {"turn": 3}
-	sync._pending_interaction = {"method": "confirmation", "args": [], "player": 0}
+	sync.prompts.open(&"confirmation", 0, {&"prompt": "STR_DRAW", &"setting": "auto_draw"})
 
 	_session.reset_match()
 
@@ -48,7 +48,7 @@ func test_multiplayer_sync_resets_its_streams() -> void:
 	assert_int(sync._client_state_version).is_equal(0)
 	assert_dict(sync._last_sent_versions).is_empty()
 	assert_dict(sync._client_full_state).is_empty()
-	assert_dict(sync._pending_interaction).is_empty()
+	assert_bool(sync.prompts.is_open()).is_false()
 
 
 func test_router_hides_the_ability_banner() -> void:

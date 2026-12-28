@@ -4,14 +4,31 @@ extends Node
 ## in a lesson, Restart and Exit lesson instead. Public as `GameBoard.system_menu`
 ## (scenes/board/modules/README.md, `system_menu_controller.gd` row).
 
+## How long Save Game reads "Saved!" after a save.
+const SAVED_NOTE_S := 2.0
+
 var _board: GameBoard
 ## The board's session (BoardModule.find_session, kept from _ready): the
 ## engine a save and a concede read (`turn_manager`, null on a client).
 var _session: GameSession
 var _table: TableView
+## The leave's decline and concede sends.
+var _sync: MultiplayerSync
+
+## This screen's player pressed Main Menu in an online match; a second press
+## does nothing.
+var _leaving: bool = false
+var _leave_started_ms: int = 0
+## While the leave waits: when the handover last moved on, in ticks; -1 when
+## nothing is waited for.
+var _handover_moved_ms: int = -1
+## The buttons that leave the match: they say what the wait is for.
+var _leave_buttons: Array[Button] = []
 
 ## The Save Game button (solo/bot games, not a lesson), or null: built by `setup`.
 var save_game_button: Button
+## Save Game reads "Saved!".
+var _save_noted: bool = false
 ## LESSON mode only (null otherwise): emits GameBoard.lesson_restart_requested.
 var restart_lesson_button: Button
 
@@ -20,6 +37,7 @@ func _ready() -> void:
 	_board = get_parent() as GameBoard
 	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
+	_sync = BoardModule.find_multiplayer_sync(self)
 
 
 ## Once per board, before the rematch deck pick is built (it is placed below
@@ -34,6 +52,8 @@ func setup() -> void:
 	_board.btn_music_toggle.gui_input.connect(_on_music_gui_input)
 	_board.btn_export_log.pressed.connect(on_export_log_pressed)
 	_board.btn_end_menu.pressed.connect(on_main_menu_pressed)
+	add_leave_button(_board.btn_main_menu)
+	add_leave_button(_board.btn_end_menu)
 	_update_sound_button_text()
 	_update_music_button_text()
 	if _table.is_lesson():
@@ -87,35 +107,37 @@ func on_restart_lesson_pressed() -> void:
 	_board.lesson_restart_requested.emit()
 
 
+## Writes nothing while a save would lose part of the match
+## (GameSession.save_data).
 func _on_save_game_pressed() -> void:
-	if not _session.turn_manager or not _session.turn_manager.game_state:
+	var data := _session.save_data()
+	if data.is_empty():
 		return
 	SfxManager.play("ui_click")
-	var mode_str: String
-	match NetworkManager.mode:
-		NetworkManager.Mode.SOLO: mode_str = "solo"
-		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
-		_: mode_str = "solo"
-	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _table.has_kind(TableView.SeatKind.BOT) else ""
-	var d_names: Array[String] = [
-		DecklistManager.get_player_deck_name(0),
-		DecklistManager.get_player_deck_name(1),
-	]
-	# Capture a seed from the current RNG state so loading this save produces
-	# deterministic bot behavior (the original seed is stale — RNG has advanced).
-	var save_seed: int = randi()
-	print("[Save] Capturing game_seed=%d for save file" % save_seed)
-	var data := GameSerializer.serialize_game_state(_session.turn_manager.game_state, _session.first_player_id, mode_str, diff_str, d_names, save_seed)
-	var path := GameSerializer.save_game_to_file(data)
-	if not path.is_empty():
-		save_game_button.text = tr("STR_GB_SAVED")
-		save_game_button.disabled = true
-		# Re-enable after 2 seconds
-		get_tree().create_timer(2.0).timeout.connect(func():
-			if is_instance_valid(save_game_button):
-				save_game_button.text = tr("STR_GB_SAVE_GAME")
-				save_game_button.disabled = false
-		)
+	print("[Save] Capturing game_seed=%d for save file" % int(data["game_seed"]))
+	if GameSerializer.save_game_to_file(data).is_empty():
+		return
+	_save_noted = true
+	save_game_button.text = tr("STR_GB_SAVED")
+	_refresh_save_button()
+	get_tree().create_timer(SAVED_NOTE_S).timeout.connect(_end_saved_note)
+
+
+func _end_saved_note() -> void:
+	_save_noted = false
+	if save_game_button:
+		save_game_button.text = tr("STR_GB_SAVE_GAME")
+	_refresh_save_button()
+
+
+## Save Game is greyed while the match cannot be saved (TurnManager.can_save:
+## a card effect is unresolved) and while it reads Saved. Asked every frame,
+## so no way an effect, a match or a rematch ends can leave it grey, and an
+## effect that resolves at once never shows.
+func _refresh_save_button() -> void:
+	if save_game_button:
+		var tm := _session.turn_manager
+		save_game_button.disabled = _save_noted or tm == null or not tm.can_save()
 
 
 func _on_sound_gui_input(event: InputEvent) -> void:
@@ -227,13 +249,13 @@ func on_bug_report_pressed() -> void:
 func on_export_log_pressed() -> void:
 	SfxManager.play("ui_click")
 	var path := GameLogExport.export_log(_board.log_chat.log_tokens, _board.log_view.viewer_seat,
-			_board._resolve_translated_text)
+			PromptText.shown)
 	if path.is_empty():
-		_board.log_chat.append_remote_entry("STR_LOG_EXPORT_FAILED")
+		_board.log_chat.append_local_entry("STR_LOG_EXPORT_FAILED")
 		return
-	# Local-only notification: append_remote_entry never enters the MP
+	# Local-only notification: append_local_entry never enters the MP
 	# broadcast buffer, so the opponent's log is unaffected.
-	_board.log_chat.append_remote_entry(GameLog.log_exported(_table.viewer(), path.get_file()))
+	_board.log_chat.append_local_entry(GameLog.log_exported(_table.viewer(), path.get_file()))
 
 
 # --- Concede / Main Menu ---
@@ -244,33 +266,96 @@ func on_concede_pressed() -> void:
 	_board.input_router.submit(BoardIntent.concede(_table.acting_seat(), &"concede_button"))
 
 
+## A button that runs on_main_menu_pressed: while this player waits to leave
+## it is disabled and says the replay is being saved.
+func add_leave_button(button: Button) -> void:
+	_leave_buttons.append(button)
+
+
+func is_leaving() -> bool:
+	return _leaving
+
+
 ## Leave the match: in a lesson, asks the lesson runner to exit; else back to
-## the main menu (a lobby-bot game to PublicLobby), a mid-match multiplayer exit
-## conceding and a game-over one declining the rematch.
+## the main menu (a lobby-bot game to PublicLobby). In a match hosted by a
+## player, a mid-match exit concedes, any exit declines the rematch, and
+## leaving waits until the client has its replays
+## (EndGameController.start_handover), or until none got across for
+## EndGameController.HANDOVER_STALL_S. A press while leaving does nothing.
 func on_main_menu_pressed() -> void:
+	if _leaving:
+		return
 	if _table.is_lesson():
 		_board.lesson_exit_requested.emit()
 		return
-	_board.reconnect.hide_overlay()
+	_board.reconnect.stand_down()
 	# Lobby-bot mode: keep the relay alive and return to PublicLobby instead of MainMenu.
 	if _table.is_lobby_bot():
 		NetworkManager.exit_lobby_bot_game()
 		NetworkManager.change_scene("res://scenes/lobby/PublicLobby.tscn")
 		return
 	if _table.has_remote_seats():
-		var connected := multiplayer.multiplayer_peer and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
-		if _board.end_game_panel.visible:
-			# Game already over — notify rematch declined
-			if connected:
-				RpcLogger.log_send("rematch_declined", 0)
-				_board._sync._rpc_rematch_declined.rpc()
-		elif connected and _session.turn_manager and not _session.turn_manager.is_game_over:
-			# Mid-game exit counts as concession
-			if NetworkManager.is_host():
+		_leaving = true
+		_board.end_game.lock_for_leaving()
+		if multiplayer.multiplayer_peer and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			_tell_the_others(_board.end_game)
+			if _board.end_game.start_handover():
+				_wait_for_handover()
+				return
+	_leave()
+
+
+## Concede a live match, then decline the rematch. A client of the dedicated
+## server says nothing mid-match: its seat is held until the grace runs out.
+func _tell_the_others(end_game: EndGameController) -> void:
+	if not end_game.is_end_showing():
+		if NetworkManager.is_host():
+			if _session.turn_manager and not _session.turn_manager.is_game_over:
 				_session.turn_manager.concede(_table.viewer())
-			else:
-				RpcLogger.log_send("concede", 0)
-				_board._sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)
+		elif end_game.is_player_hosted_client():
+			_sync.send_to_host(_sync._rpc_concede)
+		else:
+			return
+	_sync.send_to_peers(_sync._rpc_rematch_declined)
+
+
+func _wait_for_handover() -> void:
+	_leave_started_ms = Time.get_ticks_msec()
+	for button: Button in _leave_buttons:
+		button.disabled = true
+		button.text = tr("STR_GB_SAVING_REPLAY")
+	# Deferred: it can come from inside an RPC, and leaving closes the
+	# connection that is delivering it.
+	_board.end_game.handover_finished.connect(_finish_waiting, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
+	_board.end_game.handover_progressed.connect(_note_progress)
+	_note_progress()
+
+
+func _note_progress() -> void:
+	_handover_moved_ms = Time.get_ticks_msec()
+
+
+## Save Game's state, and the leave's wait by the clock, not a Timer: a frame
+## that saves a big replay is long, and a Timer would count it after the
+## progress it made.
+func _process(_delta: float) -> void:
+	_refresh_save_button()
+	if _handover_moved_ms >= 0 and Time.get_ticks_msec() - _handover_moved_ms >= int(EndGameController.HANDOVER_STALL_S * 1000.0):
+		_finish_waiting()
+
+
+## The handover is done, or stopped moving: leave, once.
+func _finish_waiting() -> void:
+	if _handover_moved_ms < 0:
+		return
+	_handover_moved_ms = -1
+	_board.end_game.handover_progressed.disconnect(_note_progress)
+	print("[Replay] Left after waiting %d ms" % (Time.get_ticks_msec() - _leave_started_ms))
+	_leave()
+
+
+func _leave() -> void:
+	if _table.has_remote_seats():
 		GameSettings.clear_reconnect_session()
 		NetworkManager.is_in_game = false
 		NetworkManager.disconnect_game()

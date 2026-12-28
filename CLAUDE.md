@@ -20,7 +20,7 @@ scripts/                 # LOGIC LAYER (see scripts/README.md — incl. the 12-a
 ├── bot/                 #   BotPlayer + scoring/zone/invasion/selection helpers, combos
 ├── input/               #   controller support: GamepadInput autoload, GlyphDB,
 │                        #   ControllerGlyph (@tool WYSIWYG glyph) — see input/README.md
-├── session/             #   GameSession, MultiplayerSync (ALL 47 @rpc), EffectUIRouter
+├── session/             #   GameSession, MultiplayerSync (the 49 match @rpcs), EffectUIRouter
 ├── server/              #   dedicated headless server (rooms, HeadlessBoard)
 ├── net/ replay/ audio/ services/ localization/ settings/ util/ tools/
 scenes/                  # PRESENTATION LAYER (see scenes/README.md)
@@ -44,7 +44,9 @@ assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
   tests call its modules (`scripts/effects/README.md`). **GameEvents**
   carries gameplay notifications; **RulesEngine** stays pure/synchronous
   (queries injected).
-- All RPCs live in `scripts/session/multiplayer_sync.gd`, which hands what it
+- All match RPCs live in `scripts/session/multiplayer_sync.gd`; connection/lobby
+  RPCs (NetworkManager, the lobbies) follow RpcSenderGuard, enforced by
+  `check_rpc_sender_guard.py`. MultiplayerSync hands what it
   receives to typed ports — `ClientBoard` (client side) and `HostBoard`
   (host side, sender's seat) — with adapters on game_board, the harness stub
   and headless_board: **port changes must hit all three**
@@ -128,13 +130,20 @@ Working in a worktree, as a subagent or beside other agents: follow
 
 GitHub Issues in the separate repo `hunterdurbin/godzilla-sim-issue-tracker`
 (always pass `--repo`). Blockers, branch per ticket, review, the
-`DESIGN QUESTION` stop, merging into `feat/*` (`merge_ticket.sh`) and PRs to
-main: `docs/agents/issue-tracker.md` § Tracks (next ticket) and § Working a ticket.
+`DESIGN QUESTION` stop and PRs to main: `docs/agents/issue-tracker.md`
+§ Tracks (next ticket) and § Working a ticket. Where tickets land and the
+checks a PR runs first: § Landing: main by default and § Playable gate.
 
 ### Triage labels
 
 Default five-role vocabulary (needs-triage, needs-info, ready-for-agent,
 ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
+
+### Releases
+
+Every ticket is judged release-critical or not when it is opened; is `main`
+ready to ship: `scripts/tools/release_check.py`. Labels, rules and checklist:
+`docs/agents/releasing.md`.
 
 ### Domain docs
 

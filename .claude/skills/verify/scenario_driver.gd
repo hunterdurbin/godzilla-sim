@@ -9,6 +9,8 @@ extends Node
 ## the board starts: the same deals every run) [--seats=<n>] (an All Together
 ## table of n seats, all played at this screen; GameBoard.session_config_override)
 ## [--local=<seat>] (the seat drawn at the bottom; NetworkManager.local_player_id).
+## [--locale=<en|ja>] (the game's language, over the one settings.cfg holds;
+## the run fails when the game is not in it before or after the scenario).
 ## Prints "[Scenario] ..."
 ## lines; "[Scenario] DONE" is the completion marker.
 ## Settings a scenario changes stay in memory: nothing saves during the run
@@ -39,9 +41,9 @@ extends Node
 ## Every run also writes `causes.txt` into the shots dir: the card-flight
 ## causes (CardFlight.CAUSES) the engine emitted during the scenario, one per
 ## line (animation_smoke.sh checks them against the full list).
-## Answering a prompt through tm.player_input.resolve_* resolves the engine
-## but leaves its UI overlay open (close_overlays() only presses "close"
-## buttons).
+## Answering a prompt through tm.player_input.resolve_*(seat, …) resolves
+## the engine; the board closes the prompt's ask / overlay a frame later
+## (decision_settled; close_overlays() only presses "close" buttons).
 
 const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 
@@ -54,6 +56,7 @@ var shots_dir: String = ""
 var _scenario_path: String = ""
 var _causes: Dictionary[String, bool] = {}
 var _seats: int = 2
+var _locale: String = "" # the language asked for ("" for none)
 
 
 func _ready() -> void:
@@ -61,6 +64,9 @@ func _ready() -> void:
 	_scenario_path = args.get("scenario", "")
 	shots_dir = args.get("shots", "")
 	SettingsOverride.enter_memory_only()
+	_locale = args.get("locale", "")
+	if not _locale.is_empty():
+		GameSettings.set_locale(_locale) # before the board: it builds text once
 	if args.has("mobile"):
 		GameSettings.use_mobile_layout = true
 	if args.has("seed"):
@@ -97,9 +103,10 @@ static func mount_board(parent: Node, bot: bool, seats: int) -> Node:
 	return game_board
 
 
-## An All Together table of `seats` seats (hunterdurbin/godzilla-sim-issue-tracker#211
-## row 25: no menu offers it yet): the singletons' config with the table set
-## and every seat past the chosen decks on the fallback deck.
+## An All Together table of `seats` seats, every seat a scenario plays
+## (the menus' table is scenes/menus/AllTogetherSetup,
+## hunterdurbin/godzilla-sim-issue-tracker#234): the singletons' config with
+## the table set and every seat past the chosen decks on the fallback deck.
 static func all_together_config(seats: int) -> SessionConfig:
 	var cfg := SessionConfig.from_singletons()
 	cfg.table = GameState.Table.ALL_TOGETHER
@@ -121,18 +128,35 @@ func _run() -> void:
 	script.source_code = FileAccess.get_file_as_string(_scenario_path)
 	if script.source_code.is_empty() or script.reload() != OK:
 		print("[Scenario] FAIL cannot load scenario %s" % _scenario_path)
-		get_tree().quit()
+		AppQuit.quit(get_tree())
 		return
 	var scenario: Object = script.new()
 	if not scenario.has_method("run"):
 		print("[Scenario] FAIL scenario has no run(v)")
-		get_tree().quit()
+		AppQuit.quit(get_tree())
+		return
+	if not _in_asked_locale():
+		AppQuit.quit(get_tree())
 		return
 	note("turn=%d current=%d phase=%s" % [gs.turn_number, gs.current_player_id, gs.current_phase])
 	await scenario.call("run", self)
 	_write_causes()
-	note("DONE")
-	get_tree().quit()
+	if _in_asked_locale():
+		note("DONE")
+	AppQuit.quit(get_tree())
+
+
+## Whether the game is in the language asked for; prints the FAIL line when
+## it is not, or has no translation loaded for it (it would show English).
+func _in_asked_locale() -> bool:
+	if _locale.is_empty():
+		return true
+	var active := TranslationServer.get_locale()
+	if active == _locale and _locale in TranslationServer.get_loaded_locales():
+		return true
+	note("FAIL asked for locale %s, the game is in %s (loaded: %s)" % [
+		_locale, active, ", ".join(TranslationServer.get_loaded_locales())])
+	return false
 
 
 func _write_causes() -> void:

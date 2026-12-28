@@ -177,6 +177,12 @@ func test_auto_play_waits_for_the_flights_before_the_next_step() -> void:
 	_viewer._auto_playing = false
 
 
+func test_a_head_to_head_replay_plays_from_a_boundary() -> void:
+	await _open(_replay(false))
+
+	assert_bool(_viewer.play_from_here_button.disabled).is_false()
+
+
 func test_flights_of_decodes_json_and_drops_junk() -> void:
 	var snap := {"flights": [
 		{"card_ids": ["A"], "from": {"side": 0.0, "area": "deck", "index": -1.0},

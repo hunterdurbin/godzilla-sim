@@ -30,6 +30,10 @@ class RecordingSync extends MultiplayerSync:
 	func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
 		sent.append([-1, String(rpc_method.get_method())] + args)
 
+	## To the peer's seat, as the seat map has it.
+	func send_to_peer(peer_id: int, rpc_method: Callable, args: Array = []) -> void:
+		sent.append([int(net.peer_player_map[peer_id]), String(rpc_method.get_method())] + args)
+
 	func broadcast_state() -> void:
 		broadcasts += 1
 
@@ -196,6 +200,70 @@ func test_a_local_seat_is_offered_the_choice_on_the_board() -> void:
 	assert_array(_sent_to(1, remote_method)).has_size(1)
 
 
+# --- A match that ends before the first player is chosen ---
+# (hunterdurbin/godzilla-sim-issue-tracker#378)
+
+func test_a_match_that_ends_during_the_choice_closes_it() -> void:
+	var chooser := _start()
+
+	_host.concede(1)
+	assert_int(_host.chooser()).is_equal(-1)
+	_host.first_player_chosen(chooser, 0)
+
+	assert_array(_decided).is_empty()
+	assert_array(_logged("first_player_chose")).is_empty()
+	assert_int(_session.turn_manager.game_state.turn_number).is_equal(0)
+
+
+## Both stats reports ask it: they name the starting player.
+func test_a_match_has_a_first_player_once_one_is_chosen() -> void:
+	_start()
+	_host.concede(1)
+	assert_bool(_host.has_first_player()).is_false()
+
+	_host.restart(SessionConfig.new())
+	assert_bool(_host.has_first_player()).is_false()
+	_host.first_player_chosen(_host.chooser(), 1)
+	assert_bool(_host.has_first_player()).is_true()
+
+
+func test_a_claimed_win_during_the_choice_closes_it() -> void:
+	var chooser := _start()
+
+	_host.claim_win(0)
+	_host.first_player_chosen(chooser, 0)
+
+	assert_array(_decided).is_empty()
+
+
+## A rematch agreed as a player left: its concession can land between the
+## build and the start.
+func test_a_match_that_ended_before_it_began_does_not_begin() -> void:
+	_start()
+	_host.concede(0)
+	_host.prepare_restart(SessionConfig.new())
+	_host.concede(1)
+	_sync.sent.clear()
+	_logs.clear()
+
+	_host.begin()
+
+	assert_int(_host.chooser()).is_equal(-1)
+	assert_array(_logs).is_empty()
+	assert_array(_sync.sent).is_empty()
+
+
+func test_the_match_after_one_that_ended_during_the_choice_begins() -> void:
+	_start()
+	_host.concede(0)
+	_logs.clear()
+
+	_host.restart(SessionConfig.new())
+
+	assert_int(_host.chooser()).is_between(0, 1)
+	assert_array(_logged("coin_flip_won")).has_size(1)
+
+
 # --- Seat routing ---
 
 ## Seat 1 filled as `seat_kind` (seat 0 the viewer's), seat 1's turn.
@@ -215,8 +283,8 @@ func test_the_action_context_goes_to_the_turn_seat_by_kind() -> void:
 	var rows := _sent_to(1, "_rpc_receive_action_context")
 	assert_array(rows).has_size(1)
 	assert_str(rows[0][2]).is_equal(JSON.stringify(actions))
-	assert_str(_sync._pending_interaction.get("method", "")).is_equal("action_context")
-	assert_int(_sync._pending_interaction.get("player", -1)).is_equal(1)
+	assert_str(String(_sync.prompts.kind())).is_equal("action_context")
+	assert_int(_sync.prompts.seat()).is_equal(1)
 	assert_array(_seats.calls).is_empty()
 
 	_route_at(LOCAL)
@@ -233,7 +301,10 @@ func test_the_action_context_goes_to_the_turn_seat_by_kind() -> void:
 
 func test_a_resync_re_offers_the_action_context() -> void:
 	_start([LOCAL, REMOTE], 0)
+	_host.first_player_chosen(_host.chooser(), 1)
 	_route_at(REMOTE)
+	_session.turn_manager.flow_state = TurnManager.FlowState.AWAITING_ACTION
+	_sync.sent.clear()
 
 	_host.resume_action_prompt([CardEnums.ActionType.PASS])
 
@@ -245,19 +316,19 @@ func test_the_step_confirmation_goes_to_the_turn_seat_by_kind() -> void:
 	var pin: SignalPlayerInput = _session.turn_manager.player_input
 
 	_route_at(REMOTE)
-	pin.confirmation_requested.emit("STR_DRAW", "auto_draw")
+	pin.confirmation_requested.emit(_session.match.current_seat(), "STR_DRAW", "auto_draw")
 	assert_array(_sent_to(1, "_rpc_confirmation_requested")).is_equal([[1, "_rpc_confirmation_requested", "STR_DRAW", "auto_draw"]])
-	assert_str(_sync._pending_interaction.get("method", "")).is_equal("confirmation")
+	assert_str(String(_sync.prompts.kind())).is_equal("confirmation")
 	assert_array(_seats.calls).is_empty()
 
 	_route_at(LOCAL)
-	pin.confirmation_requested.emit("STR_DRAW", "auto_draw")
+	pin.confirmation_requested.emit(_session.match.current_seat(), "STR_DRAW", "auto_draw")
 	assert_array(_seats.calls).is_equal([["confirmation", 1, "STR_DRAW", "auto_draw"]])
 	assert_array(_sync.sent).is_empty()
 
 	for automated: TableView.SeatKind in [BOT, SCRIPTED]:
 		_route_at(automated)
-		pin.confirmation_requested.emit("STR_DRAW", "auto_draw")
+		pin.confirmation_requested.emit(_session.match.current_seat(), "STR_DRAW", "auto_draw")
 		assert_array(_seats.calls).is_empty()
 		assert_array(_sync.sent).is_empty()
 
@@ -516,7 +587,7 @@ func test_restart_tells_the_clients_and_flips_again_on_a_fresh_match() -> void:
 	_host.first_player_chosen(chooser, 0)
 	var old_tm := _session.turn_manager
 	_session.match_clock.turn_started(0, 1000)
-	_sync._pending_interaction = {"method": "confirmation", "args": [], "player": 0}
+	_sync.prompts.open(&"confirmation", 0, {&"prompt": "STR_DRAW", &"setting": "auto_draw"})
 	_sync.sent.clear()
 	_logs.clear()
 
@@ -525,7 +596,7 @@ func test_restart_tells_the_clients_and_flips_again_on_a_fresh_match() -> void:
 	assert_object(old_tm.action_handler).is_null() # torn down (#281)
 	assert_object(_session.turn_manager).is_not_same(old_tm)
 	assert_int(_session.first_player_id).is_equal(0)
-	assert_dict(_sync._pending_interaction).is_empty()
+	assert_bool(_sync.prompts.is_open()).is_false()
 	assert_str(_sync.methods()[0]).is_equal("_rpc_execute_rematch")
 	assert_bool(_logs.any(func(t: Dictionary) -> bool: return t.get("type") == "coin_flip_won")).is_true()
 	assert_array(_decided).is_equal([0])
@@ -645,6 +716,62 @@ func test_all_together_starts_with_the_drawn_first_player() -> void:
 	assert_array(_logged("coin_flip_won")).is_empty()
 
 
+## The draw is logged once at match start, naming the drawn seat
+## (hunterdurbin/godzilla-sim-issue-tracker#330); no chooser lines.
+func test_all_together_logs_who_was_drawn_to_go_first() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	_bind([LOCAL, LOCAL, LOCAL], 0)
+
+	_host.start(cfg)
+
+	var logged := _logged("first_player_drawn")
+	assert_array(logged).has_size(1)
+	assert_int(int(logged[0].get("player_id"))).is_equal(_session.turn_manager.first_player_id)
+	assert_array(_logged("first_player_chose")).is_empty()
+
+
+## Head-to-head never logs the draw.
+func test_head_to_head_does_not_log_a_drawn_first_player() -> void:
+	_start([LOCAL, LOCAL], 0)
+
+	assert_array(_logged("first_player_drawn")).is_empty()
+
+
+## A saved All Together match resumes at its saved boundary: the draw was
+## logged when it first started, so nothing is logged again.
+func test_a_resumed_all_together_save_does_not_log_the_draw_again() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	_bind([LOCAL, LOCAL, LOCAL], 0)
+	_host.start(cfg)
+	var save := GameSerializer.serialize_game_state(_session.turn_manager.game_state, 1, "solo", "", ["", "", ""] as Array[String])
+	_session.discard_match()
+	_session.reset_match_facts()
+	_logs.clear()
+
+	_host.start(cfg, save)
+
+	assert_int(_resumed).is_equal(1)
+	assert_array(_logged("first_player_drawn")).is_empty()
+
+
+## A rematch draws again and logs the new draw once more.
+func test_an_all_together_rematch_logs_the_new_draw() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	_bind([LOCAL, LOCAL, LOCAL], 0)
+	_host.start(cfg)
+	_session.turn_manager.concede(0)
+
+	_host.restart(cfg)
+
+	assert_array(_logged("first_player_drawn")).has_size(2)
+
+
 ## An All Together rematch seats the same table again and starts its newly
 ## drawn first player; the screen's table view is refreshed for it.
 func test_an_all_together_restart_seats_the_table_again() -> void:
@@ -662,6 +789,36 @@ func test_an_all_together_restart_seats_the_table_again() -> void:
 	assert_int(_session.table.seat_count()).is_equal(3)
 	assert_array(_decided).is_equal([_session.turn_manager.first_player_id])
 	assert_array(_offers()).is_empty()
+
+
+## A local All Together table (hunterdurbin/godzilla-sim-issue-tracker#234):
+## every BOT seat gets its own bot, at its seat's difficulty, named in seat
+## order; the human's seat is not automated.
+func test_each_all_together_bot_seat_gets_its_own_bot() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 4
+	cfg.bot_difficulties = [LocalTableSetup.NO_BOT, BotConfig.Difficulty.EASY,
+			BotConfig.Difficulty.HARD, BotConfig.Difficulty.NORMAL] as Array[int]
+	_bind([LOCAL, BOT, BOT, BOT], 0)
+
+	_host.start(cfg)
+
+	var seats: Array[int] = []
+	var tunings: Array = []
+	for bot in _session.bots:
+		seats.append(bot.bot_player_id)
+		tunings.append([bot.config.tag_scores, bot.config.enable_synergies])
+	assert_array(seats).is_equal([1, 2, 3])
+	var expected: Array = []
+	for preset: BotConfig in [BotConfig.easy(), BotConfig.hard(), BotConfig.normal()]:
+		expected.append([preset.tag_scores, preset.enable_synergies])
+	assert_array(tunings).is_equal(expected)
+	var names := _session.turn_manager.game_state.player_names
+	assert_array(names.slice(1)).is_equal(["Bot 1", "Bot 2", "Bot 3"])
+	assert_bool(_session.is_automated_seat(0)).is_false()
+	for seat in [1, 2, 3]:
+		assert_bool(_session.is_automated_seat(seat)).is_true()
 
 
 ## A restart with no remote seat (solo, hotseat) has no client to tell.
@@ -737,15 +894,72 @@ func test_the_dedicated_server_records_no_replay() -> void:
 func test_a_bot_seat_gets_its_bot_and_an_announced_seed() -> void:
 	_start([LOCAL, BOT], 0)
 
-	assert_object(_session.bot_player).is_not_null()
+	assert_int(_session.bots.size()).is_equal(1)
+	if _session.bots.size() == 1:
+		assert_int(_session.bots[0].bot_player_id).is_equal(1)
+	assert_str(_session.turn_manager.game_state.player_names[1]).is_equal("Bot")
 	assert_int(NetworkManager.bot_seed).is_greater_equal(0)
 	assert_array(_logged("seed")).is_equal([GameLog.seed_announce(NetworkManager.bot_seed)])
+
+
+## The replay records the flow's lines too, the seed first: the recorder is
+## opened before MatchHost announces it
+## (hunterdurbin/godzilla-sim-issue-tracker#344). At Head-to-head these lines
+## are the only new content of a replay file.
+func test_the_replay_records_the_announced_seed() -> void:
+	_start([LOCAL, BOT], 0)
+
+	var replay := _session.replay_recorder.finish(-1, "", 0)
+	assert_dict(replay.snapshots[0]["log_lines"][0]).is_equal(GameLog.seed_announce(NetworkManager.bot_seed))
+
+
+## A rematch records its own seed line in its own replay, not the last one's.
+func test_a_rematchs_replay_records_its_own_seed() -> void:
+	_start([LOCAL, BOT], 0)
+	var first := _session.replay_recorder
+
+	_host.restart(SessionConfig.new())
+
+	assert_object(_session.replay_recorder).is_not_same(first)
+	var lines: Array = []
+	for snap: Dictionary in _session.replay_recorder.finish(-1, "", 0).snapshots:
+		lines.append_array(snap["log_lines"])
+	var seeds := lines.filter(func(t: Variant) -> bool: return t is Dictionary and t.get("type") == "seed")
+	assert_array(seeds).is_equal([GameLog.seed_announce(NetworkManager.bot_seed)])
+
+
+## An All Together replay records the drawn first player's line, every
+## seat's deck and the table's per-seat bot difficulties and format.
+func test_an_all_together_replay_records_the_draw_and_every_seat() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	cfg.format = "unrestricted"
+	cfg.bot_difficulties = [LocalTableSetup.NO_BOT, BotConfig.Difficulty.EASY,
+			BotConfig.Difficulty.HARD] as Array[int]
+	_bind([LOCAL, BOT, BOT], 0)
+
+	_host.start(cfg)
+
+	var replay := _session.replay_recorder.finish(-1, "", _session.first_player_id)
+	var lines: Array = []
+	for snap: Dictionary in replay.snapshots:
+		lines.append_array(snap["log_lines"])
+		assert_array(snap["players"]).has_size(3)
+		assert_bool(snap.has("counter_opponent_id")).is_true()
+	assert_array(lines).contains([GameLog.first_player_drawn(_session.turn_manager.first_player_id)])
+	assert_bool(replay.is_all_together()).is_true()
+	assert_int(replay.seat_count).is_equal(3)
+	assert_str(replay.format).is_equal("unrestricted")
+	assert_array(Array(replay.bot_difficulties)).is_equal(Array(cfg.bot_difficulties))
+	assert_array(Array(replay.deck_names)).has_size(3)
+	assert_array(Array(replay.player_names)).is_equal(Array(_session.turn_manager.game_state.player_names))
 
 
 func test_no_bot_seat_no_bot() -> void:
 	_start([LOCAL, LOCAL], 0)
 
-	assert_object(_session.bot_player).is_null()
+	assert_array(_session.bots).is_empty()
 	assert_array(_logged("seed")).is_empty()
 
 
@@ -781,3 +995,203 @@ func test_the_boards_per_match_wiring_runs_before_match_host_binds() -> void:
 
 	assert_array(bound_at_start).is_equal([0])
 	assert_array(order).is_equal(["board", "match_host"])
+
+
+# --- Waiting for the client's board ---
+# (hunterdurbin/godzilla-sim-issue-tracker#397)
+
+## A context whose client's board loads until `loading` is false.
+class LoadingClient extends NetContext:
+	var loading: bool = true
+
+	func awaits_client_board() -> bool:
+		return loading
+
+
+## A LAN host's table whose client's board is still loading.
+func _start_with_a_loading_client(loaded_save: Dictionary = {}) -> LoadingClient:
+	var net := LoadingClient.new()
+	_sync.net = net
+	_bind([LOCAL, REMOTE], 0)
+	_host.start(SessionConfig.new(), loaded_save)
+	return net
+
+
+func test_the_match_begins_once_the_clients_board_is_ready() -> void:
+	_start_with_a_loading_client()
+	assert_int(_host.chooser()).is_equal(-1)
+	assert_array(_logged("coin_flip_won")).is_empty()
+	assert_array(_sync.sent).is_empty()
+	assert_array(_seats.calls).is_empty()
+
+	_host.client_ready()
+	assert_array(_logged("coin_flip_won")).has_size(1)
+	assert_int(_host.chooser()).is_between(0, 1)
+	assert_array(_seats.calls).has_size(1)
+
+
+func test_a_client_that_is_ready_again_does_not_begin_the_match_twice() -> void:
+	_start_with_a_loading_client()
+	_host.client_ready()
+	_host.client_ready()
+
+	assert_array(_logged("coin_flip_won")).has_size(1)
+
+
+## Ready between the build and the start (GameBoard begins a frame later).
+func test_a_client_ready_before_the_begin_does_not_begin_it() -> void:
+	_sync.net = LoadingClient.new()
+	_bind([LOCAL, REMOTE], 0)
+	_host.prepare(SessionConfig.new())
+	_host.client_ready()
+	assert_array(_logged("coin_flip_won")).is_empty()
+
+	_host.begin()
+	assert_array(_logged("coin_flip_won")).has_size(1)
+
+
+func test_a_match_that_ended_while_the_client_loaded_does_not_begin() -> void:
+	_start_with_a_loading_client()
+	_host.concede(0)
+	_host.client_ready()
+
+	assert_array(_logged("coin_flip_won")).is_empty()
+	assert_bool(_sync.is_holding_sends()).is_false()
+
+
+func test_a_loaded_save_resumes_once_the_clients_board_is_ready() -> void:
+	var save := _hotseat_save()
+	_start_with_a_loading_client(save)
+	assert_int(_resumed).is_equal(0)
+
+	_host.client_ready()
+	assert_int(_resumed).is_equal(1)
+
+
+## Saved at the pause after the client seat's counter phase
+## (hunterdurbin/godzilla-sim-issue-tracker#417): the client is asked at it,
+## as at every other step.
+func test_a_hosted_save_at_a_phases_last_pause_asks_the_clients_seat_there() -> void:
+	var save := _hotseat_save()
+	save.merge({"current_player_id": 1, "current_phase": CardEnums.GamePhase.COUNTER, "current_sub_phase": 1,
+			"sub_phase_done": true}, true)
+	_start_with_a_loading_client(save)
+	_host.client_ready()
+
+	assert_array(_sent_to(1, "_rpc_confirmation_requested")).is_equal(
+			[[1, "_rpc_confirmation_requested", "STR_PHASE_END", "auto_phase_advance"]])
+	assert_str(String(_sync.prompts.kind())).is_equal("confirmation")
+
+
+func test_a_rematch_does_not_wait() -> void:
+	var net := _start_with_a_loading_client()
+	net.loading = false
+	_host.client_ready()
+	_host.concede(0)
+	_logs.clear()
+	_host.restart(SessionConfig.new())
+
+	assert_array(_logged("coin_flip_won")).has_size(1)
+
+
+## A client can resync while the engine waits for something else: the
+## first-player choice, or this screen's own draw step.
+@warning_ignore("unused_parameter")
+func test_a_resync_offers_no_actions_the_engine_does_not_await(first_player_chosen: bool,
+		test_parameters := [[false], [true]]) -> void:
+	_start([LOCAL, REMOTE], 0)
+	if first_player_chosen:
+		_host.first_player_chosen(_host.chooser(), 0)
+	assert_int(_session.turn_manager.flow_state).is_not_equal(TurnManager.FlowState.AWAITING_ACTION)
+	_seats.calls.clear()
+	_host.resume_action_prompt([CardEnums.ActionType.PASS])
+
+	assert_array(_seats.calls).is_empty()
+	assert_array(_sent_to(1, "_rpc_receive_action_context")).is_empty()
+
+
+# --- A client that comes back around the first-player choice ---
+# (hunterdurbin/godzilla-sim-issue-tracker#420)
+
+const PEER_OF_SEAT := {0: 20, 1: 21}
+
+
+## A started match whose remote seats have a peer each; returns the chooser.
+func _start_with_peers(kinds: Array, viewer: int) -> int:
+	var peers := {}
+	for seat in kinds.size():
+		if kinds[seat] == REMOTE:
+			peers[PEER_OF_SEAT[seat]] = seat
+	_sync.net = NetContext.for_room(peers)
+	var chooser := _start(kinds, viewer)
+	_sync.sent.clear()
+	_seats.calls.clear()
+	return chooser
+
+
+## On a player's host (seat 1 returns) and on the dedicated server (either).
+@warning_ignore("unused_parameter")
+func test_a_resync_during_the_choice_sends_the_seat_its_choice_or_its_wait(kinds: Array, viewer: int, chooser: int,
+		seat: int, test_parameters := [
+			[[LOCAL, REMOTE], 0, 1, 1],
+			[[LOCAL, REMOTE], 0, 0, 1],
+			[[REMOTE, REMOTE], -1, 0, 0],
+			[[REMOTE, REMOTE], -1, 0, 1],
+			[[REMOTE, REMOTE], -1, 1, 0],
+		]) -> void:
+	_start_with_peers(kinds, viewer)
+	_host._chooser = chooser
+
+	_sync.resync_client(PEER_OF_SEAT[seat])
+
+	var method := "_rpc_first_player_choice_requested" if seat == chooser else "_rpc_first_player_waiting"
+	assert_array(_sync.sent).is_equal([[seat, method]])
+	assert_array(_seats.calls).is_empty()
+	assert_int(_host.chooser()).is_equal(chooser)
+
+
+func test_a_choice_asked_again_is_answered_once() -> void:
+	var chooser := _start_with_peers([REMOTE, REMOTE], -1)
+	_sync.resync_client(PEER_OF_SEAT[chooser])
+
+	_host.first_player_chosen(chooser, 1)
+	_host.first_player_chosen(chooser, 0)
+
+	assert_array(_decided).is_equal([1])
+	assert_array(_logged("coin_flip_won")).has_size(1)
+
+
+func test_a_resync_during_a_rematchs_choice_asks_again() -> void:
+	_start_with_peers([REMOTE, REMOTE], -1)
+	_host.concede(1)
+	_host.restart(SessionConfig.new())
+	var chooser := _host.chooser()
+	_sync.sent.clear()
+
+	_sync.resync_client(PEER_OF_SEAT[chooser])
+
+	assert_array(_sync.sent).is_equal([[chooser, "_rpc_first_player_choice_requested"]])
+
+
+## The end of the choice can be lost with the link: a resync says it again,
+## ahead of any prompt.
+func test_a_resync_after_the_choice_closes_it_on_the_client() -> void:
+	var chooser := _start_with_peers([REMOTE, REMOTE], -1)
+	_host.first_player_chosen(chooser, 1)
+	_sync.sent.clear()
+
+	_sync.resync_client(PEER_OF_SEAT[1])
+
+	assert_str(_sync.sent[0][1]).is_equal("_rpc_cleanup_first_player")
+	assert_array(_sync.methods()).not_contains(["_rpc_first_player_choice_requested", "_rpc_first_player_waiting"])
+	assert_int(_sync.sent.size()).is_greater(1) # and seat 1's open prompt
+
+
+func test_a_resync_after_an_end_during_the_choice_asks_nobody() -> void:
+	_start_with_peers([REMOTE, REMOTE], -1)
+	_host.concede(0)
+	_sync.sent.clear()
+
+	_sync.resync_client(PEER_OF_SEAT[1])
+
+	assert_array(_sync.methods()).is_equal(["_rpc_receive_game_ended"])

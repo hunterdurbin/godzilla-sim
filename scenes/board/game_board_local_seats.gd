@@ -22,17 +22,17 @@ func _init(board: GameBoard) -> void:
 func offer_first_player_choice(seat: int, chooser: int) -> void:
 	var table := _board.session.table
 	if seat == chooser:
-		_board.play_start_sounds(GameBoard.StartMoment.CHOICE_OFFERED)
-		_board._first_player.start_choice(chooser)
+		_board.board_sfx.play_start_sounds(BoardSfx.StartMoment.CHOICE_OFFERED)
+		_board.first_player.start_choice(chooser)
 	elif table.kind(chooser) != TableView.SeatKind.LOCAL:
-		_board._first_player.start_waiting()
-		_board._first_player.chooser_id = chooser
+		_board.first_player.start_waiting()
+		_board.first_player.chooser_id = chooser
 
 
 ## `seat`'s game actions: the action buttons for `valid_actions` (the
 ## playable cards and zones are the session's MatchView's).
 func prompt_action(_seat: int, valid_actions: Array) -> void:
-	_board.selection.update_action_buttons(valid_actions)
+	_board.action_offers.update_action_buttons(valid_actions)
 
 
 ## `seat`'s advance confirmation: auto-skipped when the seat's setting says so
@@ -43,11 +43,11 @@ func request_confirmation(seat: int, prompt: String, setting: String) -> void:
 			and _board.input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
 		_board.input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
 		return
-	_board._show_confirmation(prompt, seat)
+	_board.show_advance_confirmation(prompt, seat)
 
 
 ## `seat`'s dragged card goes back to its hand, then the boards redraw in
 ## case the cost prompt changed hand or discard state.
 func restore_cancelled_play(seat: int) -> void:
-	_board._restore_cancelled_play(seat)
-	_board._sync_boards()
+	_board.return_cancelled_play_to_hand(seat)
+	_board.sync_seat_boards()

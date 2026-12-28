@@ -50,6 +50,8 @@ var rage_mover: RageMover
 var value_change: ValueChange
 var lasting_modifier: LastingModifier
 var queries: EffectQueries
+## The Total breakdown (Shares of each seat's CP / threat total).
+var totals: TotalBreakdown
 ## The one finish of every zone-changing operation (ADR 0013).
 var change_finish: ChangeFinish
 ## The game log's cause scope (ADR 0007): stamps every log_message token
@@ -59,8 +61,6 @@ var log_scope := CauseScope.new()
 ## The game log's card places (LogPlaces, hunterdurbin/godzilla-sim-issue-tracker#131): the cause
 ## scope has it stamp each new token.
 var log_places := LogPlaces.new()
-@warning_ignore("unused_private_class_variable") # written by effects, read by the card-select UI
-var _card_select_pool_filter: Callable = Callable()  # Optional: func(card, selection) -> bool
 
 ## Base card ids parallel to the most recent select_choice options ("" for
 ## options without a card). The choice UI reads this to show an artwork
@@ -72,6 +72,35 @@ var choice_card_ids: Array[String] = []
 ## to highlight the source card on the board while an option is hovered.
 ## Empty for generic effect choices; cleared when the choice resolves.
 var choice_source_refs: Array[Dictionary] = []
+
+## Base ids of the cards the most recent select_choice prompt names, for the
+## UI to show their names in its language (CardNames); cleared when the
+## choice resolves.
+var choice_named_ids: Array[String] = []
+
+## What each of the most recent select_choice options does, parallel to
+## them, for the bot (BotScoring reads this, never the option texts). Empty when the caller declares nothing; cleared when the
+## choice resolves. Keys: CHOICE_FACT_KEYS.
+var choice_option_facts: Array[Dictionary] = []
+
+## The keys an option's facts may hold. Each is something the bot values; an
+## option with none of them is {}.
+const CHOICE_FACT_KEYS: Array[StringName] = [
+	&"destroys", # int: how many of the opponent's battle cards
+	&"destroys_all", # true: every battle card in reach
+	&"max_rank", # int: only battle cards of this rank or lower
+	&"in_zone", # int: the battle card in this zone (0-based)
+	&"destroys_strategies", # int: how many of the opponent's strategy cards
+	&"destroys_self", # true: this card
+	&"opponent_discards_to", # int: the hand size the opponent is left with
+	&"mills_own_deck", # int: how many cards
+	&"gains_rage", # int
+	&"reduces_opponent_rage", # int
+	&"returns_monster", # true: a monster card from the discard pile
+	&"any_rank", # true: that monster card may have any rank
+	&"evolves_zone", # int: the own zone (0-based) that evolves next
+	&"count", # int: "up to X", how many
+]
 
 ## The PICK_ANY target pick asking for its board now (TargetBoardPick;
 ## DestructionEngine._pick_zone_refs), null otherwise. Presentation only: the
@@ -104,6 +133,7 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	value_change = ValueChange.new()
 	lasting_modifier = LastingModifier.new()
 	queries = EffectQueries.new()
+	totals = TotalBreakdown.new()
 	change_finish = ChangeFinish.new()
 	log_places.setup(game_state)
 	log_scope.stamp_places = log_places.stamp
@@ -111,7 +141,7 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	check_timing.destruction = destruction
 	check_timing.leave_zone = leave_zone
 	check_timing.h = self
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, change_finish]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, totals, change_finish]:
 		m.wire(self)
 	mover.watch_players()
 
@@ -120,7 +150,7 @@ func teardown() -> void:
 	## Break the internal RefCounted reference cycles (module <-> module,
 	## module.h -> self, action_handler <-> self) so the match component graph
 	## can be freed once the owner drops its reference. Idempotent.
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, change_finish]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, totals, change_finish]:
 		if m:
 			m.unwire()
 	if check_timing:
@@ -138,6 +168,7 @@ func teardown() -> void:
 	value_change = null
 	lasting_modifier = null
 	queries = null
+	totals = null
 	change_finish = null
 	action_handler = null
 	events = null
@@ -280,8 +311,10 @@ func select_strategy_target(player_id: int, target_player_id: int, valid_indices
 
 
 func select_choice(player_id: int, options: Array[String], prompt: String, card_ids: Array[String] = [],
-		decline_index: int = -1) -> int:
+		decline_index: int = -1, facts: Array[Dictionary] = [], named_ids: Array[String] = []) -> int:
 	## Present multiple text options to the player and let them choose one.
+	## `options` and `prompt` are prompt texts (PromptText), as in every prompt
+	## the engine opens.
 	## Returns the chosen index (0-based), or 0 as fallback if no UI connected.
 	## `card_ids` (optional) gives the base card id behind each option so the
 	## UI can show the card's art next to the text.
@@ -289,10 +322,19 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 	## entry reads "declined") when the player picks the No / Skip button, or
 	## `decline_index` — the option a caller with its own labels marks as the
 	## refusal ("Skip (this card will be Destroyed)", EBP04-055).
+	## `facts` (optional) says what each option does (CHOICE_FACT_KEYS,
+	## choice_option_facts): the bot chooses by it, and values an option
+	## without facts at 0. Pass one entry per option, {} for one that does
+	## nothing the keys name.
+	## `named_ids` (optional) gives the base id of each card `prompt` names
+	## by its raw `name` (choice_named_ids).
 	if options.is_empty():
 		return -1
 
+	_check_choice_facts(options, facts)
 	choice_card_ids = card_ids
+	choice_option_facts = facts
+	choice_named_ids = named_ids
 	_highlight_active_effect()
 	# Not redundant: SignalPlayerInput's override is a coroutine.
 	@warning_ignore("redundant_await")
@@ -300,21 +342,37 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 	_unhighlight_active_effect()
 	choice_card_ids = []
 	choice_source_refs = []
+	choice_option_facts = []
+	choice_named_ids = []
 	# A "may" asked as Yes / No (or Skip) and refused.
 	if index >= 0 and index < options.size() and (index == decline_index
-			or options[index] in [tr("STR_EFF_BTN_NO"), tr("STR_EFF_BTN_SKIP")]):
+			or options[index] in ["STR_EFF_BTN_NO", "STR_EFF_BTN_SKIP"]):
 		log_scope.note_declined()
 	return index
 
 
 
-func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prompt: String) -> int:
+func _check_choice_facts(options: Array[String], facts: Array[Dictionary]) -> void:
+	if facts.is_empty():
+		return
+	if facts.size() != options.size():
+		push_error("select_choice: %d facts for %d options" % [facts.size(), options.size()])
+	for option_facts in facts:
+		for key: Variant in option_facts:
+			if StringName(str(key)) not in CHOICE_FACT_KEYS:
+				push_error("select_choice: unknown fact '%s'" % key)
+
+
+
+func choose_up_to_count(player_id: int, max_count: int, option_key: String, prompt: String) -> int:
 	## "Up to X": ask the player how many, 0..max_count. Rule 1.3.6: "If a
 	## number is specified for the upper limit in a form such as 'up to X',
 	## unless a number is specified for the lower limit, you can choose 0."
 	## One select_choice prompt (UI / RPC / bot / scripted alike); its options
-	## are `option_fmt % n`, listed highest first ("N" … "0") so a first-pick
-	## answer (the PlayerInput default) takes the maximum. Prompts only when
+	## are the `STR_` key `option_key` with its %d = n,
+	## listed highest first ("N" … "0") so a first-pick
+	## answer (the PlayerInput default) takes the maximum, as the bot does
+	## (each option's fact is its count). Prompts only when
 	## max_count >= 1; like select_choice it emits effect_card_highlighted /
 	## effect_card_unhighlighted around the prompt. Mutates nothing, fires no
 	## trigger. Returns the chosen count: 0 when max_count <= 0, max_count
@@ -322,9 +380,11 @@ func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prom
 	if max_count <= 0:
 		return 0
 	var options: Array[String] = []
+	var facts: Array[Dictionary] = []
 	for n in range(max_count, -1, -1):
-		options.append(option_fmt % n)
-	var index: int = await select_choice(player_id, options, prompt)
+		options.append(PromptText.of(option_key, [n]))
+		facts.append({"count": n})
+	var index: int = await select_choice(player_id, options, prompt, [], -1, facts)
 	if index < 0 or index >= options.size():
 		return max_count
 	if index == max_count:
@@ -420,8 +480,8 @@ func destroy_zone_targets_among(player_id: int, targets: Array[PlayerState], fil
 	return await destruction.destroy_zone_targets_among(player_id, targets, filter, count, prompt, up_to)
 
 
-func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budget: int, prompt_fmt: String = "", filter: Callable = Callable()) -> Array[Dictionary]:
-	return await destruction.destroy_zones_within_rank_budget(player_id, target, budget, prompt_fmt, filter)
+func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budget: int, prompt_key: String = "STR_EFF_DESTROY_RANK_BUDGET_FMT", filter: Callable = Callable()) -> Array[Dictionary]:
+	return await destruction.destroy_zones_within_rank_budget(player_id, target, budget, prompt_key, filter)
 
 
 func destroy_chosen_zone(player_id: int, target: PlayerState, valid_zones: Array[int], prompt: String) -> Dictionary:
@@ -498,8 +558,8 @@ func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 	mover.shuffle_cards_into_deck(player_id, cards)
 
 
-func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1, pool_filter: Callable = Callable()) -> Array[Dictionary]:
-	return await mover.select_cards_from_pool(player_id, matching, all_cards, prompt, min_count, max_count, pool_filter)
+func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1) -> Array[Dictionary]:
+	return await mover.select_cards_from_pool(player_id, matching, all_cards, prompt, min_count, max_count)
 
 
 func search_discard(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
@@ -742,15 +802,12 @@ func get_threat_level_modifier(player_id: int) -> int:
 
 
 func get_effective_threat_level(player_id: int) -> int:
-	return queries.get_effective_threat_level(player_id)
+	return TotalBreakdown.sum(totals.threat(player_id))
 
 
 func can_card_be_played(player_id: int, card_data: Dictionary) -> bool:
-	return queries.can_card_be_played(player_id, card_data)
-
-
-func get_card_required_play_zones(player_id: int, card_data: Dictionary) -> Array[int]:
-	return queries.get_card_required_play_zones(player_id, card_data)
+	## Its own play condition holds and some zone is legal for it.
+	return enter_zone.can_be_played(player_id, card_data)
 
 
 func get_effective_field_rank(card_data: Dictionary, owner_player_id: int) -> int:

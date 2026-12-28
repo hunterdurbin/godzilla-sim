@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Base for the engine modules behind the EffectHandler facade
 ## (TriggerDispatcher, DestructionEngine, CardMover, MonsterMover, EnterZone,
-## LeaveZone, RageMover, ValueChange, LastingModifier, EffectQueries, ChangeFinish). EffectHandler.setup wires each module once with direct
+## LeaveZone, RageMover, ValueChange, LastingModifier, EffectQueries, TotalBreakdown, ChangeFinish). EffectHandler.setup wires each module once with direct
 ## references to the others (`wire`), so cross-module calls go straight to
 ## the owning module (`dispatcher.trigger_enter`, `queries.…`) —
 ## never through a facade delegate. The facade `h` is used only for what the
@@ -29,6 +29,7 @@ var rage_mover: RageMover
 var value_change: ValueChange
 var lasting_modifier: LastingModifier
 var queries: EffectQueries
+var totals: TotalBreakdown
 var change_finish: ChangeFinish
 ## Answers whether a filtered method's ability triggers / a filtered query
 ## virtual is consulted (ADR 0006). Built by `wire` with this module's
@@ -59,6 +60,7 @@ func wire(hub: EffectHandler) -> void:
 	value_change = hub.value_change
 	lasting_modifier = hub.lasting_modifier
 	queries = hub.queries
+	totals = hub.totals
 	change_finish = hub.change_finish
 	gate = TriggerGate.new(game_state, registry, queries, _loss_note(), _build_context)
 
@@ -80,6 +82,7 @@ func unwire() -> void:
 	value_change = null
 	lasting_modifier = null
 	queries = null
+	totals = null
 	change_finish = null
 	gate = null
 
@@ -92,24 +95,25 @@ static var _unscoped_reported: Dictionary = {}
 func resolve_opponent(ctx: EffectContext) -> void:
 	## Resolve `ctx.opponent` before a SINGLE-scope ability resolves
 	## (docs/adr/0011; hunterdurbin/godzilla-sim-issue-tracker#211 rows 6, 7,
-	## 12): to the one player of the opponent pool, or the one the effect
-	## controller chooses (choose_opponent) when the pool holds more — at
-	## resolution, so before any target is chosen. Head-to-head, every other
-	## scope and an opponent the triggering event already named
+	## 12) whose opponent pool holds more than one player: to the one the
+	## effect controller chooses (choose_opponent) — at resolution, so before
+	## any target is chosen. A pool of one needs no choice, whatever the scope
+	## (EffectContext.opponent reads it). Head-to-head, every other scope and
+	## an opponent the triggering event already named
 	## (EffectContext.opponent_named: a watcher of that opponent's Rage, draw,
-	## play or destroyed card; row 7 asks the controller only when one
-	## opponent is needed) keep ctx.opponent as built.
+	## play or destroyed card, the opponent whose effect discarded the card;
+	## row 7 asks the controller only when one opponent is needed) keep
+	## ctx.opponent as built.
 	if ctx == null or ctx.opponent_named or not game_state.is_all_together() \
 			or not _resolves_single(ctx.card_data):
 		return
 	var pool := ctx.opponents
 	if pool.size() == 1:
-		ctx.opponent = pool[0]
 		return
 	var candidates: Array[int] = []
 	for player in pool:
 		candidates.append(player.player_id)
-	var chosen := await choose_opponent(ctx.owner.player_id, candidates, tr("STR_EFF_CHOOSE_OPPONENT"),
+	var chosen := await choose_opponent(ctx.owner.player_id, candidates, "STR_EFF_CHOOSE_OPPONENT",
 			PlayerInput.OpponentChoice.PLAYER)
 	if chosen >= 0:
 		ctx.opponent = game_state.players[chosen]

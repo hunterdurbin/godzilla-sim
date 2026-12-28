@@ -11,7 +11,9 @@ extends RefCounted
 ##      the battle-card stack placed under it;
 ##   F  a right-click on a zone zooms its top card;
 ##   G  a deck search minimized by its View Board waits on the minimize chip
-##      while a viewer opens on the board; the chip brings it back.
+##      while a viewer opens on the board; the chip brings it back;
+##   H  hovering a battle card, then a strategy card, shows it in the preview
+##      on the right (desktop only: mobile shows none).
 ## Run: .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/viewers.gd <shots>
 ## (SCENARIO_MOBILE=1 for the mobile layout).
 
@@ -148,6 +150,21 @@ func run(v: Node) -> void:
 		ok = false
 	v.board.deck_search_skip.pressed.emit()
 	await v.wait(0.4)
+
+	# --- H: hover preview ---
+	var hovered: Array[Control] = [board.zone_slots[zone], board.strategy_slots[0]]
+	var expected: Array[Dictionary] = [top, strategy]
+	for i in range(hovered.size()):
+		_hover(v, _center(hovered[i]))
+		await v.wait(0.4)
+		var preview: Control = v.board.look.preview_card
+		var shown: bool = preview.is_visible_in_tree()
+		v.note("H preview visible=%s card=%s" % [shown, preview.card_data.get("id", "")])
+		v.shot("h%d_preview" % (i + 1))
+		if shown == v.board.mobile.is_mobile_layout \
+				or (shown and str(preview.card_data.get("id", "")) != str(expected[i]["id"])):
+			v.note("FAIL H the hover preview is wrong")
+			ok = false
 	v.note("RESULT %s" % ("ok" if ok else "FAIL"))
 
 
@@ -177,6 +194,13 @@ func _until_main(v: Node, seat: int) -> void:
 ## A board control's drawn center (strategy slots are drawn rotated).
 func _center(control: Control) -> Vector2:
 	return (control.get_global_transform() * Rect2(Vector2.ZERO, control.size)).abs().get_center()
+
+
+func _hover(v: Node, point: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = point
+	ev.global_position = point
+	v.get_viewport().push_input(ev, true)
 
 
 func _click(v: Node, point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:

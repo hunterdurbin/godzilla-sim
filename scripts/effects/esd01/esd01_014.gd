@@ -31,14 +31,14 @@ func on_enter(ctx: EffectContext) -> void:
 		func(card: Dictionary) -> bool:
 			return card.get("name", "") == "Godzilla(2023)" \
 				and CardUtils.is_battle(card),
-		tr("STR_EFF_ESD01_014_SEARCH")
+		"STR_EFF_ESD01_014_SEARCH"
 	)
 	if not selected.is_empty():
 		var valid_zones: Array[int] = ctx.effect_handler.legal_play_zones(player.player_id, selected)
 
 		var target_zone: int = await ctx.effect_handler.select_zone_target(
 			player.player_id, player.player_id, valid_zones,
-			tr("STR_EFF_PLAY_SEARCHED_ZONE"), false, CardUtils.base_id(selected))
+			"STR_EFF_PLAY_SEARCHED_ZONE", false, CardUtils.base_id(selected))
 		if target_zone < 0:
 			return
 

@@ -69,16 +69,19 @@ func choose_option(player_id: int, options: Array[String], prompt: String) -> in
 	return pick
 
 
-func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> Dictionary:
+func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: SearchDecline = SearchDecline.NONE) -> Dictionary:
 	var bot := _bot_for(player_id)
 	if bot == null:
-		return super(player_id, matching, all_cards, prompt, allow_skip)
+		return super(player_id, matching, all_cards, prompt, allow_skip, decline)
 	var selected: Dictionary
-	if "evolve" in prompt.to_lower():
+	if decline == PlayerInput.SearchDecline.EVOLVE_BLOCKED:
+		selected = PlayerInput.DECLINED_SEARCH
+	elif decline == PlayerInput.SearchDecline.EVOLVE:
 		selected = bot._pick_evolution_card(matching)
 	else:
 		selected = bot._pick_best_card(matching)
-	_record(player_id, "deck_search", str(selected.get("id", "")))
+	_record(player_id, "deck_search", BotPlayer.SCRIPTED_DECLINE if PlayerInput.is_declined_search(selected)
+			else str(selected.get("id", "")))
 	return selected
 
 
@@ -109,6 +112,10 @@ func select_hand_card(player_id: int, valid_indices: Array[int], prompt: String,
 		return super(player_id, valid_indices, prompt, allow_skip)
 	if valid_indices.is_empty():
 		return -1 # no record: the live handler resolves -1 without a queue pop
+	if bot.declines_hand_card(prompt, allow_skip):
+		var triggering: int = bot.pick_triggering_discard(valid_indices)
+		_record(player_id, "hand_card", triggering)
+		return triggering
 	var player: PlayerState = bot.game_state.players[bot.bot_player_id]
 	# Mirror the live handler: protect the last 2-step invasion card, then
 	# pick the highest-value hand card.
@@ -132,6 +139,9 @@ func select_zone(player_id: int, target_player_id: int, valid_zones: Array[int],
 	var bot := _bot_for(player_id)
 	if bot == null or valid_zones.is_empty():
 		return super(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank)
+	if bot.skips_protected_only(target_player_id, valid_zones, allow_skip):
+		_record(player_id, "zone", -1)
+		return -1
 	var pick: int = bot.pick_zone_target(target_player_id, valid_zones, prompt, max_rank)
 	if pick not in valid_zones:
 		pick = valid_zones[0]
@@ -147,7 +157,9 @@ func select_zones(player_id: int, target_player_id: int, valid_zones: Array[int]
 	# among zones that still fit the constraints (rank budget).
 	var player: PlayerState = bot.game_state.players[bot.bot_player_id]
 	var opponent: PlayerState = bot.game_state.players[1 - bot.bot_player_id]
-	var remaining: Array[int] = valid_zones.duplicate()
+	# Up to: no card the open destroy cannot destroy (as the live handler).
+	var remaining: Array[int] = (bot.destroyable_zones(target_player_id, valid_zones) \
+		if up_to else valid_zones).duplicate()
 	var picked: Array[int] = []
 	while picked.size() < count and not remaining.is_empty():
 		var fits: Array[int] = []

@@ -42,7 +42,7 @@ class RecordingPolicy extends IntentPolicy:
 
 
 var _board: Node
-var _sel: SelectionController
+var _offers: ActionOffers
 var _nav: GamepadBoardNav
 var _tm: TurnManager
 var _ed: BoardEditor
@@ -88,9 +88,9 @@ func _finish(code: int) -> void:
 
 func _until_awaiting_action() -> bool:
 	for _i in range(120):
-		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board._action_pending:
+		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board.action_pending:
 			return true
-		if _board._awaiting_confirmation:
+		if _board.awaiting_confirmation:
 			_board.btn_confirm.pressed.emit()
 		await _tick(5)
 	return false
@@ -170,7 +170,7 @@ func _ready() -> void:
 	get_tree().root.add_child(_board)
 	await _tick(30)
 	_tm = _board.session.turn_manager
-	_sel = _board.get_node("SelectionController")
+	_offers = _board.get_node("ActionOffers")
 	_nav = _board.get_node("GamepadBoardNav")
 	_ed = BoardEditor.new(_tm)
 	if not await _until_awaiting_action():
@@ -283,14 +283,14 @@ func _ready() -> void:
 		_fail("joypad press did not enter gamepad mode")
 		return
 	mark = _policy.trace.size()
-	_nav._enter_element("hand_%d" % _board.hand_for(0).managed_cards.find(card))
+	_nav.place_cursor("hand_%d" % _board.hand_for(0).managed_cards.find(card))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
 	if not _board.asks.is_open(StrategySlotStage.KIND):
 		_fail("A on the strategy card did not ask for a slot")
 		return
-	_nav._enter_element("bot_strategy_1")
+	_nav.place_cursor("bot_strategy_1")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(2)

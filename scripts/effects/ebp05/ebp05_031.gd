@@ -10,8 +10,13 @@ extends CardEffect
 ##   from the hand). The card stacks on top instead of overloading it.
 ## Rules: Engine-enforced through hosts_play_on_top (RulesEngine skips the
 ##   rank cost for this zone; EnterZone stacks the card).
+##   Official Q&A: Q719 "Q: Can you place cards on top of it at any time, and
+##   as many as you like? A: No, you may not. You can place only 1 card, and
+##   only during your Main Phase, the same as a normal play." Q738 "Q: If a
+##   card is played on top of this card, is this card destroyed? A: No, it is
+##   not. It stays stacked underneath the played card."
 ## Interactions: EBP05-033 Little Godzilla evolves into Godzilla Jr.
-## Implementation notes: No official EBP05 rulings yet. A Little Godzilla
+## Implementation notes: A Little Godzilla
 ##   played into this zone always stacks (the "may" is playing it here at
 ##   all): the overload alternative is not offered.
 

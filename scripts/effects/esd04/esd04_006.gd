@@ -8,7 +8,12 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q685 "Q: What is the 【Opponent’s Turn】 icon? A: This icon indicates
+##   that the ability is active only during your opponent’s turn." Q687 "Q: If
+##   values such as number of battle cards, Counter Power, or Threat Level
+##   change at the start of the Counter Phase, how is the battle resolved? A:
+##   It is determined using the value after all increases and decreases are
+##   applied."
 ## Interactions: ESD04-004 (Godzilla vs. Destoroyah in play)
 ## Implementation notes: Each zone's TOP card is counted, so an evolution
 ##   stack counts once.

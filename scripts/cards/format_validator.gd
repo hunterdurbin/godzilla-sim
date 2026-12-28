@@ -9,6 +9,18 @@ class_name FormatValidator
 ##   restricted_0       : Array[String] — 0 copies allowed across monster + main
 ##   restricted_1       : Array[String] — max 1 copy across monster + main
 ##   choice_restricted  : Array[Array[String]] — pair lists; only one per pair allowed
+##
+## The restricted/choice lists are keyed by card ID, deliberately, and every
+## version of a listed id counts ("+" included; _count_by_base).
+## Q664 "Q: If a version of the same card without the (   ), can I put 2 or
+## more copies of it in my deck? A: No, you cannot." (EBP01-077); JA
+## "Q: （　）の注釈文がないバージョンのカードであれば、デッキに２枚以上入れられますか？
+## A: いいえ、入れられません。" The "(   )" is the annotation (reminder) text, not
+## the name: a version without it is the same card. So a REPRINT of a
+## restricted card (a new number for the same card) must be added BY ID to the
+## format's list. Do not key by name: names are not unique (EBP03-016
+## "Godzilla(2003)" shares its name with EBP03-017, EBP04-015 and EPR-020, and
+## EBP01-079 "Gravity Beam" with EPR-019, all different cards).
 ## Formats without a `card_pool` (e.g. unrestricted) accept every card except
 ## the ERRATA_REPLACED_BY ones and run no other per-pool checks — standard
 ## deck-building rules (DeckValidator) still apply.
@@ -195,6 +207,31 @@ static func get_invalid_cards(format_id: String, monster_entries: Array, main_en
 	return invalid
 
 
+## How many copies of `card_id` (any printing) the format lets this deck hold
+## across monster + main: {"limit": int, "partner": String}. `partner` is the
+## id of the choice-restricted card already in the deck that lowers the limit
+## to 0, else "". A card the format does not allow at all
+## (is_card_valid_for_format) has limit 0. Reads the same lists validate()
+## checks.
+static func get_card_limit(format_id: String, card_id: String, monster_entries: Array, main_entries: Array) -> Dictionary:
+	var base: String = card_id.trim_suffix("+")
+	if not is_card_valid_for_format(card_id, format_id):
+		return {"limit": 0, "partner": ""}
+	var pool: Dictionary = get_format(format_id).get("card_pool", {})
+	var limit := DeckValidator.copy_limit(CardData.CARD_TEMPLATES.get(card_id, {}))
+	for key in RESTRICTED_LIMITS:
+		if base in pool.get(key, []):
+			return {"limit": mini(limit, RESTRICTED_LIMITS[key]), "partner": ""}
+	var card_counts: Dictionary = _count_by_base(monster_entries + main_entries)
+	for pair in pool.get("choice_restricted", []):
+		if base not in pair:
+			continue
+		var partner: String = pair[1] if pair[0] == base else pair[0]
+		if card_counts.get(partner, 0) > 0:
+			return {"limit": 0, "partner": partner}
+	return {"limit": limit, "partner": ""}
+
+
 static func _count_by_base(entries: Array) -> Dictionary:
 	var counts: Dictionary = {}
 	for entry in entries:
@@ -249,8 +286,7 @@ static func _validate_pool_restrictions(format_def: Dictionary, monster_entries:
 			continue
 		if not is_card_valid_for_format(cn, format_id):
 			seen_out_of_format[base] = true
-			var tmpl: Dictionary = CardData.CARD_TEMPLATES.get(cn, {})
-			var card_name: String = tmpl.get("name", base)
+			var card_name := CardNames.of(base)
 			var replacement: String = ERRATA_REPLACED_BY.get(base, "")
 			if replacement.is_empty():
 				errors.append(Loc.t(ERR_NOT_IN_FORMAT) % [card_name, base, format_label])

@@ -22,7 +22,7 @@ func _ready() -> void:
 	for mode: String in modes:
 		await _run(mode)
 	print("LESSON HOLD TEARDOWN: PASS")
-	get_tree().quit()
+	AppQuit.quit(get_tree())
 
 
 func _run(mode: String) -> void:

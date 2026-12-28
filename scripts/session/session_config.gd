@@ -42,6 +42,12 @@ var decklists: Array = [null, null]
 ## 14; ADR 0009).
 var is_lesson: bool = false
 
+## Per seat: the BotConfig.Difficulty of the bot playing it (a local All
+## Together table, LocalTableSetup), or LocalTableSetup.NO_BOT. A seat past
+## the end, or NO_BOT at a seat a bot plays (Solo v Bot's), takes the
+## session's bot config (NetworkManager.bot_config).
+var bot_difficulties: Array[int] = []
+
 ## Seats the lesson script plays: no bot, hand face down, prompts never shown
 ## on the board (an automated seat, GameSession.is_automated_seat). Empty
 ## outside a lesson.
@@ -62,7 +68,23 @@ static func from_singletons() -> SessionConfig:
 	if NetworkManager.mode == NetworkManager.Mode.LESSON:
 		cfg.is_lesson = true
 		cfg.scripted_seats = [1 - NetworkManager.LESSON_HUMAN_SEAT] as Array[int]
-	for i in range(2):
+	# A local All Together table (the setup screen's; Solo v Bot mode only,
+	# so a stale one never seats an online or hotseat game).
+	var local_table: LocalTableSetup = NetworkManager.local_table \
+			if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT else null
+	if local_table != null:
+		cfg.table = GameState.Table.ALL_TOGETHER
+		cfg.format = local_table.format
+		cfg.seat_count = local_table.seat_count()
+		cfg.bot_difficulties = local_table.difficulties.duplicate()
+		for per_seat: Array in [cfg.decks, cfg.deck_names, cfg.decklists]:
+			per_seat.resize(cfg.seat_count)
+		cfg.decks.fill({})
+		cfg.deck_names.fill("")
+		cfg.player_names.clear()
+		for i in range(cfg.seat_count):
+			cfg.player_names.append("Player %d" % (i + 1))
+	for i in range(cfg.seat_count):
 		if DecklistManager.has_player_deck(i):
 			cfg.decks[i] = {
 				"monster_deck": DecklistManager.get_player_monster_deck(i).duplicate(true),

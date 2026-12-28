@@ -82,7 +82,13 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 	## it is still on top does the monster card under it become the invading
 	## monster again; neither case is a play, so nothing enters (12.5.3,
 	## Q107: "No, it does not.")
-	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 15). Settles one PILE
+	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 15). Q769: "Q: If a
+	## monster card is played via 【Burst】 and then returns to the original
+	## monster during the End Phase, does the returned monster's 【Enter】 ability
+	## activate again? A: No, it does not." (same as Q107). Q770 "Q: Can a card
+	## with 【Burst】 be played normally instead of using Burst? A: Yes. If you do,
+	## it is not returned during the End Phase." (A normal play never sets
+	## `burst_monster`, PlayActions.play_monster.) Settles one PILE
 	## change (ChangeFinish, ADR 0013): logged (GameLog.burst_discarded) and
 	## flown from the monster to the discard pile (CardFlight
 	## CAUSE_BURST_DISCARD); then its on_burst_discard resolves on the spot

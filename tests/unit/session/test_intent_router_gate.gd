@@ -28,8 +28,8 @@ class RecordingCommands extends MatchCommands:
 	func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> void:
 		calls.append(["submit_action", action, params])
 
-	func resolve_choice(index: int) -> void:
-		calls.append(["choice", index])
+	func resolve_choice(seat: int, index: int) -> void:
+		calls.append(["choice", seat, index])
 
 
 ## EndGameController's concede, recorded.
@@ -73,23 +73,33 @@ class FakeBoard extends Node:
 		session.add_child(sync)
 		add_child(session)
 
-	func _before_action_sent() -> void:
+	func before_action_sent() -> void:
 		trail.append("before_action_sent")
 
+	func close_advance_confirmation() -> void:
+		trail.append("close_advance_confirmation")
 
-class RecordingSelection extends SelectionController:
-	var staged: Array[BoardIntent] = []
+
+class RecordingActionOffers extends ActionOffers:
 	## What `offers_hand_play` answers (the rules and the policy's PLAY).
 	var offers_play: bool = true
 
 	func _ready() -> void:
 		pass # No board scene: nothing to resolve.
 
-	func stage(intent: BoardIntent) -> void:
-		staged.append(intent)
-
 	func offers_hand_play(_card: Control, _action: CardEnums.ActionType) -> bool:
 		return offers_play
+
+
+## The board's PlayDrag, recorded: the pickups it began.
+class RecordingDrag extends PlayDrag:
+	var begun: Array[BoardIntent] = []
+
+	func _ready() -> void:
+		pass # No board scene, no session.
+
+	func begin(pickup: BoardIntent) -> void:
+		begun.append(pickup)
 
 
 ## The board's asks, recorded: a BEGIN_ACTION opens the card pick (a play
@@ -123,6 +133,18 @@ class DropQueue extends FlightQueue:
 		dropped.append(card_id)
 
 
+## A queue that is always busy, recording each `catch_up`
+## (hunterdurbin/godzilla-sim-issue-tracker#338).
+class BusyQueue extends FlightQueue:
+	var caught_up: int = 0
+
+	func is_busy() -> bool:
+		return true
+
+	func catch_up() -> void:
+		caught_up += 1
+
+
 ## A hand card the pad hovers: `is_selectable` is what the opened card
 ## pick made of it.
 class FakeCard extends Control:
@@ -132,7 +154,8 @@ class FakeCard extends Control:
 
 var _board: FakeBoard
 var _router: BoardInputRouter
-var _sel: RecordingSelection
+var _offers: RecordingActionOffers
+var _drag: RecordingDrag
 var _asks: RecordingAsks
 var _refused: Array[BoardIntent] = []
 var _committed: Array[BoardIntent] = []
@@ -142,8 +165,10 @@ func before_test() -> void:
 	_board = auto_free(FakeBoard.new())
 	_router = BoardInputRouter.new()
 	_board.add_child(_router)
-	_sel = auto_free(RecordingSelection.new())
-	_router._sel = _sel
+	_offers = auto_free(RecordingActionOffers.new())
+	_router._offers = _offers
+	_drag = auto_free(RecordingDrag.new())
+	_router._drag = _drag
 	_asks = auto_free(RecordingAsks.new())
 	_board.asks = _asks
 	_refused.clear()
@@ -158,11 +183,11 @@ func after_test() -> void:
 		remove_child(_board)
 
 
-## Every staging intent run, in BoardAsks or SelectionController.
+## Every staging intent run, in BoardAsks or PlayDrag.
 func _staged() -> Array[BoardIntent]:
 	var staged: Array[BoardIntent] = []
 	staged.append_array(_asks.staged)
-	staged.append_array(_sel.staged)
+	staged.append_array(_drag.begun)
 	return staged
 
 
@@ -193,7 +218,7 @@ func test_the_default_policy_allows_every_kind() -> void:
 func test_under_the_default_policy_an_answer_runs() -> void:
 	assert_bool(_router.submit(_choice_answer(2))).is_true()
 
-	assert_array(_board.commands.calls).is_equal([["choice", 2]])
+	assert_array(_board.commands.calls).is_equal([["choice", 0, 2]])
 	assert_int(_committed.size()).is_equal(1)
 	assert_array(_refused).is_empty()
 
@@ -221,6 +246,23 @@ func test_a_refused_staging_intent_is_signalled_and_not_staged() -> void:
 
 	assert_array(_refused).contains_exactly([intent])
 	assert_array(_staged()).is_empty()
+
+
+func test_a_drag_pickup_starts_a_play_drag_only_when_allowed() -> void:
+	var pickup := BoardIntent.pick_hand_card(0, "ESD01-008_0_1", -1, &"", &"drag")
+	assert_bool(_router.submit(pickup)).is_true()
+	assert_array(_drag.begun).contains_exactly([pickup])
+	assert_array(_asks.staged).is_empty()
+
+	_refuse([BoardIntent.Kind.PICK_HAND_CARD])
+	assert_bool(_router.submit(pickup)).is_false()
+	assert_array(_drag.begun).contains_exactly([pickup])
+
+
+func test_a_stale_pick_with_no_ask_open_starts_no_drag() -> void:
+	_board.asks = null
+	_router.submit(BoardIntent.pick_hand_card(0, "ESD01-008_0_1", CardEnums.ActionType.GAIN_RAGE, &"", &"hand_card"))
+	assert_array(_drag.begun).is_empty()
 
 
 func test_an_allowed_intent_runs_its_cleanup_before_the_executor() -> void:
@@ -328,7 +370,7 @@ func _pad_hand(card: Control) -> CardManager:
 
 func test_a_pad_play_of_a_card_the_pick_would_not_offer_opens_no_step() -> void:
 	_refuse([BoardIntent.Kind.CANCEL])
-	_sel.offers_play = false
+	_offers.offers_play = false
 	var card: FakeCard = auto_free(FakeCard.new())
 
 	var played := _router.play_hand_card(_pad_hand(card), card, CardEnums.ActionType.PLAY_BATTLE)
@@ -383,3 +425,41 @@ func test_a_discard_drop_a_button_play_or_a_refused_drop_is_no_drop() -> void:
 	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_MONSTER, "M", -1, &"drag"))
 
 	assert_array(queue.dropped).is_empty()
+
+
+# --- Card flights never hold a person's action (hunterdurbin/godzilla-sim-issue-tracker#338) ---
+
+func _busy_queue() -> BusyQueue:
+	var queue: BusyQueue = auto_free(BusyQueue.new())
+	_board.flight_queue = queue
+	return queue
+
+
+func test_a_commit_while_flights_play_runs_at_once_and_the_queue_catches_up() -> void:
+	var queue := _busy_queue()
+
+	assert_bool(_router.submit(_choice_answer(1))).is_true()
+	assert_bool(_router.submit(BoardIntent.end_main(0, &"end_main_button"))).is_true()
+
+	assert_array(_board.commands.calls).is_equal([["choice", 0, 1],
+			["submit_action", CardEnums.ActionType.PASS, {}]])
+	assert_int(queue.caught_up).is_equal(2)
+	assert_array(_refused).is_empty()
+
+
+func test_offers_are_not_narrowed_while_flights_play() -> void:
+	_busy_queue()
+
+	assert_bool(_router.allows(BoardIntent.begin_action(0, CardEnums.ActionType.GAIN_RAGE,
+			BoardIntent.PROBE))).is_true()
+	assert_bool(_router.allows(BoardIntent.end_main(0, BoardIntent.PROBE))).is_true()
+
+
+func test_staging_and_an_auto_skipped_confirmation_do_not_catch_up() -> void:
+	var queue := _busy_queue()
+
+	_router.submit(BoardIntent.begin_action(0, CardEnums.ActionType.GAIN_RAGE, &"action_button"))
+	_router.submit(BoardIntent.confirm_advance(0, &"auto_skip"))
+
+	assert_int(queue.caught_up).is_equal(0)
+	assert_int(_asks.staged.size()).is_equal(1)

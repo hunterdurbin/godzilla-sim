@@ -32,6 +32,8 @@ var panel_top: float = -1.0
 var _board: Node
 var _session: GameSession
 var _table: TableView
+## A host mirrors the stack to the remote seats through it.
+var _sync: MultiplayerSync
 var _rows: Array = []
 var _panel: PanelContainer = null
 var _scroll: ScrollContainer = null
@@ -47,6 +49,7 @@ var _hint_target: String = "?"
 func _ready() -> void:
 	_board = get_parent()
 	_table = BoardModule.find_table(self)
+	_sync = BoardModule.find_multiplayer_sync(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node:
 		_session = session_node
@@ -74,10 +77,7 @@ func _on_stack_changed(stack: Array) -> void:
 	# mirrors via EffectUIRouter instead — this module doesn't exist there).
 	if _table.has_remote_seats() and NetworkManager.is_host():
 		var stack_json := JSON.stringify(stack)
-		for peer_id in NetworkManager.peer_player_map:
-			if peer_id != multiplayer.get_unique_id():
-				RpcLogger.log_send("effect_stack_changed", stack_json.length())
-				_board._sync._rpc_effect_stack_changed.rpc_id(peer_id, stack_json)
+		_sync.send_to_peers(_sync._rpc_effect_stack_changed, [stack_json])
 	show_stack(stack)
 
 
@@ -104,8 +104,8 @@ func _on_match_reset() -> void:
 	_row_nodes.clear()
 	if _panel and is_instance_valid(_panel):
 		_panel.visible = false
-	_board.selection.clear_stack_hover_preview()
-	_board._update_tracker_collapse()
+	_board.card_previews.clear_pending()
+	_board.update_tracker_collapse()
 	rows_changed.emit()
 
 
@@ -116,11 +116,11 @@ func show_stack(rows: Array) -> void:
 	# drop a lingering attention pulse here. The hover preview is sticky by
 	# design; it only goes away when its row leaves the stack.
 	_board.highlights.set_card_attention({}, false)
-	_board.selection.prune_stack_hover_preview(stack_base_ids())
+	_board.card_previews.prune_pending(stack_base_ids())
 	if rows.is_empty():
 		if _panel and is_instance_valid(_panel):
 			_panel.visible = false
-		_board._update_tracker_collapse()
+		_board.update_tracker_collapse()
 		rows_changed.emit()
 		return
 	_ensure_panel()
@@ -133,7 +133,7 @@ func show_stack(rows: Array) -> void:
 		rows.size() * ROW_HEIGHT_EST + 4.0,
 		_board.get_viewport_rect().size.y * 0.4)
 	_panel.visible = true
-	_board._update_tracker_collapse()
+	_board.update_tracker_collapse()
 	_refresh_select_hint()
 	rows_changed.emit()
 
@@ -173,7 +173,7 @@ func _ensure_panel() -> void:
 		return
 	_panel = PanelContainer.new()
 	_panel.name = "EffectStackDisplay"
-	_panel.z_index = 55 # Just below the choice panel (56)
+	_panel.z_index = BoardZ.HUD # Just below the choice panel (BoardZ.CHOICE)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.07, 0.10, 0.9)
 	style.set_corner_radius_all(8)
@@ -249,6 +249,13 @@ func _refresh_select_hint() -> void:
 	_hint_row.set_hints([{"action": &"pad_chat", "text": tr(key)}] as Array[Dictionary])
 
 
+## A row's text: the engine's label in the UI's language (CardNames), marked
+## while its ability resolves.
+static func row_text(row: Dictionary) -> String:
+	var text := CardNames.in_label(str(row.get("label", "")), str(row.get("base_id", "")))
+	return ("▶ " + text) if str(row.get("status", "")) == "resolving" else text
+
+
 func _make_row(row: Dictionary) -> Control:
 	var hbox := HBoxContainer.new()
 	hbox.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -285,8 +292,7 @@ func _make_row(row: Dictionary) -> Control:
 		hbox.add_child(tag)
 
 	var label := Label.new()
-	var text: String = str(row.get("label", ""))
-	label.text = ("▶ " + text) if resolving else text
+	label.text = row_text(row)
 	label.tooltip_text = tr("STR_GB_STACK_RESOLVING") if resolving else ""
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -305,7 +311,7 @@ func _make_row(row: Dictionary) -> Control:
 	if loc is Dictionary and not (loc as Dictionary).is_empty():
 		hbox.mouse_entered.connect(func() -> void:
 			_board.highlights.set_card_attention(loc, true)
-			_board.selection.show_stack_hover_preview(base_id))
+			_board.card_previews.show_pending(base_id))
 		# Hover-exit keeps the preview: it sticks until the row leaves the stack
 		hbox.mouse_exited.connect(func() -> void:
 			_board.highlights.set_card_attention(loc, false))

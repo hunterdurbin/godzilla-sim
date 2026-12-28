@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scenes/lobby/online_lobby.gd" id="1_ol"]
 [ext_resource type="PackedScene" path="res://scenes/deck_builder/DeckSelect.tscn" id="2_ds"]
+[ext_resource type="Script" path="res://scenes/lobby/lobby_decks.gd" id="3_decks"]
 
 [node name="OnlineLobby" type="Control"]
 layout_mode = 3
@@ -11,6 +12,9 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_ol")
+
+[node name="LobbyDecks" type="Node" parent="."]
+script = ExtResource("3_decks")
 
 [node name="Background" type="ColorRect" parent="."]
 layout_mode = 1

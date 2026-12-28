@@ -178,6 +178,27 @@ func test_play_action_notes_no_modifier_the_printed_rank_did_not_need() -> void:
 	assert_array(seen).is_empty()
 
 
+func test_play_with_a_declined_cost_notes_the_other_modifiers_not_its_own() -> void:
+	# ESC01-001 Godzilla(1954) (rank 8, red <Godzilla>) declines its -4
+	# discard: EBP05-023's -1 alone lets it into the opponent's zone 7
+	# (hunterdurbin/godzilla-sim-issue-tracker#333).
+	var state := States.make_state({
+		"p0": {"zone_cards": {1: Real.instance("EBP05-023")},
+				"hand": [Real.instance("ESC01-001"), Cards.battle(2, 2000, "GZ-COST", [CardEnums.CardTrait.GODZILLA])]},
+		"p1": {"monster_zone": 7},
+	})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_hand_card": [-1]}
+	var session := States.make_session(state, input)
+	var seen := _watch(session["events"])
+
+	await session["action_handler"].execute(CardEnums.ActionType.PLAY_BATTLE,
+			{"hand_index": 0, "zone_index": 3}, state)
+
+	assert_str(CardUtils.base_id(state.players[0].get_zone_top_card(3))).is_equal("ESC01-001")
+	assert_array(seen).contains_exactly(["p0 EBP05-023 play_rank"])
+
+
 func test_play_action_without_modifiers_notes_nothing() -> void:
 	var state := States.make_state({"p0": {"hand": [Cards.battle(1, 1000, "PLAIN")]}, "p1": {"monster_zone": 4}})
 	var session := States.make_session(state)
