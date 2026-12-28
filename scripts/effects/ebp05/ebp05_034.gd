@@ -11,6 +11,8 @@ extends CardEffect
 ##   A replacement that moves it instead (not destroyed) does not trigger.
 ##   No copy left in the deck: nothing is played, but the deck is still
 ##   shuffled (Q799).
+##   You are asked before you search. If you decline, the deck is not shuffled:
+##   assumed, no ruling says so (EC-6, comprehensive_rules/edge-cases.md).
 ## Rules: "Identical" = the same card (base id).
 ##   Official Q&A: Q798 "Q: If a valid card exists in the deck when searching,
 ##   can you choose not to find it? A: Yes, you may." Q799: with no valid
@@ -38,8 +40,8 @@ func on_destroy(ctx: EffectContext, _zone_idx: int) -> void:
 		if zone_idx < 5:
 			zones.append(zone_idx)
 	# Q799: the search shuffles the deck even when no copy is left.
-	var found := await ctx.effect_handler.search_deck(
-		ctx.owner.player_id, is_copy, "STR_EFF_EBP05_034_SEARCH", true)
+	var found := await ctx.effect_handler.may_search_deck(
+		ctx.owner.player_id, is_copy, "STR_EFF_EBP05_034_SEARCH")
 	if found.is_empty():
 		return
 	if zones.is_empty():

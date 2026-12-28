@@ -403,12 +403,10 @@ Every play (JA 出現: the Play action, effect plays from hand / deck /
 discard, tokens and Evolve) refuses the monster zone and a zone the
 opponent blocks (EBP02-055, Q270), stacks a stack-on-play card (Godzilla
 Jr.), and fires the "when played" watchers — Evolve as a play from the deck
-(Q176). An Evolve's deck search offers "Don't evolve" (no search, no
-shuffle, Q124) beside its skip (searched, found nothing: shuffle, Q798;
-`PlayerInput.SearchDecline`). An Evolve into a refused zone plays nothing,
-but that search still opens, with nothing to pick (JA 12.6.2
+(Q176). An Evolve into a refused zone plays nothing, but its search is still
+the player's to make, with nothing to pick (JA 12.6.2
 "探した場合、山札をシャッフルする";
-hunterdurbin/godzilla-sim-issue-tracker#328, hunterdurbin/godzilla-sim-issue-tracker#341).
+hunterdurbin/godzilla-sim-issue-tracker#328).
 Every play, an effect's like the Play action, also needs the card's own play
 condition (`can_be_played`: EBP01-073, "This card cannot be played if you have
 7 or fewer monster cards in your discard pile.";
@@ -433,6 +431,17 @@ hunterdurbin/godzilla-sim-issue-tracker#381), and an effect that picks the card
 to play asks `can_card_be_played(player_id, card)` (some zone is legal, so its
 own play condition is met: EBP03-080, EBP02-T04) or `legal_play_zones` before
 it offers the card.
+
+**An optional deck search is asked first**
+(hunterdurbin/godzilla-sim-issue-tracker#418): "Search your deck to evolve
+<card>?" before every Evolve, "Search your deck?" before a "you may search
+your deck" (`may_search_deck`: EBP04-072, EBP05-034). The question comes
+whether or not the deck holds a valid card, and says nothing about it; no
+deck card is shown, or sent to an online player, before they agree. Declining
+is no search: no shuffle, and nothing that depends on the search (Q124 for
+Evolution; for the two cards our assumption, EC-6 in
+`comprehensive_rules/edge-cases.md`). Agreeing and then skipping is a search
+that found nothing, so the deck is shuffled (Q798).
 
 *Rules note — "Don't evolve" on an effect's evolve.* An effect that evolves
 one named target (The Legend of Infant Island ESD02-014, Yakusugi EBP03-075,

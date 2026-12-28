@@ -27,6 +27,11 @@ static func card(card_data: Dictionary) -> Dictionary:
 	return {"card": CardUtils.base_id(card_data)}
 
 
+## The `STR_` key of a prompt text, without its values.
+static func key_of(text: String) -> String:
+	return text.get_slice("[", 0)
+
+
 ## `text` in this player's language. Text that is no prompt text, names a key
 ## this game lacks or brings values that don't fit it is returned as it is:
 ## it may come from a peer.
@@ -42,7 +47,7 @@ static func shown(text: String) -> String:
 
 ## A packed text read; null when it can't be.
 static func _read(packed: String) -> Variant:
-	var key := packed.get_slice("[", 0)
+	var key := key_of(packed)
 	var translated := Loc.t(key)
 	if translated == key:
 		return null

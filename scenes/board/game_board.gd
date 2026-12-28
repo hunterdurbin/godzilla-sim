@@ -154,8 +154,7 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var deck_search_overlay: DeckSearchOverlayUI = $DeckSearchOverlay
 # Internal deck-search widget refs kept ONLY for the mobile styling pass
 # (logic lives in deck_search_overlay.gd now)
-@onready var deck_search_skip: Button = $DeckSearchOverlay/DeckSearchPanel/VBox/ButtonRow/SkipButton
-@onready var deck_search_dont_evolve: Button = $DeckSearchOverlay/DeckSearchPanel/VBox/ButtonRow/DontEvolveButton
+@onready var deck_search_skip: Button = $DeckSearchOverlay/DeckSearchPanel/VBox/SkipButton
 @onready var deck_search_show_all: CheckButton = $DeckSearchOverlay/DeckSearchPanel/VBox/ToggleRow/ShowAllToggle
 @onready var deck_search_stacked: CheckButton = $DeckSearchOverlay/DeckSearchPanel/VBox/ToggleRow/StackedToggle
 @onready var deck_search_view_board: Button = $DeckSearchOverlay/DeckSearchPanel/VBox/ToggleRow/ViewBoardButton

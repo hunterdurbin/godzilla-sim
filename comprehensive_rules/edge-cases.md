@@ -158,3 +158,37 @@ Sources:
   time (rule 5.4.3).
 - Q573 and Q598, the rulings linked to Mothra, are about playing into an occupied
   zone and who activates the effect.
+
+## EC-6: Declining to search your deck
+
+- **Status:** Open
+- **Cards:** EBP04-072 Sanda, EBP05-034 Destoroyah Aggregate Form
+- **Ask:** The English text says "you may search your deck". Can I choose not to
+  search at all, so that my deck is not shuffled? Or do I always search and
+  shuffle, and only choose whether to take a card?
+- **Assumed:** I can choose not to search. Then I look at no card, my deck is
+  not shuffled, and nothing else in the ability happens. If I do search and take
+  no card, my deck is shuffled.
+- **In the simulator:** as assumed. You are asked "Search your deck?" before any
+  card is shown, whatever your deck holds
+  (hunterdurbin/godzilla-sim-issue-tracker#418).
+
+Sources:
+- EBP04-072: "Whenever your opponent plays a battle card from their deck, if this
+  card is in zone 5, you may search your deck for up to 1 card, add it to your
+  hand, then shuffle your deck." Japanese: 「相手が山札から交戦カードを出現させる
+  たび、これがエリア５にいるなら、あなたは自分の山札からカードを１枚まで探して手札に
+  加え、山札をシャッフルする。」
+- EBP05-034: "When this card is <Destroy> by your opponent's effect, you may search
+  your deck for up to 1 card identical to this card, play it in any of zones 1–5,
+  then shuffle your deck." Japanese: 「これが相手の効果で<破壊>された時、あなたの
+  山札からこれと同じカードを１枚まで探してエリア１～５のいずれかに出現させ、山札を
+  シャッフルする。」
+- The Japanese texts say "up to 1" (１枚まで) but have no "you may" (てよい). Read
+  alone, they would always search and shuffle.
+- Q124, for Evolution only: "Q: At the start of the Main Phase, can I choose not to
+  activate Evolution at all, including the searching and shuffling of my deck? A:
+  Yes, you may." Its Japanese rule does say てよい (12.6.2: 「探して公開してよい」).
+- Q560 (EBP04-072) and Q798 (EBP05-034): "Q: If a valid card exists in the deck when
+  searching, can you choose not to find it? A: Yes, you may." They are about a search
+  that is made, and don't say whether it can be declined.

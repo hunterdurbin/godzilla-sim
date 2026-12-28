@@ -30,8 +30,7 @@ const ROWS := {
 		"ja": ["ファイヤーラドンを置く — エリアを選ぶ: （空き: 3, 5）"],
 	},
 	&"deck_search": {
-		"facts": {&"matching": [], &"all_cards": [], &"prompt": "STR_EFF_SEARCH_EVOLVE_FMT[4]", &"allow_skip": true,
-				&"decline": PlayerInput.SearchDecline.NONE},
+		"facts": {&"matching": [], &"all_cards": [], &"prompt": "STR_EFF_SEARCH_EVOLVE_FMT[4]", &"allow_skip": true},
 		"en": ["Search for a rank 4 or lower battle card to evolve into:"],
 		"ja": ["進化先の等級4以下の交戦カードを探す:"],
 	},
@@ -69,9 +68,8 @@ class ReadingPort extends ClientBoard:
 			card_id: String, source_id: String) -> void:
 		AskPrompt.new(prompt, source_id, card_id).render(_context())
 
-	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool,
-			decline: PlayerInput.SearchDecline) -> void:
-		router.show_deck_search(matching, all_cards, prompt, allow_skip, decline)
+	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> void:
+		router.show_deck_search(matching, all_cards, prompt, allow_skip)
 
 	func show_monster_rankup(monsters: Array[Dictionary], valid_indices: Array[int], prompt: String) -> void:
 		router.show_monster_rankup(monsters, valid_indices, prompt)
@@ -125,7 +123,7 @@ func _make_port() -> ReadingPort:
 	port.router = auto_free(EffectUIRouter.new())
 	port.router.play_cue = func() -> void: pass
 	port.router.register_handler("deck_search", func(_matching: Array, _all: Array, prompt: String, _skip: bool,
-			_decline: int, _answer: Callable) -> void: port.read.append(prompt))
+			_answer: Callable) -> void: port.read.append(prompt))
 	port.router.register_handler("monster_rankup", func(_monsters: Array, _valid: Array, prompt: String,
 			_answer: Callable) -> void: port.read.append(prompt))
 	port.router.register_handler("cards_revealed", func(_cards: Array, title: String, _answer: Callable) -> void:

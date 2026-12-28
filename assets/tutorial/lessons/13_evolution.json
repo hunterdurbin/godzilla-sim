@@ -10,7 +10,8 @@
 		{
 			"kind": "action", "text": "STR_TUTORIAL_L13_STEP_02",
 			"spotlight": ["P1.Zone1"], "dialog": "top",
-			"action": {"choice": "search_cards", "card": "ESD02-010"}
+			"action": {"choice": "choose_option", "value": 0},
+			"answers": [{"choice": "search_cards", "card": "ESD02-010"}]
 		},
 		{
 			"kind": "explain", "text": "STR_TUTORIAL_L13_STEP_03",

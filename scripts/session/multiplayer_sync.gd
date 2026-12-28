@@ -963,15 +963,14 @@ func _rpc_ability_banner(card_id: String, label: String) -> void:
 # --- Effect overlay request/resolve pairs ---
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_deck_search_requested(matching_json: String, all_json: String, prompt: String, allow_skip: bool = true, decline: PlayerInput.SearchDecline = PlayerInput.SearchDecline.NONE) -> void:
+func _rpc_deck_search_requested(matching_json: String, all_json: String, prompt: String, allow_skip: bool = true) -> void:
 	RpcLogger.log_receive("deck_search_requested", matching_json.length() + all_json.length() + prompt.length())
 	if not _from_authority(&"_rpc_deck_search_requested"):
 		return
-	prompts.receive(&"deck_search", [matching_json, all_json, prompt, allow_skip, decline])
+	prompts.receive(&"deck_search", [matching_json, all_json, prompt, allow_skip])
 
 
-## Client -> Host: deck search resolved (player chose a card, skipped, or
-## declined to evolve)
+## Client -> Host: deck search resolved (player chose a card or skipped)
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_deck_search_resolved(selected_json: String) -> void:
 	RpcLogger.log_receive("deck_search_resolved", selected_json.length())

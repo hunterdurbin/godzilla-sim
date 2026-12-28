@@ -29,7 +29,7 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## zone-pick answers (`select_zone`, on the board the engine asks about)
 ## and card-search answers (`search_cards`, Lesson 14's Revenge pick; both
 ## `_answer_fixed`) and an answer step's engine choice (`_answer_choice`:
-## the rank-up pick, the deck search pick). A lesson that needs another
+## the rank-up pick, an option of the choice panel, the deck search pick). A lesson that needs another
 ## adds it to `_play_action` / `_answer_fixed` / `_answer_choice`.
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
@@ -411,9 +411,23 @@ func _answer_choice(n: int, step: LessonStep) -> void:
 				await _press_physical(JOY_BUTTON_A)
 			else:
 				await _click(pick.get_global_rect().get_center())
+		"choose_option":
+			# The choice panel (Lesson 13's "Search your deck to evolve …?"),
+			# closed to answers until this step.
+			var panel: ChoicePanel = _scene.board.choice_panel
+			var wanted := int(step.action["value"])
+			await _until(func() -> bool: return panel.buttons.size() > wanted and not panel.buttons[wanted].disabled,
+					"step %d: the choice to be offered" % n)
+			await _tick(5)
+			await _shot("%02d_action_choice_offer" % n)
+			for i in range(panel.buttons.size()):
+				_check(i == wanted or panel.buttons[i].disabled, "step %d: option %d is offered" % [n, i])
+			if _pad:
+				await _pad_to(panel.buttons[wanted])
+				await _press_physical(JOY_BUTTON_A)
+			else:
+				await _click(panel.buttons[wanted].get_global_rect().get_center())
 		"search_cards":
-			# The deck search gallery (Lesson 13's Evolution), parked until
-			# this step and brought back by it.
 			await _pick_search_card(n, str(step.action["card"]))
 		_:
 			_check(false, "step %d: the %s answer is not driven yet (add it to _answer_choice)" % [n, choice])
