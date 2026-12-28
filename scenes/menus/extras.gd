@@ -266,6 +266,7 @@ func _do_host_online_for_load() -> void:
 	NetworkManager.player_disconnected.connect(_on_online_load_player_disconnected)
 	NetworkManager.version_mismatch.connect(_on_online_load_version_mismatch)
 	NetworkManager.version_verified_ok.connect(_on_online_load_version_ok)
+	NetworkManager.room_closed.connect(_on_online_load_room_closed)
 
 
 func _on_online_load_player_connected(_peer_id: int) -> void:
@@ -290,6 +291,14 @@ func _on_online_load_version_ok() -> void:
 	_wire_online_lobby_pad()
 
 
+## The host's own link closed, and the room with it: the wait is over, and the
+## save can be hosted again from the list.
+func _on_online_load_room_closed() -> void:
+	var message := tr(NetworkManager.leave_closed_room())
+	_close_online_load_lobby()
+	_show_message(message)
+
+
 func _cleanup_online_load_signals() -> void:
 	if NetworkManager.player_connected.is_connected(_on_online_load_player_connected):
 		NetworkManager.player_connected.disconnect(_on_online_load_player_connected)
@@ -299,6 +308,8 @@ func _cleanup_online_load_signals() -> void:
 		NetworkManager.version_mismatch.disconnect(_on_online_load_version_mismatch)
 	if NetworkManager.version_verified_ok.is_connected(_on_online_load_version_ok):
 		NetworkManager.version_verified_ok.disconnect(_on_online_load_version_ok)
+	if NetworkManager.room_closed.is_connected(_on_online_load_room_closed):
+		NetworkManager.room_closed.disconnect(_on_online_load_room_closed)
 
 
 func _show_message(text: String) -> void:
