@@ -7,8 +7,9 @@ name: Nightly Sim
 #
 # The plan job splits the sweeps into jobs (.github/scripts/nightly_sim_plan.py):
 # one sweep per pairs file plus "changed" (the changed cards' pairs no pairs
-# file holds), each split so no job holds more than 16 pairs. The "Coverage
-# (changed)" job then judges over all of them that every changed card ran
+# file holds), each split so no job holds more than 16 pairs (fewer above 20
+# games). The "Coverage (changed)" job then checks that every job and pair left
+# a result and judges over all of them that every changed card ran
 # (hunterdurbin/godzilla-sim-issue-tracker#409).
 #
 # Base ref: the tag `sim-nightly`, moved to the tested commit when every sweep
@@ -39,7 +40,8 @@ name: Nightly Sim
 # it is a completed, failed run of this workflow on the default branch with
 # every part of every sweep listed, each having run its sim step to the end (a
 # job that failed before it, or was cancelled, skipped or timed out, compared
-# none or part of the range) and the coverage job finished, with its head on
+# none or part of the range), and the coverage job having found a result for
+# every planned pair and judged the cards, with its head on
 # the default branch and strictly past the current sim-nightly (or no tag
 # yet). A refusal fails the run and leaves the tag; else the advance job moves the tag and writes
 # old -> new in the job summary.
@@ -86,6 +88,7 @@ jobs:
       tag: ${{ steps.base.outputs.tag }}
       matrix: ${{ steps.jobs.outputs.matrix }}
       changed_pairs: ${{ steps.jobs.outputs.changed_pairs }}
+      sim_timeout: ${{ steps.jobs.outputs.sim_timeout }}
     steps:
       # The triggering commit, not a fresh fetch of the default branch: the
       # run's API head_sha must be the head it sweeps (tested_run relies on
@@ -154,9 +157,10 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.base }}
         run: |
-          set -o pipefail
-          python3 .github/scripts/nightly_sim_plan.py plan --repo . --base "$BASE" \
+          set +e -o pipefail
+          python3 .github/scripts/nightly_sim_plan.py plan --repo . --base "$BASE" --games "$GAMES" \
             2> "$RUNNER_TEMP/plan.txt" | tee -a "$GITHUB_OUTPUT"
+          code=$?
           {
             echo "### Sweep jobs"
             echo '```'
@@ -164,15 +168,18 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/plan.txt"
+          exit $code
 
   sweep:
     name: Sweep (${{ matrix.title }})
     needs: plan
     if: needs.plan.outputs.run == 'yes'
     runs-on: ubuntu-latest
-    # At most 16 pairs a job (nightly_sim_plan.py PAIRS_PER_JOB): about 205 s
-    # a pair on average, up to 360 s for two coverage decks, so 55 to 96
-    # minutes. SIM_TIMEOUT below stops a stuck sim long before this limit.
+    # At most 16 pairs a job at 20 games (nightly_sim_plan.py limits()): about
+    # 205 s a pair on average, up to 360 s for two coverage decks, so 55 to 96
+    # minutes. SIM_TIMEOUT below stops a stuck sim, and SIM_BUDGET stops
+    # starting pairs, so the job reports inside this
+    # sweep limit
     timeout-minutes: 180
     container:
       image: barichello/godot-ci:4.6
@@ -209,9 +216,13 @@ jobs:
           LEG: ${{ matrix.leg }}
           TITLE: ${{ matrix.title }}
           PAIRS: ${{ matrix.pairs }}
-          # Seconds one sim (one side of one pair and bot matchup, 20 games:
-          # normally under 6 minutes) may run before it is stopped and named.
-          SIM_TIMEOUT: "900"
+          # Seconds one sim (one side of one pair and bot matchup) may run
+          # before it is stopped and named: 45 a game, at least 900 (a 20-game
+          # sim normally takes under 6 minutes).
+          SIM_TIMEOUT: ${{ needs.plan.outputs.sim_timeout }}
+          # No pair starts that could not end within this many seconds of the
+          # step (160 minutes): the rest are listed as not compared (red).
+          SIM_BUDGET: "9600"
         run: |
           set +e
           evidence="sim-evidence-$LEG.json"
@@ -226,7 +237,7 @@ jobs:
             code=${PIPESTATUS[0]}
           fi
           echo "exit=$code" >> "$GITHUB_OUTPUT"
-          grep '^  STUCK:' sim-report.txt | sed 's/^ */::error::/'
+          grep -E '^  (STUCK|NOT COMPARED):' sim-report.txt | sed 's/^ */::error::/'
           {
             echo "### Sim $TITLE: exit $code"
             echo "base \`$BASE\` -> head \`$HEAD\`, $GAMES games"
@@ -250,9 +261,10 @@ jobs:
           if-no-files-found: ignore
 
   # Did every changed card run somewhere? A card counts over all the parts of
-  # "changed" and over the pairs it shares with the set sweeps. Also fails when
-  # a job or a planned pair left no result. tested_run checks this job by name
-  # (nightly_accept_check.py COVERAGE_JOB).
+  # "changed" and over the pairs it shares with the set sweeps. Its first step
+  # fails when a job or a planned pair left no result. tested_run checks the
+  # job and both steps by name (nightly_accept_check.py COVERAGE_JOB,
+  # RESULTS_STEP, JUDGE_STEP).
   coverage:
     name: Coverage (changed)
     needs: [plan, sweep]
@@ -271,13 +283,29 @@ jobs:
           path: reports
           merge-multiple: true
 
+      - name: Every planned pair has a result
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: |
+          set +e -o pipefail
+          mkdir -p reports
+          python3 .github/scripts/nightly_sim_plan.py results --matrix "$MATRIX" --reports reports \
+            | tee results.txt
+          code=$?
+          {
+            echo "### Results: exit $code"
+            echo '```'
+            cat results.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
       - name: Judge the changed cards' coverage
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
           CHANGED_PAIRS: ${{ needs.plan.outputs.changed_pairs }}
         run: |
           set +e -o pipefail
-          mkdir -p reports
           python3 .github/scripts/nightly_sim_plan.py verdict --matrix "$MATRIX" \
             --changed "$CHANGED_PAIRS" --reports reports | tee verdict.txt
           code=$?

@@ -139,7 +139,7 @@ main() {
 	#     finishes, while a later one still runs; a pair whose sim hangs is
 	#     stopped at SIM_TIMEOUT and named. Same verdict as without --stream.
 	OUT="$T/stream.out"
-	env SIM_TIMEOUT=30 FAKE_GODOT_HANG=head FAKE_GODOT_HANG_CARD=ESD01-003 "$REPO/tests/sim/run_sim_diff.sh" \
+	env SIM_TIMEOUT=30 SIM_TRACE_MAX=3 FAKE_GODOT_HANG=head FAKE_GODOT_HANG_CARD=ESD01-003 "$REPO/tests/sim/run_sim_diff.sh" \
 		"$FAKE_GODOT" HEAD 3 HARD HARD --jobs 1 --no-cache --stream --evidence "$T/evidence.json" \
 		--pair "$PAIR" --pair "@$T/deckC.deck|@$T/deckB.deck" > "$OUT" 2>&1 &
 	stream_pid=$!
@@ -158,8 +158,29 @@ main() {
 	grep -q '^  STUCK: pair 2 head (.*deckC.*, HARD v HARD): stopped after 30s at 2/3 games' "$OUT" \
 		|| fail "stream: the stuck pair is not named"$'\n'"$(cat "$OUT")"
 	[ "$(grep -c '^\[[0-9]*\] Sim diff' "$OUT")" -eq 2 ] || fail "stream: want each pair's report once"$'\n'"$(cat "$OUT")"
-	grep -q '"cards": \[\]' "$T/evidence.json" && grep -q 'deckC.deck|' "$T/evidence.json" \
-		|| fail "stream: evidence does not list the compared pairs: $(cat "$T/evidence.json" 2>&1)"
+	# The game the stopped run never finished is not replayed (it would hang again) ...
+	grep -q '^  TRACE game=3 skipped: ' "$OUT" || fail "stream: the hung game's replay is not skipped"$'\n'"$(cat "$OUT")"
+	ls "$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p' "$OUT")"/HARD-HARD/trace2_* > /dev/null 2>&1 \
+		&& fail "stream: the hung game was replayed"
+	# ... and a pair whose head run did not finish has no result in the evidence.
+	grep -q '"cards": \[\]' "$T/evidence.json" && grep -q 'deckA.deck|[^"]*": ' "$T/evidence.json" \
+		&& ! grep -q 'deckC.deck' "$T/evidence.json" \
+		|| fail "stream: evidence: $(cat "$T/evidence.json" 2>&1)"
+	# A base that hangs where this tree finishes is a result (red, but the run
+	# can still be accepted, which moves the base past it).
+	expect base_stuck 1 "$REPO" SIM_TIMEOUT=15 FAKE_GODOT_HANG=base FAKE_GODOT_HANG_CARD=ESD01-003 -- --no-cache \
+		--pair "@$T/deckC.deck|@$T/deckB.deck" --evidence "$T/base_stuck.json"
+	grep -q '^  STUCK: pair 1 base ' "$OUT" && grep -q 'deckC.deck|' "$T/base_stuck.json" \
+		|| fail "base_stuck: $(cat "$T/base_stuck.json" 2>&1)"$'\n'"$(cat "$OUT")"
+	# SIM_BUDGET: a pair that could not end inside it is not started, is listed
+	# as not compared, fails the run, and is left out of the evidence.
+	expect budget 1 "$REPO" SIM_TIMEOUT=60 SIM_BUDGET=110 FAKE_GODOT_HANG=head FAKE_GODOT_HANG_CARD=ESD01-003 -- \
+		--jobs 1 --no-cache --stream --evidence "$T/budget.json" \
+		--pair "@$T/deckC.deck|@$T/deckB.deck" --pair "@$T/deckC.deck|@$T/deckA.deck"
+	grep -q '^  NOT COMPARED: pair 2 (.*deckA.*, HARD v HARD): ' "$OUT" || fail "budget: pair 2 not listed"$'\n'"$(cat "$OUT")"
+	grep -q '^STARTED HARD v HARD, pair 2/2' "$OUT" && fail "budget: pair 2 started"
+	grep -q '"exercised": {}' "$T/budget.json" || fail "budget: evidence: $(cat "$T/budget.json" 2>&1)"
+
 	# ... and without --stream no STARTED lines: a local report is as it was.
 	grep -q '^STARTED' "$T/identical.out" && fail "identical: STARTED lines without --stream"
 

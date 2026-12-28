@@ -2,17 +2,19 @@
 """The Nightly Sim's jobs and its coverage verdict
 (hunterdurbin/godzilla-sim-issue-tracker#409; tests/sim/README.md § Nightly sweep).
 
-  plan --repo <head checkout> --base <sha>
-      Prints `matrix=<JSON>` (the sweep job's matrix) and
-      `changed_pairs=<JSON>` for $GITHUB_OUTPUT, notes on stderr. One sweep
-      per tests/sim/pairs/*.txt file, plus "changed": the pairs
+  plan --repo <head checkout> --base <sha> [--games N]
+      Prints `matrix=<JSON>` (the sweep job's matrix), `changed_pairs=<JSON>`
+      and `sim_timeout=<seconds>` for $GITHUB_OUTPUT, notes on stderr. One
+      sweep per tests/sim/pairs/*.txt file, plus "changed": the pairs
       `run_sim_diff.sh --pairs auto` would add for the change, less the ones a
       set file holds (the same run plays those with the same bots, games and
-      seed). Each sweep is split into jobs of at most PAIRS_PER_JOB pairs.
+      seed). Each sweep is split into jobs of at most limits(games) pairs.
+  results --matrix <JSON> --reports <dir>
+      Exit 1 when a job or a planned pair left no result in its
+      sim-evidence-<leg>.json (run_sim_diff.sh --evidence), else 0.
   verdict --matrix <JSON> --changed <JSON> --reports <dir>
-      Reads every job's sim-evidence-<leg>.json (run_sim_diff.sh --evidence).
-      Exit 1: a job or a pair has no result. Exit 2: a changed card was not
-      exercised by any pair of "changed", wherever it ran. Else 0.
+      Exit 1 as `results`; 2: a changed card was not exercised by any pair of
+      "changed", wherever it ran; else 0.
 """
 import argparse
 import glob
@@ -25,9 +27,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tests", "sim"))
 import sim_plan  # noqa: E402
 
-# About 205 s a pair (KAIJU + HARD, base and head) on average, up to 360 s for
-# two coverage decks: 16 pairs are 55 to 96 minutes of a job's 180.
+# At 20 games a pair (KAIJU + HARD, base and head) takes about 205 s on
+# average, up to 360 s for two coverage decks: 16 pairs are 55 to 96 minutes of
+# a job's 180. Time grows with the games, so limits() scales both numbers.
 PAIRS_PER_JOB = 16
+GAMES = 20
+# Seconds one sim may run before it is stopped: 45 a game, at least 900.
+TIMEOUT_PER_GAME = 45
+MIN_TIMEOUT = 900
+# Beyond this one sim may take longer than a job has (nightly-sim.yml SIM_BUDGET).
+MAX_GAMES = 200
 # run_sim_diff.sh's pair when nothing names one (its DECK1 / DECK2).
 DEFAULT_PAIR = "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/esd02_starter.deck"
 CHANGED = "changed"
@@ -51,14 +60,22 @@ def changed_pairs(repo, base):
     return pairs or [DEFAULT_PAIR], notes
 
 
-def split(pairs):
-    """`pairs` in order, as equal-sized chunks of at most PAIRS_PER_JOB (one
-    empty chunk for none)."""
-    n = max(1, math.ceil(len(pairs) / PAIRS_PER_JOB))
+def limits(games):
+    """(pairs per job, SIM_TIMEOUT seconds) for `games` per sim."""
+    if not 1 <= games <= MAX_GAMES:
+        raise ValueError("games must be 1 to %d, got %d" % (MAX_GAMES, games))
+    return (max(1, min(PAIRS_PER_JOB, PAIRS_PER_JOB * GAMES // games)),
+            max(MIN_TIMEOUT, TIMEOUT_PER_GAME * games))
+
+
+def split(pairs, cap):
+    """`pairs` in order, as equal-sized chunks of at most `cap` (one empty
+    chunk for none)."""
+    n = max(1, math.ceil(len(pairs) / cap))
     return [pairs[len(pairs) * i // n:len(pairs) * (i + 1) // n] for i in range(n)]
 
 
-def matrix(legs, changed):
+def matrix(legs, changed, cap=PAIRS_PER_JOB):
     """The sweep job's matrix rows: {leg (the artifact name), title (the job
     name), pairs (one per line)}. "changed" is always numbered, so
     nightly_accept_check.py can tell a part that is missing; with no pair of
@@ -67,7 +84,7 @@ def matrix(legs, changed):
     rest = [p for p in changed if p not in played]
     rows = []
     for leg, pairs in [*legs.items(), (CHANGED, rest)]:
-        parts = split(pairs)
+        parts = split(pairs, cap)
         for i, part in enumerate(parts, 1):
             numbered = leg == CHANGED or len(parts) > 1
             rows.append({"leg": "%s-%d" % (leg, i) if numbered else leg,
@@ -76,8 +93,8 @@ def matrix(legs, changed):
     return rows
 
 
-def verdict(rows, changed, reports):
-    """Prints what is wrong; returns the exit code (module doc)."""
+def results(rows, reports):
+    """({leg: evidence}, [what left no result])."""
     evidence, missing = {}, []
     for row in rows:
         path = os.path.join(reports, "sim-evidence-%s.json" % row["leg"])
@@ -90,6 +107,12 @@ def verdict(rows, changed, reports):
         for pair in row["pairs"].split("\n"):
             if pair and pair not in evidence[row["leg"]]["exercised"]:
                 missing.append("MISSING: Sweep (%s) has no result for %s" % (row["title"], pair))
+    return evidence, missing
+
+
+def verdict(rows, changed, reports):
+    """Prints what is wrong; returns the exit code (module doc)."""
+    evidence, missing = results(rows, reports)
     if missing:
         print("\n".join(missing))
         return 1
@@ -114,21 +137,35 @@ def main(argv):
     p = sub.add_parser("plan")
     p.add_argument("--repo", required=True)
     p.add_argument("--base", required=True)
+    p.add_argument("--games", type=int, default=GAMES)
+    r = sub.add_parser("results")
     v = sub.add_parser("verdict")
-    v.add_argument("--matrix", required=True)
     v.add_argument("--changed", required=True)
-    v.add_argument("--reports", required=True)
+    for q in (r, v):
+        q.add_argument("--matrix", required=True)
+        q.add_argument("--reports", required=True)
     args = ap.parse_args(argv)
+    if args.cmd == "results":
+        rows = json.loads(args.matrix)["include"]
+        _evidence, missing = results(rows, args.reports)
+        print("\n".join(missing) or "Every job and every planned pair left a result.")
+        return 1 if missing else 0
     if args.cmd == "verdict":
         return verdict(json.loads(args.matrix)["include"], json.loads(args.changed), args.reports)
+    try:
+        cap, timeout = limits(args.games)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
     changed, notes = changed_pairs(args.repo, args.base)
-    rows = matrix(set_legs(args.repo), changed)
+    rows = matrix(set_legs(args.repo), changed, cap)
     for note in notes:
         print("Pairs: " + note, file=sys.stderr)
     for row in rows:
         print("Sweep (%s): %d pair(s)" % (row["title"], len([p for p in row["pairs"].split("\n") if p])), file=sys.stderr)
     print("matrix=" + json.dumps({"include": rows}))
     print("changed_pairs=" + json.dumps(changed))
+    print("sim_timeout=%d" % timeout)
     return 0
 
 

@@ -18,8 +18,10 @@ Accepted only when all hold:
   - it is a completed run of .github/workflows/nightly-sim.yml that failed;
   - every sweep job is there: "changed" is split into jobs named
     "Sweep (changed k/N)" (a run from before that has one "Sweep (changed)"),
-    and a split sweep has all its N parts, the jobs listing is whole, and the
-    "Coverage (changed)" job of a split run finished;
+    and a split sweep has all its N parts, the jobs listing is whole, and in
+    the "Coverage (changed)" job of a split run the step "Every planned pair has
+    a result" succeeded and the step that judges the coverage ran to its end
+    (a red verdict is fine);
   - every sweep leg (a job named "Sweep (...)") ran its sim to the end: the
     job ended success or failure AND its "Sim diff (KAIJU + HARD)" step did
     too. A leg that failed before that step (checkout, apt-get, import)
@@ -48,17 +50,25 @@ FINISHED = {"success", "failure"}
 # The sweep job's step that runs the sim (nightly-sim.yml; renaming it there
 # needs this too).
 SIM_STEP = "Sim diff (KAIJU + HARD)"
-# The job that judges card coverage over all the parts of a split run.
+# The job that judges card coverage over all the parts of a split run, and its
+# two steps (renaming them in nightly-sim.yml needs this too): the first fails
+# when a job or a planned pair left no result, the second is the verdict.
 COVERAGE_JOB = "Coverage (changed)"
+RESULTS_STEP = "Every planned pair has a result"
+JUDGE_STEP = "Judge the changed cards' coverage"
 # A part of a split sweep: nightly_sim_plan.py's titles.
 PART = re.compile(r"^Sweep \((.+) (\d+)/(\d+)\)$")
 
 
+def step_state(job, name):
+    """The conclusion of the job's step `name` ("missing" when not listed)."""
+    return next((st.get("conclusion") for st in job.get("steps") or [] if st.get("name") == name),
+                "missing")
+
+
 def sim_finished(job):
     """Did this sweep leg run its sim step to the end?"""
-    return job.get("conclusion") in FINISHED and any(
-        st.get("name") == SIM_STEP and st.get("conclusion") in FINISHED
-        for st in job.get("steps") or [])
+    return job.get("conclusion") in FINISHED and step_state(job, SIM_STEP) in FINISHED
 
 
 def check_parts(jobs):
@@ -80,9 +90,18 @@ def check_parts(jobs):
         if "Sweep (changed)" not in names:
             raise ValueError("no changed sweep listed: the changed cards were not compared")
         return
-    state = next((j.get("conclusion") for j in listed if j.get("name") == COVERAGE_JOB), "missing")
+    job = next((j for j in listed if j.get("name") == COVERAGE_JOB), None)
+    if job is None or job.get("conclusion") not in FINISHED:
+        raise ValueError("%s %s: the changed cards' coverage was not judged"
+                         % (COVERAGE_JOB, job.get("conclusion") if job else "missing"))
+    state = step_state(job, RESULTS_STEP)
+    if state != "success":
+        raise ValueError("%s, step %r %s: a job or pair left no result, so part of the range was"
+                         " not compared" % (COVERAGE_JOB, RESULTS_STEP, state))
+    state = step_state(job, JUDGE_STEP)
     if state not in FINISHED:
-        raise ValueError("%s %s: the changed cards' coverage was not judged" % (COVERAGE_JOB, state))
+        raise ValueError("%s, step %r %s: the changed cards' coverage was not judged"
+                         % (COVERAGE_JOB, JUDGE_STEP, state))
 
 
 def is_ancestor(a, b):

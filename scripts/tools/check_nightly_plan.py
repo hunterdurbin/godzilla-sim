@@ -11,6 +11,7 @@ are (~1 s, no Godot).
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -93,7 +94,7 @@ def check_cli():
     out = subprocess.run([sys.executable, SCRIPT, "plan", "--repo", REPO, "--base", "HEAD"],
                          capture_output=True, text=True)
     lines = dict(l.split("=", 1) for l in out.stdout.splitlines() if "=" in l)
-    expect("plan CLI failed", out.returncode == 0 and set(lines) == {"matrix", "changed_pairs"},
+    expect("plan CLI failed", out.returncode == 0 and set(lines) == {"matrix", "changed_pairs", "sim_timeout"},
            out.stdout + out.stderr)
     if not FAILS:
         rows = json.loads(lines["matrix"])["include"]
@@ -104,11 +105,12 @@ def check_cli():
 def verdict(rows, changed, evidence):
     """The verdict CLI over {leg: evidence} files."""
     with tempfile.TemporaryDirectory() as d:
+        cmd = ["results"] if changed is None else ["verdict", "--changed", json.dumps(changed)]
         for leg, data in evidence.items():
             with open(os.path.join(d, "sim-evidence-%s.json" % leg), "w") as f:
                 json.dump(data, f)
-        return subprocess.run([sys.executable, SCRIPT, "verdict", "--matrix", json.dumps({"include": rows}),
-                               "--changed", json.dumps(changed), "--reports", d],
+        return subprocess.run([sys.executable, SCRIPT, *cmd, "--matrix", json.dumps({"include": rows}),
+                               "--reports", d],
                               capture_output=True, text=True)
 
 
@@ -144,6 +146,71 @@ def check_verdict():
            res.stdout + res.stderr)
 
 
+def step_script(step):
+    """The `run: |` block of the workflow step named `step`, dedented."""
+    text = open(os.path.join(REPO, nightly_accept_check.WORKFLOW), encoding="utf-8").read()
+    block = text.split("- name: %s\n" % step, 1)[1].split("run: |\n", 1)[1]
+    lines, indent = [], None
+    for line in block.split("\n"):
+        if line.strip():
+            indent = indent or len(line) - len(line.lstrip())
+            if len(line) - len(line.lstrip()) < indent:
+                break
+        lines.append(line[indent or 0:])
+    return "\n".join(lines)
+
+
+def check_plan_step():
+    """A planner that crashes still shows what it said, and the step fails
+    with its code (the runner's `bash -e`)."""
+    with tempfile.TemporaryDirectory() as d:
+        stub = os.path.join(d, "python3")
+        with open(stub, "w") as f:
+            f.write("#!/bin/sh\necho 'planner blew up' >&2\nexit 7\n")
+        os.chmod(stub, 0o755)
+        env = dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"], RUNNER_TEMP=d, BASE="x",
+                   GAMES="20", GITHUB_OUTPUT=os.path.join(d, "out"),
+                   GITHUB_STEP_SUMMARY=os.path.join(d, "summary"))
+        res = subprocess.run(["bash", "-e", "-c", step_script("Plan the sweep jobs")],
+                             capture_output=True, text=True, env=env, cwd=d)
+        expect("plan step: exit code lost", res.returncode == 7, res.returncode)
+        expect("plan step: the log lacks the error", "planner blew up" in res.stdout, res.stdout)
+        summary = os.path.join(d, "summary")
+        expect("plan step: the summary lacks the error",
+               os.path.exists(summary) and "planner blew up" in open(summary).read())
+
+
+def check_games():
+    limits = nightly_sim_plan.limits
+    for games, want in ((1, (16, 900)), (20, (16, 900)), (40, (8, 1800)), (100, (3, 4500)), (200, (1, 9000))):
+        expect("limits(%d)" % games, limits(games) == want, limits(games))
+    for games in (0, 201):
+        try:
+            limits(games)
+            expect("limits(%d) accepted" % games, False)
+        except ValueError:
+            pass
+    out = subprocess.run([sys.executable, SCRIPT, "plan", "--repo", REPO, "--base", "HEAD", "--games", "100"],
+                         capture_output=True, text=True)
+    lines = dict(l.split("=", 1) for l in out.stdout.splitlines() if "=" in l)
+    expect("plan --games 100", lines.get("sim_timeout") == "4500" and "matrix" in lines
+           and all(len(r["pairs"].split("\n")) <= 3 for r in json.loads(lines["matrix"])["include"]),
+           out.stdout[:300] + out.stderr[-300:])
+
+
+def check_results():
+    """The results step: every job and every planned pair left one."""
+    rows = nightly_sim_plan.matrix({"control": ["a|b"]}, ["a|b", "e|f"])
+    good = {"control": {"cards": ["C1"], "exercised": {"a|b": []}},
+            "changed-1": {"cards": ["C1"], "exercised": {"e|f": []}}}
+    for name, evidence, code in (("all there", good, 0),
+                                 ("a job missing", {"control": good["control"]}, 1),
+                                 ("a pair missing", dict(good, control={"cards": [], "exercised": {}}), 1)):
+        res = verdict(rows, None, evidence)
+        expect("results: " + name, res.returncode == code and ("MISSING" in res.stdout) == bool(code),
+               res.stdout + res.stderr)
+
+
 def check_workflow():
     text = open(os.path.join(REPO, nightly_accept_check.WORKFLOW), encoding="utf-8").read()
     for needle in ("- name: " + nightly_accept_check.SIM_STEP,
@@ -152,14 +219,27 @@ def check_workflow():
                    "name: sim-report-${{ matrix.leg }}",
                    "needs: [plan, sweep, coverage]",
                    "needs.sweep.result == 'success' && needs.coverage.result == 'success'",
-                   "--tier full --pairs-file", "--stream", "--evidence", "SIM_TIMEOUT:"):
+                   "--tier full --pairs-file", "--stream", "--evidence",
+                   "- name: " + nightly_accept_check.RESULTS_STEP, "- name: " + nightly_accept_check.JUDGE_STEP,
+                   '--games "$GAMES"', "SIM_TIMEOUT: ${{ needs.plan.outputs.sim_timeout }}"):
         expect("nightly-sim.yml lacks", needle in text, repr(needle))
+    # The sweep stops starting pairs early enough to report inside its job's limit.
+    budget = re.search(r'SIM_BUDGET: "(\d+)"', text)
+    limit = re.search(r"# sweep limit\n\s+timeout-minutes: (\d+)", text)
+    expect("no SIM_BUDGET 20 minutes inside the sweep's limit",
+           budget and limit and int(budget.group(1)) <= int(limit.group(1)) * 60 - 1200)
+    # ... and the longest sim the planner allows can still start within it.
+    expect("a 200-game sim cannot start within SIM_BUDGET",
+           budget and nightly_sim_plan.limits(200)[1] <= int(budget.group(1)) - 600)
 
 
 def main():
     check_plan()
     check_cli()
     check_verdict()
+    check_results()
+    check_games()
+    check_plan_step()
     check_workflow()
     if FAILS:
         print("check_nightly_plan: %d case(s) failed:" % len(FAILS))

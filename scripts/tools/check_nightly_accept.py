@@ -70,7 +70,18 @@ def leg_job(leg, conclusion, sim_step="default"):
             "steps": steps if conclusion != "skipped" else []}
 
 
-def red_run(head, leg_conclusions=None, sim_steps=None, legs=None, coverage="success", **over):
+def coverage_job(conclusion, results="success", judge=None):
+    """The Coverage job's JSON. results / judge: the conclusions of its two
+    steps (judge None = as the job's; a step after a failed one is skipped)."""
+    if judge is None:
+        judge = conclusion if results == "success" else "skipped"
+    return {"name": "Coverage (changed)", "status": "completed", "conclusion": conclusion,
+            "steps": [] if conclusion == "skipped" else [
+                {"name": "Every planned pair has a result", "conclusion": results},
+                {"name": "Judge the changed cards' coverage", "conclusion": judge}]}
+
+
+def red_run(head, leg_conclusions=None, sim_steps=None, legs=None, coverage="success", job=None, **over):
     """A red sweep run's (run, jobs) JSON on main: every leg ran its sim,
     `changed` failed. sim_steps: leg -> its sim step's conclusion (None = the
     job failed before that step)."""
@@ -83,8 +94,8 @@ def red_run(head, leg_conclusions=None, sim_steps=None, legs=None, coverage="suc
     sim_steps = sim_steps or {}
     jobs = [{"name": "Plan (base ref)", "status": "completed", "conclusion": "success"}]
     jobs += [leg_job(leg, c, sim_steps.get(leg, "default")) for leg, c in concl.items()]
-    if legs and coverage:
-        jobs.append({"name": "Coverage (changed)", "status": "completed", "conclusion": coverage})
+    if legs and (job or coverage):
+        jobs.append(job or coverage_job(coverage))
     jobs.append({"name": "Move sim-nightly", "status": "completed", "conclusion": "skipped"})
     return run, {"total_count": len(jobs), "jobs": jobs}
 
@@ -199,6 +210,16 @@ def main():
         for state in ("cancelled", "skipped", None):
             expect("split run, coverage %s" % state,
                    gate(root, RUN_ID, split_run(coverage=state), head, tag), False, "Coverage (changed)")
+        expect("split run, coverage failed before its steps",
+               gate(root, RUN_ID, split_run(job=coverage_job("failure", "skipped", "skipped")), head, tag),
+               False, "Every planned pair has a result")
+        expect("split run, a planned pair without a result",
+               gate(root, RUN_ID, split_run(job=coverage_job("failure", "failure")), head, tag),
+               False, "Every planned pair has a result")
+        for state in ("cancelled", "skipped"):
+            expect("split run, the judge step %s" % state,
+                   gate(root, RUN_ID, split_run(job=coverage_job("failure", "success", state)), head, tag),
+                   False, "Judge the changed cards' coverage")
         run, jobs = split_run()
         expect("jobs listed only in part",
                gate(root, RUN_ID, (run, dict(jobs, total_count=200)), head, tag), False, "of its 200 jobs")

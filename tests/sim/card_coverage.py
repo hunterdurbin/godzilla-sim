@@ -40,7 +40,8 @@ exercised when that total
 is > 0.
 
 --evidence <file> (run_sim_diff.sh --evidence; --pair-names: the pairs' specs
-as given) writes {"cards": [every changed card id], "exercised": {pair: [the
+as given; --not-compared: the numbers of the pairs this tree did not finish,
+left out) writes {"cards": [every changed card id], "exercised": {pair: [the
 ids that pair alone exercised]}}: the Nightly Sim runs its pairs in several
 jobs and judges a card over all of them (nightly_sim_plan.py verdict).
 
@@ -50,7 +51,7 @@ tables on stderr.
 Usage: card_coverage.py --repo <head worktree> --base-ref <ref>
          --group <label> <log dir> [--group ...] --pairs <n>
          --decks <deck> ... (2 per pair) --changed <path> ... [--cover <id> ...]
-         [--evidence <file> --pair-names <deckA|deckB> ...]
+         [--evidence <file> --pair-names <deckA|deckB> ... [--not-compared <i> ...]]
        A deck is a run_sim_diff.sh deck spec (a decklist name, @<path>,
        @res://<path>; decklists.py resolves it as the game does).
 """
@@ -301,6 +302,7 @@ def main(argv):
     ap.add_argument("--cover", nargs="*", default=[])
     ap.add_argument("--evidence")
     ap.add_argument("--pair-names", nargs="*", default=[])
+    ap.add_argument("--not-compared", nargs="*", type=int, default=[])
     args = ap.parse_args(argv)
 
     ids_for = card_ids_by_script(args.repo)
@@ -374,7 +376,9 @@ def main(argv):
                 unexercised.append(cid)
     if args.evidence:
         exercised = {}
-        for name, ran in zip(args.pair_names, by_pair):
+        for i, (name, ran) in enumerate(zip(args.pair_names, by_pair), 1):
+            if i in args.not_compared:
+                continue
             exercised[name] = sorted(ran | set(exercised.get(name, [])))
         with open(args.evidence, "w", encoding="utf-8") as f:
             json.dump({"cards": list(dict.fromkeys(judged)), "exercised": exercised}, f)

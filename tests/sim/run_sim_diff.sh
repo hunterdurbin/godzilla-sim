@@ -58,9 +58,14 @@
 #   "=== <matchup>, pair i/N ===", as soon as that pair finishes, instead of
 #   each matchup's blocks once all have finished. Verdict unchanged.
 #   --evidence <file> writes the pairs compared and, per pair, the changed
-#   cards it exercised (card_coverage.py --evidence).
+#   cards it exercised (card_coverage.py --evidence). A pair is compared when
+#   this tree played every game of it under every matchup.
 #   A sim still running after SIM_TIMEOUT s (env, default 3600) is stopped;
-#   its pair prints a "STUCK:" line naming it and fails.
+#   its pair prints a "STUCK:" line naming it and fails, and a game the
+#   stopped run never finished is not replayed for its TRACE.
+#   SIM_BUDGET s (env, default 0 = none): a pair is not started when
+#   SIM_TIMEOUT more seconds would pass it; it prints a "NOT COMPARED:" line
+#   and fails.
 #
 # Base cache: a base run's log is stored under <main repo>/.godot/sim_cache/
 # (env SIM_CACHE_DIR overrides), keyed by everything that feeds it (base
@@ -197,6 +202,9 @@ main() {
 	DECK2="${7:-@tests/sim/decks/esd02_starter.deck}"
 	SEED="${8:-424242}"
 	TIMEOUT="${SIM_TIMEOUT:-3600}"
+	# Seconds after the script's start by which every started pair must be able
+	# to end (env SIM_BUDGET; 0 = no limit).
+	BUDGET="${SIM_BUDGET:-0}"
 	# Split games replayed with --trace per pair (env SIM_TRACE_MAX; 0 = off).
 	TRACE_MAX="${SIM_TRACE_MAX:-3}"
 
@@ -714,6 +722,16 @@ main() {
 		return $found
 	}
 
+	# Was one of <logs> stopped at SIM_TIMEOUT with game <g> unfinished?
+	unfinished_at_timeout() { # <g> <log>...
+		local g="$1" log
+		shift
+		for log in "$@"; do
+			grep -q '^TIMEOUT' "$log" && ! grep -q "\[SimResult\] game=$g " "$log" && return 0
+		done
+		return 1
+	}
+
 	# One pair of one matchup (GW, P1, P2 as run_group set them), run in its
 	# own subshell: prints its report block to stdout and leaves STATUS /
 	# LOG_ONLY for the caller to save. Every file it writes is numbered by
@@ -726,8 +744,11 @@ main() {
 		run_base "$GW/base$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
 		run_sim "$HEAD_WT" "$GW/head$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
 		wait
-		base_failed "$GW/base$i.log" && return 0
-		sim_fatal "$GW/base$i.log" "$GW/head$i.log" && return 0
+		base_failed "$GW/base$i.log" && { : > "$GW/pair$i.nocompare"; return 0; }
+		sim_fatal "$GW/base$i.log" "$GW/head$i.log" && { : > "$GW/pair$i.nocompare"; return 0; }
+		# Every game of this tree's run, or the pair has no result (a base run
+		# cut short still leaves one: the next base is past it).
+		[ "$(grep -c '\[SimResult\]' "$GW/head$i.log")" -ge "$GAMES" ] || : > "$GW/pair$i.nocompare"
 		summary base "$GW/base$i.log"
 		summary head "$GW/head$i.log"
 		local side
@@ -759,6 +780,10 @@ main() {
 				# snapshot) is the cause, not just the turn it surfaced in.
 				progress "$i" trace
 				for g in $(awk -v max="$TRACE_MAX" '/^game=/{if (c >= max) exit; sub(/^game=/, ""); print; c++}' "$GW/split$i.txt"); do
+					if unfinished_at_timeout "$g" "$GW/base$i.log" "$GW/head$i.log"; then
+						echo "  TRACE game=$g skipped: a run of this pair was stopped at SIM_TIMEOUT before it finished the game"
+						continue
+					fi
 					run_base "$GW/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
 					run_sim "$HEAD_WT" "$GW/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
 					wait
@@ -808,7 +833,7 @@ main() {
 		PROG="$PROG_DIR/$(exec sh -c 'echo "$PPID"')"
 		local pair_pids=() slot_pids=() live=() p n lo i=0
 		# Group exit: its progress files, and any pair subshell still running.
-		trap 'rm -f "$PROG" "$PROG".tmp*; for p in ${pair_pids[@]+"${pair_pids[@]}"}; do kill -9 "$p" 2>/dev/null; done' EXIT
+		trap 'rm -f "$PROG" "$PROG".tmp*; for p in ${pair_pids[@]+"${pair_pids[@]}"}; do [ "$p" = "-" ] || kill -9 "$p" 2>/dev/null; done' EXIT
 		STATUS=0
 		LOG_ONLY=0
 		for pair in "${PAIRS[@]}"; do
@@ -823,6 +848,15 @@ main() {
 				[ "${#slot_pids[@]}" -lt "$JOBS" ] && break
 				sleep 1
 			done
+			# No time left to end another pair inside SIM_BUDGET.
+			if [ "$BUDGET" -gt 0 ] && [ $((SECONDS + TIMEOUT)) -gt "$BUDGET" ]; then
+				: > "$GW/pair$i.skipped"
+				: > "$GW/pair$i.nocompare"
+				echo "  NOT COMPARED: pair $i (${pair%%|*} | ${pair#*|}, $P1 v $P2): not started, ${SECONDS}s of the ${BUDGET}s SIM_BUDGET gone and a sim may take ${TIMEOUT}s" > "$GW/pair$i.out"
+				echo "1 0" > "$GW/pair$i.status"
+				pair_pids+=("-")
+				continue
+			fi
 			(
 				STATUS=0
 				LOG_ONLY=0
@@ -835,7 +869,7 @@ main() {
 		i=0
 		for p in ${pair_pids[@]+"${pair_pids[@]}"}; do
 			i=$((i + 1))
-			wait "$p"
+			[ "$p" = "-" ] || wait "$p"
 			[ "$STREAM" -eq 1 ] || cat "$GW/pair$i.out"
 			# A pair killed before it wrote its status failed.
 			if read -r n lo 2>/dev/null < "$GW/pair$i.status"; then
@@ -865,7 +899,7 @@ main() {
 				gd="$WORK/${m%%:*}-${m#*:}"
 				for ((i = 1; i <= n; i++)); do
 					[ -s "$gd/pair$i.out" ] || continue
-					if [ ! -f "$gd/pair$i.started" ]; then
+					if [ ! -f "$gd/pair$i.started" ] && [ ! -f "$gd/pair$i.skipped" ]; then
 						echo "STARTED ${m%%:*} v ${m#*:}, pair $i/$n: ${PAIRS[$((i - 1))]}"
 						: > "$gd/pair$i.started"
 					fi
@@ -942,7 +976,16 @@ main() {
 			gi=$((gi + 1))
 		done
 		evidence_flags=()
-		[ -n "$EVIDENCE" ] && evidence_flags=(--evidence "$EVIDENCE" --pair-names "${PAIRS[@]}")
+		if [ -n "$EVIDENCE" ]; then
+			NOT_COMPARED=()
+			for f in "$WORK"/*/pair*.nocompare; do
+				[ -f "$f" ] || continue
+				f="${f##*/pair}"
+				NOT_COMPARED+=("${f%.nocompare}")
+			done
+			evidence_flags=(--evidence "$EVIDENCE" --pair-names "${PAIRS[@]}"
+				--not-compared ${NOT_COMPARED[@]+"${NOT_COMPARED[@]}"})
+		fi
 		UNEXERCISED=$(python3 "$HEAD_WT/tests/sim/card_coverage.py" --repo "$HEAD_WT" --base-ref "$BASE_SHA" \
 			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECKS[@]}" --changed ${CHANGED[@]+"${CHANGED[@]}"} \
 			--cover ${COVER[@]+"${COVER[@]}"} "${evidence_flags[@]+"${evidence_flags[@]}"}")

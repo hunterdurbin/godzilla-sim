@@ -209,7 +209,10 @@ matchups) — use it instead of a KAIJU run followed by a HARD run.
 under `=== <matchup>, pair i/N ===` as soon as it finishes; the closing lines
 and the `STATUS:` verdict are the same. Without it the report is unchanged. A
 sim stopped at `SIM_TIMEOUT` (env, seconds, default 3600) adds a `STUCK:` line
-naming the pair, with or without it.
+naming the pair, and the game it never finished gets `TRACE game=N skipped`
+instead of a replay, with or without the flag. `SIM_BUDGET` (env, seconds,
+default none) stops starting pairs that could not end within it
+(`NOT COMPARED:`).
 
 **Parallel pairs (`--jobs N`, env `SIM_JOBS`).** Within each matchup up to N
 pairs run at once (base and head of a pair already run side by side, so a
@@ -529,7 +532,7 @@ job).
   base (the changed cards' pairs, and every set on an engine change) **less the
   pairs a set file holds** — those run in that set's sweep of the same run,
   with the same bots, games and seed. A sweep of more than 16 pairs
-  (`PAIRS_PER_JOB`) is split into equal jobs, so more pairs add jobs, not time
+  (`PAIRS_PER_JOB`; fewer above 20 games, `limits()`) is split into equal jobs, so more pairs add jobs, not time
   to one. Set jobs are `Sweep (control)`, or `Sweep (ebp05 1/2)` once split;
   `changed` is always numbered, `Sweep (changed 1/1)`. With no pair of its own
   it is one job that says "Nothing left to sweep" and passes.
@@ -538,13 +541,20 @@ job).
   red. The `Coverage (changed)` job reads every job's
   `sim-evidence-<leg>.json` (`run_sim_diff.sh --evidence`) and fails when a
   changed card was exercised by no pair of `changed` (the ones run in a set
-  sweep included; a card exercised only by another set pair does not count), or
-  when a job or a pair left no result.
+  sweep included; a card exercised only by another set pair does not count). Its
+  first step, `Every planned pair has a result`, fails when a job or a pair
+  left none: a pair has one when this tree played every game of it under both
+  bots (a base run cut short still leaves one, so a hang the base alone has can
+  be accepted past).
 - **Progress:** jobs run with `--stream`: a `STARTED` line when a pair starts
   and its report as soon as it finishes, in the job log and in the report,
-  which is uploaded also when the job is cancelled. A sim still running after
-  `SIM_TIMEOUT` (900 s) is stopped, its pair prints a `STUCK:` line (an error
-  annotation on the run) and the job fails.
+  which is uploaded also when the job is cancelled.
+- **Stuck or slow:** a sim still running after `SIM_TIMEOUT` (45 s a game, at
+  least 900) is stopped, its pair prints a `STUCK:` line, the game it never
+  finished is not replayed, and the job fails. A job starts no pair that could
+  not end within `SIM_BUDGET` (9600 s of the sim step): the rest print
+  `NOT COMPARED:`, so even with every pair stuck the job ends inside its limit
+  with its report and evidence. Both lines are error annotations on the run.
 - **Base ref:** the tag `sim-nightly`, the commit the last fully green nightly
   tested. The `advance` job force-moves it to the tested commit only when every
   sweep job ended STATUS 0, 2 or 3 and the coverage job passed, or to an
@@ -573,8 +583,9 @@ job).
   part of every sweep listed and run to the end of its sim step (a job that
   failed before it, at checkout or apt-get say, or was cancelled, skipped or
   timed out, compared none or part of the range; a sim that ran and went red is
-  fine, the trace explains it), the `Coverage (changed)` job finished (a red
-  verdict is fine), with its head on `main` and strictly past the
+  fine, the trace explains it), a result for every planned pair (the first step
+  of `Coverage (changed)` succeeded) and the cards judged (a red verdict is
+  fine), with its head on `main` and strictly past the
   current `sim-nightly` (or no tag yet). A night whose legs never finished
   their sims can't be accepted: re-run it instead. The
   checks live in `.github/scripts/nightly_accept_check.py`. Then it moves the
@@ -589,7 +600,9 @@ job).
   again.
 - **Time:** a pair (KAIJU + HARD, base and head) takes about 205 s on
   average and up to 360 s for two coverage decks, so a full job of 16 pairs is
-  55 to 96 minutes; its limit is 180 (a job may run 6 h).
+  55 to 96 minutes; its limit is 180 (a job may run 6 h). Those are 20 games:
+  `games` scales the time, so above 20 a job holds fewer pairs (3 at 100), and
+  the planner refuses more than 200.
 
 ## Acceptance
 
