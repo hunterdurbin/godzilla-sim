@@ -63,12 +63,15 @@ Head-to-head.
 ## Checklist
 
 1. `release_check.py` for that kind reports nothing but the version.
-2. Raise the version in a PR: `config/version` in `project.godot` and every
+2. Read the open reports in `hunterdurbin/godzilla-sim`: the game's Report Bug
+   button opens them there, where no label is checked. A real problem gets a
+   tracker ticket, judged like any other.
+3. Raise the version in a PR: `config/version` in `project.godot` and every
    version field in `export_presets.cfg`. Only the version keeps different
    builds from playing each other online.
-3. Play a short online match on two machines, including a reconnect and
+4. Play a short online match on two machines, including a reconnect and
    rejoining after an app restart. Always for a stable release; for an unstable
    build when online code changed since the last one (the script says so).
-4. Run `release_check.py` again on the merged version: ready.
-5. The user says go. Then tag `main`'s last commit `v<version>` and push the
+5. Run `release_check.py` again on the merged version: ready.
+6. The user says go. Then tag `main`'s last commit `v<version>` and push the
    tag: that builds and publishes the release.

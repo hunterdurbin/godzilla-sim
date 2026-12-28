@@ -8,11 +8,12 @@ For each kind this prints "ready" or "not ready" and what holds it back:
   - the open tickets nobody has judged: neither label, and no `Release:` line
     (tracks are exempt), or a line that disagrees with the label;
   - the `Tests` run of origin/main's last commit, unless it passed;
-  - a version that is already released or older than the last release of its
-    kind, that differs between project.godot and
-    export_presets.cfg, that the in-game updater can't read, or that
-    belongs to the other kind.
-Then the steps by hand, which it can't check itself.
+  - a version the in-game updater would offer nobody (already released, not
+    newer than the last release, in a form it can't read), that differs
+    between project.godot and export_presets.cfg, or that belongs to the
+    other kind.
+Then the steps by hand, which it can't check itself, with the open reports
+from the game's Report Bug button (they land in the code repo).
 
 Reads origin/main (fetched first), not the working tree. Changes nothing.
 
@@ -49,10 +50,11 @@ FORMS = {"unstable": re.compile(r"\d+\.\d+\.\d+-unstable\.\d+"),
          "stable": re.compile(r"\d+\.\d+\.\d+-release(-hotfix\.\d+)?")}
 # A build that changes one of these needs the match on two machines. All of
 # the board (its ports, resync, concede and rematch are spread over it), the
-# menus (rejoining after a restart) and scripts/replay (GameSerializer: the
-# match state as it is sent).
-ONLINE_PATHS = ("scripts/session", "scripts/server", "scripts/net", "scripts/replay",
-                "scenes/lobby", "scenes/board", "scenes/menus")
+# menus (rejoining after a restart), scripts/replay (GameSerializer: the match
+# state as it is sent), the engine and the effect engine (prompts, their
+# constraints and lasting modifiers are sent too), but no single card's script.
+ONLINE_PATHS = ("scripts/session", "scripts/server", "scripts/net", "scripts/replay", "scripts/core",
+                ":(glob)scripts/effects/*.gd", "scenes/lobby", "scenes/board", "scenes/menus")
 
 
 class ToolError(Exception):
@@ -117,7 +119,12 @@ def order(version: str) -> list[int]:
     return ([int(n) for n in re.findall(r"\d+", version)] + [0])[:4]
 
 
-def version_problems(kind: str, project: str, presets: str, tags: set[str]) -> list[str]:
+def newest(kind: str, released: list[str]) -> str:
+    """The highest released version of a kind; empty when there is none."""
+    return max((t[1:] for t in released if t[:1] == "v" and FORMS[kind].fullmatch(t[1:])), key=order, default="")
+
+
+def version_problems(kind: str, project: str, presets: str, released: list[str]) -> list[str]:
     version = (VERSION_RE.findall(project) or [""])[0]
     if not version:
         return ["no config/version in project.godot"]
@@ -125,31 +132,38 @@ def version_problems(kind: str, project: str, presets: str, tags: set[str]) -> l
     others = sorted(set(VERSION_RE.findall(presets)) - {version})
     if others:
         out.append(f"version {version} in project.godot, {', '.join(others)} in export_presets.cfg")
-    if f"v{version}" in tags:
+    if f"v{version}" in released:
         out.append(f"version {version} is already released: raise it")
     elif not any(form.fullmatch(version) for form in FORMS.values()):
         out.append(f"version {version}: the in-game updater can't read it (docs/agents/releasing.md)")
     elif not FORMS[kind].fullmatch(version):
         out.append(f"version {version} is not a version for {kind}")
     else:
-        released = [t[1:] for t in tags if t.startswith("v") and FORMS[kind].fullmatch(t[1:])]
-        newest = max(released, key=order, default="")
-        if newest and order(version) <= order(newest):
-            out.append(f"version {version} is not newer than {newest}: nobody would be offered it")
+        last, stable = newest(kind, released), newest("stable", released)
+        if last and order(version) <= order(last):
+            out.append(f"version {version} is not newer than {last}: nobody would be offered it")
+        elif kind == "unstable" and stable and order(version)[:3] <= order(stable)[:3]:
+            out.append(f"version {version}: {stable} is already out, so its X.Y.Z must be higher")
     return out
 
 
-def last_release(tags_newest_first: list[str]) -> str:
-    return next((t for t in tags_newest_first if re.match(r"v\d", t)), "")
+def published(releases: list[dict]) -> list[str]:
+    """The tags of the published releases in a form the updater reads, newest
+    first. Not `git tag`: a tag can be local, or its release have failed."""
+    done = [r for r in releases if not r["isDraft"] and any(f.fullmatch(r["tagName"][1:]) for f in FORMS.values())]
+    return [r["tagName"] for r in sorted(done, key=lambda r: r["publishedAt"], reverse=True)]
 
 
-def steps_by_hand(kind: str, last_tag: str, online_changed: bool) -> list[str]:
+def steps_by_hand(kind: str, last_tag: str, online_changed: bool, reports: list[dict]) -> list[str]:
     match = "Play a short online match on two machines, with a reconnect and rejoining after an app restart"
     out: list[str] = []
     if kind == "stable":
         out.append(match)
     elif online_changed:
         out.append(f"{match} (online code changed since {last_tag or 'the start'})")
+    if reports:
+        out.append(f"Read the {len(reports)} open reports in {CODE}; a real problem gets a ticket: "
+                   + ", ".join(f"#{r['number']}" for r in reports))
     out.append("The rest of the checklist: docs/agents/releasing.md")
     return out
 
@@ -167,12 +181,15 @@ def main() -> int:
         sha = run("git", "rev-parse", "origin/main").strip()
         project = run("git", "show", f"{sha}:project.godot")
         presets = run("git", "show", f"{sha}:export_presets.cfg")
-        tags = run("git", "tag", "--sort=-creatordate").split()
-        last_tag = last_release(tags)
+        released = published(json.loads(run("gh", "release", "list", "--repo", CODE, "--limit", "1000",
+                                            "--json", "tagName,isDraft,publishedAt")))
+        last_tag = released[0] if released else ""
         online_changed = not last_tag or bool(
             run("git", "diff", "--name-only", last_tag, sha, "--", *ONLINE_PATHS).strip())
         issues = json.loads(run("gh", "issue", "list", "--repo", TRACKER, "--state", "open", "--limit", "1000",
                                 "--json", "number,title,labels,body"))
+        reports = json.loads(run("gh", "issue", "list", "--repo", CODE, "--state", "open", "--limit", "1000",
+                                 "--json", "number"))
         runs = json.loads(run("gh", "run", "list", "--repo", CODE, "--workflow", "Tests", "--branch", "main",
                               "--commit", sha, "--json", "status,conclusion"))
     except ToolError as error:
@@ -181,14 +198,14 @@ def main() -> int:
     print(f"origin/main {sha[:8]}, last release {last_tag or 'none'}")
     ready = True
     for kind in kinds:
-        problems = ticket_problems(kind, issues) + version_problems(kind, project, presets, set(tags))
+        problems = ticket_problems(kind, issues) + version_problems(kind, project, presets, released)
         problems += [p for p in [ci_problem(runs)] if p]
         ready = ready and not problems
         print(f"\n{kind}: {'not ready' if problems else 'ready, but for the steps by hand'}")
         for problem in problems:
             print(f"  - {problem}")
         print("  By hand:")
-        for step in steps_by_hand(kind, last_tag, online_changed):
+        for step in steps_by_hand(kind, last_tag, online_changed, reports):
             print(f"  [ ] {step}")
     return 0 if ready else 1
 

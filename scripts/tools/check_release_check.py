@@ -72,14 +72,22 @@ CASES = [
                                          {"v0.2.0-release", "v0.2.0-release-hotfix.1", "v0.2.1-unstable.3"}), []),
     ("a release after its hotfix is not newer",
      len(rc.version_problems("stable", *RELEASE, {"v0.2.0-release-hotfix.1"})), 1),
-    ("every online path exists", [p for p in rc.ONLINE_PATHS if not (ROOT / p).is_dir()], []),
+    ("every online path exists", [p for p in rc.ONLINE_PATHS if not list(ROOT.glob(p.removeprefix(":(glob)")))], []),
     ("versions differ", rc.version_problems("unstable", PROJECT, PRESETS + 'version/name="0.1.9"\n', set()),
      ["version 0.2.0-unstable.1 in project.godot, 0.1.9 in export_presets.cfg"]),
-    ("last release skips other tags", rc.last_release(["archive/x", "sim-nightly", "v0.1.12-unstable.16", "v0.1.11"]),
-     "v0.1.12-unstable.16"),
-    ("two machines: stable always", len(rc.steps_by_hand("stable", "v1", False)), 2),
+    ("unstable build of a series that is out as stable",
+     [len(rc.version_problems("unstable", PROJECT, PRESETS, [tag])) for tag in ("v0.2.0-release", "v0.1.9-release-hotfix.4")],
+     [1, 0]),
+    ("published releases, newest first",
+     rc.published([{"tagName": t, "isDraft": d, "publishedAt": at} for t, d, at in (
+         ("v0.1.11-release", False, "2026-03-01"), ("v0.1.12-unstable.16", False, "2026-10-17"),
+         ("v0.1.13-release", True, "2026-12-01"), ("v0.1.10-unstable.9.testing", False, "2026-12-02"),
+         ("sim-nightly", False, "2026-12-03"))]), ["v0.1.12-unstable.16", "v0.1.11-release"]),
+    ("two machines: stable always", len(rc.steps_by_hand("stable", "v1", False, [])), 2),
     ("two machines: unstable when online code changed",
-     [len(rc.steps_by_hand("unstable", "v1", changed)) for changed in (False, True)], [1, 2]),
+     [len(rc.steps_by_hand("unstable", "v1", changed, [])) for changed in (False, True)], [1, 2]),
+    ("player reports are listed", "#5, #6" in rc.steps_by_hand("unstable", "v1", False, [{"number": 5}, {"number": 6}])[0],
+     True),
 ]
 
 
