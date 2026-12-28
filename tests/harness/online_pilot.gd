@@ -62,7 +62,8 @@ extends Node
 ##   --drill=rejoin             the same with the joiner dying mid-match
 ##   --drill=choice-rejoin      the same with the joiner dying while the first
 ##                              player is chosen, by it or (--first-chooser=host)
-##                              by the creator, who chooses once it is back
+##                              by the creator, who chooses a little after
+##                              its return
 ##   --drill=nodraw             simulates a window that stops drawing: the
 ##                              first board screenshot's frame_post_draw is
 ##                              withheld; _shot must time out, log
@@ -109,6 +110,9 @@ const DRILL_RETURN_TIMEOUT_S := 80.0
 ## claimwin-return: how long the creator stays after the joiner is back, so
 ## the joiner's resync lands before the creator's leaving reaches it.
 const DRILL_RETURN_LINGER_S := 5.0
+## choice-rejoin with the creator choosing: how long it holds the choice once
+## the joiner's board is back, so the ladder there (every TICK_S) sees the wait.
+const DRILL_CHOICE_HOLD_S := 5.0
 # --listen coin-flip seeding (_seed_coin_flip): candidate seeds per match.
 const FLIP_SEED_STRIDE := 1000
 const FLIP_SEED_TRIES := 64
@@ -186,7 +190,7 @@ var _return_step := ReturnStep.PLAYING
 var _dropped_at_ms := 0 # joiner: when it closed its link
 var _claim_handed_off := false # creator: the .claimed file is written
 var _handoff_at_ms := 0 # creator: when it wrote it
-var _joiner_back_at_ms := 0 # creator: when the joiner's return was seen
+var _joiner_back_at_ms := 0 # creator: when the joiner's return was seen (also choice-rejoin)
 var _return_panel_checked := false # joiner: its end panel was checked
 # drop
 var _replays_before: Array[String] = [] # the replay files there were at the start
@@ -657,6 +661,16 @@ func _hook_board() -> void:
 		session.client_state_applied.connect(_on_client_state_applied)
 
 
+## Choice-rejoin drill, the creator's own choice: the joiner died, is back
+## (the reconnect overlay went) and has had time to show the wait.
+func _joiner_has_seen_the_wait() -> bool:
+	if not _opponent_dropped:
+		return false
+	if _joiner_back_at_ms == 0:
+		_joiner_back_at_ms = Time.get_ticks_msec()
+	return (Time.get_ticks_msec() - _joiner_back_at_ms) / 1000.0 >= DRILL_CHOICE_HOLD_S
+
+
 func _drop_stats_report(_state: GameState, _winner_id: int, reason: String, _first: int, _elapsed: Array[int],
 		_total_ms: int, _is_disconnect: bool, _details: Dictionary) -> void:
 	_log("match report kept here (%s)" % reason)
@@ -793,8 +807,8 @@ func _ladder() -> void:
 		_log("first player: this board %s" % ("chooses" if session.table.viewer() == board.first_player.chooser_id else "waits"))
 	var fp_container: Node = board.action_panel.get_node_or_null("FirstPlayerContainer")
 	if fp_container != null and board.first_player.choosing:
-		if drill == "choice-rejoin" and not _opponent_dropped:
-			return # the joiner dies first
+		if drill == "choice-rejoin" and is_creator and not _joiner_has_seen_the_wait():
+			return
 		var buttons: Array = []
 		for child in fp_container.get_children():
 			if child is Button:
