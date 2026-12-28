@@ -104,7 +104,7 @@ func _host_save(entry: Dictionary) -> void:
 
 func _host_online_with_save(save_path: String) -> void:
 	var data := GameSerializer.load_save_file(save_path)
-	if data.is_empty():
+	if data.is_empty() or not AllTogetherSetup.can_open(data):
 		_show_message(tr("STR_EXTRAS_LOAD_SAVE_FAILED"))
 		return
 
@@ -435,7 +435,7 @@ func _show_player_choice_dialog(names: Array, on_chosen: Callable) -> void:
 
 func _launch_load_game(path: String) -> void:
 	var data := GameSerializer.load_save_file(path)
-	if data.is_empty():
+	if data.is_empty() or not AllTogetherSetup.can_open(data):
 		_show_message(tr("STR_EXTRAS_LOAD_SAVE_FAILED"))
 		return
 	print("[Load] Loading save: mode=%s, game_seed=%s" % [data.get("mode", "?"), data.get("game_seed", "MISSING")])

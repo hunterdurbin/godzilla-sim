@@ -4,6 +4,9 @@ extends Node
 ## in a lesson, Restart and Exit lesson instead. Public as `GameBoard.system_menu`
 ## (scenes/board/modules/README.md, `system_menu_controller.gd` row).
 
+## How long Save Game reads "Saved!" after a save.
+const SAVED_NOTE_S := 2.0
+
 var _board: GameBoard
 ## The board's session (BoardModule.find_session, kept from _ready): the
 ## engine a save and a concede read (`turn_manager`, null on a client).
@@ -24,6 +27,8 @@ var _leave_buttons: Array[Button] = []
 
 ## The Save Game button (solo/bot games, not a lesson), or null: built by `setup`.
 var save_game_button: Button
+## Save Game reads "Saved!".
+var _save_noted: bool = false
 ## LESSON mode only (null otherwise): emits GameBoard.lesson_restart_requested.
 var restart_lesson_button: Button
 
@@ -102,32 +107,37 @@ func on_restart_lesson_pressed() -> void:
 	_board.lesson_restart_requested.emit()
 
 
+## Writes nothing while a save would lose part of the match
+## (GameSession.save_data).
 func _on_save_game_pressed() -> void:
-	if not _session.turn_manager or not _session.turn_manager.game_state:
+	var data := _session.save_data()
+	if data.is_empty():
 		return
 	SfxManager.play("ui_click")
-	var mode_str: String
-	match NetworkManager.mode:
-		NetworkManager.Mode.SOLO: mode_str = "solo"
-		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
-		_: mode_str = "solo"
-	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _table.has_kind(TableView.SeatKind.BOT) else ""
-	var d_names := DecklistManager.get_player_deck_names(_session.turn_manager.game_state.seat_count())
-	# Capture a seed from the current RNG state so loading this save produces
-	# deterministic bot behavior (the original seed is stale — RNG has advanced).
-	var save_seed: int = randi()
-	print("[Save] Capturing game_seed=%d for save file" % save_seed)
-	var data := GameSerializer.serialize_game_state(_session.turn_manager.game_state, _session.first_player_id, mode_str, diff_str, d_names, save_seed, _session.turn_manager.session_config, _table.viewer())
-	var path := GameSerializer.save_game_to_file(data)
-	if not path.is_empty():
-		save_game_button.text = tr("STR_GB_SAVED")
-		save_game_button.disabled = true
-		# Re-enable after 2 seconds
-		get_tree().create_timer(2.0).timeout.connect(func():
-			if is_instance_valid(save_game_button):
-				save_game_button.text = tr("STR_GB_SAVE_GAME")
-				save_game_button.disabled = false
-		)
+	print("[Save] Capturing game_seed=%d for save file" % int(data["game_seed"]))
+	if GameSerializer.save_game_to_file(data).is_empty():
+		return
+	_save_noted = true
+	save_game_button.text = tr("STR_GB_SAVED")
+	_refresh_save_button()
+	get_tree().create_timer(SAVED_NOTE_S).timeout.connect(_end_saved_note)
+
+
+func _end_saved_note() -> void:
+	_save_noted = false
+	if save_game_button:
+		save_game_button.text = tr("STR_GB_SAVE_GAME")
+	_refresh_save_button()
+
+
+## Save Game is greyed while the match cannot be saved (TurnManager.can_save:
+## a card effect is unresolved) and while it reads Saved. Asked every frame,
+## so no way an effect, a match or a rematch ends can leave it grey, and an
+## effect that resolves at once never shows.
+func _refresh_save_button() -> void:
+	if save_game_button:
+		var tm := _session.turn_manager
+		save_game_button.disabled = _save_noted or tm == null or not tm.can_save()
 
 
 func _on_sound_gui_input(event: InputEvent) -> void:
@@ -325,9 +335,11 @@ func _note_progress() -> void:
 	_handover_moved_ms = Time.get_ticks_msec()
 
 
-## The clock, not a Timer: a frame that saves a big replay is long, and a
-## Timer would count it after the progress it made.
+## Save Game's state, and the leave's wait by the clock, not a Timer: a frame
+## that saves a big replay is long, and a Timer would count it after the
+## progress it made.
 func _process(_delta: float) -> void:
+	_refresh_save_button()
 	if _handover_moved_ms >= 0 and Time.get_ticks_msec() - _handover_moved_ms >= int(EndGameController.HANDOVER_STALL_S * 1000.0):
 		_finish_waiting()
 

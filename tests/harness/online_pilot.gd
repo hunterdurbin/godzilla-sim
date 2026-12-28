@@ -30,6 +30,13 @@ extends Node
 ##                              waits for the joiner's return; the joiner
 ##                              reconnects and must see the end panel with
 ##                              the result (hunterdurbin/godzilla-sim-issue-tracker#297)
+##   --drill=drop               with --listen: one side's process dies mid-match
+##                              (the joiner, or with --creator-leaves the
+##                              creator). The other must see the disconnect's
+##                              end panel with no Rematch; a host must have
+##                              saved one replay, with itself the winner, and
+##                              steps it to its end in the replay viewer
+##                              (hunterdurbin/godzilla-sim-issue-tracker#396)
 ##   --drill=nodraw             simulates a window that stops drawing: the
 ##                              first board screenshot's frame_post_draw is
 ##                              withheld; _shot must time out, log
@@ -91,7 +98,7 @@ var server_port := DEFAULT_PORT
 var rematches_target := 2
 var creator_leaves := false
 var code_file := DEFAULT_CODE_FILE
-var drill := "" # --drill=: "claimwin", "claimwin-return", "nodraw" or none
+var drill := "" # --drill=: "claimwin", "claimwin-return", "drop", "nodraw" or none
 var lang := "" # --lang=: the language every prompt must read in
 var listen_mode := false
 var seed_base := 42
@@ -148,6 +155,9 @@ var _claim_handed_off := false # creator: the .claimed file is written
 var _handoff_at_ms := 0 # creator: when it wrote it
 var _joiner_back_at_ms := 0 # creator: when the joiner's return was seen
 var _return_panel_checked := false # joiner: its end panel was checked
+# drop
+var _replays_before: Array[String] = [] # the replay files there were at the start
+var _drop_panel_checked := false
 
 
 func _ready() -> void:
@@ -185,9 +195,11 @@ func _ready() -> void:
 		DirAccess.make_dir_recursive_absolute(shot_dir)
 	seed_base = seed_val
 	rng.seed = seed_val + (0 if is_creator else 1)
-	if drill.begins_with("claimwin"):
+	if drill.begins_with("claimwin") or drill == "drop":
 		rematches_target = 0
 		global_timeout_s = 600.0
+	if drill == "drop":
+		_replays_before = _replay_paths()
 
 	# Runtime-only quiet: bus mute is never persisted (GameSettings fields are
 	# deliberately NOT touched — save_reconnect_session() writes the whole cfg).
@@ -483,7 +495,10 @@ func _tick() -> void:
 
 	if board == null or not is_instance_valid(board):
 		if _exiting:
-			_check_exit_landed()
+			_busy = true
+			_at("exit")
+			await _check_exit_landed()
+			_busy = false
 			return
 		if listen_mode:
 			_drive_lan_lobby()
@@ -583,9 +598,12 @@ func _shape_settings() -> void:
 	_settings_shaped = true
 
 
-## Post-exit: wait for MainMenu to land, then PASS.
+## Post-exit: wait for MainMenu to land (drop: then check the replays), then
+## PASS.
 func _check_exit_landed() -> void:
 	if get_node_or_null("/root/MainMenu") != null:
+		if drill == "drop" and is_creator and not await _drop_replay_plays():
+			return
 		_pass_and_quit()
 	elif Time.get_ticks_msec() - _start_ms > global_timeout_s * 1000.0:
 		_fail("never reached MainMenu after leaving the board")
@@ -614,6 +632,14 @@ func _ladder() -> void:
 			_finished = true
 			AppQuit.quit(get_tree(), 0)
 			return
+
+	# Drop drill, the dropping side: the process dies, nothing said first.
+	if drill == "drop" and is_creator == creator_leaves and not board.end_game_panel.visible \
+			and _actions_total >= DRILL_DROP_ACTIONS:
+		_log("PASS (drill: dying after %d actions)" % _actions_total)
+		_finished = true
+		OS.kill(OS.get_process_id())
+		return
 
 	# Claim-win-return drill, joiner side: drop the link, hold off, return.
 	if drill == "claimwin-return" and not is_creator and _claimwin_return_joiner():
@@ -1140,6 +1166,9 @@ func _handle_end_game() -> void:
 		if not _claimwin_return_end_panel():
 			return
 
+	if drill == "drop" and not _check_drop_end_panel():
+		return
+
 	# Leave-dialog drill: pop the confirm, screenshot, CANCEL (must not leave).
 	if is_creator and not _leave_drill_done and not drill.begins_with("claimwin"):
 		_leave_drill_done = true
@@ -1276,6 +1305,60 @@ func _claimwin_return_end_panel() -> bool:
 	_log("drill: end panel after reconnect reads '%s'" % text.replace("\n", " / "))
 	if not (reason in text and winner in text):
 		_fail("drill: the end panel lacks the result (want '%s' and '%s')" % [winner, reason])
+		return false
+	return true
+
+
+## drop, the side left: its end panel reads the disconnect alone, with no
+## Rematch. False after a FAIL.
+func _check_drop_end_panel() -> bool:
+	if _drop_panel_checked:
+		return true
+	_drop_panel_checked = true
+	var win_label: Label = board.end_game_panel.get_node("VBox/WinLabel")
+	_log("drill: end panel reads '%s' (rematch shown=%s)" % [
+			win_label.text.replace("\n", " / "), board.btn_rematch.visible])
+	if win_label.text != tr("STR_GB_OPPONENT_DISCONNECTED") or board.btn_rematch.visible:
+		_fail("drill: want '%s' and no Rematch" % tr("STR_GB_OPPONENT_DISCONNECTED"))
+		return false
+	return true
+
+
+func _replay_paths() -> Array[String]:
+	var paths: Array[String] = []
+	for entry in ReplayData.list_replays():
+		paths.append(entry["path"])
+	return paths
+
+
+## drop, the host left alone: the match left one replay, this seat its winner
+## by the disconnect, and the replay viewer steps it from its first snapshot
+## to its last, which names the winner. False after a FAIL.
+func _drop_replay_plays() -> bool:
+	var added := _replay_paths().filter(func(path: String) -> bool: return path not in _replays_before)
+	if added.size() != 1:
+		_fail("drill: %d replays saved, want 1" % added.size())
+		return false
+	var replay := ReplayData.load_from_file(added[0])
+	if replay == null or replay.winner_id != 0 or replay.win_reason != TurnManager.REASON_OPPONENT_DISCONNECTED:
+		_fail("drill: the replay does not end on the disconnect with the host as winner")
+		return false
+	ReplayData.pending_replay = replay
+	get_tree().change_scene_to_file("res://scenes/replay/ReplayViewer.tscn")
+	while get_node_or_null("/root/ReplayViewer") == null:
+		await get_tree().process_frame
+	var viewer: Node = get_node("/root/ReplayViewer")
+	var steps := 1
+	while not viewer.next_button.disabled:
+		viewer.next_button.pressed.emit()
+		steps += 1
+		await get_tree().process_frame
+	await _shot("replay_end")
+	var title: String = viewer.turn_label.text
+	_log("drill: replay stepped %d of %d snapshots, ends '%s'" % [steps, replay.snapshots.size(), title])
+	if steps != replay.snapshots.size() or not title.ends_with(
+			tr("STR_RV_GAME_OVER_FMT") % replay.player_names[0]):
+		_fail("drill: the replay did not play to its end")
 		return false
 	return true
 

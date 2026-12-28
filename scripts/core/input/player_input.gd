@@ -44,6 +44,11 @@ func teardown() -> void:
 	pass
 
 
+## Whether the engine is waiting for an answer. The base answers at once.
+func has_open_decision() -> bool:
+	return false
+
+
 ## Choose one of `options` (parallel `prompt` text). Returns the 0-based index.
 func choose_option(_player_id: int, options: Array[String], _prompt: String) -> int:
 	return 0 if not options.is_empty() else -1

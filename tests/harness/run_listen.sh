@@ -6,10 +6,19 @@
 # UI; they play full games and the rematches, then the runner greps every
 # log.
 #
-# Usage: ./tests/harness/run_listen.sh [rematches] [godot_binary]
+# Usage: ./tests/harness/run_listen.sh [rematches] [godot_binary] [drill]
 #   rematches  default 2 — the fewest that reach both host rematch starts
 #              (the client asks first, then the host; and the reverse) and
 #              both rematch-with-deck directions.
+#   drill      drop — one match, in which the client's process dies (with
+#              LEAVER=host the host's). The side left must read the
+#              disconnect's end panel with no Rematch; a host left alone must
+#              have saved one replay, which plays to its end in the replay
+#              viewer with the host as winner; a client left alone saves none
+#              (hunterdurbin/godzilla-sim-issue-tracker#396). `rematches` is
+#              ignored, and the contract below is replaced by these checks,
+#              the host's leak count (when it is the side left) and the log
+#              greps.
 # LEAVER=host: the host presses Main Menu first after the last match
 #   (default: the client). Either way the client must end with every match's
 #   replay, saved after the last rematch, and the leaver must not have left
@@ -37,11 +46,45 @@
 set -u
 
 main() {
+	# The drop drill's checks, in place of a full run's; ends the run.
+	drop_verdict() {
+		local side line left=host saves
+		[ "${LEAVER:-client}" = "host" ] && left=client
+		for side in host client; do
+			line=$(grep -m 1 -hE "$HARNESS_VERDICT_RE" "$LOGDIR/$side.log")
+			echo "  $side: ${line:-NO VERDICT}"
+			echo "$line" | grep -q "] PASS" || FAIL=1
+		done
+		grep -h "drill: \(end panel\|replay stepped\)" "$LOGDIR/$left.log" | sed 's/^/  /'
+		grep -q "drill: end panel reads" "$LOGDIR/$left.log" || { echo "  the $left never showed its end panel"; FAIL=1; }
+		saves=$(cat "$LOGDIR/host.log" "$LOGDIR/client.log" | grep -cE "\[Replay\] (Saved to|Client saved)")
+		echo "  replays saved: $saves"
+		if [ "$left" = "host" ]; then
+			[ "$saves" -eq 1 ] || FAIL=1
+			if harness_wait_exit "$HOST_PID" 30; then
+				harness_count_leaks "$LOGDIR/host.log"
+				echo "  leaked=$LEAKED (LEAK_MAX=$LEAK_MAX) coroutines=$COROUTINES"
+				[ "$LEAKED" -le "$LEAK_MAX" ] || { harness_print_leaks "$LOGDIR/host.log"; FAIL=1; }
+			else
+				echo "  leaks: the host had not exited 30s after its verdict"
+				FAIL=1
+			fi
+		else
+			[ "$saves" -eq 0 ] || FAIL=1
+		fi
+		harness_log_errors "$LOGDIR" "listen host, drill=drop" "logs + shots" || FAIL=1
+		[ "$FAIL" -eq 0 ] && echo "LISTEN PASS" || echo "LISTEN FAIL"
+		exit $FAIL
+	}
+
 	cd "$(dirname "$0")/../.." || exit 1
 	source tests/harness/lib.sh
 	agent_user_dir_ensure . || exit 1
 	REMATCHES="${1:-2}"
 	GODOT="${2:-godot}"
+	DRILL="${3:-}"
+	[ -z "$DRILL" ] || [ "$DRILL" = "drop" ] || { echo "unknown drill: $DRILL" >&2; exit 1; }
+	[ "$DRILL" = "drop" ] && REMATCHES=0
 	SEED="${SEED:-11}"
 	TIMEOUT_S="${TIMEOUT_S:-900}"
 	LEAK_MAX="${LEAK_MAX:-0}"
@@ -55,6 +98,7 @@ main() {
 
 	PILOT_FLAGS=(--listen --port="$PORT" --seed="$SEED" --rematches="$REMATCHES")
 	[ "${LEAVER:-client}" = "host" ] && PILOT_FLAGS+=(--creator-leaves)
+	[ -n "$DRILL" ] && PILOT_FLAGS+=(--drill="$DRILL")
 	echo "listen host on port $PORT, $GAMES games (logs: $LOGDIR)"
 
 	# Both pilots give the focus back to the app in front now (tests/headful_launch.sh).
@@ -80,6 +124,8 @@ main() {
 	harness_track $!
 
 	harness_wait_verdicts "$TIMEOUT_S" "$LOGDIR/host.log" "$LOGDIR/client.log" || FAIL=1
+
+	[ "$DRILL" = "drop" ] && drop_verdict
 
 	# The leak report is the host's last output, at exit.
 	if harness_wait_exit "$HOST_PID" 30; then

@@ -33,6 +33,10 @@ legality is the author's job. Controls beyond placing cards:
   the patched snapshot (`BoardEditor.patch_snapshot`). The reload runs the
   engine: a MAIN sub-phase 0 board resolves its beginning-of-main timing
   and waits in sub-phase 1.
+- **Save**, **Save lesson…** and **Turn…** do nothing but say so in the
+  status line while a card effect is unresolved (`GameSession.save_data`).
+  The abilities of a card a monster move crushed count until the next check
+  timing: take an action or pass, then save.
 - **Save** writes a snapshot in the match's mode. **Save lesson…** writes a
   lesson's preset board (`BoardEditor.lesson_snapshot`): mode `lesson`
   (`GameSerializer.MODE_LESSON`; the LESSON match mode makes P2 the

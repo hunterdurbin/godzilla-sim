@@ -214,7 +214,20 @@ func has_active_effect() -> bool:
 
 
 func has_pending() -> bool:
+	## Abilities wait in standby for the next check timing. Not the whole
+	## question while a pass runs: it holds the rest of its pool itself
+	## (has_unresolved).
 	return not _pending.is_empty()
+
+
+func has_unresolved() -> bool:
+	## Whether any ability is in standby or resolving, a running pass and its
+	## pool included. False whenever the turn player may act: every action's
+	## check timing drains the standby (10.4.4.1), and nothing outside an
+	## action or a phase step submits to it, except the F4 board editor's
+	## monster move (its crush waits for the next check timing). A victory
+	## through invasion leaves its abilities in standby for good.
+	return _in_resolution or has_active_effect() or has_pending()
 
 
 func run_effect(player_id: int, card: Dictionary, callback: Callable, method: String = "") -> void:
