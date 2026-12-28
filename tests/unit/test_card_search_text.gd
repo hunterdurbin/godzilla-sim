@@ -47,15 +47,23 @@ func test_the_width_and_kana_variants_match_in_the_japanese_text() -> void:
 
 
 ## The card prints a keyword without the angle brackets `cards.csv` puts
-## around it.
-func test_the_marks_around_a_keyword_do_not_count_in_the_japanese_text() -> void:
+## around it, and the game's prompts write it with them.
+func test_a_keyword_is_found_with_and_without_its_marks_in_japanese() -> void:
 	TranslationServer.set_locale("ja")
-	assert_bool(_finds("１枚破壊する", DESTROYS)).is_true()
-	for query: String in ["<", ">", "<強襲"]:
-		var in_japanese := _ids_found(query)
+	for query: String in ["１枚破壊する", "破壊する", "<破壊>", "<破壊>する", "＜破壊＞", "<強襲", "<強襲Ⅰ>"]:
+		assert_bool(_finds(query, DESTROYS)).override_failure_message(query).is_true()
+		assert_bool(_finds(query, NO_KEYWORD)).override_failure_message(query).is_false()
+	assert_array(_ids_found("<強襲>")).is_equal(_ids_found("強襲"))
+	assert_bool(_finds("!<破壊>", DESTROYS)).is_false()
+	assert_bool(_finds("!<破壊>", NO_KEYWORD)).is_true()
+
+
+func test_a_mark_alone_finds_the_same_cards_in_both_languages() -> void:
+	for query: String in ["<", ">", "<>"]:
 		TranslationServer.set_locale("en")
-		assert_array(in_japanese).override_failure_message(query).is_equal(_ids_found(query))
+		var in_english := _ids_found(query)
 		TranslationServer.set_locale("ja")
+		assert_array(_ids_found(query)).override_failure_message(query).is_equal(in_english)
 
 
 func test_the_text_keys_find_no_card() -> void:

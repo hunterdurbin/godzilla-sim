@@ -44,7 +44,7 @@ static func parse(raw: String) -> Array:
 		if not compare.is_empty():
 			entry = compare
 		else:
-			entry = {"type": "fuzzy", "needle": token}
+			entry = {"type": "fuzzy", "needle": token, "unmarked": _without_marks(token)}
 		entry["negate"] = negate
 		criteria.append(entry)
 	return criteria
@@ -103,7 +103,7 @@ static func _evaluate(card: Dictionary, criterion: Dictionary, printing: String)
 				return false
 			return _compare_int(_card_field(card, field), op, value)
 		"fuzzy":
-			return _matches_fuzzy(card, criterion.get("needle", ""), printing)
+			return _matches_fuzzy(card, criterion.get("needle", ""), criterion.get("unmarked", ""), printing)
 	return false
 
 
@@ -134,7 +134,9 @@ static func _compare_int(lhs: int, op: String, rhs: int) -> bool:
 	return false
 
 
-static func _matches_fuzzy(card: Dictionary, needle: String, printing: String) -> bool:
+## `unmarked` is `needle` as the translated card text is searched for it; ""
+## (a mark alone) finds nothing there.
+static func _matches_fuzzy(card: Dictionary, needle: String, unmarked: String, printing: String) -> bool:
 	var id := str(card.get("id", ""))
 	var english := str(card.get("name", ""))
 	if SearchText.fold(english).contains(needle):
@@ -146,7 +148,7 @@ static func _matches_fuzzy(card: Dictionary, needle: String, printing: String) -
 	var english_text := str(card.get("description", ""))
 	if _english_text(english_text).contains(needle):
 		return true
-	if _translated_text(id, english_text).contains(needle):
+	if not unmarked.is_empty() and _translated_text(id, english_text).contains(unmarked):
 		return true
 	for t in CardData.get_printed_field(card, "traits", printing, []):
 		if SearchText.fold(CardEnums.trait_to_string(t)).contains(needle):
@@ -160,17 +162,15 @@ static func _matches_fuzzy(card: Dictionary, needle: String, printing: String) -
 	return false
 
 
-## Card `id`'s text in the shown language as the search compares it, without
-## the angle brackets `cards.csv` puts around a keyword: the printed card has
-## none, so 破壊する finds <破壊>する. "" where that text is `english` or there
-## is none.
+## Card `id`'s text in the shown language as the search compares it
+## (_without_marks). "" where that text is `english` or there is none.
 static func _translated_text(id: String, english: String) -> String:
 	var key := _TEXT_KEY_FMT % id
 	var text := Loc.t(key)
 	if text == key or text == english:
 		return ""
 	if not _folded_texts.has(text):
-		_folded_texts[text] = SearchText.fold(text).replace("<", "").replace(">", "")
+		_folded_texts[text] = _without_marks(SearchText.fold(text))
 	return _folded_texts[text]
 
 
@@ -178,3 +178,10 @@ static func _english_text(english: String) -> String:
 	if not _folded_texts.has(english):
 		_folded_texts[english] = SearchText.fold(english)
 	return _folded_texts[english]
+
+
+## `text` without the angle brackets `cards.csv` puts around a keyword. The
+## printed card has none and the game's prompts do, so in the translated text
+## 破壊する, <破壊> and <破壊>する all find <破壊>する.
+static func _without_marks(text: String) -> String:
+	return text.replace("<", "").replace(">", "")
