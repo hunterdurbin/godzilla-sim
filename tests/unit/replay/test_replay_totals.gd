@@ -153,6 +153,133 @@ func test_a_save_made_from_the_replay_has_no_totals() -> void:
 	assert_str(JSON.stringify(save)).not_contains("totals")
 
 
+# --- The counter phase's beginning ---
+
+
+## Seat 0's 5,000 counter power battle card in the column of seat 1's
+## EBP02-029 (zones 3 and 8, Q305), which doubles it at the beginning of the
+## counter phase. The board projects the 10,000 before the phase; the
+## recorder's boundary snapshot of the phase's first step, taken before the
+## ability resolves, keeps it.
+func _column_players(doubler: int) -> Dictionary:
+	return {
+		"p0": {"zone_cards": {7: Cards.battle(3, 5000, "COLUMN")}},
+		"p%d" % doubler: {"current_monster": Real.instance("EBP02-029"), "monster_zone": 3},
+	}
+
+
+## The turn seat's main phase, then its counter phase up to the Counter Check
+## as TurnManager runs it (`opponent`: the counter opponent, chosen before the
+## phase's first step).
+func _main_to_counter_check(opponent: int) -> void:
+	var state := _tm.game_state
+	state.current_player_id = 0
+	state.current_phase = CardEnums.GamePhase.MAIN
+	state.current_sub_phase = 1
+	_tm.sub_phase_changed.emit(1)
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.counter_opponent_id = opponent
+	state.current_sub_phase = 0
+	_tm.sub_phase_changed.emit(0)
+	_tm.effect_handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.COUNTER)
+	await _tm.effect_handler.check_timing.resolve()
+	state.current_sub_phase = 1
+	_tm.sub_phase_changed.emit(1)
+
+
+func _cp_steps(replay: ReplayData, seat: int = 0) -> Array:
+	return replay.snapshots.map(func(snap: Dictionary) -> int: return ReplayData.totals_of(snap, seat)[0])
+
+
+func test_the_doubling_at_the_counter_phases_beginning_does_not_dip() -> void:
+	var recorder := _record(States.make_state(_column_players(1)))
+	await _main_to_counter_check(1)
+	assert_int(int(_live_totals()[0][0])).is_equal(10000)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var replay := recorder.finish(-1, "", 0)
+
+	# Main, Resolve Effects, Counter Check, the final one: no extra step.
+	assert_array(_cp_steps(replay)).is_equal([10000, 10000, 10000, 10000])
+	# Play From Here loads the phase's first step before the doubling.
+	assert_str(JSON.stringify(replay.snapshots[1]["players"])).not_contains(ValueChange.TURN_CP_INCREASES_KEY)
+	assert_bool(replay.snapshots[1]["is_boundary"]).is_true()
+
+
+func test_all_together_the_counter_opponents_doubling_does_not_dip() -> void:
+	var recorder := _record(States.make_table(4, _column_players(1)))
+	await _main_to_counter_check(1)
+	assert_int(int(_live_totals()[0][0])).is_equal(10000)
+	assert_array(_cp_steps(recorder.finish(-1, "", 0))).is_equal([10000, 10000, 10000, 10000])
+
+
+## The doubler sits the counter phase out (AT-5.4.2): no projection once the
+## counter opponent is chosen, as the live board.
+func test_all_together_an_isolated_doubler_is_left_out_from_the_first_step() -> void:
+	var recorder := _record(States.make_table(4, _column_players(2)))
+	await _main_to_counter_check(1)
+	assert_int(int(_live_totals()[0][0])).is_equal(5000)
+	assert_array(_cp_steps(recorder.finish(-1, "", 0))).is_equal([10000, 5000, 5000, 5000])
+
+
+# --- Changes that no area signal announces ---
+
+
+func _frames() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func test_a_doubling_with_no_boundary_after_it_gets_its_own_snapshot() -> void:
+	var recorder := _record(States.make_state(_column_players(1)))
+	_tm.game_state.current_phase = CardEnums.GamePhase.COUNTER
+	_tm.game_state.current_sub_phase = 1
+	recorder.on_phase_boundary(1)
+	_tm.effect_handler.double_counter_power_for_turn(0, [7] as Array[int], _tm.game_state.players[1].current_monster, 1)
+	await _frames()
+	assert_int(recorder._replay.snapshots.size()).is_equal(2)
+	assert_array(_cp_steps(recorder._replay)).is_equal([5000, 10000])
+	assert_bool(recorder._replay.snapshots[1]["is_boundary"]).is_false()
+
+
+func test_a_lasting_modifier_gets_a_snapshot_when_applied_and_when_it_ends() -> void:
+	var mecha := Real.instance("EBP03-032")
+	var recorder := _record(States.make_state({"p0": {"zone_cards": {2: mecha}}}))
+	var printed := int(mecha["counter_power"])
+	recorder.on_phase_boundary(1)
+	_tm.effect_handler.apply_lasting_modifier(0, mecha, LastingModifier.Stat.COUNTER_POWER, 3000,
+			LastingModifier.Duration.END_OF_TURN)
+	await _frames()
+	_tm.effect_handler.lasting_modifier.end_turn()
+	_tm.log_message.emit(GameLog.turn_end(1, 0))
+	await _frames()
+	assert_array(_cp_steps(recorder._replay)).is_equal([printed, printed + 3000, printed])
+
+
+func test_a_change_with_an_area_change_in_its_frame_is_one_snapshot() -> void:
+	var mecha := Real.instance("EBP03-032")
+	var recorder := _record(States.make_state({"p0": {"zone_cards": {2: mecha}}}))
+	recorder.on_phase_boundary(1)
+	_tm.effect_handler.apply_lasting_modifier(0, mecha, LastingModifier.Stat.COUNTER_POWER, 3000,
+			LastingModifier.Duration.END_OF_TURN)
+	_tm.game_state.players[0].set_rage(1)
+	await _frames()
+	assert_int(recorder._replay.snapshots.size()).is_equal(2)
+
+
+## Mechagodzilla(1974)'s own ability at the counter phase's beginning.
+func test_a_real_lasting_modifier_shows_from_the_counter_check() -> void:
+	var mecha := Real.instance("EBP03-032")
+	var state := States.make_state({"p0": {"zone_cards": {2: mecha}, "monster_zone": 2,
+			"hand": [Cards.battle(1, 1000, "H-1"), Cards.battle(1, 1000, "H-2")]}})
+	var recorder := _record(state)
+	(_tm.player_input as ScriptedPlayerInput).answers["select_hand_card"] = [0]
+	await _main_to_counter_check(1)
+	var printed := int(mecha["counter_power"])
+	assert_array(_cp_steps(recorder._replay)).is_equal([printed, printed, printed + 2000])
+	recorder.finish(-1, "", 0)
+
+
 ## A snapshot still due when its match is torn down (left mid-game) asks no
 ## engine.
 func test_a_snapshot_after_the_teardown_has_no_totals() -> void:

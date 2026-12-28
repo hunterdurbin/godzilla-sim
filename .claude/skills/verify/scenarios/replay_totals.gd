@@ -4,17 +4,21 @@ extends RefCounted
 ## totals are not the printed ones (EBP05-022's "+4,000 to your total",
 ## EBP02-017's +5,000, cards EBP01-014 keeps from engaging, EBP02-002's threat
 ## level), notes both labels of every live board after each step (the staging
-## and, Head-to-head, a real turn change), then
+## and, Head-to-head, a real counter phase that EBP02-029 doubles a card in,
+## and the turn change), then
 ## opens the match's own replay, through a file, and compares the viewer's
 ## labels at the snapshot each step ended on. `live` / `viewer` / `older` (the
 ## same replay without its totals, as one recorded before them: the printed
-## numbers) are the shots. Read the `RESULT` line.
+## numbers) are the shots. The counter phase's steps must show the total the
+## board projected before it (`counter_phase` lines). Read the `RESULT` line.
 ## Run: .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/replay_totals.gd <shots>
 ##      (also SCENARIO_SEATS=4, SCENARIO_MOBILE=1)
 
 var _fails := 0
 ## Per step: {label, index (its snapshot), totals (per seat, as shown)}.
 var _steps: Array[Dictionary] = []
+## The step before the counter phase ({}: none played).
+var _doubled: Dictionary = {}
 
 
 func run(v: Node) -> void:
@@ -40,6 +44,9 @@ func run(v: Node) -> void:
 	_shot(v, "live")
 	var staged := _steps.size() - 1
 	if v.gs.players.size() == 2: # All Together asks for a counter opponent first
+		v.ed.set_current_monster(1, v.ed.mint_card("EBP02-029"), "discard")
+		await _step(v, "doubled") # seat 0's zone 2, in its column
+		_doubled = _steps[-1]
 		var next: int = v.gs.next_player(v.gs.current_player_id)
 		v.tm.submit_action(CardEnums.ActionType.PASS, {})
 		if not await v.until_turn(next):
@@ -88,8 +95,30 @@ func _view(v: Node, replay: ReplayData, staged: int, shot: String, compare: bool
 			_fails += 1
 		if i == staged:
 			_shot(v, shot)
+	if compare and not _doubled.is_empty():
+		_view_counter_phase(v, viewer, replay)
 	viewer.queue_free()
 	await v.wait(0.3)
+
+
+## The first steps of the counter phase (Resolve Effects, Counter Check).
+func _view_counter_phase(v: Node, viewer: Control, replay: ReplayData) -> void:
+	var seen: Array[int] = []
+	for i in range(int(_doubled["index"]) + 1, replay.snapshots.size()):
+		var snap := replay.snapshots[i]
+		if int(snap["phase"]) != CardEnums.GamePhase.COUNTER or not snap["is_boundary"]:
+			continue
+		seen.append(int(snap["sub_phase"]))
+		viewer._render_snapshot(i)
+		var cp: String = _totals(viewer.player_boards)[0][0]
+		var same: bool = cp == _doubled["totals"][0][0]
+		v.note("counter_phase sub=%d live=%s viewer=%s%s" % [int(snap["sub_phase"]),
+				_doubled["totals"][0][0], cp, "" if same else " MISMATCH"])
+		if not same:
+			_fails += 1
+	if seen != ([0, 1] as Array[int]):
+		v.note("counter_phase steps seen: %s, expected [0, 1]" % [seen])
+		_fails += 1
 
 
 ## A shot of the state now, drawn even while the window is covered (macOS).

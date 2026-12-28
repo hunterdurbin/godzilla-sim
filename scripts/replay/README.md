@@ -42,7 +42,15 @@ Each snapshot holds every seat's real counter power total and threat level
 Total breakdowns the live board shows (`ModifierBreakdown.board_totals`,
 `MatchView.shown_total`), so the viewer's CP and threat labels match the
 board's at that moment, at either table. `GameSession.setup_replay_recorder`
-gives the recorder the match's EffectHandler for it. The viewer runs no
+gives the recorder the match's EffectHandler for it. The counter phase's
+first boundary snapshot is taken before the "at the beginning of the counter
+phase" abilities resolve: its totals keep the doubling the board projected
+until then (`EffectQueries.before_counter_phase_start`), its players do not
+have it yet. A total that changes with no area signal (a 5.19.1 double or a
+lasting modifier applied, a lasting modifier ending with the turn) gets a
+snapshot of its own, unless another one that frame shows it
+(`ReplayRecorder.TOTAL_CHANGE_TOKENS`: a new silent change of a total adds
+its log entry's type). The viewer runs no
 effects: `ReplayData.totals_of` feeds `PlayerBoard.sync_to_state`, and `[]`
 (a replay recorded before the totals) shows the printed ones. Only the two
 sums are stored, not the Shares: the cards keep their printed numbers with
