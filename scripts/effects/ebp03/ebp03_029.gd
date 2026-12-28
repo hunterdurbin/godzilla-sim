@@ -14,7 +14,8 @@ extends CardEffect
 ## Rules: None
 ## Interactions: None
 ## Implementation notes: EACH (docs/adr/0011): "both players" / "each
-## player" is you and every opponent in the pool (AT-6.2.1).
+## player" is you and every opponent (AT-6.2;
+##   EffectContext.you_and_opponents).
 
 
 func get_bot_tags() -> Array[String]:

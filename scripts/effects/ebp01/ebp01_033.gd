@@ -11,7 +11,8 @@ extends CardEffect
 ## Rules: None
 ## Interactions: None
 ## Implementation notes: The owner's board is swept first, then each
-##   opponent's: at an All Together table all of them (AT-6.2.1).
+##   opponent's: at an All Together table all of them (AT-6.2.1;
+##   EffectContext.swept_opponents).
 
 
 func get_bot_tags() -> Array[String]:
@@ -29,5 +30,5 @@ func get_play_rank_modifier_for_card(ctx: EffectContext, target_card: Dictionary
 func on_enter(ctx: EffectContext) -> void:
 	var all_zones: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7]
 	await ctx.effect_handler.destroy_zones(ctx.owner, all_zones)
-	for player in ctx.opponents:
+	for player in ctx.swept_opponents():
 		await ctx.effect_handler.destroy_zones(player, all_zones)

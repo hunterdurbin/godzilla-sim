@@ -3,8 +3,8 @@ extends GdUnitTestSuite
 ## Who "your opponent" is for the EACH-scope cards at an All Together table
 ## (docs/adr/0011; hunterdurbin/godzilla-sim-issue-tracker#421): the one
 ## player of the opponent pool on an opponent's turn (AT-6.1.1) and in your
-## counter phase (AT-6.1.2), whichever seat asks; every player of it for a
-## sweep of each player's cards (AT-6.2.1); and the opponent whose effect set
+## counter phase (AT-6.1.2), whichever seat asks; every player, on anyone's
+## turn, for a sweep of each player's cards (AT-6.2); and the opponent whose effect set
 ## off a "by your opponent's effect" ability. Checked at 4 seats, for every
 ## seat.
 
@@ -136,22 +136,47 @@ func test_threat_level_in_a_counter_view_reads_the_player_who_counters() -> void
 		assert_int(threat).is_equal(3000 * (pair[0] + 1))
 
 
-# --- Sweeps of each player's cards (AT-6.2.1, 「決着」) ---
+# --- Sweeps of each player's cards (AT-6.2, AT-6.2.1 「決着」) ---
+# They choose no opponent, so they cover every player on anyone's turn
+# (hunterdurbin/godzilla-sim-issue-tracker#211 row 6; EC-6).
+
+
+## The seats, turn player `turn`'s table: a rank 2 battle card in zone 5 of
+## each, every monster card in zone 7.
+func _swept_table(turn: int) -> GameState:
+	var opts := {"current_player_id": turn}
+	for pid in range(SEATS):
+		opts["p%d" % pid] = {"monster_zone": 7, "zone_cards": {4: Cards.battle(2, 1000, "SWEPT%d" % pid)}}
+	return States.make_table(SEATS, opts)
+
+
+func _assert_swept(state: GameState, seats: Array, where: String) -> void:
+	for pid in range(SEATS):
+		assert_bool(state.players[pid].zone_has_battle_card(4)) \
+				.override_failure_message("seat %d: %s" % [pid, where]).is_equal(pid not in seats)
 
 
 @warning_ignore_start("redundant_await")
+## `resolve` sweeps every player's card from any seat on any turn; in a
+## counter phase only the turn player's and the counter opponent's (AT-5.4.2).
 func _assert_sweep(card_id: String, resolve: Callable) -> void:
 	for owner_id in range(SEATS):
-		var opts := {"current_player_id": owner_id}
-		for pid in range(SEATS):
-			opts["p%d" % pid] = {"zone_cards": {4: Cards.battle(2, 1000, "SWEPT%d" % pid)}}
-		var state := States.make_table(SEATS, opts)
-		var handler := _handler(state)
-		var card := Real.instance(card_id)
-		await resolve.call(handler.get_effect(card), EffectContext.create(state, owner_id, card, handler))
-		for pid in range(SEATS):
-			assert_bool(state.players[pid].zone_has_battle_card(4)) \
-					.override_failure_message("%s of seat %d left seat %d's card" % [card_id, owner_id, pid]).is_false()
+		for turn in range(SEATS):
+			for counter_opponent in range(-1, SEATS):
+				if counter_opponent == turn:
+					continue
+				# An isolated player's abilities are lost: nothing to sweep with.
+				if counter_opponent >= 0 and owner_id not in [turn, counter_opponent]:
+					continue
+				var state := _swept_table(turn)
+				if counter_opponent >= 0:
+					state.current_phase = CardEnums.GamePhase.COUNTER
+					state.counter_opponent_id = counter_opponent
+				var handler := _handler(state)
+				var card := Real.instance(card_id)
+				await resolve.call(handler.get_effect(card), EffectContext.create(state, owner_id, card, handler))
+				_assert_swept(state, range(SEATS) if counter_opponent < 0 else [turn, counter_opponent],
+						"%s of seat %d, turn %d, counter opponent %d" % [card_id, owner_id, turn, counter_opponent])
 
 
 func test_ebp01_033_destroys_every_players_battle_cards() -> void:
@@ -165,6 +190,30 @@ func test_esd03_002_destroys_every_players_low_rank_battle_cards() -> void:
 func test_ebp01_004_destroys_every_players_battle_cards_at_zone_8() -> void:
 	await _assert_sweep("EBP01-004",
 			func(effect: CardEffect, ctx: EffectContext) -> void: await effect.on_monster_advance(ctx, 7, 8))
+
+
+func test_ebp01_004_advanced_by_another_players_effect_destroys_every_players_battle_cards() -> void:
+	# EBP05-067: advance your opponent's monster card to zone 8. In a counter
+	# phase the isolated players' battle cards stay (AT-5.4.2).
+	for pair: Array in _seat_pairs():
+		for in_counter_phase: bool in [false, true]:
+			var turn: int = pair[0]
+			var holder: int = pair[1]
+			var state := _swept_table(turn)
+			state.players[holder].current_monster = Real.instance("EBP01-004")
+			if in_counter_phase:
+				state.current_phase = CardEnums.GamePhase.COUNTER
+				state.counter_opponent_id = holder
+			var handler := _handler(state)
+			var hachiman := Real.instance("EBP05-067")
+			var ctx := EffectContext.create(state, turn, hachiman, handler)
+			ctx.name_opponent(state.players[holder])
+			await handler.check_timing.run_effect(turn, hachiman,
+					func() -> void: await handler.get_effect(hachiman).on_enter(ctx))
+			await handler.check_timing.resolve()
+			assert_int(state.players[holder].monster_zone).is_equal(8)
+			_assert_swept(state, pair if in_counter_phase else range(SEATS),
+					"turn player %d, EBP01-004 at seat %d, counter phase: %s" % [turn, holder, in_counter_phase])
 @warning_ignore_restore("redundant_await")
 
 

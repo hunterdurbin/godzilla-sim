@@ -163,16 +163,16 @@ Sources:
 
 - **Status:** Open
 - **Cards:** EBP01-004 Godzilla(1954), with an effect of the turn player that
-  advances it to zone 8, such as EBP05-067
+  advances it to zone 8, such as EBP05-067; likewise ESD03-002 Godzilla(2026)
+  entering during another player's main phase
 - **Ask:** At a table of 3 or more, the turn player's effect moves my
   Godzilla(1954) to zone 8 during their main phase. Does "<Destroy> all battle
   cards in each player's zones" destroy every player's battle cards, or only
   mine and the turn player's?
-- **Assumed:** Mine and the turn player's. On my own turn it is every
-  player's.
-- **In the simulator:** as assumed: a sweep covers the opponent pool
-  (`EffectContext.opponents`), which on an opponent's turn is the turn player
-  (hunterdurbin/godzilla-sim-issue-tracker#211 row 6).
+- **Assumed:** Every player's, on anyone's turn.
+- **In the simulator:** as assumed: a sweep of each player's cards covers
+  every player (`EffectContext.swept_opponents`,
+  hunterdurbin/godzilla-sim-issue-tracker#211 row 6).
 
 Sources:
 - AT-6.2: 「相手を選ばずに、各プレイヤーに効果を及ぼすカードは全員に効果を及ぼせる。」 (cards

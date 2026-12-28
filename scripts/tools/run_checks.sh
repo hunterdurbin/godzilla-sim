@@ -93,6 +93,7 @@ CHECKS=(
 	'check_tracker_refs.py'
 	'check_tutorial_step_keys.py'
 	'check_ja_terms.py'
+	'check_font_glyphs.py'
 	'check_card_names.py'
 	'check_prompt_texts.py'
 	'check_rank_up_rule_owner.py'
@@ -121,6 +122,7 @@ CHECKS=(
 	'check_check_each_commit.py'
 	'check_run_checks.py'
 	'check_release_check.py'
+	'check_android_signing.py'
 	'check_nightly_accept.py'
 	'check_sim_decklists.py'
 )

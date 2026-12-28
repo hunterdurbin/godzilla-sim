@@ -74,6 +74,9 @@ extends Node
 ##                              (_check_prompt_language)
 ##   --shots=DIR                screenshot dir (fallback: SMOKE_SHOT_DIR env)
 ##
+## A drill that drops a side mid-match drops it after its first action, and
+## FAILs at once when the match ended before that (_match_ended_before_drop).
+##
 ## Once, on its first turn, each pilot runs the viewers drill
 ## (`_viewers_drill`, hunterdurbin/godzilla-sim-issue-tracker#279): its own
 ## discard pile, its own monster deck and the opponent's discard pile open
@@ -102,7 +105,11 @@ const TICK_S := 0.25
 const STALL_TIMEOUT_S := 90.0
 const SHOT_DRAW_TIMEOUT_S := 10.0
 const TURN_CAP := 100
-const DRILL_DROP_ACTIONS := 6
+## claimwin, claimwin-return, drop, rejoin: the dropping side's actions before
+## it goes (hunterdurbin/godzilla-sim-issue-tracker#405). One, so the match
+## cannot end first: the joiner acts by turn 2, long before any monster can
+## have invaded across all eight zones.
+const DRILL_DROP_ACTIONS := 1
 const DRILL_DROP_TIMEOUT_S := 120.0
 ## claimwin-return: how long the dropped joiner waits for the creator's
 ## claim, and the creator for the joiner's return.
@@ -582,6 +589,10 @@ func _process(_delta: float) -> void:
 		_drop_while_loading()
 	if listen_mode and is_creator:
 		_log_match_decks()
+	# Every frame: the ladder, parked on an await, can miss a quick return.
+	if board != null and is_instance_valid(board) and board.reconnect \
+			and board.reconnect.is_overlay_active():
+		_opponent_dropped = true
 
 
 func _tick() -> void:
@@ -746,8 +757,12 @@ func _ladder() -> void:
 	if _finished:
 		return
 
+	if _match_ended_before_drop():
+		_fail("drill: the match ended before the mid-match drop")
+		return
+
 	# Claim-win drill, joiner side: die abruptly mid-game (simulated crash).
-	if drill == "claimwin" and not is_creator and not board.end_game_panel.visible:
+	if drill == "claimwin" and not is_creator:
 		var alive_s := (Time.get_ticks_msec() - _board_hook_ms) / 1000.0
 		if _actions_total >= DRILL_DROP_ACTIONS or alive_s > DRILL_DROP_TIMEOUT_S:
 			_log("PASS (drill: dropping abruptly after %d actions)" % _actions_total)
@@ -757,7 +772,6 @@ func _ladder() -> void:
 
 	# Drop drill, the dropping side: the process dies, nothing said first.
 	if (drill == "drop" and is_creator == creator_leaves or drill == "rejoin" and not is_creator) \
-			and not board.end_game_panel.visible \
 			and _actions_total >= DRILL_DROP_ACTIONS:
 		_log("PASS (drill: dying after %d actions)" % _actions_total)
 		_finished = true
@@ -780,7 +794,6 @@ func _ladder() -> void:
 	# 1. Reconnect overlay (drill: claim the win once the grace elapses)
 	var reconnect: Node = board.reconnect
 	if reconnect and reconnect.is_overlay_active():
-		_opponent_dropped = true
 		await _shot("reconnect_overlay")
 		if reconnect._claim_btn and reconnect._claim_btn.visible and not _claim_pressed \
 				and not drill.ends_with("rejoin"):
@@ -1368,6 +1381,25 @@ func _handle_end_game() -> void:
 	board.btn_rematch.pressed.emit()
 
 
+## A drill that drops a side mid-match: the end panel is up with that drop
+## still to come, so the drill can no longer prove anything, and the other
+## side would wait for a claim or a return that never comes. The `drop`
+## drill's side left checks its panel's words instead (_check_drop_end_panel).
+func _match_ended_before_drop() -> bool:
+	if not board.end_game_panel.visible:
+		return false
+	match drill:
+		"claimwin", "claimwin-return":
+			# The creator's panel must be its claimed win's.
+			return not _claim_pressed if is_creator else _return_step == ReturnStep.PLAYING
+		"drop":
+			return is_creator == creator_leaves
+		"rejoin":
+			# The joiner that is to die, or the host that never saw it go.
+			return not is_creator or not _opponent_dropped
+	return false
+
+
 ## claimwin-return: the file the creator writes once its claimed win shows,
 ## which the dropped joiner waits for before it reconnects.
 func _claimed_file() -> String:
@@ -1386,9 +1418,6 @@ func _claimwin_return_joiner() -> bool:
 	var reconnect: Node = board.reconnect
 	match _return_step:
 		ReturnStep.PLAYING:
-			if board.end_game_panel.visible:
-				_fail("drill: the match ended before the joiner dropped")
-				return true
 			var alive_s := (Time.get_ticks_msec() - _board_hook_ms) / 1000.0
 			if _actions_total < DRILL_DROP_ACTIONS and alive_s <= DRILL_DROP_TIMEOUT_S:
 				return false
