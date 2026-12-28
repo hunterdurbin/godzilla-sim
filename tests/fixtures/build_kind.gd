@@ -1,7 +1,8 @@
 extends RefCounted
 ## Makes this run look like an exported build of a given version, for what the
-## game offers by build kind (UpdateChecker.is_unstable_build). In memory
-## only: project.godot's version is left alone.
+## game offers by build kind (UpdateChecker.is_unstable_build,
+## offers_developer_tools). In memory only: project.godot's version is left
+## alone.
 
 const UNSTABLE := "0.1.12-unstable.16"
 const STABLE := "0.1.12-release"

@@ -48,6 +48,14 @@ func is_unstable_build() -> bool:
 	return _from_editor or parse_version(_current_version).get("channel", "") == "unstable"
 
 
+## True for a run from the editor only, never in an exported build: the one
+## answer to whether the developer tools (the F4 board editor, the F3 nav
+## overlay) are offered. Not OS.is_debug_build(): that is true in a debug
+## export too (hunterdurbin/godzilla-sim-issue-tracker#416).
+func offers_developer_tools() -> bool:
+	return _from_editor
+
+
 ## Platforms that get update prompts at all (iOS updates via SideStore).
 static func prompts_supported(os_name: String = OS.get_name()) -> bool:
 	return os_name in ["Windows", "macOS", "Linux", "Android"]

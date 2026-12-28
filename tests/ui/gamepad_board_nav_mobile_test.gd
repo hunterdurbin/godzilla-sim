@@ -108,7 +108,7 @@ func _ready() -> void:
 	# F3 graph overlay on for the whole tour (visual evidence; must not
 	# steal input — the desktop suite asserts that separately).
 	var debug_overlay: Node = board.get_node_or_null("NavDebugOverlay")
-	if debug_overlay and OS.is_debug_build():
+	if debug_overlay:
 		var f3 := InputEventKey.new()
 		f3.keycode = KEY_F3
 		f3.physical_keycode = KEY_F3
