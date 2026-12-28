@@ -165,7 +165,9 @@ MatchHost stays for the next start.
   drops is a drop like any other. One that came before the board listened is
   caught up at the end of `_ready` (`ReconnectController.catch_up`), on either
   side. After a drop the host's overlay and Claim Win stay until the client's
-  board is ready again, not just connected. A relay client whose app closed
+  board is ready again, not just connected. Until then a claimed win offers no
+  rematch, and a host that leaves waits for no replay handover
+  (`NetworkManager.opponent_is_there`). A relay client whose app closed
   comes back by the main menu's Reconnect, or by the code of a private room:
   once its version is known to match, the host tells it again that the match
   started (`_rpc_start_game(true)`), and its board opens and asks for the state.

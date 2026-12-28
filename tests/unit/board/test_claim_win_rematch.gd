@@ -154,6 +154,8 @@ func before_test() -> void:
 func after_test() -> void:
 	NetworkManager.mode = _saved_mode
 	NetworkManager.opponent_connected = _saved_connected
+	NetworkManager._match_started = false
+	NetworkManager._client_board_is_ready = false
 	_session.discard_match()
 	_tree.board.free()
 
@@ -376,6 +378,42 @@ func test_the_overlay_stays_until_the_opponents_board_is_ready() -> void:
 	NetworkManager.client_board_ready.emit()
 	assert_bool(_overlay_shows()).is_false()
 	assert_bool(_board.end_game_panel.visible).is_false()
+
+
+## A started relay match's opponent drops, and a peer connects that has no
+## board: someone else in a public room's lobby, or the opponent, whose board
+## is still loading. The host claims the win meanwhile.
+func _claim_with_a_boardless_peer() -> void:
+	NetworkManager._match_started = true
+	_reconnect._listen_for_the_opponent()
+	_opponent_drops()
+	NetworkManager.opponent_connected = true
+	_claim()
+
+
+func test_a_peer_with_no_board_is_offered_no_rematch() -> void:
+	_claim_with_a_boardless_peer()
+	assert_bool(_board.end_game_panel.visible).is_true()
+	assert_bool(_board.btn_rematch.visible).is_false()
+
+	_sync.sent.clear()
+	_end_game.on_rematch_pressed()
+	assert_array(_asked).is_empty()
+	assert_array(_sync.sent).is_empty()
+	assert_bool(_end_game.start_handover()).is_false()
+
+
+func test_rematch_comes_back_once_the_opponents_board_is_ready() -> void:
+	_claim_with_a_boardless_peer()
+	assert_bool(_board.btn_rematch.visible).is_false()
+
+	NetworkManager._client_board_is_ready = true
+	NetworkManager.client_board_ready.emit()
+	assert_bool(_board.btn_rematch.visible).is_true()
+	assert_bool(_board.btn_rematch.disabled).is_false()
+
+	_end_game.on_rematch_pressed()
+	assert_array(_asked).is_equal([[0, false]])
 
 
 ## Someone who joined and left again without a board changes nothing: the
