@@ -283,11 +283,17 @@ func _lost_abilities(card: Dictionary, note: bool) -> bool:
 
 func _context(card: Dictionary, event: TriggerEvent, ability: int) -> EffectContext:
 	## The match's context; an opponent watcher's event names the opponent it
-	## is about (TriggerEvent.against), who is its ctx.opponent.
+	## is about (TriggerEvent.against), who is its ctx.opponent. An ability
+	## that triggers "by your opponent's effect" ("caused_by_opponent") names
+	## the controller of that effect: its text's next "your opponent" is the
+	## same player ("by your opponent's effect, and their monster card is in
+	## zones 4-8", EBP01-059).
 	var ctx: EffectContext = _make_ctx.call(event.master_id, card)
 	ctx.ability = ability
 	if event.against_id >= 0:
 		ctx.name_opponent(_game_state.players[event.against_id])
+	elif bool(_ability(card, event.method, ability).get("caused_by_opponent", false)):
+		ctx.name_opponent(_game_state.players[event.cause_player_id])
 	return ctx
 
 

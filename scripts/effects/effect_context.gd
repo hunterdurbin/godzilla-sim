@@ -7,16 +7,26 @@ extends RefCounted
 var game_state: GameState
 var owner: PlayerState
 ## "Your opponent". At Head-to-head the one opponent. At an All Together
-## table the engine resolves it to one player of the pool before a SINGLE
-## effect resolves (EffectModule.resolve_opponent; docs/adr/0011,
-## hunterdurbin/godzilla-sim-issue-tracker#211 rows 7, 12) — unless the
-## event that set the ability off already named it (opponent_named); until
-## then, and for every other scope, it is the previous player: a PICK_ANY or
-## EACH script reads `opponents` instead.
-var opponent: PlayerState
+## table, for every opponent scope: the opponent the event that set the
+## ability off, or the query, named (opponent_named); else the one player of
+## the opponent pool when it holds one — the turn player on an opponent's
+## turn (AT-6.1.1), the counter opponent in the owner's counter phase
+## (AT-6.1.2). A larger pool (the owner's own turn) leaves it to the scope
+## (docs/adr/0011, hunterdurbin/godzilla-sim-issue-tracker#211 rows 7, 12):
+## the engine resolves it before a SINGLE effect resolves
+## (EffectModule.resolve_opponent); until then, and for every other scope, it
+## is the previous player, and a PICK_ANY or EACH script reads `opponents`.
+## Read when asked, like `opponents`.
+var opponent: PlayerState:
+	get:
+		if opponent_named or game_state == null or not game_state.is_all_together():
+			return opponent
+		var pool := opponents
+		return pool[0] if pool.size() == 1 else opponent
 ## Whether `opponent` is the one the triggering event or query named (an
-## opponent watcher's TriggerEvent.against, an `*opponent*` hook asked about
-## one opponent): resolve_opponent keeps it, as no choice is needed
+## opponent watcher's TriggerEvent.against, the controller of the effect that
+## set off a "by your opponent's effect" ability, an `*opponent*` hook asked
+## about one opponent): resolve_opponent keeps it, as no choice is needed
 ## (hunterdurbin/godzilla-sim-issue-tracker#211 row 7). Set by name_opponent.
 var opponent_named: bool = false
 ## The opponent pool (hunterdurbin/godzilla-sim-issue-tracker#211 row 6,

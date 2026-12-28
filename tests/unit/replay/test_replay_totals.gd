@@ -206,9 +206,12 @@ func test_the_doubling_at_the_counter_phases_beginning_does_not_dip() -> void:
 	assert_bool(replay.snapshots[1]["is_boundary"]).is_true()
 
 
-func test_all_together_the_counter_opponents_doubling_does_not_dip() -> void:
-	var recorder := _record(States.make_table(4, _column_players(1)))
-	await _main_to_counter_check(1)
+## Wherever the doubler sits (hunterdurbin/godzilla-sim-issue-tracker#421).
+@warning_ignore("unused_parameter")
+func test_all_together_the_counter_opponents_doubling_does_not_dip(doubler: int,
+		test_parameters := [[1], [2], [3]]) -> void:
+	var recorder := _record(States.make_table(4, _column_players(doubler)))
+	await _main_to_counter_check(doubler)
 	assert_int(int(_live_totals()[0][0])).is_equal(10000)
 	assert_array(_cp_steps(recorder.finish(-1, "", 0))).is_equal([10000, 10000, 10000, 10000])
 
