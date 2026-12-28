@@ -21,6 +21,12 @@ class CountingRecorder extends ReplayRecorder:
 		return ""
 
 
+## A context whose client's board is still loading.
+class LoadingClient extends NetContext:
+	func awaits_client_board() -> bool:
+		return true
+
+
 var _board: ClaimWin.StubBoard
 var _session: GameSession
 var _sync: ClaimWin.RecordingSync
@@ -184,11 +190,79 @@ func test_a_peer_that_connects_after_the_drop_changes_nothing() -> void:
 	var logged := _board.log_chat.logged.size()
 
 	NetworkManager.opponent_connected = true
-	await _reconnect._on_opponent_reconnected(3)
+	_reconnect._on_opponent_reconnected()
 
 	_assert_disconnect_panel()
 	assert_int(_board.log_chat.logged.size()).is_equal(logged)
 	assert_bool(_end_game.start_handover()).is_false()
+
+
+## The same table while the host waits for the client's board
+## (hunterdurbin/godzilla-sim-issue-tracker#397): a new match (or
+## `loaded_save`), built and waiting to begin. The board tells MatchHost its
+## end panel came up, as GameBoard does.
+func _wait_for_a_loading_client(loaded_save: Dictionary = {}) -> void:
+	_session.discard_match()
+	_sync.net = LoadingClient.new()
+	_host.prepare(SessionConfig.new(), loaded_save)
+	_recorder = CountingRecorder.new()
+	_session.replay_recorder = _recorder
+	_session.setup_replay_recorder()
+	_end_game.end_shown.connect(_host.call_off_start)
+	_host.begin()
+
+
+## The client that never got ready drops: the match ends on the panel, keeps
+## no replay (nobody goes first yet), sends nothing and never begins.
+func test_a_drop_while_the_client_loads_ends_on_the_panel() -> void:
+	_wait_for_a_loading_client()
+	_sync.sent.clear()
+
+	_drop()
+	_host.begin()
+
+	_assert_disconnect_panel()
+	assert_array(_recorder.saved).is_empty()
+	assert_array(_sync.sent).is_empty()
+	assert_bool(_sync.is_holding_sends()).is_true()
+	assert_int(_host.chooser()).is_equal(-1)
+
+
+## The client was gone before this board listened (ReconnectController.catch_up),
+## and the drop is told only once.
+func test_a_drop_before_the_board_listened_ends_on_the_panel_once() -> void:
+	_wait_for_a_loading_client()
+	NetworkManager.opponent_connected = false
+	NetworkManager._match_started = true
+	_reconnect.catch_up()
+	_reconnect.catch_up()
+	NetworkManager._match_started = false
+
+	_assert_disconnect_panel()
+	assert_int(_ends_shown).is_equal(1)
+	assert_array(_recorder.saved).is_empty()
+
+
+## A loaded save has a first player from the start, so its match had begun:
+## the drop ends it like any other, with a replay of the board it was loaded
+## at, and it never resumes.
+func test_a_drop_while_the_client_loads_a_saved_match_saves_its_replay() -> void:
+	_begin_first_turn()
+	var save := GameSerializer.serialize_game_state(_session.turn_manager.game_state, 1, "lan", "",
+			["", ""] as Array[String])
+	var resumed: Array[bool] = []
+	_host.match_resumed.connect(func() -> void: resumed.append(true))
+	_wait_for_a_loading_client(save)
+
+	_drop()
+	_host.begin()
+
+	_assert_disconnect_panel()
+	assert_array(_recorder.saved).has_size(1)
+	assert_int(_first_saved().winner_id).is_equal(HOST_SEAT)
+	assert_int(_first_saved().first_player_id).is_equal(1)
+	assert_array(_first_saved().snapshots).is_not_empty()
+	assert_array(resumed).is_empty()
 
 
 ## A LAN client whose host drops runs no engine and has no replay.

@@ -326,6 +326,9 @@ func _start_next_game() -> void:
 		_recorder.start(_current_turn_manager.game_state, base_seed + _games_completed, "sim",
 				"%s_vs_%s" % [BotConfig.Difficulty.keys()[p1_difficulty], BotConfig.Difficulty.keys()[p2_difficulty]],
 				deck_names, get_tree())
+		# set(): a base tree's recorder (run_sim_diff copies this runner
+		# there) may have no `effect_handler` yet.
+		_recorder.set(&"effect_handler", _current_turn_manager.effect_handler)
 		_current_turn_manager.log_message.connect(_recorder.on_log_message)
 		# Effect-layer tokens (played_*, rage_gained, invaded, effect_*) are
 		# emitted on the effect handler, not the TurnManager.

@@ -522,6 +522,7 @@ func setup_replay_recorder() -> ReplayRecorder:
 	var d_names := DecklistManager.get_player_deck_names(turn_manager.game_state.seat_count())
 	replay_recorder.start(turn_manager.game_state, seed_val, mode_str, diff_str, d_names, get_tree(),
 			turn_manager.session_config, table.viewer())
+	replay_recorder.effect_handler = turn_manager.effect_handler
 	turn_manager.log_message.connect(replay_recorder.on_log_message)
 	# Effect-layer tokens (played_*, rage_gained, invaded, evolution, effect_*)
 	# are emitted on the effect handler, not the TurnManager — without this the

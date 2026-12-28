@@ -15,12 +15,14 @@ const LESSON_HUMAN_SEAT: int = 0
 
 signal player_connected(peer_id: int)
 signal player_disconnected(peer_id: int)
-signal player_reconnected(peer_id: int)
 signal connection_failed()
 signal game_starting()
 signal version_mismatch(local_version: String, remote_version: String)
 signal version_verified_ok()
 signal match_declined()  ## emitted on the joined client when the host declined to start the match
+## Host of a LAN or relay match: the client's board can take the match's
+## messages (_rpc_board_ready). GameBoard hands it to MatchHost.client_ready.
+signal client_board_ready()
 signal server_seated(room: String, player_id: int)  ## dedicated server assigned us a seat
 signal server_room_created(code: String)  ## dedicated server created our room
 signal server_error(code: String)  ## dedicated server rejected a request
@@ -87,7 +89,14 @@ var _lobby_resume_pid: int = -1
 var _lobby_resume_active: bool = false
 var _lobby_queued_deck_name: String = ""  ## Deck the host queued with; restored on exit so bot-rematch deck swaps don't leak into PvP
 var _keepalive_elapsed: float = 0.0
-## Who may send this node's RPCs (from_host_only, from_authority).
+## A LAN or relay match was started from the lobby (start_lan_game on the
+## host, _rpc_start_game on the client) or is being rejoined (join_online),
+## until disconnect_game. A client that has it opened its board, or is about to.
+var _match_started: bool = false
+## Host: the client said its board is ready, on the connection it has now.
+var _client_board_is_ready: bool = false
+## Who may send this node's RPCs (from_host_only, from_authority,
+## from_seated_client).
 var _sender_guard: RpcSenderGuard = RpcSenderGuard.new()
 
 
@@ -332,9 +341,13 @@ func fetch_public_rooms(p_format: String = "") -> Array:
 ## Connect to a host's room via the relay server using their room code.
 ## p_format and p_is_public: the room's, where they are known already (a
 ## reconnect); the host sends them once connected (_rpc_assign_format).
-func join_online(game_code: String, p_format: String = "", p_is_public: bool = false) -> Error:
+## rejoining: the caller opens the board of a match under way itself, so the
+## host's start message opens none.
+func join_online(game_code: String, p_format: String = "", p_is_public: bool = false,
+		rejoining: bool = false) -> Error:
 	print("[NetworkManager] join_online('%s') start" % game_code)
 	_room_code = game_code
+	_match_started = false
 	_set_room_format(p_format, p_is_public)
 	var relay_peer := RelayMultiplayerPeer.new()
 	var url := "ws://%s:%d/%s" % [relay_host, relay_port, game_code]
@@ -350,6 +363,7 @@ func join_online(game_code: String, p_format: String = "", p_is_public: bool = f
 	# await below, and listeners check is_multiplayer() which requires mode != SOLO.
 	mode = Mode.ONLINE_CLIENT
 	host_peer_id = 1
+	_match_started = rejoining
 
 	# Connect signals before waiting — connected_to_server fires when the relay
 	# peer transitions to CONNECTED (after the relay confirms the host is present).
@@ -370,6 +384,7 @@ func join_online(game_code: String, p_format: String = "", p_is_public: bool = f
 			multiplayer.server_disconnected.disconnect(_on_server_disconnected)
 		mode = Mode.SOLO
 		host_peer_id = 1
+		_match_started = false
 		_set_room_format()
 		return err
 	print("[NetworkManager] join_online: connected OK, version_verified=%s" % version_verified)
@@ -409,6 +424,8 @@ func disconnect_game() -> void:
 	_lobby_resume_pid = -1
 	_lobby_queued_deck_name = ""
 	_keepalive_elapsed = 0.0
+	_match_started = false
+	_client_board_is_ready = false
 
 
 func is_multiplayer() -> bool:
@@ -436,10 +453,76 @@ func get_local_player_id() -> int:
 	return local_player_id
 
 
+## Host (LAN or relay): start the match with the connected client. Both sides
+## open their boards; the host's begins the match once the client's is ready
+## (awaits_client_board).
 func start_lan_game() -> void:
 	game_starting.emit()
-	_rpc_start_game.rpc()
+	_match_started = true
+	_client_board_is_ready = false
+	_rpc_start_game.rpc(false)
+	_open_board()
+
+
+## Overridable: unit tests have no scene to change.
+func _open_board() -> void:
 	get_tree().change_scene_to_file("res://scenes/board/GameBoard.tscn")
+
+
+## Host: a relay room outlives its client's app. One that is back in the
+## room's lobby after the start never heard of it, or has no board any more:
+## it hears again, once its version is known to match
+## (hunterdurbin/godzilla-sim-issue-tracker#397). A client whose board is open
+## ignores it. Not on LAN, where the drop ended the match, nor in a public
+## room, which the relay lists again: anyone may have joined it.
+func _start_again_if_awaited(peer_id: int) -> void:
+	if mode == Mode.ONLINE_HOST and not is_public_room and awaits_client_board():
+		_send_start_again(peer_id)
+
+
+## Overridable: unit tests have no connection.
+func _send_start_again(peer_id: int) -> void:
+	_rpc_start_game.rpc_id(peer_id, true)
+
+
+# --- The client's board (LAN and relay) ---
+# A message for a board that does not exist yet is lost, so the host begins
+# the match only once the client says its board is ready
+# (hunterdurbin/godzilla-sim-issue-tracker#397). The dedicated server does the
+# same with BOARD_READY (_start_online_game). It is this node's RPC, not
+# MultiplayerSync's: the client's board can be up before the host's.
+
+## Host: a started match's client has not said its board is ready. Asked
+## again of a client that dropped: it says so once more when it is back.
+func awaits_client_board() -> bool:
+	return is_host() and _match_started and not _client_board_is_ready
+
+
+## Client of a LAN or relay host: this screen's board can take the match's
+## messages. Said when the board opens and after each reconnect
+## (ReconnectController); nothing in any other mode, or with no connection.
+func announce_board_ready() -> void:
+	if opponent_connected and (mode == Mode.CLIENT or mode == Mode.ONLINE_CLIENT):
+		_send_board_ready()
+
+
+## Overridable: unit tests have no connection.
+func _send_board_ready() -> void:
+	_rpc_board_ready.rpc_id(host_peer_id)
+
+
+## The other player of a started LAN or relay match is gone. A board that has
+## just opened asks it: player_disconnected may have come before it listened.
+func other_player_is_gone() -> bool:
+	return _match_started and not opponent_connected
+
+
+## The opponent can take this board's messages: accept a rematch, receive the
+## replays. On a LAN or relay host their board must be ready: a connected peer
+## may be loading, or someone else in a public room's lobby. Everyone else goes
+## by the connection.
+func opponent_is_there() -> bool:
+	return opponent_connected and not awaits_client_board()
 
 
 # --- Online (dedicated server) ---
@@ -728,9 +811,7 @@ func _on_peer_connected(peer_id: int) -> void:
 	_rpc_assign_player.rpc_id(peer_id, client_pid)
 	_rpc_assign_format.rpc_id(peer_id, format, is_public_room)
 	_rpc_exchange_version.rpc_id(peer_id, GAME_VERSION)
-	if is_in_game:
-		player_reconnected.emit(peer_id)
-	else:
+	if not is_in_game: # a board waits for client_board_ready instead
 		player_connected.emit(peer_id)
 	_start_version_timeout()
 
@@ -739,6 +820,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	peer_player_map.erase(peer_id)
 	opponent_connected = false
 	version_verified = false
+	_client_board_is_ready = false
 	player_disconnected.emit(peer_id)
 
 
@@ -789,6 +871,19 @@ func from_authority(method: StringName) -> bool:
 		multiplayer.get_unique_id(), host_peer_id)
 
 
+## from_seated_client: a client -> host RPC. The host takes it only from the
+## peer seated as the other player; a client never takes one.
+func from_seated_client(method: StringName) -> bool:
+	var sender := _remote_sender_id()
+	return _sender_guard.seated_client(method, sender, multiplayer.get_unique_id(), host_peer_id,
+		is_host() and int(peer_player_map.get(sender, -1)) == 1 - local_player_id)
+
+
+## The RPC's sending peer (overridable: unit tests have no connection).
+func _remote_sender_id() -> int:
+	return multiplayer.get_remote_sender_id()
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_assign_player(pid: int) -> void:
 	if not from_host_only(&"_rpc_assign_player"):
@@ -797,12 +892,32 @@ func _rpc_assign_player(pid: int) -> void:
 	local_player_id = pid
 
 
+## Host -> client: open the board, once. `under_way`: the match had started
+## before this connection (_start_again_if_awaited).
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_start_game() -> void:
+func _rpc_start_game(under_way: bool) -> void:
 	if not from_host_only(&"_rpc_start_game"):
 		return
-	# Client receives signal to start the game
-	get_tree().change_scene_to_file("res://scenes/board/GameBoard.tscn")
+	if _match_started:
+		return # its board is open already, or about to
+	_match_started = true
+	if under_way:
+		# GameBoard asks for the match's state; the host kept this seat's deck.
+		is_in_game = true
+		DecklistManager.clear_selections()
+	_open_board()
+
+
+## Client -> host: the client's board is ready. Counts once per start and
+## connection.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_board_ready() -> void:
+	if not from_seated_client(&"_rpc_board_ready"):
+		return
+	if not awaits_client_board():
+		return
+	_client_board_is_ready = true
+	client_board_ready.emit()
 
 
 # Renamed from _rpc_assign_game_mode with no old-name handler: peers must run
@@ -864,3 +979,4 @@ func _rpc_exchange_version(remote_version: String) -> void:
 		return
 	version_verified = true
 	version_verified_ok.emit()
+	_start_again_if_awaited(_remote_sender_id())

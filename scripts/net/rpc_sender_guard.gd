@@ -11,7 +11,7 @@ extends RefCounted
 ## once per sender and RPC (at most MAX_WARNED pairs remembered), so a
 ## flooding peer can't flood the log or grow memory. MultiplayerSync
 ## (`_from_authority`) and NetworkManager (`from_host_only`,
-## `from_authority`) each hold one; check_rpc_sender_guard.py requires the
+## `from_authority`, `from_seated_client`) each hold one; check_rpc_sender_guard.py requires the
 ## call as the first statement of every guarded handler.
 
 ## The most "<method>:<sender>" pairs remembered for warn-once; past it a
@@ -48,6 +48,15 @@ func two_way(method: StringName, sender: int, self_id: int, host_peer_id: int) -
 	return allows(method, sender, host_peer_id)
 
 
+## A client -> host RPC: only the host takes it, and only from the peer
+## seated as its client (`seated`: the caller's seat map says so).
+func seated_client(method: StringName, sender: int, self_id: int, host_peer_id: int, seated: bool) -> bool:
+	if self_id == host_peer_id and seated:
+		return true
+	_refuse(method, sender, host_peer_id, "only the host takes it, from its seated client")
+	return false
+
+
 ## The refused calls warned about so far, each "<method>:<sender>" once.
 func rejected() -> Array[String]:
 	var out: Array[String] = []
@@ -56,10 +65,11 @@ func rejected() -> Array[String]:
 	return out
 
 
-func _refuse(method: StringName, sender: int, host_peer_id: int) -> void:
+func _refuse(method: StringName, sender: int, host_peer_id: int, rule: String = "") -> void:
 	var key := "%s:%d" % [method, sender]
 	if _rejected.has(key) or _rejected.size() >= MAX_WARNED:
 		return
 	_rejected[key] = true
-	push_warning("[RpcGuard] Rejected RPC %s from peer %d: only the host (peer %d) sends it" % [
-		method, sender, host_peer_id])
+	if rule.is_empty():
+		rule = "only the host (peer %d) sends it" % host_peer_id
+	push_warning("[RpcGuard] Rejected RPC %s from peer %d: %s" % [method, sender, rule])
