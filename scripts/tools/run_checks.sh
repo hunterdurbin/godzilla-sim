@@ -119,6 +119,7 @@ CHECKS=(
 	'check_merge_ticket.py'
 	'check_check_each_commit.py'
 	'check_run_checks.py'
+	'check_release_check.py'
 	'check_nightly_accept.py'
 	'check_sim_decklists.py'
 )

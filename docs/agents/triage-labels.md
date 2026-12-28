@@ -12,4 +12,8 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
+Separate from triage, `critical:unstable` and `critical:stable` say which
+release a ticket holds back; every ticket is judged for that when it is
+opened, whatever its triage label (`releasing.md`).
+
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.

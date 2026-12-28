@@ -374,3 +374,19 @@ _Avoid_: Pending interaction, remote request
 Leaving the room once the match is over. There is no other way to refuse: a
 player who declines does not return to that room, so no rematch follows.
 _Avoid_: Rejecting, cancelling a rematch request
+
+## Releases
+
+**Unstable build**:
+A build published for trying out what is new. It may contain modes that are
+not ready and known faults that don't stop play.
+_Avoid_: Beta, nightly, test build, pre-release
+
+**Stable release**:
+A build meant for every player. What it offers is ready.
+_Avoid_: Full release, production build, live build
+
+**Release-critical**:
+Said of a ticket that must be finished before a build goes out: before any
+build, or only before the next stable release.
+_Avoid_: Release blocker (a blocker is a ticket another ticket waits for), showstopper, must-have
