@@ -1000,6 +1000,7 @@ func _on_load_pressed() -> void:
 		var entry: Dictionary = saves[i]
 		var tag: String = "★ " if entry.get("is_favorite", false) else ""
 		menu.add_item("%s%s — turn %s" % [tag, entry.get("timestamp", "?"), entry.get("turn_number", "?")], i)
+		menu.set_item_disabled(i, not AllTogetherSetup.can_open(entry))
 	menu.id_pressed.connect(func(id: int) -> void:
 		_load_snapshot(str(saves[id]["path"])))
 	menu.popup_hide.connect(menu.queue_free)
@@ -1009,7 +1010,7 @@ func _on_load_pressed() -> void:
 
 func _load_snapshot(path: String) -> void:
 	var data := GameSerializer.load_save_file(path)
-	if data.is_empty():
+	if data.is_empty() or not AllTogetherSetup.can_open(data):
 		_set_status("Failed to load %s" % path.get_file())
 		return
 	_play_snapshot(data)

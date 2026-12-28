@@ -305,3 +305,30 @@ func test_channel_switch_keeps_data_only_on_desktop_zip_builds() -> void:
 	assert_bool(UpdateCheckerScript.channel_switch_keeps_data("macOS", false)).is_true()
 	assert_bool(UpdateCheckerScript.channel_switch_keeps_data("Linux", true)).is_false()
 	assert_bool(UpdateCheckerScript.channel_switch_keeps_data("Android", false)).is_false()
+
+
+# --- Which kind of build this is ---
+
+func _checker(version: String, from_editor: bool) -> UpdateCheckerScript:
+	var checker: UpdateCheckerScript = auto_free(UpdateCheckerScript.new())
+	checker._current_version = version
+	checker._from_editor = from_editor
+	return checker
+
+
+func test_only_an_unstable_version_is_an_unstable_build() -> void:
+	assert_bool(_checker("0.1.12-unstable.16", false).is_unstable_build()).is_true()
+	# Whatever the updater can't read is published as a stable release
+	# (docs/agents/releasing.md).
+	for version: String in ["0.1.12-release", "0.1.12-release-hotfix.2", "0.1.12", "unknown", ""]:
+		assert_bool(_checker(version, false).is_unstable_build()) \
+			.override_failure_message("'%s' read as unstable" % version).is_false()
+
+
+func test_a_run_from_the_editor_is_unstable_whatever_its_version() -> void:
+	assert_bool(_checker("0.1.12-release", true).is_unstable_build()).is_true()
+	assert_bool(_checker("0.1.12-unstable.16", true).is_unstable_build()).is_true()
+
+
+func test_this_run_is_from_the_editor() -> void:
+	assert_bool(UpdateChecker.is_unstable_build()).is_true()

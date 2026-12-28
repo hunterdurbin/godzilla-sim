@@ -31,6 +31,9 @@ var store: Store = null
 var _line: Callable
 ## (entry) -> bool: an entry that never gets a row; the count still has it.
 var _left_out: Callable = _never
+## (entry) -> bool: an entry whose row can be chosen; a row that can't is
+## listed disabled.
+var _choosable: Callable = _always
 
 
 static func replays() -> SavedMatchKind:
@@ -55,6 +58,7 @@ static func saves() -> SavedMatchKind:
 	kind.title_key = "STR_EXTRAS_LOAD_GAME"
 	kind.empty_key = "STR_EXTRAS_NO_SAVES"
 	kind._line = _save_line
+	kind._choosable = AllTogetherSetup.can_open
 	kind.store = Store.new()
 	kind.store.read = GameSerializer.list_saves
 	kind.store.folder = GameSerializer.get_save_base_dir
@@ -92,6 +96,11 @@ func shown(entries: Array[Dictionary], favorites_only: bool,
 		return not _left_out.call(entry))
 
 
+## Whether `entry`'s row can be chosen (SavedMatchList disables it if not).
+func can_choose(entry: Dictionary) -> bool:
+	return _choosable.call(entry)
+
+
 ## "2 shown / 3 total (1 favorited)": the total and the favorites count every
 ## entry, whatever the filters or the kind leave out.
 func count_text(entries: Array[Dictionary], shown_count: int) -> String:
@@ -116,6 +125,10 @@ func row_text(entry: Dictionary) -> String:
 
 static func _never(_entry: Dictionary) -> bool:
 	return false
+
+
+static func _always(_entry: Dictionary) -> bool:
+	return true
 
 
 static func _replay_line(entry: Dictionary) -> String:
