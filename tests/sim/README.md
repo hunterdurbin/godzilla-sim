@@ -119,7 +119,26 @@ names the cause, often many turns before the `[SimTurn]` split (a
 discard-pile order change shows up the turn it happens). Log token types
 and passive kinds only one tree has are ignored there. Explain each divergence from it. To
 trace one game by hand: `godot --headless --path . res://tests/sim/BotSimulationRunner.tscn
--- --seed=S --deck1=… --deck2=… --only-game=N --trace`. Under `EVENTS:` it
+-- --seed=S --deck1=… --deck2=… --only-game=N --trace`.
+
+**When the first differing line is only a renamed card.** Log lines print card
+names, so a name corrected after the base hides the real first difference (a
+base with ESD04-001 as "Destoroyah Juve...", a head with "Destoroyah
+Larv..."). The `piles` and `resolve` lines use card ids and are not affected.
+Trace the game on both trees (above; the report's `TRACE` line names its own
+logs), give the base log the head's name as the trace prints it, truncation
+included, and compare again:
+
+```bash
+sed 's/❰Destoroyah Juve\.\.\.❱/❰Destoroyah Larv...❱/g' base.log > base_renamed.log
+python3 tests/sim/trace_divergence.py base_renamed.log head.log
+```
+
+Rename only names that differ for the same card id between the two commits'
+`scripts/cards/sets/` files. To find the commit behind the difference, start
+from a base newer than the rename, where the names already match.
+
+Under `EVENTS:` it
 prints the rule-event counts that moved base -> head (`[SimEvents]`: each
 GameEvents signal, e.g. `monster_countered`, each log token type, e.g.
 `log:burst_played`, and each passive kind, e.g. `passive_kind:cannot_move`;

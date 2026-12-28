@@ -7,7 +7,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 
 | File | Role |
 |---|---|
-| `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bots`, `presentation_gate`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it |
+| `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bots`, `presentation_gate`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it. `save_data()` is the only maker of a live match's save (Save Game, the F4 editor): {} while `TurnManager.can_save()` is false |
 | `multiplayer_sync.gd` | **The match's `@rpc` surface (all 49 match RPCs; connection/lobby RPCs live on NetworkManager and the lobbies, under the same `RpcSenderGuard`).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
 | `remote_prompts.gd` | `RemotePrompts` — the host's one open remote prompt (GLOSSARY), owned by MultiplayerSync as `prompts`: opens, remembers, resends and clears it, judges the answers and decodes it on the client (§ Remote prompts) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
@@ -162,8 +162,11 @@ MatchHost stays for the next start.
   (`host_match`'s last argument, a `() -> Dictionary`; {} = not reported: any
   GameBoard but a relay host's, a server or room without stats); the format
   and the decks from the match's config. MatchHost never reads the network
-  mode. A LAN opponent's drop ends no match in the engine, so none of this
-  runs (`EndGameController.end_by_disconnect`).
+  mode. A LAN opponent's drop ends a started match the same way, through
+  `claim_win` with the board's own end panel
+  (`EndGameController.end_by_disconnect`;
+  hunterdurbin/godzilla-sim-issue-tracker#396); before a first player is
+  chosen it ends nothing in the engine, so none of this runs.
   Every host sends the result through
   `MultiplayerSync.send_game_ended`, which records it; a resync after game
   over re-sends that peer the recorded result instead of a prompt, so
@@ -225,7 +228,9 @@ MatchHost stays for the next start.
   The port's signatures are unchanged.
 - **Claim-win:** `claim_win(seat)` ends a live match in the engine
   (`TurnManager.claim_win`, reason `STR_LOG_REASON_OPPONENT_DISCONNECTED`):
-  a relay host's own, from its reconnect overlay (ReconnectController). A
+  a relay host's own, from its reconnect overlay (ReconnectController), and
+  a LAN host's when its opponent drops, for whom there is no reconnect
+  (`EndGameController.end_by_disconnect`). A
   remote claimant's goes to the same `TurnManager.claim_win` from
   MultiplayerSync's `_rpc_claim_win`, once `can_claim_win` allowed it. The engine is the one source of "match over", so
   the game-over path runs as for any other end and a rematch is negotiated
