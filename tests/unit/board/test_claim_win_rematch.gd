@@ -332,6 +332,22 @@ func test_a_lan_final_disconnect_hides_rematch_and_the_deck_pick() -> void:
 	assert_bool(_end_game.rematch_deck_select.visible).is_false()
 
 
+## A LAN opponent who left while this board loaded: their drop was signalled
+## before the board listened (hunterdurbin/godzilla-sim-issue-tracker#397).
+func test_a_drop_while_the_board_loaded_is_caught_up() -> void:
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	NetworkManager.opponent_connected = false
+	_reconnect.catch_up()
+	assert_bool(_board.end_game_panel.visible).is_false() # no match was started
+
+	NetworkManager._match_started = true
+	_reconnect.catch_up()
+	NetworkManager._match_started = false
+
+	assert_bool(_board.end_game_panel.visible).is_true()
+	assert_bool(_end_game.game_ended_by_disconnect).is_true()
+
+
 ## A match that ends while the reconnect overlay shows (the engine's own
 ## game over, here a concession) takes the overlay down and stops waiting.
 func test_a_game_end_takes_down_a_showing_reconnect_overlay() -> void:

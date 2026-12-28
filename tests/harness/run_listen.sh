@@ -14,6 +14,21 @@
 #   (default: the client). Either way the client must end with every match's
 #   replay, saved after the last rematch, and the leaver must not have left
 #   because nothing came for 2 s.
+# FREEZE_CLIENT_S=S: the client's main thread stops for S seconds right after
+#   it sent its deck, so the host opens its board long before the client's
+#   loads; the host must wait for it
+#   (hunterdurbin/godzilla-sim-issue-tracker#397).
+# FIRST_CHOOSER=host: the host wins match 1's coin flip (default: the client);
+#   the matches after it alternate.
+# RELAY_DIR=<dir>: over a WebSocket relay instead of LAN, a private room
+#   through OnlineLobby. <dir> is a checkout of the relay server (its own
+#   repo): `node <dir>/server.js` runs on $PORT (TCP) for this run.
+# DRILL=load-drop (one game, no rematch): the client's process dies in place
+#   of loading its board (needs FREEZE_CLIENT_S). The host must get to the end
+#   panel, by itself on LAN and by claiming the win over a relay, with no
+#   first player chosen.
+# DRILL=load-return (needs RELAY_DIR and FREEZE_CLIENT_S): the client's link
+#   drops while its board loads; it reconnects and the games are played.
 # Port: $PORT if set (a UDP port: ENet), else the first free one from 12091.
 # Logs: $LOGDIR if set, else a fresh /tmp/godzilla_listen.XXXXXX. Only the
 # processes this run starts are killed (tests/harness/lib.sh).
@@ -42,7 +57,20 @@ main() {
 	SEED="${SEED:-11}"
 	TIMEOUT_S="${TIMEOUT_S:-900}"
 	LEAK_MAX="${LEAK_MAX:-0}"
-	harness_port 12091 udp || exit 1
+	FREEZE_CLIENT_S="${FREEZE_CLIENT_S:-}"
+	RELAY_DIR="${RELAY_DIR:-}"
+	DRILL="${DRILL:-}"
+	case "$DRILL" in
+		"") ;;
+		load-drop) REMATCHES=0 ;;
+		load-return) [ -n "$RELAY_DIR" ] || { echo "FAIL: DRILL=load-return needs RELAY_DIR" >&2; exit 1; } ;;
+		*) echo "FAIL: unknown DRILL=$DRILL" >&2; exit 1 ;;
+	esac
+	if [ -n "$DRILL" ] && [ -z "$FREEZE_CLIENT_S" ]; then
+		echo "FAIL: DRILL=$DRILL needs FREEZE_CLIENT_S" >&2
+		exit 1
+	fi
+	if [ -n "$RELAY_DIR" ]; then harness_port 12091 tcp || exit 1; else harness_port 12091 udp || exit 1; fi
 	LOGDIR="${LOGDIR:-$(mktemp -d /tmp/godzilla_listen.XXXXXX)}"
 	mkdir -p "$LOGDIR" || exit 1
 	FAIL=0
@@ -52,7 +80,30 @@ main() {
 
 	PILOT_FLAGS=(--listen --port="$PORT" --seed="$SEED" --rematches="$REMATCHES")
 	[ "${LEAVER:-client}" = "host" ] && PILOT_FLAGS+=(--creator-leaves)
-	echo "listen host on port $PORT, $GAMES games (logs: $LOGDIR)"
+	# RELAY_DIR's relay server on $PORT, logging to $LOGDIR/relay.log.
+	listen_start_relay() {
+		RELAY_PORT="$PORT" node "$RELAY_DIR/server.js" > "$LOGDIR/relay.log" 2>&1 &
+		harness_track $!
+		local waited=0
+		while ! grep -q "listening on port" "$LOGDIR/relay.log"; do
+			if [ "$waited" -ge 50 ]; then
+				echo "FAIL: the relay did not start" >&2
+				cat "$LOGDIR/relay.log" >&2
+				return 1
+			fi
+			sleep 0.2
+			waited=$((waited + 1))
+		done
+	}
+
+	[ -n "$FREEZE_CLIENT_S" ] && PILOT_FLAGS+=(--freeze="$FREEZE_CLIENT_S")
+	[ -n "${FIRST_CHOOSER:-}" ] && PILOT_FLAGS+=(--first-chooser="$FIRST_CHOOSER")
+	[ -n "$DRILL" ] && PILOT_FLAGS+=(--drill="$DRILL")
+	if [ -n "$RELAY_DIR" ]; then
+		PILOT_FLAGS+=(--relay-port="$PORT" --codefile="$LOGDIR/code")
+		listen_start_relay || exit 1
+	fi
+	echo "listen host on port $PORT, $GAMES games (logs: $LOGDIR)${RELAY_DIR:+, over a relay}${FREEZE_CLIENT_S:+, client frozen ${FREEZE_CLIENT_S}s}${FIRST_CHOOSER:+, $FIRST_CHOOSER chooses first}${DRILL:+, drill $DRILL}"
 
 	# Both pilots give the focus back to the app in front now (tests/headful_launch.sh).
 	export HEADFUL_RESTORE_APP="$(tests/headful_launch.sh --frontmost)"
@@ -62,7 +113,7 @@ main() {
 
 	# The joiner's ENet connect gives up if nobody listens yet: wait for the host.
 	local waited=0
-	while ! grep -q "lobby: hosting on port" "$LOGDIR/host.log"; do
+	while ! grep -q "lobby: hosting on" "$LOGDIR/host.log"; do
 		if grep -qE "$HARNESS_VERDICT_RE" "$LOGDIR/host.log" || [ "$waited" -ge 60 ]; then
 			echo "FAIL: the host never started hosting" >&2
 			tail -20 "$LOGDIR/host.log"
@@ -77,6 +128,25 @@ main() {
 	harness_track $!
 
 	harness_wait_verdicts "$TIMEOUT_S" "$LOGDIR/host.log" "$LOGDIR/client.log" || FAIL=1
+
+	[ -n "$DRILL" ] && { grep -h "drill: " "$LOGDIR/client.log" | sed 's/^/  /'; }
+	if [ -n "$FREEZE_CLIENT_S" ] && ! grep -q "lobby: frozen" "$LOGDIR/client.log"; then
+		echo "  freeze: the client never froze"
+		FAIL=1
+	fi
+	if [ "$DRILL" = "load-return" ] && ! grep -q "drill: dropping the link" "$LOGDIR/client.log"; then
+		echo "  drill: the client's link never dropped"
+		FAIL=1
+	fi
+
+	if [ "$DRILL" = "load-drop" ]; then
+		LINE=$(grep -m 1 -hE "$HARNESS_VERDICT_RE" "$LOGDIR/host.log")
+		echo "  host: ${LINE:-NO VERDICT}"
+		echo "$LINE" | grep -q "] PASS (matches=1 actions=0 .*first_player_choices=0 " || FAIL=1
+		harness_log_errors "$LOGDIR" "listen host, $DRILL" "logs + shots" || FAIL=1
+		[ "$FAIL" -eq 0 ] && echo "LISTEN PASS" || echo "LISTEN FAIL"
+		exit $FAIL
+	fi
 
 	# The leak report is the host's last output, at exit.
 	if harness_wait_exit "$HOST_PID" 30; then

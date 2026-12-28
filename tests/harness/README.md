@@ -34,6 +34,10 @@ MALICIOUS=1 ./tests/harness/run_harness.sh 1 <godot>
 # HEADFUL listen server, no dedicated server: a real GameBoard HOSTS
 # (Mode.HOST) and a real client GameBoard joins it, R rematches (default 2):
 ./tests/harness/run_listen.sh 2 <godot>
+# The same with the client's board loading late, or over a relay
+# (§ A client that loads slowly, and the relay):
+FREEZE_CLIENT_S=4 FIRST_CHOOSER=host ./tests/harness/run_listen.sh 2 <godot>
+RELAY_DIR=<relay-server checkout> ./tests/harness/run_listen.sh 2 <godot>
 ```
 
 Each runner takes `$PORT` if set, else the first free port from 12091, and
@@ -157,7 +161,7 @@ joiner's return (`PEER_PRESENT`), stays 5 s, and leaves. Both must print
 `[Pilot <role>] PASS`; the runner prints the joiner's end-panel line (none
 fails) and ends `PILOT PASS`. Rematch after a claimed win on the dedicated
 server is TODO(M2), so neither side offers it. The relay host has no
-harness leg for this; check it by hand.
+harness leg for this drill; check it by hand.
 
 The drill reaches past the board's API in two places, both harness-only
 exceptions with no public seam on purpose: the drop is
@@ -224,6 +228,22 @@ runner it polls the logs for the verdict (`lib.sh`'s
 `harness_wait_verdicts`, shared with `run_pilot.sh`) and `kill -9`s only
 its own PIDs.
 
+#### A client that loads slowly, and the relay
+
+The host begins the match once the client's board is ready
+(hunterdurbin/godzilla-sim-issue-tracker#397; `scripts/session/README.md`
+§ The host's match flow). These variables of `run_listen.sh` cover it; run
+the frozen client with either side choosing first after changing the start of
+a LAN or relay match:
+
+| Variable | Effect |
+|---|---|
+| `FREEZE_CLIENT_S=4` | The client's main thread stops for 4 s right after it sent its deck, as a slow load does; the host's start waits unread and the host's board is up long before the client's. A host that did not wait stalls for 90 s and FAILs. |
+| `FIRST_CHOOSER=host` | The host wins match 1's coin flip (default: the client), then they alternate. |
+| `RELAY_DIR=<dir>` | A private room through OnlineLobby and a WebSocket relay instead of LAN. The relay server is its own repo; `<dir>` is a checkout with its `node_modules`, and `node <dir>/server.js` runs on `$PORT` for the run (`relay.log`). The host's match report stays in its log. |
+| `DRILL=load-drop` | With `FREEZE_CLIENT_S`: the client's process dies in place of loading its board. The host must reach the end panel with no first player chosen: by itself on LAN (once ENet gives the client up), by Claim Win over a relay. One game. |
+| `DRILL=load-return` | With `FREEZE_CLIENT_S` and `RELAY_DIR`: the client's link drops while its board loads; the board reconnects and the games are played. |
+
 **Leak baseline (`LEAK_MAX`).** The host runs with `--verbose`, so Godot
 lists each instance leaked at exit (`Leaked instance: ...`); the runner
 waits up to 30 s for the host to exit and prints, on the host's line,
@@ -242,7 +262,7 @@ verify skill's `leak_check.sh` shares (rematches on one board, no network:
 | File | Role |
 |---|---|
 | `HeadlessTestClient.tscn` / `headless_test_client.gd` | Headless client; flags: `--port=N --create\|--join [--play] [--seed=N] [--codefile=F] [--rematch[=N]]` (`--rematch=N` plays N rematches — N+1 full games; both clients must pass it) |
-| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog, claim-win, claim-win-return and not-drawing drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin\|claimwin-return\|nodraw] [--shots=DIR] [--listen] [--creator-leaves]` (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
+| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog, claim-win, claim-win-return and not-drawing drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin\|claimwin-return\|nodraw] [--shots=DIR] [--listen] [--creator-leaves] [--freeze=S] [--first-chooser=host] [--relay-port=N]`, and `--drill=load-drop\|load-return` with `--listen` (`run_listen.sh`) (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
 | `stub_client_board.gd` | Headless stand-in for GameBoard — its inner `Port` is the harness's `ClientBoard` adapter (prompts and lifecycle events become signals for the driver). **Port changes must be mirrored here** (with `scenes/board/` and `scripts/server/headless_board.gd`). |
 | `RealClientSmoke.tscn` / `real_client_smoke.gd` | Smoke test driving the real client scene flow |
 | `BranchRpcSpike.tscn` / `branch_rpc_spike.gd` + `spike_sync.gd` | RPC branching spike (historical repro scene) |

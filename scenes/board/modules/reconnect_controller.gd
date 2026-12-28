@@ -13,7 +13,8 @@ extends Node
 ##   a PEER_PRESENT message with the server's grace window, and claim-win is
 ##   an RPC the server validates.
 ##
-## Public as `GameBoard.reconnect`: setup() once per multiplayer board;
+## Public as `GameBoard.reconnect`: setup() once per multiplayer board and
+## catch_up() at the end of its _ready;
 ## process_tick() each frame; is_overlay_active() while the overlay blocks
 ## the board's input.
 
@@ -81,6 +82,13 @@ func setup() -> void:
 	if NetworkManager.mode == NetworkManager.Mode.ONLINE:
 		NetworkManager.server_peer_present.connect(_on_peer_present)
 	save_session()
+
+
+## The board is ready: a player who left while it loaded is a drop like any
+## other, but its signal came before setup() listened.
+func catch_up() -> void:
+	if NetworkManager.other_player_is_gone():
+		_on_opponent_disconnected(0)
 
 
 ## The overlay is up and blocking the board while a dropped peer may
@@ -272,6 +280,8 @@ func _attempt_client_reconnect() -> void:
 			await get_tree().process_frame
 			if not is_inside_tree():
 				return
+			# The host begins, or goes on, once it hears the board is ready.
+			NetworkManager.announce_board_ready()
 			# Re-send player name and request full state resync from host.
 			# The host already tried to resync during the relay handshake,
 			# but those RPCs may have arrived before the connection was fully ready.
