@@ -27,13 +27,20 @@ class TestManager extends "res://scripts/net/network_manager.gd":
 
 var _net: TestManager
 var _heard: int = 0
+## The scene tree's peer, which every suite shares: disconnect_game drops it.
+var _peer_before: MultiplayerPeer
 
 
 func before_test() -> void:
+	_peer_before = multiplayer.multiplayer_peer
 	_net = auto_free(TestManager.new())
 	_heard = 0
 	add_child(_net)
 	_net.client_board_ready.connect(func() -> void: _heard += 1)
+
+
+func after_test() -> void:
+	multiplayer.multiplayer_peer = _peer_before
 
 
 func _host(mode: NetworkManager.Mode = NetworkManager.Mode.HOST) -> void:
