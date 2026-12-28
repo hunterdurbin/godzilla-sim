@@ -52,6 +52,7 @@ main() {
 		"BoardTotalsFitTest|BOARD_TOTALS_FIT_PASS|--quit-after 12000"
 		"ChoicePanelGeometryTest|CHOICE_GEOM_TEST_PASS|--quit-after 1800"
 		"DeckBuilderPadNavTest|DECK_BUILDER_PAD_NAV_TEST_PASS|--quit-after 3000"
+		"DeckBuilderSearchBoxTest|DECK_BUILDER_SEARCH_BOX_TEST_PASS|--quit-after 3000"
 		"ExtrasPadNavTest|EXTRAS_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"GamepadBoardNavMobileTest|GAMEPAD_NAV_MOBILE_TEST_PASS|--quit-after 3000"
 		"GamepadBoardNavTest|GAMEPAD_NAV_TEST_PASS|--quit-after 3000"
