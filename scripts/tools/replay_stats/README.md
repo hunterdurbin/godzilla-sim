@@ -46,5 +46,6 @@ the `CardData` autoload.
 - `replay_stats.gd` + `ReplayStats.tscn` — the CLI shell.
 
 Counter events (`counter_succeeded`/`counter_failed` tokens) carry
-effect-inclusive `total_cp`/`threat` breakdowns — the only place in a replay
-where fully-modified values are available without re-running the engine.
+effect-inclusive `total_cp`/`threat` breakdowns. Each snapshot's `totals`
+(`ReplayData.totals_of`) hold the fully-modified sums too; the metrics stay
+on printed values on purpose.
