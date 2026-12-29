@@ -349,11 +349,13 @@ func reset_for_rematch() -> void:
 
 
 ## Client: reset the delta stream so the next broadcast must be a full state
-## (used after a reconnect re-established the peer).
+## (used after a reconnect re-established the peer), and a prompt answered
+## before it may be shown again.
 func reset_client_stream() -> void:
 	_client_full_state = {}
 	_client_state_version = 0
 	_last_resync_request_ms = 0
+	prompts.forget_answer()
 
 
 ## Host: force the next broadcast to carry full state, and send it now.

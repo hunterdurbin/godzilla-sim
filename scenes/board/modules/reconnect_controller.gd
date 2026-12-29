@@ -21,6 +21,17 @@ extends Node
 
 const CLAIM_WIN_SECONDS: float = 10.0
 
+
+## The overlay's backdrop: takes every press on the board but one on the open
+## mobile chat bar.
+class Cover extends ColorRect:
+	var chat_bar: MobileChatBar
+
+	func _has_point(point: Vector2) -> bool:
+		return Rect2(Vector2.ZERO, size).has_point(point) \
+				and not (chat_bar != null and chat_bar.covers(get_global_transform() * point))
+
+
 var _board: Node
 var _session: GameSession
 var _table: TableView
@@ -41,6 +52,7 @@ var _standing_down: bool = false
 
 # Overlay nodes (built in code)
 var overlay: ColorRect = null
+var _layer: Node = null # holds the overlay
 var _label: Label = null
 var _timer_label: Label = null
 var _claim_btn: Button = null
@@ -153,7 +165,9 @@ func process_tick() -> void:
 
 
 func _build_overlay() -> void:
-	overlay = ColorRect.new()
+	var cover := Cover.new()
+	cover.chat_bar = _board.mobile.chat_bar
+	overlay = cover
 	overlay.color = Color(0, 0, 0, 0.75)
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.z_index = BoardZ.RECONNECT
@@ -196,9 +210,44 @@ func _build_overlay() -> void:
 	vbox.add_child(_menu_btn)
 
 	overlay.add_child(vbox)
-	_board.add_child(overlay)
-	GamepadHelper.register_modal(overlay, func() -> Control:
-		return _claim_btn if _claim_btn.visible else _menu_btn)
+	# Under a plain Node, last in the tree: Controls under the modules (the
+	# choice panel, the mobile action buttons) are picked ahead of the board's
+	# own children, whatever their z_index.
+	_layer = Node.new()
+	_layer.name = "ReconnectLayer"
+	_layer.add_child(overlay)
+	_board.add_child(_layer)
+	overlay.visibility_changed.connect(_on_overlay_shown_or_hidden)
+	GamepadHelper.register_modal(overlay, _overlay_button)
+	GamepadHelper.context_stack_changed.connect(_keep_the_pad)
+
+
+## Where the pad goes on the overlay.
+func _overlay_button() -> Control:
+	return _claim_btn if _claim_btn.visible else _menu_btn
+
+
+## Shown: in front of everything added since, and a button the mouse left
+## focused loses the keyboard. A text field keeps it (the chat); the pad's focus
+## moves by itself, and comes back (GamepadHelper).
+func _on_overlay_shown_or_hidden() -> void:
+	if not overlay.visible:
+		return
+	_board.move_child(_layer, -1)
+	if GamepadHelper.is_using_gamepad():
+		return
+	var focused := GamepadHelper.gui_focus_owner()
+	if focused != null and not focused is LineEdit:
+		focused.release_focus()
+
+
+## A prompt that opens while the overlay is up (a host's engine goes on) takes
+## the pad's focus context: the overlay takes it back, and the prompt has it
+## once the overlay goes. A dialog keeps it.
+func _keep_the_pad() -> void:
+	var top := GamepadHelper.top_context()
+	if is_overlay_active() and top != overlay and not top is Window:
+		GamepadHelper.push_focus_context(overlay, _overlay_button)
 
 
 ## Locks the action buttons; after a normal game end, also hides Rematch and

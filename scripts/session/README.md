@@ -635,8 +635,12 @@ choice are not remote prompts.
   Each opened prompt has a number, sent just ahead of it both times
   (`_rpc_prompt_number`). A client that gets the number it got last asks its
   board (`ClientBoard.keeps_prompt`): still open there, the prompt stays as
-  its player has it, picks and controller cursor included; closed (its answer
-  was lost with the link), it is shown again. Any other number is a new
+  its player has it, picks and controller cursor included. One the client has
+  answered since it last connected is not shown either: the answer is on its
+  way (`RemoteMatchCommands` tells `prompts.answer_sent`). When the link
+  dropped after the answer (`reset_client_stream`), it may be lost, and the
+  prompt is shown again. An answer the host refuses gives the open prompt a
+  new number, so the next resync shows it. Any other number is a new
   prompt, however alike. A GameBoard keeps every engine choice
   (`EffectUIRouter.shows_prompt`), but not the action context or a
   confirmation, whose buttons a drop locks; the harness stub keeps none, as it

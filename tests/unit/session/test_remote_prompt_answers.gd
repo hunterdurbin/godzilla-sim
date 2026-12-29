@@ -148,13 +148,28 @@ class HostSync extends MultiplayerSync:
 	func send_to_seat(_seat: int, rpc_method: Callable, args: Array = []) -> void:
 		client.callv(rpc_method.get_method(), args)
 
+	func send_to_peer(_peer_id: int, rpc_method: Callable, args: Array = []) -> void:
+		client.callv(rpc_method.get_method(), args)
+
 
 ## The client's: what it sends goes straight to `host`.
 class ClientSync extends MultiplayerSync:
 	var host: MultiplayerSync
+	## Under way to the host, while `held` is on: [method, args].
+	var held: bool = false
+	var under_way: Array = []
 
 	func send_to_host(rpc_method: Callable, args: Array = []) -> void:
-		host.callv(rpc_method.get_method(), args)
+		if held:
+			under_way.append([rpc_method.get_method(), args])
+		else:
+			host.callv(rpc_method.get_method(), args)
+
+	func arrive() -> void:
+		held = false
+		for message: Array in under_way:
+			host.callv(message[0], message[1])
+		under_way.clear()
 
 
 ## Records each prompt as [kind, arguments].
@@ -439,3 +454,62 @@ func test_a_refusal_is_short_however_long_the_answer() -> void:
 			var judged: Variant = _host.prompts._kinds[kind].judge.call(args)
 			assert_bool(judged is String and judged.length() < 300) \
 					.override_failure_message("%s: %s" % [kind, str(judged).left(400)]).is_true()
+
+
+# --- Sent again after its answer (hunterdurbin/godzilla-sim-issue-tracker#412) ---
+
+func _send_legal_answer(kind: StringName) -> void:
+	var legal: Array = ROWS[kind]["legal"][0]
+	_commands.callv(legal[0], (legal[1] if kind == &"action_context" else [SEAT] + legal[1]))
+
+
+## The player answers between the client's resync request and the host's reply:
+## the reply asks again what the answer on its way settles.
+func test_a_prompt_sent_again_while_its_answer_is_under_way_is_not_shown() -> void:
+	for kind: StringName in ROWS:
+		_open(kind)
+		_client.reset_client_stream() # back on a new connection
+		_client.held = true
+		_send_legal_answer(kind)
+		_host.prompts.resend(CLIENT_PEER)
+
+		assert_int(_port.shown.size()).override_failure_message(kind).is_equal(1)
+		_client.arrive()
+		assert_int(_input.taken.size()).override_failure_message(kind).is_equal(1)
+
+		# The next one is shown, however alike.
+		_host.prompts.open(kind, SEAT, _facts(kind))
+		assert_int(_port.shown.size()).override_failure_message(kind).is_equal(2)
+
+
+## The link dropped after the answer, which the host never got.
+func test_a_prompt_whose_answer_was_lost_with_the_link_is_shown_again() -> void:
+	for kind: StringName in ROWS:
+		_open(kind)
+		_client.held = true
+		_send_legal_answer(kind)
+		_client.under_way.clear()
+		_client.held = false
+		_client.reset_client_stream()
+		_host.prompts.resend(CLIENT_PEER)
+
+		assert_int(_port.shown.size()).override_failure_message(kind).is_equal(2)
+		_send_legal_answer(kind)
+		assert_int(_input.taken.size()).override_failure_message(kind).is_equal(1)
+
+
+## The host refused the answer and still asks: the next resync shows it, on
+## the same connection too, but not one sent before the host had the answer.
+func test_a_prompt_whose_answer_was_refused_is_shown_by_the_next_resync() -> void:
+	_open(&"zones_target")
+	_client.held = true
+	_commands.resolve_zones_target(SEAT, [3] as Array[int])
+	_host.prompts.resend(CLIENT_PEER)
+	assert_int(_port.shown.size()).is_equal(1)
+	assert_error(func() -> void: _client.arrive()).is_push_warning(any())
+
+	_host.prompts.resend(CLIENT_PEER)
+
+	assert_int(_port.shown.size()).is_equal(2)
+	_send_legal_answer(&"zones_target")
+	assert_int(_input.taken.size()).is_equal(1)
