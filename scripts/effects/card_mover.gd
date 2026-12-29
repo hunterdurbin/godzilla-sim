@@ -235,15 +235,11 @@ func reveal(cards: Array[Dictionary]) -> void:
 	## out of one, flips in place there (CardFlight.CAUSE_REVEAL): a REVEAL
 	## change per place, settled together (ChangeFinish.settle_all: one
 	## group, a flight per place).
-	var places: Dictionary[String, Dictionary] = {}
 	var at_place: Array[Array] = []  # [place, cards]
 	for card in cards:
 		if h.log_scope.is_public(card):
 			continue
-		var id := str(card.get("id", ""))
-		if places.is_empty():
-			places = LogPlace.index_all(game_state.players)
-		var at: Dictionary = places.get(id, _taken_from.get(id, {}))
+		var at := _place_of(card)
 		if not LogPlace.is_hidden_area(at):
 			continue
 		var bucket: Array = []
@@ -266,6 +262,30 @@ func _from_public_area(cards: Array[Dictionary]) -> void:
 	## `cards` just left a public area (the discard pile, under a zone card):
 	## both players know them, so the line that moves them on names them.
 	h.log_scope.note_public(cards)
+
+
+func _place_of(card: Dictionary) -> Dictionary:
+	## Where `card` itself is (LogPlace.place_of: another seat may hold a card
+	## of the same id), or the area a primitive took it out of; {} when
+	## neither is known.
+	var at := LogPlace.place_of(card, game_state.players)
+	return at if not at.is_empty() else _taken_from.get(str(card.get("id", "")), {})
+
+
+func _note_pick_declined(pool: Array[Dictionary]) -> void:
+	## An optional pick took none of the cards `pool`, handed over by a card
+	## script, though one could be picked. Among cards both players see it is
+	## a decline (CauseScope.note_declined). Among cards in a hidden area that
+	## no effect revealed nothing is noted: the ability reads "(no effect)",
+	## as when none could be picked, because a log line never depends on
+	## hidden cards (CODING_STANDARDS.md § Game log;
+	## hunterdurbin/godzilla-sim-issue-tracker#436). A pick from a known area
+	## needs no look: the discard pile's is always a decline
+	## (choose_discard_card), a deck search's and a hand's never noted.
+	for card in pool:
+		if not h.log_scope.is_public(card) and LogPlace.is_hidden_area(_place_of(card)):
+			return
+	h.log_scope.note_declined()
 
 
 func _consume_hidden(card: Dictionary) -> bool:
@@ -392,8 +412,8 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 	var selected: Dictionary = await input.search_cards(player_id, matching, player.main_deck.duplicate(), prompt,
 			allow_skip or matching.is_empty())
 	_unhighlight_active_effect()
-	if allow_skip and selected.is_empty() and not matching.is_empty():
-		h.log_scope.note_declined()
+	# Taking no card is not noted as a decline: the deck is hidden
+	# (_note_pick_declined).
 
 	if not selected.is_empty():
 		# Look up the original card from the deck (the resolved selection may have come
@@ -599,7 +619,7 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	var result: Array[Dictionary] = await input.select_cards(player_id, matching, all_cards, prompt, min_count, max_count)
 	_unhighlight_active_effect()
 	if min_count == 0 and result.is_empty() and not matching.is_empty():
-		h.log_scope.note_declined()
+		_note_pick_declined(all_cards)
 	return _take_picks(matching.duplicate(), result)
 
 
@@ -734,8 +754,8 @@ func _pick_hand_index(player_id: int, filter: Callable, prompt: String, allow_sk
 	@warning_ignore("redundant_await")
 	var chosen_index: int = await input.select_hand_card(player_id, valid_indices, prompt, allow_skip)
 	_unhighlight_active_effect()
-	if allow_skip and chosen_index < 0:
-		h.log_scope.note_declined()
+	# A skip is not noted as a decline: the hand is hidden
+	# (_note_pick_declined).
 
 	if chosen_index < 0 or chosen_index >= player.hand.size():
 		return -1
@@ -759,7 +779,7 @@ func select_from_cards(player_id: int, options: Array[Dictionary], all_visible: 
 	var selected: Dictionary = await input.search_cards(player_id, options, all_visible, prompt, allow_skip or options.is_empty())
 	_unhighlight_active_effect()
 	if allow_skip and selected.is_empty() and not options.is_empty():
-		h.log_scope.note_declined()
+		_note_pick_declined(all_visible)
 	# Re-map the resolved selection back to the caller's own dict. In
 	# multiplayer the client's pick round-trips through JSON, which converts
 	# enums/ints to floats — the returned dict would no longer == the

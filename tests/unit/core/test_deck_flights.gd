@@ -117,6 +117,25 @@ func test_a_reveal_of_a_hand_card_flips_it_at_the_hand() -> void:
 	assert_array(_ids(CardFlight.for_viewer(flights[0], 1))).contains_exactly(["H"])
 
 
+## Every seat holds a card of the same id (a monster deck card's id is its
+## card number alone): it flips on the side it was revealed on.
+func test_a_reveal_of_a_monster_deck_card_flips_it_on_its_own_side(others: String,
+		test_parameters := [["monster_deck"], ["discard_pile"]]) -> void:
+	for seat: int in [0, 1]:
+		var state := States.make_state()
+		(state.players[seat].monster_deck as Array).append(Cards.battle(1, 1000, "M"))
+		(state.players[1 - seat].get(others) as Array).append(Cards.battle(1, 1000, "M"))
+		var session := _session(state)
+		var flights := _record(session["events"])
+
+		await _as_effect(session["effect_handler"], func() -> void:
+			(session["effect_handler"] as EffectHandler).reveal(
+					[state.players[seat].monster_deck[0]] as Array[Dictionary]))
+
+		assert_array(flights.map(func(f: Dictionary) -> Dictionary: return f[CardFlight.KEY_FROM])) \
+				.is_equal([_loc(seat, LogPlace.AREA_MONSTER_DECK)])
+
+
 func test_reveal_deck_top_add_to_hand_flips_the_cards_adds_one_and_jostles_the_rest_back() -> void:
 	var state := States.make_state({"p0": {"main_deck": _deck(5)}})
 	var input := ScriptedPlayerInput.new()
