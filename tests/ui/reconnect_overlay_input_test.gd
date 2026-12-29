@@ -12,7 +12,8 @@ extends Node
 ##   - a prompt that opens meanwhile takes no pad input either;
 ##   - an open chat field goes on taking keys, and the mobile bar presses;
 ##   - a host's automatic steps go on;
-##   - with the overlay gone the same clicks work again.
+##   - with the overlay gone the same clicks work again;
+##   - the board can go with the overlay up, whatever holds the pad's focus.
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> ReconnectOverlayInputTest
@@ -48,8 +49,7 @@ func _ready() -> void:
 			await _check_opened_meanwhile(side)
 			await _check_chat(side)
 		await _check_auto_steps()
-		_board.queue_free()
-		await _tick(5)
+		await _check_board_goes()
 	print("RECONNECT_OVERLAY_INPUT_TEST_PASS")
 	AppQuit.quit(get_tree())
 
@@ -356,3 +356,16 @@ func _check_auto_steps() -> void:
 	step.source = &"auto_skip"
 	assert(_board.input_router.submit(step), "an automatic step was held under the overlay")
 	await _return()
+
+
+## The scene goes (the window closes) under the overlay: it leaves the tree
+## ahead of the board's cursor, so it can't take the pad's focus back.
+func _check_board_goes() -> void:
+	var changes: Array[int] = [0]
+	var count := func() -> void: changes[0] += 1
+	await _drop(NetworkManager.Mode.ONLINE_CLIENT)
+	GamepadHelper.context_stack_changed.connect(count)
+	_board.queue_free()
+	await _tick(5)
+	GamepadHelper.context_stack_changed.disconnect(count)
+	assert(changes[0] < 10, "the pad's focus changed hands %d times as the board went" % changes[0])

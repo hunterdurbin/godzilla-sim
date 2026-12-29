@@ -53,6 +53,7 @@ var _standing_down: bool = false
 # Overlay nodes (built in code)
 var overlay: ColorRect = null
 var _layer: Node = null # holds the overlay
+var _taking_the_pad: bool = false # _keep_the_pad's own change is under way
 var _label: Label = null
 var _timer_label: Label = null
 var _claim_btn: Button = null
@@ -243,11 +244,18 @@ func _on_overlay_shown_or_hidden() -> void:
 
 ## A prompt that opens while the overlay is up (a host's engine goes on) takes
 ## the pad's focus context: the overlay takes it back, and the prompt has it
-## once the overlay goes. A dialog keeps it.
+## once the overlay goes. A dialog keeps it. Taking it back is itself a change
+## of the contexts, so it is tried once per change; not at all once the overlay
+## has left the tree with the board, where a context doesn't last.
 func _keep_the_pad() -> void:
+	if _taking_the_pad or not is_overlay_active() or not overlay.is_inside_tree():
+		return
 	var top := GamepadHelper.top_context()
-	if is_overlay_active() and top != overlay and not top is Window:
-		GamepadHelper.push_focus_context(overlay, _overlay_button)
+	if top == overlay or top is Window:
+		return
+	_taking_the_pad = true
+	GamepadHelper.push_focus_context(overlay, _overlay_button)
+	_taking_the_pad = false
 
 
 ## Locks the action buttons; after a normal game end, also hides Rematch and
