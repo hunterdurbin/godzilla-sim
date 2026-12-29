@@ -7,7 +7,7 @@ extends RefCounted
 
 
 ## Extract the template card number from an instance ID.
-## Instance IDs: "EBP01-001_1_0" -> "EBP01-001", Monster IDs stay as-is.
+## Instance IDs: "EBP01-001_1_0" -> "EBP01-001".
 static func get_card_template_id(card_data: Dictionary) -> String:
 	var id: String = card_data.get("id", "")
 	var parts := id.split("_")
