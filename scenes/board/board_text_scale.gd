@@ -26,7 +26,9 @@ const AT_REFERENCE := 0.999
 ## board's). A label whose base is smaller (the empty-discard placeholder,
 ## 9) keeps it on a board drawn at least the reference height, so
 ## Head-to-head draws exactly as tuned; on a smaller board it too is drawn
-## at the floor (or hides, as a title that does not fit).
+## at the floor (or hides, as a title that does not fit). A CP or Threat
+## value goes under it only where the board has no room for it at the floor
+## (`PlayerBoard._fit_totals`).
 const FLOOR := 12
 
 ## `title_choice` answers.
@@ -63,8 +65,12 @@ static func title_choice(full_width: float, short_width: float, available: float
 ## The largest font size from `max_size` down to `min_size` at which
 ## `label`'s text fits `available` px (`min_size` when none does).
 static func fitting_font_size(label: Label, available: float, max_size: int, min_size: int) -> int:
-	var font := label.get_theme_font("font")
 	var fs := max_size
-	while fs > min_size and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > available:
+	while fs > min_size and text_width(label, fs) > available:
 		fs -= 1
 	return fs
+
+
+## `label`'s text's width at `size_px`, without its outline.
+static func text_width(label: Label, size_px: int) -> float:
+	return label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x

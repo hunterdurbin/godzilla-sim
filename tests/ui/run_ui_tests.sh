@@ -20,6 +20,9 @@
 # line, no exit status other than 0 when it exited by itself and, for a leak
 # check (a row whose args hold --verbose), no "Leaked instance" /
 # "ObjectDB instances leaked" line. WARNING / ERROR lines never decide it.
+# Lid closed during a test (macOS; tests/lib/lid.sh): a `LID CLOSED:` line
+# follows a leak or timeout verdict; a leak of sounds only then says to run it
+# again with the lid open. The verdict stays a failure.
 # Off here: the optional leak checks of LessonSelectPadNavTest and
 # LessonPlaythroughTest (their docs: add --verbose), and LessonPlaythroughTest
 # runs its default lesson only (every lesson: run_lesson_playthroughs.sh).
@@ -39,6 +42,7 @@ set -u
 main() {
 	cd "$(dirname "$0")/../.." || exit 2
 	. tests/lib/wait_verdict.sh # wait_verdict: the wedge guard
+	. tests/lib/lid.sh # the closed-lid hint beside a leak or timeout
 	# Agent worktrees keep their own user:// (tests/agent_user_dir.sh): the
 	# tests write settings, saves and replays.
 	source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 2
@@ -49,6 +53,7 @@ main() {
 		"AutoStepsTest|AUTO_STEPS_TEST_PASS|--verbose"
 		"BoardIntentTraceTest|BOARD_INTENT_TRACE_PASS|--quit-after 3000"
 		"BoardTargetsTest|BOARD_TARGETS_TEST_PASS|--quit-after 6000"
+		"BoardTotalsFitTest|BOARD_TOTALS_FIT_PASS|--quit-after 12000"
 		"ChoicePanelGeometryTest|CHOICE_GEOM_TEST_PASS|--quit-after 1800"
 		"DeckBuilderPadNavTest|DECK_BUILDER_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"DeckBuilderSearchBoxTest|DECK_BUILDER_SEARCH_BOX_TEST_PASS|--quit-after 3000"
@@ -76,6 +81,7 @@ main() {
 		"ReplayViewerPadNavTest|REPLAY_VIEWER_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"SaveDuringEffectTest|SAVE_DURING_EFFECT_TEST_PASS|--quit-after 12000"
 		"StoppedAudioQuitTest|STOPPED AUDIO QUIT: PASS|--verbose"
+		"StrategyUnderTotalsTest|STRATEGY_UNDER_TOTALS_PASS|--quit-after 60000"
 		"StrategyZoneChoiceTest|STRATEGY_ZONE_CHOICE_PASS|--quit-after 3000"
 		"TotalBreakdownHoverTest|TOTAL_BREAKDOWN_HOVER_PASS|--quit-after 6000"
 		"TurnTrackerQuitTest|TURN TRACKER QUIT: PASS|--verbose"
@@ -161,6 +167,8 @@ main() {
 		log="$LOG_DIR/$name.log"
 		start=$(date +%s)
 		reason=""
+		LID_LINE=""
+		lid_run_begin
 		# shellcheck disable=SC2086 # $args is a word list
 		"$GODOT" --headless --path . $args "res://tests/ui/$name.tscn" > "$log" 2>&1 &
 		pid=$!
@@ -168,7 +176,7 @@ main() {
 		grace=2; [ "$leak" = 1 ] && grace=10
 		wait_verdict "$pid" "$log" "$STOP_RE|$pass_line" "$TIMEOUT" "$grace" # PASS lines hold no ERE metacharacter
 		status="$WV_STATUS"
-		[ "$WV_TIMED_OUT" = 1 ] && reason="no verdict in ${TIMEOUT}s"
+		[ "$WV_TIMED_OUT" = 1 ] && { reason="no verdict in ${TIMEOUT}s"; LID_LINE=$(lid_timeout_line); }
 		pid=""
 		secs=$(( $(date +%s) - start ))
 		if [ -z "$reason" ]; then
@@ -184,6 +192,8 @@ main() {
 				reason="exit status $status after PASS"
 			elif [ "$leak" = 1 ] && grep -qE "$LEAK_RE" "$log"; then
 				reason="leak: $(grep -m1 -E "$LEAK_RE" "$log")"
+				lid_leak_check "$log"
+				[ "$LID_RERUN" = 1 ] && reason="leak with the lid closed, run it again with the lid open: $(grep -m1 '^Leaked instance:' "$log")"
 			fi
 		fi
 		reason="$(printf '%s' "$reason" | cut -c1-160)"
@@ -205,6 +215,7 @@ main() {
 			[ -n "${GITHUB_ACTIONS:-}" ] && echo "::error::UI test $name: $reason"
 			n_new=$((n_new + 1))
 		fi
+		[ -z "$LID_LINE" ] || echo "$LID_LINE"
 	done
 	[ "$ran" -gt 0 ] || { echo "no UI test matches: ${filters[*]}" >&2; exit 2; }
 

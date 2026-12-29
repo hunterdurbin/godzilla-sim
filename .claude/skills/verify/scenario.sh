@@ -33,6 +33,8 @@ SHOTS="${3:-$(mktemp -d "${TMPDIR:-/tmp}/scenario_shots.XXXXXX")}"
 TIMEOUT="${SCENARIO_TIMEOUT:-180}"
 case "$SCENARIO" in /*) ;; *) SCENARIO="$PWD/$SCENARIO" ;; esac
 cd "$(dirname "$0")/../../.."
+. tests/lib/lid.sh # the closed-lid hint after a timeout
+lid_run_begin
 # Agent worktrees keep their own user:// (tests/agent_user_dir.sh).
 source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 
@@ -86,6 +88,7 @@ if [ "$STATUS" = 0 ]; then
 	echo "SCENARIO PASS (${ELAPSED}s)"
 else
 	echo "SCENARIO FAIL"
+	[ "$ELAPSED" -ge "$TIMEOUT" ] && lid_timeout_line
 fi
 echo "Screenshots: $SHOTS"
 echo "Full log: $LOG"

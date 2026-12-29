@@ -228,3 +228,95 @@ func test_a_locale_change_refits_the_titles() -> void:
 	board.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
 	await await_idle_frame()
 	assert_str(threat_title.text).is_equal("STR_PB_THREAT")
+
+
+# --- The CP and Threat totals in full (hunterdurbin/godzilla-sim-issue-tracker#422) ---
+
+## A board `width` wide drawn whole, `mirrored` as an opponent's.
+func _sized_board(width: float, mirrored: bool, rage: int = 0) -> Control:
+	var board: Control = auto_free(load("res://scenes/board/PlayerBoard.tscn").instantiate())
+	board.is_mirrored = mirrored
+	board.player_id = 1 if mirrored else 0
+	add_child(board)
+	board.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	board.size = Vector2(width, width / board.VISIBLE_ASPECT)
+	var state := PlayerState.new(board.player_id)
+	state.rage = rage
+	board.sync_to_state(state, [120000, 120000] as Array[int])
+	await await_idle_frame()
+	await await_idle_frame()
+	return board
+
+
+func _reads_in_full(board: Control, label: Label) -> bool:
+	return label.size.x >= BoardTextScale.text_width(label, _font(label)) \
+			and label.global_position.x >= board.global_position.x \
+			and label.get_global_rect().end.x <= board.get_global_rect().end.x
+
+
+func test_a_six_digit_total_reads_in_full_at_the_floor_on_every_small_board() -> void:
+	for mirrored: bool in [true, false]:
+		for width: float in [164.0, 224.0, 282.0, 382.0, 456.0]:
+			var board: Control = await _sized_board(width, mirrored)
+			for label: Label in [board.cp_label, board.threat_label]:
+				var where := "%s, %d wide, mirrored %s" % [label.name, width, mirrored]
+				assert_bool(_reads_in_full(board, label)).override_failure_message(where).is_true()
+				if mirrored: # no board of your own is that small
+					assert_int(_font(label)).override_failure_message(where).is_equal(BoardTextScale.FLOOR)
+
+
+func test_a_total_goes_under_the_floor_when_the_board_itself_is_too_narrow() -> void:
+	var board: Control = await _sized_board(110.0, true)
+	for label: Label in [board.cp_label, board.threat_label]:
+		assert_int(_font(label)).override_failure_message(label.name).is_less(BoardTextScale.FLOOR)
+		assert_bool(_reads_in_full(board, label)).override_failure_message(label.name).is_true()
+
+
+func test_the_rows_of_a_board_they_fit_stay_where_the_scene_has_them() -> void:
+	# Head-to-head boards: desktop, and the mobile layout's shrunk one. A
+	# rage row past its box runs over its right edge, as in the scene.
+	for width: float in [640.0, 493.0]:
+		for mirrored: bool in [true, false]:
+			var board: Control = await _sized_board(width, mirrored, 12)
+			var lc: Control = board.get_node("LayoutContainer")
+			for box_name: String in ["CPDisplay", "RageDisplay"]:
+				var box := lc.get_node(box_name) as Control
+				var at := Vector2(box.anchor_left, box.anchor_top) * lc.size
+				assert_vector(box.position).override_failure_message("%s, %d wide, mirrored %s: %s, not %s"
+						% [box_name, width, mirrored, box.position, at]).is_equal_approx(at, Vector2.ONE * 0.1)
+				assert_int(box.get_theme_constant("separation")).is_equal(4)
+
+
+func test_growing_back_puts_the_rows_back() -> void:
+	var board: Control = await _sized_board(164.0, true)
+	var rage: Control = board.get_node("LayoutContainer/RageDisplay")
+	assert_int(rage.get_theme_constant("separation")).is_less(4)
+	board.size = Vector2(640.0, 640.0 / board.VISIBLE_ASPECT)
+	await await_idle_frame()
+	assert_int(rage.get_theme_constant("separation")).is_equal(4)
+	assert_float(rage.offset_bottom).is_equal(0.0)
+	assert_float(board.cp_label.custom_minimum_size.x).is_equal(0.0)
+
+
+## What marks the Rage Zone (the breakdown's band, the pad cursor) keeps to
+## its slot, however far the text runs past it.
+func test_the_rage_zones_place_is_its_slot_on_a_small_board() -> void:
+	var small: Control = await _sized_board(164.0, true, 23)
+	var slot: Control = small.get_node("LayoutContainer/RageBg")
+	assert_object(small.rage_place()).is_same(slot)
+	assert_float(small.rage_display.size.x).is_greater(slot.size.x)
+	var big: Control = await _sized_board(640.0, true, 23)
+	assert_object(big.rage_place()).is_same(big.rage_display)
+
+
+func test_the_threat_row_leaves_the_pointer_to_a_strategy_card_only() -> void:
+	var board: Control = await _sized_board(164.0, true)
+	var row: Control = board.threat_label.get_parent()
+	var slot: Slot = board.strategy_slots[0]
+	var over: Rect2 = row.get_global_rect().intersection(slot.get_global_rect())
+	assert_bool(over.has_area()).is_true()
+	var at: Vector2 = row.get_global_transform().affine_inverse() * over.get_center()
+	assert_bool(row._has_point(at)).is_true()
+	slot.place_card(board._create_card(Cards.battle(1, 1000, "A")), false)
+	assert_bool(row._has_point(at)).is_false()
+	assert_bool(row._has_point(Vector2(2.0, row.size.y / 2.0))).is_true()
