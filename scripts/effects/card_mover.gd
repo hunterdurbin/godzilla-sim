@@ -52,7 +52,8 @@ func _log_reshuffle(moved_cards: Array, player_id: int) -> void:
 	## Discard pile (public) → deck: named for both players, as a clickable
 	## snapshot of what was shuffled in. Settles one shuffled DECK_PUT
 	## (ChangeFinish, ADR 0013): the line, the pile flying into the deck
-	## (CardFlight.CAUSE_DECK_REFILL, one group), then the deck's shuffle.
+	## (CardFlight.CAUSE_DECK_REFILL, one group), then the deck's shuffle,
+	## its own line under that one.
 	var ids: Array = []
 	for card: Dictionary in moved_cards:
 		ids.append(CardUtils.base_id(card))
@@ -92,6 +93,12 @@ func take_origin(card: Dictionary) -> Dictionary:
 	var from: Dictionary = _taken_from.get(id, {})
 	_taken_from.erase(id)
 	return from
+
+
+func is_taken(card_id: String) -> bool:
+	## Whether a primitive took the card out of an area and none has put it
+	## somewhere yet.
+	return _taken_from.has(card_id)
 
 
 ## Where some of the cards just put somewhere fly from (`_put_origins`):
@@ -235,15 +242,11 @@ func reveal(cards: Array[Dictionary]) -> void:
 	## out of one, flips in place there (CardFlight.CAUSE_REVEAL): a REVEAL
 	## change per place, settled together (ChangeFinish.settle_all: one
 	## group, a flight per place).
-	var places: Dictionary[String, Dictionary] = {}
 	var at_place: Array[Array] = []  # [place, cards]
 	for card in cards:
 		if h.log_scope.is_public(card):
 			continue
-		var id := str(card.get("id", ""))
-		if places.is_empty():
-			places = LogPlace.index_all(game_state.players)
-		var at: Dictionary = places.get(id, _taken_from.get(id, {}))
+		var at := _place_of(card)
 		if not LogPlace.is_hidden_area(at):
 			continue
 		var bucket: Array = []
@@ -266,6 +269,29 @@ func _from_public_area(cards: Array[Dictionary]) -> void:
 	## `cards` just left a public area (the discard pile, under a zone card):
 	## both players know them, so the line that moves them on names them.
 	h.log_scope.note_public(cards)
+
+
+func _place_of(card: Dictionary) -> Dictionary:
+	## Where `card` is (LogPlace.place_of), or the area a primitive took it
+	## out of; {} when neither is known.
+	var at := LogPlace.place_of(card, game_state.players)
+	return at if not at.is_empty() else _taken_from.get(str(card.get("id", "")), {})
+
+
+func _note_pick_declined(pool: Array[Dictionary]) -> void:
+	## An optional pick took none of the cards `pool`, handed over by a card
+	## script, though one could be picked. Among cards both players see it is
+	## a decline (CauseScope.note_declined). Among cards in a hidden area that
+	## no effect revealed nothing is noted: the ability reads "(no effect)",
+	## as when none could be picked, because a log line never depends on
+	## hidden cards (CODING_STANDARDS.md § Game log;
+	## hunterdurbin/godzilla-sim-issue-tracker#436). A pick from a known area
+	## needs no look: the discard pile's is always a decline
+	## (choose_discard_card), a deck search's and a hand's never noted.
+	for card in pool:
+		if not h.log_scope.is_public(card) and LogPlace.is_hidden_area(_place_of(card)):
+			return
+	h.log_scope.note_declined()
 
 
 func _consume_hidden(card: Dictionary) -> bool:
@@ -372,7 +398,8 @@ func _agrees_to_search(player_id: int, question: String, refusal: String, about:
 func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
 	## Search a player's deck for cards matching filter. Shows UI for player choice.
 	## Returns the selected card (already removed from deck, deck shuffled).
-	## Settles the shuffle (`_settle_shuffle`: its CAUSE_DECK_SHUFFLE flight);
+	## Settles the shuffle (`_settle_shuffle`: its log line, which comes after
+	## the found card's, and its CAUSE_DECK_SHUFFLE flight);
 	## the card flies from the deck when a primitive puts it somewhere (take_origin).
 	## Returns empty dict if no matches found or (when allow_skip) player skips.
 	## Q697/Q796/Q799: with no suitable target left in the deck, "Nothing will
@@ -392,8 +419,8 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 	var selected: Dictionary = await input.search_cards(player_id, matching, player.main_deck.duplicate(), prompt,
 			allow_skip or matching.is_empty())
 	_unhighlight_active_effect()
-	if allow_skip and selected.is_empty() and not matching.is_empty():
-		h.log_scope.note_declined()
+	# Taking no card is not noted as a decline: the deck is hidden
+	# (_note_pick_declined).
 
 	if not selected.is_empty():
 		# Look up the original card from the deck (the resolved selection may have come
@@ -405,16 +432,16 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 				_note_taken([selected], LogPlace.location(player_id, LogPlace.AREA_DECK))
 				break
 	player.shuffle_deck()
-	_settle_shuffle(player_id)
+	_settle_shuffle(player_id, selected)
 	return selected
 
 
-func _settle_shuffle(player_id: int) -> void:
+func _settle_shuffle(player_id: int, found: Dictionary = {}) -> void:
 	## A shuffle of `player_id`'s deck with no card put on it (a deck
-	## search's; shuffle_discard_into_deck's when the return is prevented): a
-	## DECK_PUT of no cards, settled (ChangeFinish): only its
-	## CAUSE_DECK_SHUFFLE flight.
-	change_finish.settle(ChangeFinish.Change.deck_shuffle(player_id))
+	## search's, which took `found`; shuffle_discard_into_deck's when the
+	## return is prevented): a DECK_PUT of no cards, settled (ChangeFinish):
+	## its log line (after `found`'s) and its CAUSE_DECK_SHUFFLE flight.
+	change_finish.settle(ChangeFinish.Change.deck_shuffle(player_id, found))
 
 
 func arrange_deck_cards(player_id: int, cards: Array[Dictionary], prompt: String) -> Dictionary:
@@ -513,7 +540,8 @@ func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 	## RNG (the same stream search_deck's shuffle uses, so seeded sims and
 	## replays stay deterministic). With no cards it still shuffles: "then
 	## shuffle your deck" happens either way. One log line for the cards
-	## (none without): revealed ones named, the others counted (_consume_hidden).
+	## (none without): revealed ones named, the others counted
+	## (_consume_hidden); the shuffle's own line under it.
 	## Settled as shuffled DECK_PUTs (ChangeFinish, ADR 0013): the line, the
 	## cards flying in from where they were taken (CardFlight.CAUSE_SHUFFLE_IN,
 	## one group; cards taken off this deck stay put), then the deck's shuffle.
@@ -599,7 +627,7 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	var result: Array[Dictionary] = await input.select_cards(player_id, matching, all_cards, prompt, min_count, max_count)
 	_unhighlight_active_effect()
 	if min_count == 0 and result.is_empty() and not matching.is_empty():
-		h.log_scope.note_declined()
+		_note_pick_declined(all_cards)
 	return _take_picks(matching.duplicate(), result)
 
 
@@ -734,8 +762,8 @@ func _pick_hand_index(player_id: int, filter: Callable, prompt: String, allow_sk
 	@warning_ignore("redundant_await")
 	var chosen_index: int = await input.select_hand_card(player_id, valid_indices, prompt, allow_skip)
 	_unhighlight_active_effect()
-	if allow_skip and chosen_index < 0:
-		h.log_scope.note_declined()
+	# A skip is not noted as a decline: the hand is hidden
+	# (_note_pick_declined).
 
 	if chosen_index < 0 or chosen_index >= player.hand.size():
 		return -1
@@ -759,7 +787,7 @@ func select_from_cards(player_id: int, options: Array[Dictionary], all_visible: 
 	var selected: Dictionary = await input.search_cards(player_id, options, all_visible, prompt, allow_skip or options.is_empty())
 	_unhighlight_active_effect()
 	if allow_skip and selected.is_empty() and not options.is_empty():
-		h.log_scope.note_declined()
+		_note_pick_declined(all_visible)
 	# Re-map the resolved selection back to the caller's own dict. In
 	# multiplayer the client's pick round-trips through JSON, which converts
 	# enums/ints to floats — the returned dict would no longer == the
@@ -1283,7 +1311,10 @@ func play_battle_card_from_deck(player_id: int, card_data: Dictionary, zone_idx:
 	## played, so the card stays in the deck. Callers take it out of the deck
 	## first (the play's log line can be written before the card lands, while
 	## it is in flight: EnterZone), so it goes back on the bottom (the effect's own shuffle, if any, still follows).
-	return enter_zone.enter(player_id, card_data, zone_idx, EnterZone.Source.DECK, true, stack_on_top)
+	var played := enter_zone.enter(player_id, card_data, zone_idx, EnterZone.Source.DECK, true, stack_on_top)
+	if not played:
+		change_finish.found_card_returned()
+	return played
 
 
 func place_card_under_zone(player: PlayerState, card: Dictionary, zone_idx: int) -> void:
@@ -1333,7 +1364,8 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 	##   card cannot be carried out"; Q277: "In general, 'cannot' takes
 	##   priority.") — the card remains in its original area (the outcome
 	##   12.11.3 gives a monster that cannot be stacked): a deck card goes back and the deck is
-	##   shuffled (search_deck shuffled it out);
+	##   shuffled again only to hide where, so the log tells one shuffle, the
+	##   search's, after the lock's line (hunterdurbin/godzilla-sim-issue-tracker#428);
 	## - the opponent forbids playing that card from the hand
 	##   (EffectQueries.opponent_strategy_card_blocker, EBP05-045).
 	## A lock is noted (GameEvents.passive_applied) and logged inside the
@@ -1355,7 +1387,9 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 		if source == EnterZone.Source.DECK:
 			# Silently: the card goes back to the hidden deck it never left
 			# in the rules' eyes; the stop line explains the missing play.
+			take_origin(card)
 			_shuffle_into_deck(player_id, [card])
+			change_finish.found_card_returned()
 		return -1
 	return enter_zone.play_strategy(player_id, card, source, true, idx)
 
@@ -1689,7 +1723,7 @@ func shuffle_discard_into_deck(player_id: int) -> int:
 	## When the effect controller may not return this discard pile
 	## (EffectQueries.is_discard_return_prevented, EBP05-020) only the deck
 	## is shuffled ("then shuffle" still happens: `_settle_shuffle`, its
-	## shuffle flight alone) and 0 is returned; the preventing card is noted
+	## shuffle line and flight alone) and 0 is returned; the preventing card is noted
 	## and logged (CheckTiming.note_passive_stopped discard_return_block).
 	var preventer := queries.discard_return_preventer(player_id)
 	if not preventer.is_empty():

@@ -37,8 +37,10 @@ extends RefCounted
 ##     reserves its eid when the resolution starts but is emitted only just
 ##     before its first child entry — or, when the resolution emitted none,
 ##     when it ends, marked `declined` (a prompt inside it was skipped:
-##     a refused "may", note_declined) or `no_effect` (row 4). An Evolve
-##     that is not allowed marks its card's entry `blocked` (note_blocked).
+##     a refused "may", note_declined) or `no_effect` (row 4; also when an
+##     optional pick from hidden cards took none,
+##     CardMover._note_pick_declined). An Evolve that is not allowed marks its
+##     card's entry `blocked` (note_blocked).
 ##     The log stays append-only and every client sees the final token.
 ##   - rule actions take the scope of the resolution that just finished
 ##     (row 5): CheckTiming reopens it with push / pop around them.
@@ -46,7 +48,8 @@ extends RefCounted
 ##     itself (push_last_entry / pop): a replaced destroy's "would be …"
 ##     entry (row 28), and an effect play that overloads — its line is
 ##     written before the Overload, which nests under it (pop_to_entry;
-##     hunterdurbin/godzilla-sim-issue-tracker#136).
+##     hunterdurbin/godzilla-sim-issue-tracker#136). So does a deck's
+##     shuffle under the line that put cards into it (log_aside).
 ## A StandbyEntry captures `standby_cause()` and `trigger_entry()` when it
 ## enters standby (CheckTiming.submit); the resolution reopens that cause.
 ##
@@ -415,7 +418,9 @@ func close_resolution(eid: int, drop_if_empty: bool = false) -> void:
 
 func note_declined() -> void:
 	## A player declined an optional prompt ("may": No, skip, none chosen)
-	## inside the innermost resolution. The prompt primitives call it.
+	## inside the innermost resolution. The prompt primitives call it, but not
+	## for a pick from hidden cards (CardMover._note_pick_declined;
+	## hunterdurbin/godzilla-sim-issue-tracker#436).
 	if not _frames.is_empty() and not _frames[-1].resolution_entry.is_empty():
 		_frames[-1].declined = true
 
@@ -465,6 +470,21 @@ func pop_to_entry(eid: int) -> void:
 	## <Enter> after its Overload, EnterZone.enter).
 	pop(eid)
 	_last_eid = eid
+
+
+func log_aside(token: Dictionary, under_last_entry: bool) -> void:
+	## Emit `token`, a line about the entry just emitted (`under_last_entry`:
+	## one level below it, else beside it) that triggers nothing: that entry
+	## stays the last one, which an ability triggered from here on names
+	## (trigger_entry). A deck's shuffle.
+	var last := _last_eid
+	if under_last_entry:
+		push(last)
+	if emit_entry.is_valid():
+		emit_entry.call(token)
+	if under_last_entry:
+		pop(last)
+	_last_eid = last
 
 
 # --- Public cards in flight --------------------------------------------------

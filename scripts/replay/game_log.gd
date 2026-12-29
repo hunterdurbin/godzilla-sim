@@ -79,6 +79,10 @@ const KEY_HIDDEN := "hidden"
 const KEY_HIDDEN_IDS := "hidden_ids"
 ## A play an effect made (played_strategy): a move, not a player action.
 const KEY_BY_EFFECT := "by_effect"
+## On a line that says cards went into the deck: the shuffle after it has a
+## line of its own (deck_shuffled). Without it (an older replay) the line
+## itself says that the deck was shuffled.
+const KEY_SHUFFLE_LINE := "shuffle_line"
 ## The card-link meta prefix GameLogRow draws as a dimmed hidden chip.
 const HIDDEN_META_PREFIX := "hidden:"
 ## What opens an ability resolution entry and, in plain text, a `from`
@@ -108,7 +112,7 @@ const KEY_RANK := "rank"
 
 ## Entry kinds (hunterdurbin/godzilla-sim-issue-tracker#123 row 12): each has an
 ## icon and accent colour in the game log view.
-enum Kind { ACTION, ABILITY, MOVE, DRAW_SEARCH, RAGE, LOOK_REVEAL, RULE_ACTION, TURN_PHASE, SYSTEM, CHAT }
+enum Kind { ACTION, ABILITY, MOVE, DRAW_SEARCH, RAGE, LOOK_REVEAL, RULE_ACTION, TURN_PHASE, SYSTEM, CHAT, SHUFFLE }
 
 ## Every token type → its kind. scripts/tools/check_log_kinds.py fails when a
 ## constructor below returns a type that is missing here. Types not listed
@@ -152,6 +156,7 @@ const KIND_BY_TYPE: Dictionary[String, Kind] = {
 	"effect_shuffled_discard_into_deck": Kind.MOVE,
 	"effect_shuffled_hand_into_deck": Kind.MOVE,
 	"effect_shuffled_cards_into_deck": Kind.MOVE,
+	"deck_shuffled": Kind.SHUFFLE,
 	"monster_moved": Kind.MOVE,
 	"monster_deck_played": Kind.MOVE,
 	"zone_card_moved": Kind.MOVE,
@@ -727,18 +732,25 @@ static func _with_hidden(token: Dictionary, hidden: bool) -> Dictionary:
 
 
 static func effect_shuffled_discard_into_deck(player_id: int, card_ids: Array) -> Dictionary:
-	return {"type": "effect_shuffled_discard_into_deck", "player_id": player_id, "cards": card_ids}
+	return {"type": "effect_shuffled_discard_into_deck", "player_id": player_id, "cards": card_ids,
+			KEY_SHUFFLE_LINE: true}
+
+
+## `player_id`'s deck was shuffled (hunterdurbin/godzilla-sim-issue-tracker#428):
+## one per shuffle of a match, from ChangeFinish.
+static func deck_shuffled(player_id: int) -> Dictionary:
+	return {"type": "deck_shuffled", "player_id": player_id}
 
 
 static func effect_shuffled_cards_into_deck(player_id: int, effect_source_id: String, cards: Array[Dictionary],
 		hidden_cards: Array[Dictionary] = []) -> Dictionary:
-	## Cards returned to the deck, which is shuffled: `cards` named (revealed
+	## Cards returned to the deck, which is then shuffled (deck_shuffled): `cards` named (revealed
 	## or from a public area), `hidden_cards` only counted (KEY_HIDDEN_IDS).
 	var card_ids: Array[String] = []
 	for card in cards:
 		card_ids.append(card.get("id", ""))
 	var token := {"type": "effect_shuffled_cards_into_deck", "player_id": player_id, "source_id": effect_source_id,
-			"card_ids": card_ids}
+			"card_ids": card_ids, KEY_SHUFFLE_LINE: true}
 	if not hidden_cards.is_empty():
 		var hidden_ids: Array[String] = []
 		for card in hidden_cards:
@@ -748,7 +760,8 @@ static func effect_shuffled_cards_into_deck(player_id: int, effect_source_id: St
 
 
 static func effect_shuffled_hand_into_deck(player_id: int, effect_source_id: String, count: int) -> Dictionary:
-	return {"type": "effect_shuffled_hand_into_deck", "player_id": player_id, "source_id": effect_source_id, "count": count}
+	return {"type": "effect_shuffled_hand_into_deck", "player_id": player_id, "source_id": effect_source_id, "count": count,
+			KEY_SHUFFLE_LINE: true}
 
 
 static func battle_card_crushed(card_id: String, player_id: int, zone_index: int) -> Dictionary:
@@ -1178,12 +1191,14 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{CARD}", _card_text(token, "card_id", names_hidden)) \
 				.replace("{SOURCE}", _source(token))
 		"effect_shuffled_hand_into_deck":
-			return TranslationServer.translate("STR_LOG_EFFECT_SHUFFLE_HAND_FMT") \
+			return TranslationServer.translate("STR_LOG_EFFECT_RETURN_HAND_FMT" if token.has(KEY_SHUFFLE_LINE) \
+					else "STR_LOG_EFFECT_SHUFFLE_HAND_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{COUNT}", str(int(token.get("count", 0)))) \
 				.replace("{SOURCE}", _source(token))
 		"effect_shuffled_cards_into_deck":
-			return TranslationServer.translate("STR_LOG_EFFECT_SHUFFLE_CARDS_FMT") \
+			return TranslationServer.translate("STR_LOG_EFFECT_RETURN_CARDS_FMT" if token.has(KEY_SHUFFLE_LINE) \
+					else "STR_LOG_EFFECT_SHUFFLE_CARDS_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CARDS}", _cards_text(token, names_hidden)) \
 				.replace("{SOURCE}", _source(token))
@@ -1197,10 +1212,16 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				if _is_meta_safe(str(raw_id)):
 					linked_ids.append(str(raw_id))
 			var snapshot_meta := "reshuffle:" + ",".join(linked_ids)
-			return TranslationServer.translate("STR_LOG_EFFECT_SHUFFLE_DISCARD_FMT") \
+			return TranslationServer.translate("STR_LOG_EFFECT_RETURN_DISCARD_FMT" if token.has(KEY_SHUFFLE_LINE) \
+					else "STR_LOG_EFFECT_SHUFFLE_DISCARD_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{IDS}", snapshot_meta) \
 				.replace("{N}", str(shuffled_ids.size()))
+		"deck_shuffled":
+			var shuffler: int = token.get("player_id", 0)
+			return TranslationServer.translate("STR_LOG_DECK_SHUFFLED_OWN_FMT" if is_viewer(shuffler, viewer_seat) \
+					else "STR_LOG_DECK_SHUFFLED_FMT") \
+				.replace("{PLAYER}", _who(shuffler, viewer_seat))
 		"battle_card_crushed":
 			return TranslationServer.translate("STR_LOG_CARD_CRUSHED_FMT") \
 				.replace("{DESTROY_ICON}", _icon(40, "others", "Destroy.png")) \

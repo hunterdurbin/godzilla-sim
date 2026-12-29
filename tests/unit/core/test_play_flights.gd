@@ -125,7 +125,7 @@ func test_a_resolving_ability_flies_its_card_out_of_its_place_and_back() -> void
 
 
 func test_an_ability_flies_from_its_masters_side_when_both_seats_share_the_id() -> void:
-	# Monster cards carry no per-copy suffix: both seats may hold "T-MON".
+	# The fixture's monsters share the id "T-MON"; a match's never do (MatchFactory).
 	var state := States.make_state({})
 	var session := States.make_session(state)
 	var flights := _record(session["events"])

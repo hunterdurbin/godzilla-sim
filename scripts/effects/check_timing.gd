@@ -302,9 +302,8 @@ func _settle_activation(player_id: int, card: Dictionary, by_play: bool) -> void
 	## there: one ACTIVATION change settled (Change.activation, a
 	## CAUSE_ACTIVATE flight from = to;
 	## hunterdurbin/godzilla-sim-issue-tracker#239 row 4). Its master's side
-	## is looked at first: monster cards carry no per-copy id, so both seats
-	## may hold the same one. A card on no board place (in the resolution
-	## area) or in a hidden area (a hand, a deck) flies nothing.
+	## is looked at first, then the others'. A card on no board place (in the
+	## resolution area) or in a hidden area (a hand, a deck) flies nothing.
 	if game_state == null or h.change_finish == null:
 		return
 	var id := str(card.get("id", ""))
@@ -323,6 +322,7 @@ func close_ability_entry(eid: int, drop_if_empty: bool = false) -> void:
 	## The ability open_ability_entry opened finished resolving
 	## (`drop_if_empty`: CauseScope.close_resolution).
 	if h != null and eid >= 0:
+		h.change_finish.log_waiting_shuffle(eid)
 		h.log_scope.close_resolution(eid, drop_if_empty)
 
 

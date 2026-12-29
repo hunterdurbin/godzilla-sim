@@ -331,6 +331,7 @@ STR_PB_THREAT,Threat:,脅威度:
 STR_PB_THREAT_SHORT,T:,脅:
 STR_PB_CP_SHORT,CP:,撃:
 STR_PB_ISOLATED,Not in this counter: no abilities,この撃退フェイズには不参加：能力なし
+STR_PB_ISOLATED_TWO_LINES,Not in this counter: no\nabilities,この撃退フェイズには\n不参加：能力なし
 STR_PB_RAGE_ZONE,Rage Zone,怒り置き場
 STR_PB_RAGE_ZONE_SHORT,Rage,怒り
 STR_PB_CP,CP:,撃退力:
@@ -954,6 +955,11 @@ STR_LOG_EFFECT_TOP_OF_DECK_FMT,[b]{PLAYER}[/b] put {CARD} on top of the deck{SOU
 STR_LOG_EFFECT_BOTTOM_OF_DECK_FMT,[b]{PLAYER}[/b] put {CARD} on the bottom of the deck{SOURCE},[b]{PLAYER}[/b]: {CARD}をデッキの下に置く{SOURCE}
 STR_LOG_EFFECT_SHUFFLE_DISCARD_FMT,[b]{PLAYER}[/b] shuffled discard pile into deck ([url={IDS}]{N} cards[/url]),[b]{PLAYER}[/b] 捨て札をデッキに戻してシャッフル ([url={IDS}]{N}枚[/url])
 STR_LOG_EFFECT_SHUFFLE_HAND_FMT,[b]{PLAYER}[/b] returned {COUNT} cards from hand to the deck and shuffled it{SOURCE},[b]{PLAYER}[/b]: 手札{COUNT}枚をデッキに戻してシャッフル{SOURCE}
+STR_LOG_EFFECT_RETURN_CARDS_FMT,[b]{PLAYER}[/b] returned {CARDS} to the deck{SOURCE},[b]{PLAYER}[/b]: {CARDS}をデッキに戻す{SOURCE}
+STR_LOG_EFFECT_RETURN_DISCARD_FMT,[b]{PLAYER}[/b] returned the discard pile to the deck ([url={IDS}]{N} cards[/url]),[b]{PLAYER}[/b]: 捨て札をデッキに戻す ([url={IDS}]{N}枚[/url])
+STR_LOG_EFFECT_RETURN_HAND_FMT,[b]{PLAYER}[/b] returned {COUNT} cards from hand to the deck{SOURCE},[b]{PLAYER}[/b]: 手札{COUNT}枚をデッキに戻す{SOURCE}
+STR_LOG_DECK_SHUFFLED_FMT,[b]{PLAYER}[/b] shuffled their deck,[b]{PLAYER}[/b]: デッキをシャッフル
+STR_LOG_DECK_SHUFFLED_OWN_FMT,[b]{PLAYER}[/b] shuffled your deck,[b]{PLAYER}[/b]: デッキをシャッフル
 STR_LOG_CARD_CRUSHED_FMT,{DESTROY_ICON} {CARD} in {ZONE} was crushed,{DESTROY_ICON} {ZONE}の{CARD}が踏み潰された
 STR_LOG_COUNTER_SUCCESS_FMT,Counter SUCCESS! [b]{PLAYER}[/b] CP {CP} >= Threat {THREAT},撃退成功! [b]{PLAYER}[/b] 撃退力 {CP} >= 脅威度 {THREAT}
 STR_LOG_COUNTER_FAIL_FMT,Counter failed. [b]{PLAYER}[/b] CP {CP} < Threat {THREAT},撃退失敗。 [b]{PLAYER}[/b] 撃退力 {CP} < 脅威度 {THREAT}

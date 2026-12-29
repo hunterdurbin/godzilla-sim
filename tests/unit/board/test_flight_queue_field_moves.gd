@@ -218,7 +218,8 @@ func test_a_victory_step_lands_on_the_mirrored_opponents_zone_8() -> void:
 
 
 func test_a_mirror_victory_step_leaves_the_opponents_own_monster_shown() -> void:
-	# Both seats invade with "T-MON" (monster cards carry no per-copy id):
+	# Both seats invade with "T-MON" (a replay from before
+	# hunterdurbin/godzilla-sim-issue-tracker#442 may hold such monsters):
 	# the step into seat 0's zone 8 holds that place only, not seat 0's own
 	# monster (hunterdurbin/godzilla-sim#373 review).
 	_seats[0].sync_to_state(_player(0, {"monster_zone": 2}))

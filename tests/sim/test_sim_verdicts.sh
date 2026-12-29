@@ -135,6 +135,78 @@ main() {
 	grep -q '^  ESD02-002 .*  3$' "$OUT" || fail "cover_no_simdeck: ESD02-002 count not 3"$'\n'"$(cat "$OUT")"
 	expect cover_no_simdeck_absent 2 "$REPO" FAKE_GODOT_NO_SIMDECK=1 -- --pair "$PAIR" --cover ESD01-003 --no-cache
 
+	# 3c. --stream (the nightly): each pair's report prints when that pair
+	#     finishes, while a later one still runs; a pair whose sim hangs is
+	#     stopped at SIM_TIMEOUT and named. Same verdict as without --stream.
+	OUT="$T/stream.out"
+	env SIM_TIMEOUT=30 SIM_TRACE_MAX=3 FAKE_GODOT_HANG=head FAKE_GODOT_HANG_CARD=ESD01-003 "$REPO/tests/sim/run_sim_diff.sh" \
+		"$FAKE_GODOT" HEAD 3 HARD HARD --jobs 1 --no-cache --stream --evidence "$T/evidence.json" \
+		--pair "$PAIR" --pair "@$T/deckC.deck|@$T/deckB.deck" > "$OUT" 2>&1 &
+	stream_pid=$!
+	early=0
+	while kill -0 "$stream_pid" 2>/dev/null; do
+		if grep -q '^  RESULT: identical' "$OUT" && grep -q '^STARTED HARD v HARD, pair 2/2: .*deckC' "$OUT" \
+			&& ! grep -q '^STATUS:' "$OUT"; then early=1; break; fi
+		sleep 1
+	done
+	wait "$stream_pid"
+	code=$?
+	WORKS+=("$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p' "$OUT")")
+	[ "$early" -eq 1 ] || fail "stream: pair 1's report did not print while pair 2 ran"$'\n'"$(cat "$OUT")"
+	[ "$code" -eq 1 ] && [ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] \
+		|| fail "stream: exit $code, want 1"$'\n'"$(cat "$OUT")"
+	grep -q '^  STUCK: pair 2 head (.*deckC.*, HARD v HARD): stopped after 30s at 2/3 games' "$OUT" \
+		|| fail "stream: the stuck pair is not named"$'\n'"$(cat "$OUT")"
+	[ "$(grep -c '^\[[0-9]*\] Sim diff' "$OUT")" -eq 2 ] || fail "stream: want each pair's report once"$'\n'"$(cat "$OUT")"
+	# The game the stopped run never finished is not replayed (it would hang again) ...
+	grep -q '^  TRACE game=3 skipped: ' "$OUT" || fail "stream: the hung game's replay is not skipped"$'\n'"$(cat "$OUT")"
+	ls "$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p' "$OUT")"/HARD-HARD/trace2_* > /dev/null 2>&1 \
+		&& fail "stream: the hung game was replayed"
+	# ... and a pair whose head run did not finish has no result in the evidence.
+	grep -q '"cards": \[\]' "$T/evidence.json" && grep -q 'deckA.deck|[^"]*": ' "$T/evidence.json" \
+		&& ! grep -q 'deckC.deck' "$T/evidence.json" \
+		|| fail "stream: evidence: $(cat "$T/evidence.json" 2>&1)"
+	# A base that hangs where this tree finishes is a result (red, but the run
+	# can still be accepted, which moves the base past it).
+	expect base_stuck 1 "$REPO" SIM_TIMEOUT=15 FAKE_GODOT_HANG=base FAKE_GODOT_HANG_CARD=ESD01-003 -- --no-cache \
+		--pair "@$T/deckC.deck|@$T/deckB.deck" --evidence "$T/base_stuck.json"
+	grep -q '^  STUCK: pair 1 base ' "$OUT" && grep -q 'deckC.deck|' "$T/base_stuck.json" \
+		|| fail "base_stuck: $(cat "$T/base_stuck.json" 2>&1)"$'\n'"$(cat "$OUT")"
+	# SIM_BUDGET: a pair that could not end inside it is not started, is listed
+	# as not compared, fails the run, and is left out of the evidence.
+	expect budget 1 "$REPO" SIM_TIMEOUT=60 SIM_BUDGET=110 FAKE_GODOT_HANG=head FAKE_GODOT_HANG_CARD=ESD01-003 -- \
+		--jobs 1 --no-cache --stream --evidence "$T/budget.json" \
+		--pair "@$T/deckC.deck|@$T/deckB.deck" --pair "@$T/deckC.deck|@$T/deckA.deck"
+	grep -q '^  NOT COMPARED: pair 2 (.*deckA.*, HARD v HARD): ' "$OUT" || fail "budget: pair 2 not listed"$'\n'"$(cat "$OUT")"
+	grep -q '^STARTED HARD v HARD, pair 2/2' "$OUT" && fail "budget: pair 2 started"
+	grep -q '"exercised": {}' "$T/budget.json" || fail "budget: evidence: $(cat "$T/budget.json" 2>&1)"
+
+	# ... and without --stream no STARTED lines: a local report is as it was.
+	grep -q '^STARTED' "$T/identical.out" && fail "identical: STARTED lines without --stream"
+
+	# ... a trace replay that hangs gets only what is left of the budget, and
+	# once that is gone the rest are skipped, so the run still ends with its
+	# report and evidence.
+	expect replay_budget 1 "$REPO" SIM_TIMEOUT=60 SIM_BUDGET=110 SIM_TRACE_MAX=3 FAKE_GODOT_SPLIT=1 \
+		FAKE_GODOT_HANG_REPLAY=head -- --no-cache --pair "$PAIR" --evidence "$T/replay_budget.json"
+	grep -q '^  TRACE game=1 stopped after 60s: ' "$OUT" || fail "replay_budget: hung replay not named"$'\n'"$(cat "$OUT")"
+	grep -q '^  TRACE game=2 stopped after [0-5]\?[0-9]s: ' "$OUT" || fail "replay_budget: replay 2 not capped"$'\n'"$(cat "$OUT")"
+	grep -q '^  TRACE game=3 skipped: .*SIM_BUDGET' "$OUT" || fail "replay_budget: replay 3 not skipped"$'\n'"$(cat "$OUT")"
+	grep -q 'deckA.deck|' "$T/replay_budget.json" || fail "replay_budget: evidence: $(cat "$T/replay_budget.json" 2>&1)"
+	# ... and with a budget the base is imported before any pair starts, not by
+	# a replay after the cache served every base run.
+	expect budget_warm 0 "$REPO" -- --pair "$PAIR"
+	expect budget_import 1 "$REPO" SIM_BUDGET=3600 SIM_TIMEOUT=60 FAKE_GODOT_IMPORT_FAIL=base -- --pair "$PAIR"
+	grep -q '^FAIL: import of the base worktree' "$OUT" || fail "budget_import: base not imported up front"$'\n'"$(cat "$OUT")"
+
+	# ... a pair whose subshell died under one matchup has no result, though the
+	# other matchup compared it.
+	expect killed_pair 1 "$REPO" FAKE_GODOT_KILL_PAIR=KAIJU FAKE_GODOT_HANG_CARD=ESD01-003 -- --bots HARD,KAIJU \
+		--no-cache --pair "$PAIR" --pair "@$T/deckC.deck|@$T/deckB.deck" --evidence "$T/killed.json"
+	grep -q '^  FAIL: pair 2 ended without a verdict' "$OUT" || fail "killed_pair: not named"$'\n'"$(cat "$OUT")"
+	grep -q 'deckA.deck|' "$T/killed.json" && ! grep -q 'deckC.deck' "$T/killed.json" \
+		|| fail "killed_pair: evidence: $(cat "$T/killed.json" 2>&1)"
+
 	# 4. A changed card script no ability or passive of the head reached:
 	#    unexercised, and it outranks log-only. Runs from a scratch worktree of
 	#    HEAD carrying this tree's sim tooling plus a card edit.
@@ -144,8 +216,14 @@ main() {
 			[ -f "$REPO/$f" ] && mkdir -p "$WT/$(dirname "$f")" && cp -p "$REPO/$f" "$WT/$f"
 		done
 		printf '\nconst _VERDICT_TEST := 0\n' >> "$WT/scripts/effects/esd01/esd01_002.gd"
-		expect unexercised 2 "$WT" -- --pair "$PAIR"
+		expect unexercised 2 "$WT" -- --pair "$PAIR" --evidence "$T/unexercised.json"
 		grep -q '^UNEXERCISED on this tree: ESD01-002' "$OUT" || fail "unexercised: ESD01-002 not flagged"$'\n'"$(cat "$OUT")"
+		grep -q '"cards": \["ESD01-002"\]' "$T/unexercised.json" && ! grep -q '\["ESD01-002"\]}' "$T/unexercised.json" \
+			|| fail "unexercised: evidence: $(cat "$T/unexercised.json" 2>&1)"
+		expect exercised_evidence 0 "$WT" FAKE_GODOT_EFFECTS="ESD01-002=2" -- --pair "$PAIR" \
+			--evidence "$T/exercised.json" --no-cache
+		grep -q '|[^"]*": \["ESD01-002"\]}' "$T/exercised.json" \
+			|| fail "exercised_evidence: ESD01-002 not under its pair: $(cat "$T/exercised.json" 2>&1)"
 		# A card both changed and --cover'ed is listed once (hunterdurbin/godzilla-sim-issue-tracker#212 item 3).
 		expect unexercised_and_covered 2 "$WT" -- --pair "@$T/deckB.deck|@$T/deckB.deck" --cover ESD01-002
 		grep -q '^UNEXERCISED on this tree: ESD01-002 (identical' "$OUT" \

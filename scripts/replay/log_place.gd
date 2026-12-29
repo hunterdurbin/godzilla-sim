@@ -90,21 +90,45 @@ static func same(a: Dictionary, b: Dictionary) -> bool:
 ## Every card on `players`' sides by instance id → its location. Cards in
 ## flight (the resolution area) and under a strategy card that left the
 ## strategy area are on no board location and are left out.
+## Every card of a match has an id of its own (MatchFactory), so an id names
+## one place whichever seat's card it is; only Rage cards under a strategy
+## card share theirs, and no log token names one.
 static func index_all(players: Array) -> Dictionary[String, Dictionary]:
 	var out: Dictionary[String, Dictionary] = {}
 	for player: PlayerState in players:
 		if player == null:
 			continue
-		var side := player.player_id
-		_add_all(out, player.hand, location(side, AREA_HAND))
-		_add_all(out, player.main_deck, location(side, AREA_DECK))
-		_add_all(out, player.monster_deck, location(side, AREA_MONSTER_DECK))
-		_add_all(out, player.discard_pile, location(side, AREA_DISCARD))
-		for i in range(player.zones.size()):
-			_add_all(out, player.zones[i], location(side, AREA_ZONE, i))
-		_add_all(out, monster_stack(player), location(side, AREA_MONSTER))
-		for i in range(player.strategy_zones.size()):
-			_add_all(out, strategy_stack(player, i), location(side, AREA_STRATEGY, i))
+		for area: Array in _areas(player):
+			_add_all(out, area[0], area[1])
+	return out
+
+
+## Where `card` itself (this very Dictionary) is on `players`' sides; {} when it is on none.
+static func place_of(card: Dictionary, players: Array) -> Dictionary:
+	for player: PlayerState in players:
+		if player == null:
+			continue
+		for area: Array in _areas(player):
+			for held: Variant in area[0]:
+				if is_same(held, card):
+					return area[1]
+	return {}
+
+
+## `player`'s areas, each as [its cards, its location].
+static func _areas(player: PlayerState) -> Array[Array]:
+	var side := player.player_id
+	var out: Array[Array] = [
+		[player.hand, location(side, AREA_HAND)],
+		[player.main_deck, location(side, AREA_DECK)],
+		[player.monster_deck, location(side, AREA_MONSTER_DECK)],
+		[player.discard_pile, location(side, AREA_DISCARD)],
+	]
+	for i in range(player.zones.size()):
+		out.append([player.zones[i], location(side, AREA_ZONE, i)])
+	out.append([monster_stack(player), location(side, AREA_MONSTER)])
+	for i in range(player.strategy_zones.size()):
+		out.append([strategy_stack(player, i), location(side, AREA_STRATEGY, i)])
 	return out
 
 

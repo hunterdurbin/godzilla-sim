@@ -56,6 +56,7 @@ main() {
 		'check_check_each_commit.py	^scripts/tools/'
 		'check_run_checks.py	^scripts/tools/'
 		'check_nightly_accept.py	^scripts/tools/|^\.github/scripts/'
+		'check_nightly_plan.py	^scripts/tools/|^\.github/|^tests/sim/'
 		'check_sim_decklists.py	^scripts/tools/|^tests/sim/'
 	)
 

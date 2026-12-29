@@ -105,7 +105,7 @@ func resolve_id(id: String) -> Dictionary:
 		return {"kind": "strategy", "control": board.strategy_slots[idx], "idx": idx, "pid": pid}
 	match rest:
 		"rage":
-			return {"kind": "rage", "control": board.rage_display, "idx": 0, "pid": pid}
+			return {"kind": "rage", "control": board.rage_place(), "idx": 0, "pid": pid}
 		"deck":
 			return {"kind": "deck", "control": board.deck_display(), "idx": 0, "pid": pid}
 		"monster_deck":

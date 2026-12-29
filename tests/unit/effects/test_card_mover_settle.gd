@@ -117,7 +117,7 @@ func test_a_draw_from_an_empty_deck_settles_the_reshuffle_first() -> void:
 
 	assert_int(_mover(s).draw_cards(0, 1).size()).is_equal(1)
 
-	assert_array(s["trace"]).is_equal(["settle:DECK_PUT", "log:effect_shuffled_discard_into_deck",
+	assert_array(s["trace"]).is_equal(["settle:DECK_PUT", "log:effect_shuffled_discard_into_deck", "log:deck_shuffled",
 			"flight:deck_refill", "flight:deck_shuffle", "settled:DECK_PUT",
 			"settle:DRAW", "log:cards_drawn", "flight:draw", "signal:cards_drawn(0,1)",
 			"report:cards_drawn(0,1,%s)" % SRC, "settled:DRAW"])
@@ -238,7 +238,8 @@ func test_the_hand_shuffled_into_the_deck_logs_flies_then_shuffles() -> void:
 
 	assert_int(_mover(s).shuffle_hand_into_deck(0)).is_equal(1)
 
-	assert_array(s["trace"]).is_equal(["settle:DECK_PUT", "log:effect_shuffled_hand_into_deck", "flight:shuffle_in",
+	assert_array(s["trace"]).is_equal(["settle:DECK_PUT", "log:effect_shuffled_hand_into_deck", "log:deck_shuffled",
+			"flight:shuffle_in",
 			"flight:deck_shuffle", "settled:DECK_PUT"])
 	_teardown(s)
 
@@ -250,7 +251,7 @@ func test_cards_shuffled_back_into_their_deck_log_before_the_shuffle() -> void:
 
 	_mover(s).shuffle_cards_into_deck(0, taken)
 
-	assert_array(_from_settle(s, "DECK_PUT")).is_equal(["settle:DECK_PUT", "log:effect_shuffled_cards_into_deck",
+	assert_array(_from_settle(s, "DECK_PUT")).is_equal(["settle:DECK_PUT", "log:effect_shuffled_cards_into_deck", "log:deck_shuffled",
 			"flight:deck_shuffle", "settled:DECK_PUT"])
 	_teardown(s)
 
@@ -260,7 +261,7 @@ func test_shuffling_no_cards_in_settles_the_shuffle_alone() -> void:
 
 	_mover(s).shuffle_cards_into_deck(0, [] as Array[Dictionary])
 
-	assert_array(s["trace"]).is_equal(["settle:DECK_PUT", "flight:deck_shuffle", "settled:DECK_PUT"])
+	assert_array(s["trace"]).is_equal(["settle:DECK_PUT", "log:deck_shuffled", "flight:deck_shuffle", "settled:DECK_PUT"])
 	_teardown(s)
 
 
@@ -270,7 +271,7 @@ func test_the_discard_pile_shuffled_into_the_deck_settles_its_reshuffle() -> voi
 
 	assert_int(_mover(s).shuffle_discard_into_deck(0)).is_equal(1)
 
-	assert_array(s["trace"]).is_equal(["settle:DECK_PUT", "log:effect_shuffled_discard_into_deck",
+	assert_array(s["trace"]).is_equal(["settle:DECK_PUT", "log:effect_shuffled_discard_into_deck", "log:deck_shuffled",
 			"flight:deck_refill", "flight:deck_shuffle", "settled:DECK_PUT"])
 	_teardown(s)
 
