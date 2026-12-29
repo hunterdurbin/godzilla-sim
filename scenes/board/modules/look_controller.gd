@@ -244,10 +244,9 @@ func _hand_zoom_ctx(card_data: Dictionary, hand_player_id: int) -> Dictionary:
 
 
 ## Locate the zoomed copy for context-free callers (overlay grids, gallery,
-## long-press). In-play locations are searched before hands: monster ids are
-## bare template ids, so an in-play hit must win over a same-template hand
-## copy. A miss means no modifiers apply to this exact copy (deck/discard/
-## gallery duplicates) and the sources panel stays hidden.
+## long-press), by its instance id. A miss means no modifiers apply to this
+## exact copy (deck/discard/gallery duplicates) and the sources panel stays
+## hidden.
 func _infer_zoom_ctx(card_data: Dictionary) -> Dictionary:
 	var card_id: String = card_data.get("id", "")
 	if card_id.is_empty():
