@@ -67,8 +67,12 @@ var legs: Array[Leg] = []
 ## start-phase strategy clear, which may prompt between them); -1: the
 ## settle's own group.
 var flight_group: int = -1
-## A CAUSE_DECK_SHUFFLE flight follows the legs (DECK_PUT).
+## A CAUSE_DECK_SHUFFLE flight follows the legs, and the shuffle's log line
+## the change's own (DECK_PUT).
 var shuffled: bool = false
+## DECK_PUT, a deck search's shuffle: the instance id of the card the search
+## took ("" for none), whose line the shuffle's comes after (ChangeFinish).
+var found_id: String = ""
 
 ## The top card the change is about (ENTER, MONSTER_PLAY, STRATEGY_PLAY,
 ## LEAVE, DESTROY, STRATEGY_LEFT).
@@ -480,9 +484,12 @@ static func deck_put(pid: int, put: Array, cards_from: Dictionary, flight_cause:
 
 ## `pid`'s deck was shuffled with no card put on it (a deck
 ## search's, a prevented discard return's): a DECK_PUT of no cards, which
-## flies only its CAUSE_DECK_SHUFFLE (no new kind).
-static func deck_shuffle(pid: int) -> Change:
-	return deck_put(pid, [], {}, CardFlight.CAUSE_DECK_SHUFFLE, {}, true)
+## logs only the shuffle and flies only its CAUSE_DECK_SHUFFLE (no new kind).
+## `found`: the card a deck search took ({} for none).
+static func deck_shuffle(pid: int, found: Dictionary = {}) -> Change:
+	var change := deck_put(pid, [], {}, CardFlight.CAUSE_DECK_SHUFFLE, {}, true)
+	change.found_id = str(found.get("id", ""))
+	return change
 
 
 ## `pid` drew `drawn`. `effect_draw`: an effect's draw (the draw watchers

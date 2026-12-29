@@ -345,7 +345,7 @@ func _row_deck_put(s: Dictionary) -> Array:
 	var card := _card("D1")
 	_p(s, 0).put_on_deck_top(card)
 	return [ChangeFinish.Change.deck_put(0, [card], _at(0, LogPlace.AREA_HAND), CardFlight.CAUSE_SHUFFLE_IN,
-			{}, true), ["flight:shuffle_in", "flight:deck_shuffle"]]
+			{}, true), ["log:deck_shuffled", "flight:shuffle_in", "flight:deck_shuffle"]]
 
 
 func _row_draw(s: Dictionary) -> Array:
@@ -567,14 +567,14 @@ func test_a_pile_move_with_no_known_origin_builds_no_leg() -> void:
 	_teardown(s)
 
 
-func test_a_bare_deck_shuffle_flies_only_its_shuffle() -> void:
+func test_a_bare_deck_shuffle_logs_and_flies_only_its_shuffle() -> void:
 	var s := _setup()
 	var change := ChangeFinish.Change.deck_shuffle(0)
 	assert_int(change.kind).is_equal(ChangeFinish.Kind.DECK_PUT)
 
 	_spied(s).settle(change)
 
-	assert_array(s["trace"]).is_equal(["flight:deck_shuffle"])
+	assert_array(s["trace"]).is_equal(["log:deck_shuffled", "flight:deck_shuffle"])
 	_teardown(s)
 
 

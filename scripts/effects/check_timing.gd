@@ -322,6 +322,7 @@ func close_ability_entry(eid: int, drop_if_empty: bool = false) -> void:
 	## The ability open_ability_entry opened finished resolving
 	## (`drop_if_empty`: CauseScope.close_resolution).
 	if h != null and eid >= 0:
+		h.change_finish.log_waiting_shuffle(eid)
 		h.log_scope.close_resolution(eid, drop_if_empty)
 
 
