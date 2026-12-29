@@ -23,8 +23,9 @@ Cards are plain Dictionaries, never Resources. Template keys include `id`
 `rank`, `traits`, `counter_power` (battle), `threat_level` (monster),
 `invasion_icon`, `overlord` (monster, `true` for an <Overlord> card — read it via `CardUtils.is_overlord`, never a text grep), `is_base` (strategy, `true` for a <Base> card — the one source of truth: read it via `CardUtils.is_base`, and the engine's `is_base_strategy` derives from it; a script never overrides it, `check_card_base_source.py`), `effect_script` (**`res://scripts/effects/…` —
 path-frozen**), `*_by_printing` variants, and mode/printing metadata.
-In-game copies get per-copy instance ids (`EBP04-067_0_3`) — compare with
-`CardUtils.base_id(card)`.
+In-game copies get per-copy instance ids (`EBP04-067_0_3`; a monster deck
+card, `EBP03-011_0_m0`, in the match only: `scripts/core/README.md`) — compare
+with `CardUtils.base_id(card)`.
 
 Multiplayer JSON caveat: int enums arrive as floats on clients (deck-search
 picks etc.) — re-map to the canonical dict by id, don't trust field types.

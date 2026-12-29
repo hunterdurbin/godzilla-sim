@@ -28,6 +28,7 @@ static func setup(tm: TurnManager, card_data_node: Node, config: SessionConfig =
 		else:
 			player.set_monster_deck(card_data_node.get_monster_deck(CardEnums.CardTrait.GODZILLA))
 			player.set_main_deck(card_data_node.get_main_deck(i))
+		_give_monsters_copy_ids(player)
 		player.shuffle_deck()
 
 	# Apply per-format card printing (e.g. Rumble East uses the JP traits). Resolved
@@ -89,6 +90,7 @@ static func setup_from_save(tm: TurnManager, data: Dictionary) -> void:
 	# Restore player states
 	for i in range(players_data.size()):
 		tm.game_state.players[i] = GameSerializer.deserialize_to_player_state(players_data[i])
+		_give_monsters_copy_ids(tm.game_state.players[i])
 
 	# Register effects for all cards currently on the field.
 	for player in tm.game_state.players:
@@ -100,6 +102,48 @@ static func setup_from_save(tm: TurnManager, data: Dictionary) -> void:
 	tm.effect_handler.log_places.setup(tm.game_state)
 
 	_connect_turn_manager(tm)
+
+
+## Give each monster deck card of `player` an instance id of its own, as main
+## deck cards have (hunterdurbin/godzilla-sim-issue-tracker#442): a deck names
+## it by its card number alone, which every seat may hold. "EBP03-011" becomes
+## "EBP03-011_<seat>_m<copy>"; the "m" tells it from a main deck copy,
+## "EBP03-011_<seat>_<copy>". A save or lesson board from before #442 holds the
+## card number wherever the card is, so every area is looked at; an id with a
+## suffix stays as it is.
+static func _give_monsters_copy_ids(player: PlayerState) -> void:
+	var areas: Array = [[player.current_monster], player.monster_stack, player.monster_deck, player.hand,
+			player.main_deck, player.discard_pile] + player.zones + player.strategy_zone_stacks
+	for stacks: Array in player.stacks_under_strategy.values():
+		areas.append_array(stacks)
+	var copies: Dictionary[String, int] = {}  # by card number
+	for cards: Array in areas:
+		for card: Dictionary in cards:
+			if _lacks_copy_id(card):
+				var number: String = card["id"]
+				var copy: int = copies.get(number, 0)
+				copies[number] = copy + 1
+				card["id"] = _monster_copy_id(number, player.player_id, copy)
+	# The records of cards counted above, each its own Dictionary after a load:
+	# with two copies of a number they mean the first.
+	for card: Dictionary in [player.burst_monster, player.pre_burst_monster, player.last_invasion_card] \
+			+ player.cards_destroyed_this_turn:
+		if _lacks_copy_id(card):
+			card["id"] = _monster_copy_id(card["id"], player.player_id, 0)
+	for key: String in player.abilities_activated.keys():  # "<id>:<method>", TriggerGate.ability_key
+		var number := key.get_slice(":", 0)
+		if copies.has(number):
+			player.abilities_activated[_monster_copy_id(number, player.player_id, 0) + key.substr(number.length())] = \
+					player.abilities_activated[key]
+			player.abilities_activated.erase(key)
+
+
+static func _lacks_copy_id(card: Dictionary) -> bool:
+	return CardUtils.is_monster(card) and not str(card.get("id", "_")).contains("_")
+
+
+static func _monster_copy_id(number: String, seat: int, copy: int) -> String:
+	return "%s_%d_m%d" % [number, seat, copy]
 
 
 ## Whether `data` was saved at the pause after the restored phase's work

@@ -662,7 +662,7 @@ func show_advance_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
 	_confirmation_seat = seat
 	action_offers.disable_action_buttons()
-	btn_confirm.text = PromptText.shown(prompt).strip_edges() # the turn tracker's texts are indented
+	layout.set_confirm_text(PromptText.shown(prompt).strip_edges()) # the turn tracker's texts are indented
 	layout.fit_button_text(btn_confirm)
 	_apply_confirmation_offer()
 
@@ -683,7 +683,7 @@ func close_advance_confirmation() -> void:
 	_awaiting_confirmation = false
 	_confirmation_seat = -1
 	btn_confirm.disabled = true
-	btn_confirm.add_theme_font_size_override("font_size", 18)
+	layout.reset_confirm_font()
 
 
 # --- Action handler visual feedback ---

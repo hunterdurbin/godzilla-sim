@@ -120,6 +120,10 @@ var _discard_label_fits: bool = true
 ## banner's base font size.
 const ISOLATED_TINT := Color(0.22, 0.22, 0.26, 1.0)
 const ISOLATED_FONT := 15
+## The banner's box is as wide as its line at this size, where that fits.
+const ISOLATED_BOX_FONT := 16
+## The gap between a narrowed box's border and the playmat's side.
+const ISOLATED_EDGE := 4.0
 var _isolated: bool = false
 var _isolated_banner: Label = null
 ## The scene's RageDisplay child order, CPDisplay alignment and BoardBg
@@ -415,6 +419,7 @@ func _update_layout() -> void:
 		_total_edge_room = lc_height * ((content_bottom - _cp_rows.anchor_bottom) if is_mirrored \
 				else (_cp_rows.anchor_top - content_top)) if _cp_rows else 0.0
 		_apply_text_scale(visible_height)
+		_fit_isolated_banner()
 
 
 ## Editor-only: undo what _update_layout() set, back to the .tscn's dormant
@@ -817,6 +822,7 @@ func set_isolated(on: bool) -> void:
 		_isolated_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
 		_scale_label(_isolated_banner, ISOLATED_FONT)
 		add_child(_isolated_banner)
+		_fit_isolated_banner()
 	if _isolated_banner:
 		_isolated_banner.visible = on
 	if on == _isolated:
@@ -825,6 +831,25 @@ func set_isolated(on: bool) -> void:
 	var tint := ISOLATED_TINT if on else Color.WHITE
 	for part: CanvasItem in [$BoardBg, $GradientOverlay, $LayoutContainer]:
 		part.modulate = tint
+
+
+## Keeps the isolated banner inside the playmat
+## (hunterdurbin/godzilla-sim-issue-tracker#439): a box too wide for it
+## narrows to it, and where one line is still too wide the text takes two.
+## The two-line string holds its own line break: Japanese has no spaces to
+## wrap at.
+func _fit_isolated_banner() -> void:
+	if _isolated_banner == null:
+		return
+	var room := maxf(_playmat_rect.size.x - 2.0 * ISOLATED_EDGE, 0.0)
+	var line := _text_width(_isolated_banner, "STR_PB_ISOLATED", _isolated_banner.get_theme_font_size("font_size")) \
+			+ _isolated_banner.get_theme_stylebox("normal").get_minimum_size().x
+	_isolated_banner.text = "STR_PB_ISOLATED" if line <= room else "STR_PB_ISOLATED_TWO_LINES"
+	var width := ceilf(_text_width(_isolated_banner, "STR_PB_ISOLATED", ISOLATED_BOX_FONT))
+	if width > _playmat_rect.size.x:
+		width = room
+	_isolated_banner.offset_left = -width / 2.0
+	_isolated_banner.offset_right = width / 2.0
 
 
 ## Whether this playmat is greyed out as isolated (`set_isolated`).

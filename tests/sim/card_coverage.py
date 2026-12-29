@@ -39,17 +39,25 @@ pair's --decks specs, per run where the hint check falls back per pair),
 exercised when that total
 is > 0.
 
+--evidence <file> (run_sim_diff.sh --evidence; --pair-names: the pairs' specs
+as given; --not-compared: the numbers of the pairs this tree did not finish,
+left out) writes {"cards": [every changed card id], "exercised": {pair: [the
+ids that pair alone exercised]}}: the Nightly Sim runs its pairs in several
+jobs and judges a card over all of them (nightly_sim_plan.py verdict).
+
 Prints the UNEXERCISED card ids (space-separated, each once) on stdout; the
 tables on stderr.
 
 Usage: card_coverage.py --repo <head worktree> --base-ref <ref>
          --group <label> <log dir> [--group ...] --pairs <n>
          --decks <deck> ... (2 per pair) --changed <path> ... [--cover <id> ...]
+         [--evidence <file> --pair-names <deckA|deckB> ... [--not-compared <i> ...]]
        A deck is a run_sim_diff.sh deck spec (a decklist name, @<path>,
        @res://<path>; decklists.py resolves it as the game does).
 """
 import argparse
 import glob
+import json
 import os
 import re
 import subprocess
@@ -225,11 +233,12 @@ def _pair_specs(decks, i):
 
 
 def pair_deck_ids(groups, pairs, decks, repo, dirs=None):
-    """Card ids of every deck some pair ran: per pair, the files its head logs
+    """Card ids of every deck some pair ran (`pairs`: how many, or a list of
+    pair numbers): per pair, the files its head logs
     (one per matchup) name, falling back to its specs only when none of them
     names any (loaded_deck_ids)."""
     ids = set()
-    for i in range(1, pairs + 1):
+    for i in range(1, pairs + 1) if isinstance(pairs, int) else pairs:
         files = {path for _label, gdir in groups
                  for path in logged_deck_files(os.path.join(gdir, "head%d.log" % i))}
         ids |= loaded_deck_ids(files, _pair_specs(decks, i), repo, dirs)
@@ -291,6 +300,9 @@ def main(argv):
     ap.add_argument("--decks", nargs="*", default=[])
     ap.add_argument("--changed", nargs="*", default=[])
     ap.add_argument("--cover", nargs="*", default=[])
+    ap.add_argument("--evidence")
+    ap.add_argument("--pair-names", nargs="*", default=[])
+    ap.add_argument("--not-compared", nargs="*", type=int, default=[])
     args = ap.parse_args(argv)
 
     ids_for = card_ids_by_script(args.repo)
@@ -306,6 +318,11 @@ def main(argv):
 
     head = "  ".join("%s[%d]" % (label, i + 1) for label, ps in cols for i in range(len(ps)))
     unexercised = []
+    judged = []  # changed card ids
+    by_pair = [set() for _ in range(args.pairs)]  # ids each pair exercised
+    pair_ids = []
+    if args.evidence and args.changed:
+        pair_ids = [pair_deck_ids(args.group, [i], args.decks, args.repo) for i in range(1, args.pairs + 1)]
     if args.cover:
         print("Covered cards (--cover; head games with the card in either deck): %s  total" % head,
               file=sys.stderr)
@@ -347,11 +364,24 @@ def main(argv):
             else:
                 ok = head_total > 0
                 note = ""
+            judged.append(cid)
+            for i, ran in enumerate(by_pair):
+                if args.evidence and (kind == "inert" or (kind == "hint" and cid in pair_ids[i])
+                                      or (kind == "effect" and any((ps[i][1] or {}).get(cid, 0) for _l, ps in cols))):
+                    ran.add(cid)
             flag = "" if ok else "  UNEXERCISED"
             print("  %-12s %s  %d->%d%s%s" % (cid, "  ".join(cells), base_total, head_total, note, flag),
                   file=sys.stderr)
             if not ok:
                 unexercised.append(cid)
+    if args.evidence:
+        exercised = {}
+        for i, (name, ran) in enumerate(zip(args.pair_names, by_pair), 1):
+            if i in args.not_compared:
+                continue
+            exercised[name] = sorted(ran | set(exercised.get(name, [])))
+        with open(args.evidence, "w", encoding="utf-8") as f:
+            json.dump({"cards": list(dict.fromkeys(judged)), "exercised": exercised}, f)
     print(" ".join(dict.fromkeys(unexercised)))  # once each, in order
     return 0
 

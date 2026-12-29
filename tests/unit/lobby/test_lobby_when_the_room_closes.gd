@@ -4,7 +4,9 @@ extends GdUnitTestSuite
 ## are over, the network or the relay is gone), whether or not a player is in
 ## it: the lobby opens again and says so
 ## (hunterdurbin/godzilla-sim-issue-tracker#413), and hosting a saved match from
-## Extras ends the same way (hunterdurbin/godzilla-sim-issue-tracker#427).
+## Extras ends the same way (hunterdurbin/godzilla-sim-issue-tracker#427), also
+## when a joiner's version differs, which closes the room
+## (hunterdurbin/godzilla-sim-issue-tracker#440).
 ## Hosted with the real button through a small relay in this suite.
 
 const LobbySetup := preload("res://tests/fixtures/lobby_setup.gd")
@@ -114,17 +116,24 @@ func test_hosting_a_saved_match_ends_when_the_room_closes(joined: bool, _test_pa
 
 	await _close_the_link()
 
-	assert_array(_open_popups(extras)).has_size(1)
-	assert_array(_texts(_open_popups(extras)[0])).is_equal([tr(MESSAGE)])
-	assert_dict(GameSerializer.pending_load).is_empty()
-	assert_int(NetworkManager.mode).is_equal(NetworkManager.Mode.SOLO)
+	await _assert_the_wait_ended(extras, tr(MESSAGE))
 
-	(_open_popups(extras)[0] as PopupPanel).hide()
-	_host_ws = null
+
+## The room closes with the mismatch: the wait ends with the message, and the
+## same save can be hosted again.
+func test_hosting_a_saved_match_ends_when_the_versions_differ() -> void:
+	var extras: Control = auto_free((load(EXTRAS) as PackedScene).instantiate())
+	add_child(extras)
 	await _host_a_save(extras)
-	assert_array(_open_popups(extras)).has_size(1)
-	assert_array(_texts(_open_popups(extras)[0])).contains([NetworkManager.get_game_code()])
-	extras._close_online_load_lobby()
+	_host_ws.send_text("J")
+	await _until(func() -> bool: return NetworkManager.opponent_connected)
+
+	NetworkManager._rpc_exchange_version("0.0.1")
+	await _frames(3)
+
+	assert_int(_heard).is_equal(0) # one message, not two
+	await _assert_the_wait_ended(extras,
+			tr("STR_LAN_VERSION_MISMATCH_FMT") % [NetworkManager.GAME_VERSION, "0.0.1"])
 
 
 ## Cancel is the host's own way out: no message.
@@ -206,6 +215,21 @@ func _host_a_save(extras: Control) -> void:
 	extras._show_online_load_lobby()
 	await _until(func() -> bool: return NetworkManager.is_host())
 	await _frames(2)
+
+
+## Only `message` is open, and the same save can be hosted again.
+func _assert_the_wait_ended(extras: Control, message: String) -> void:
+	assert_array(_open_popups(extras)).has_size(1)
+	assert_array(_texts(_open_popups(extras)[0])).is_equal([message])
+	assert_dict(GameSerializer.pending_load).is_empty()
+	assert_int(NetworkManager.mode).is_equal(NetworkManager.Mode.SOLO)
+
+	(_open_popups(extras)[0] as PopupPanel).hide()
+	_host_ws = null
+	await _host_a_save(extras)
+	assert_array(_open_popups(extras)).has_size(1)
+	assert_array(_texts(_open_popups(extras)[0])).contains([NetworkManager.get_game_code()])
+	extras._close_online_load_lobby()
 
 
 func _open_popups(extras: Control) -> Array[Node]:

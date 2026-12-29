@@ -117,8 +117,8 @@ func test_a_reveal_of_a_hand_card_flips_it_at_the_hand() -> void:
 	assert_array(_ids(CardFlight.for_viewer(flights[0], 1))).contains_exactly(["H"])
 
 
-## Every seat holds a card of the same id (a monster deck card's id is its
-## card number alone): it flips on the side it was revealed on.
+## Every seat holds a card of the same id (in this fixture; a match gives each
+## its own, MatchFactory): it flips on the side it was revealed on.
 func test_a_reveal_of_a_monster_deck_card_flips_it_on_its_own_side(others: String,
 		test_parameters := [["monster_deck"], ["discard_pile"]]) -> void:
 	for seat: int in [0, 1]:
