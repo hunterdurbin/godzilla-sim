@@ -273,9 +273,10 @@ func test_cards_shuffled_into_the_deck_are_counted_unless_revealed() -> void:
 	handler.mover.shuffle_cards_into_deck(0, revealed + hidden)
 	assert_array(_of("effect_shuffled_cards_into_deck")).contains_exactly(
 			[GameLog.effect_shuffled_cards_into_deck(0, "", revealed, hidden)])
-	# No cards, no line (the deck is still shuffled).
+	# No cards, only the shuffle's line.
 	handler.mover.shuffle_cards_into_deck(0, [] as Array[Dictionary])
 	assert_int(_of("effect_shuffled_cards_into_deck").size()).is_equal(1)
+	assert_array(_of("deck_shuffled")).contains_exactly([GameLog.deck_shuffled(0), GameLog.deck_shuffled(0)])
 
 
 # --- Actions and turn flow ---------------------------------------------------

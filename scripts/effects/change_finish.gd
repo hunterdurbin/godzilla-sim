@@ -40,6 +40,17 @@ extends EffectModule
 ## crush results come back on the record (`Change.invading`,
 ## `Change.crush_outcomes`).
 ##
+## A change that shuffled a deck logs the shuffle, `deck_shuffled`, a line of
+## its own (hunterdurbin/godzilla-sim-issue-tracker#428): under the change's
+## own line when it has one, else beside what the open scope logged. The one
+## exception is a deck search that took a card. It shuffles before the card
+## is put anywhere, and the log tells the search's result first, so its line
+## waits (`_waiting_shuffle`) for the end of the settle that put the card
+## somewhere (under an Evolution's line, else beside the card's). A refused
+## play that puts the card back (`found_card_returned`), the next shuffle, or
+## the end of the ability (`log_waiting_shuffle`) ends the wait too. The deck's
+## shuffle flight never waits.
+##
 ## A monster step's log line is not emitted by settle: the cause scope holds
 ## it and folds the steps of one move into one `monster_moved` entry
 ## (CauseScope.hold_move); the operation ends the move with `close_fold`,
@@ -169,6 +180,14 @@ static func _ends_fold(row: KindRow) -> KindRow:
 	return row
 
 
+## A deck search's shuffle whose line waits for the card found (null: none),
+## and the cause scope it was made in.
+var _waiting_shuffle: Change = null
+var _waiting_scope: int = -1
+## Settles running: a crush settles inside the change that caused it.
+var _depth: int = 0
+
+
 ## The announce stage, in order: each runs over every change of a settle.
 var _announce: Array[Callable] = []
 
@@ -198,6 +217,7 @@ func settle_all(changes: Array[Change]) -> Array[Change]:
 	if _mixes_folds(changes):
 		push_error(MIXED_FOLD_ERROR)
 		return changes
+	_depth += 1
 	for stage in _announce:
 		stage.call(changes)
 	for change in changes:
@@ -209,6 +229,10 @@ func settle_all(changes: Array[Change]) -> Array[Change]:
 	var crushed := _crush(changes)
 	for change in changes:
 		change.crush_outcomes = _outcomes_for(change, crushed)
+	_depth -= 1
+	if _depth == 0 and _found_card_is_down():
+		var evolved := changes.any(func(change: Change) -> bool: return change.through_evolution)
+		_log_waiting_shuffle(evolved)
 	return changes
 
 
@@ -226,17 +250,57 @@ func close_fold() -> void:
 	h.log_scope.end_move()
 
 
+func found_card_returned() -> void:
+	## A play of the card a deck search took was refused and the card is back
+	## in the deck, which settles nothing: log the search's shuffle now, if it
+	## waited for that card.
+	if _found_card_is_down():
+		_log_waiting_shuffle(false)
+
+
+func _found_card_is_down() -> bool:
+	## A shuffle waits, and the card it waited for is in an area again.
+	return _waiting_shuffle != null and not h.mover.is_taken(_waiting_shuffle.found_id)
+
+
+func log_waiting_shuffle(scope: int) -> void:
+	## The ability `scope` (its entry's eid) finished resolving: log its deck
+	## search's shuffle now if it still waits (the card found was put nowhere).
+	if _waiting_shuffle != null and _waiting_scope == scope:
+		_log_waiting_shuffle(false)
+
+
+func _log_waiting_shuffle(under_last_entry: bool) -> void:
+	if _waiting_shuffle == null:
+		return
+	var player_id := _waiting_shuffle.player_id
+	_waiting_shuffle = null
+	h.log_scope.log_aside(GameLog.deck_shuffled(player_id), under_last_entry)
+
+
+func _log_shuffle(change: Change) -> void:
+	if not change.found_id.is_empty() and h.mover.is_taken(change.found_id):
+		_waiting_shuffle = change
+		_waiting_scope = h.log_scope.current_cause()
+		return
+	h.log_scope.log_aside(GameLog.deck_shuffled(change.player_id), not change.log_tokens.is_empty())
+
+
 # --- The announce stage ---
 
 
 func _announce_log(changes: Array[Change]) -> void:
 	for change in changes:
+		if change.shuffled:
+			_log_waiting_shuffle(false) # an earlier search's comes first
 		var folds: bool = kinds[change.kind].folds_log
 		for token in change.log_tokens:
 			if folds:
 				h.log_scope.hold_move(token.duplicate())
 			else:
 				h.log_message.emit(token.duplicate())
+		if change.shuffled:
+			_log_shuffle(change)
 
 
 func _announce_flight(changes: Array[Change]) -> void:

@@ -190,6 +190,8 @@ func test_every_new_line_renders_in_english_and_japanese() -> void:
 		GameLog.strategy_left(0, "S"), GameLog.strategy_left(0, "S", 3),
 		GameLog.illegal_card_discarded(0, "S", 3), GameLog.turn_end(4, 1),
 		GameLog.effect_shuffled_cards_into_deck(0, "SRC", [{"id": "A"}] as Array[Dictionary]),
+		GameLog.effect_shuffled_hand_into_deck(0, "SRC", 2), GameLog.effect_shuffled_discard_into_deck(0, ["A"]),
+		GameLog.deck_shuffled(0),
 		GameLog.invaded(0, "TOP", false, true), GameLog.battle_card_crushed("B", 1, 2),
 		GameLog.battle_card_overloaded("B", 1, 2), GameLog.burst_discarded(0, "M"),
 		GameLog.counter_power_increased(0, "B", 2, 4000), {"type": "destroy_replaced", "card_id": "B", "player_id": 1, "zone_index": 2},
