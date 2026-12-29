@@ -279,10 +279,10 @@ func _on_online_load_player_disconnected(_peer_id: int) -> void:
 	_wire_online_lobby_pad()
 
 
+## A joiner with another version (or one that never said its own):
+## NetworkManager closes the room with it.
 func _on_online_load_version_mismatch(local_ver: String, remote_ver: String) -> void:
-	_online_load_status.text = tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_ver, remote_ver]
-	_online_load_start_btn.visible = false
-	_wire_online_lobby_pad()
+	_end_online_load_wait(tr("STR_LAN_VERSION_MISMATCH_FMT") % [local_ver, remote_ver])
 
 
 func _on_online_load_version_ok() -> void:
@@ -291,10 +291,14 @@ func _on_online_load_version_ok() -> void:
 	_wire_online_lobby_pad()
 
 
-## The host's own link closed, and the room with it: the wait is over, and the
-## save can be hosted again from the list.
+## The host's own link closed, and the room with it.
 func _on_online_load_room_closed() -> void:
-	var message := tr(NetworkManager.leave_closed_room())
+	_end_online_load_wait(tr(NetworkManager.leave_closed_room()))
+
+
+## The room is closed, and `message` says why: the wait is over, and the save
+## can be hosted again from the list.
+func _end_online_load_wait(message: String) -> void:
 	_close_online_load_lobby()
 	_show_message(message)
 
