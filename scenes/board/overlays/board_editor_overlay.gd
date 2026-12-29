@@ -15,6 +15,7 @@ extends Control
 ## Debug-grade UI: mouse-first, untranslated strings, imperative layout.
 
 const CARD_SCENE: PackedScene = preload("res://scenes/cards/Card.tscn")
+const SEARCH_ICON: Texture2D = preload("res://assets/icons/search.svg")
 const CARD_SIZE := Vector2(120, 168)
 const GAME_BOARD_SCENE := "res://scenes/board/GameBoard.tscn"
 const POOL_RESULT_CAP := 60
@@ -236,7 +237,7 @@ func _build_ui() -> void:
 		header.add_child(pbtn)
 		_pid_buttons.append(pbtn)
 	var close_btn := Button.new()
-	close_btn.text = "✕"
+	close_btn.text = "×"
 	close_btn.pressed.connect(_close)
 	header.add_child(close_btn)
 
@@ -371,7 +372,9 @@ func _build_ui() -> void:
 		ibtn.pressed.connect(_on_inspect_shortcut.bind(entry[1]))
 		insp_row.add_child(ibtn)
 	var pick := Button.new()
-	pick.text = "🔍 Stack"
+	pick.text = "Stack"
+	pick.icon = SEARCH_ICON
+	pick.add_theme_constant_override("icon_max_width", 16)
 	pick.tooltip_text = "Then click a zone / strategy slot to edit its stack"
 	pick.pressed.connect(func() -> void:
 		_stop_placing()
@@ -795,7 +798,7 @@ func _make_inspector_row(pid: int, container: String, i: int, card: Dictionary, 
 				_editor.move_card(src, {"pid": pid, "container": "discard"})
 				_after_edit("to discard")
 				_refresh_inspector())
-	_row_btn(row, "✕", "Remove from game", func() -> void:
+	_row_btn(row, "×", "Remove from game", func() -> void:
 		if _commit_ok():
 			_remove_row(src)
 			_after_edit("remove")

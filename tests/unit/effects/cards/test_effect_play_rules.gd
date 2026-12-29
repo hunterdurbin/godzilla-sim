@@ -265,7 +265,7 @@ func test_a_blocked_evolve_is_neither_asked_nor_searched(blocker: String, deck_f
 	assert_array(p0.main_deck).is_equal(deck)
 	assert_array(p0.zones[built["zone"]]).contains_exactly([built["base"]])
 	assert_array(s["log"].map(func(t: Dictionary) -> String: return GameLog.render_plain(t))) \
-			.is_equal(["✦ ❰BASE❱ · Evolution (blocked)"])
+			.is_equal(["◆ ‹BASE› · Evolution (blocked)"])
 	_teardown(s)
 
 

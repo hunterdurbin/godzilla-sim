@@ -309,7 +309,7 @@ func _apply_head_to_head_phases(player_id: int, phase_idx: int, sub_phase: int) 
 			label.add_theme_color_override("font_color", ACTIVE_COLOR if is_active_phase else INACTIVE_PHASE_COLOR)
 			var show_stop: bool = not _table.is_remote(pid) and not is_setting_auto("auto_phase_advance", pid)
 			var auto_indicator := "● " if show_stop else "  "
-			label.text = ("► " if is_active_phase else "  ") + auto_indicator + CardEnums.phase_to_string(i as CardEnums.GamePhase)
+			label.text = ("▶ " if is_active_phase else "  ") + auto_indicator + CardEnums.phase_to_string(i as CardEnums.GamePhase)
 			var subs: Array = _subs[pid][i]
 			for si in range(subs.size()):
 				var sub_label: Label = subs[si]
@@ -576,7 +576,7 @@ func _apply_table_phases(player_id: int, phase_idx: int, sub_phase: int) -> void
 		var label := _table_phases[i]
 		label.add_theme_color_override("font_color", ACTIVE_COLOR if is_active_phase else INACTIVE_PHASE_COLOR)
 		var show_stop: bool = stops_seat >= 0 and not is_setting_auto("auto_phase_advance", stops_seat)
-		label.text = ("► " if is_active_phase else "  ") + ("● " if show_stop else "  ") \
+		label.text = ("▶ " if is_active_phase else "  ") + ("● " if show_stop else "  ") \
 				+ CardEnums.phase_to_string(i as CardEnums.GamePhase)
 		var subs: Array[Label] = []
 		subs.assign(_table_subs[i])
@@ -592,7 +592,7 @@ func _build_standings(seats: int) -> void:
 
 
 ## The standings and the greyed-out boards as the match stands (MatchView):
-## each seat's turn marker (► the turn seat, * the first player), counter
+## each seat's turn marker (▶ the turn seat, * the first player), counter
 ## points out of the 10 that win (AT-3.2.1), the counter opponent's "VS"
 ## in a counter phase, and every isolated seat dimmed with its board greyed
 ## out (PlayerBoard.set_isolated). No-op at Head-to-head.

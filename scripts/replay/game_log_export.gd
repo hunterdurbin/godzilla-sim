@@ -4,7 +4,7 @@ extends RefCounted
 ## Exports the in-game log to plain-text files under user://game_logs/.
 ## Entries are GameLog token Dictionaries or raw Strings (same shape as
 ## LogChat.log_tokens), laid out by GameLog.render_plain_lines like the game
-## log view (2 spaces per depth, banners, `⤷ from` captions) — the same path
+## log view (2 spaces per depth, banners, `from` captions) — the same path
 ## as BugReport.build_body.
 
 const LOG_DIR := "user://game_logs/"
@@ -54,11 +54,12 @@ static func list_logs() -> Array[Dictionary]:
 	return logs
 
 
+## A log file's text, an older version's with today's marks (OldLogMarks).
 static func load_log_text(path: String) -> String:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return ""
-	return file.get_as_text()
+	return OldLogMarks.replaced(file.get_as_text())
 
 
 static func _unique_path() -> String:

@@ -117,7 +117,7 @@ func test_some_unrevealed_cards_in_one_add_are_counted_together() -> void:
 	assert_array(token.get(GameLog.KEY_HIDDEN_IDS)).is_equal(["B", "C"])
 	var text := GameLog.render_plain(token, 0)
 	assert_str(text).contains("2 cards")
-	assert_str(text).not_contains("❰B❱")
+	assert_str(text).not_contains("‹B›")
 
 
 # --- Hand → deck ------------------------------------------------------------

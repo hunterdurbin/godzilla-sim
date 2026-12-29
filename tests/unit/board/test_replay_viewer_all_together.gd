@@ -194,7 +194,7 @@ func test_the_standings_follow_each_snapshot() -> void:
 	assert_bool(rows[3].tag.visible).is_true()
 	assert_array(range(4).map(func(seat: int) -> bool: return _viewer.board_for(seat).is_isolated())) \
 			.is_equal([true, false, true, false])
-	assert_str(rows[1].marker.text).is_equal("►")
+	assert_str(rows[1].marker.text).is_equal("▶")
 
 
 func test_play_from_here_is_offered_at_a_boundary() -> void:

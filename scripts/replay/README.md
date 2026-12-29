@@ -14,6 +14,7 @@ structured log both features share.
 | `log_locator.gd` | `LogLocator` — pure: a log row's or chip's outline targets (`row_targets` / `chip_targets`; an ability resolution entry → its Source card) and `resolve(target, players)` against the PlayerStates shown → card (still the visible card there) or area (buried there — no badge, hunterdurbin/godzilla-sim-issue-tracker#123 row 29 — gone, a hidden area, or missing from a replay snapshot) — hunterdurbin/godzilla-sim-issue-tracker#131 rows H1, H2, H4, H5, H8. Chip metas carry the card's instance id (`card_link`), so a chip knows its copy |
 | `game_log_layout.gd` | `GameLogLayout` — pure layout of an append-only log: depth by following `cause` (indent capped at 4, deeper rows badge), `⤷ from` entry, phase dividers held back until their phase has an entry. Shared by `GameLogView` (`scenes/board/hud/`) and `render_plain_lines` |
 | `game_log_export.gd` | `GameLogExport.export_log()` — dumps the log as plain text (`GameLog.render_plain_lines`) to `user://game_logs/game_log_<timestamp>.txt` |
+| `old_log_marks.gd` | `OldLogMarks.replaced(text)` — today's marks in the text of an older version (an exported file read back in Extras, a String entry of an old replay): the shipped fonts lack ❰ ❱ ✦ ⤷ (`assets/ui/fonts/README.md` § Symbols) |
 
 ## Card flights in replays
 

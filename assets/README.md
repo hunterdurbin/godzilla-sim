@@ -10,7 +10,7 @@ Buckets are **snake_case** and follow the same domain vocabulary as
 | `board/` | Playmat/board art |
 | `cards/backs/` | Card back textures |
 | `effects/icons/en/`, `effects/icons/ja/` | Per-locale effect/trait icons (`GameLog` builds paths under `res://assets/effects/icons/<locale>/…`) |
-| `icons/` | App icons (`game_icon.png` referenced by export presets) |
+| `icons/` | App icons (`game_icon.png` referenced by export presets) and button icons (SVG; when to add one: `ui/fonts/README.md` § Symbols) |
 | `icons/android/` | Android adaptive icons (referenced by the Android export preset) |
 | `patreon/`, `rage/` | Misc UI art |
 | `ui/buttons/` | Button textures |

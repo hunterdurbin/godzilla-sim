@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://scenes/deck_builder/DeckSelect.tscn" id="2_ds"]
 [ext_resource type="Texture2D" path="res://assets/patreon/patreon_banner.png" id="3_pb"]
 [ext_resource type="Texture2D" path="res://assets/icons/discord_icon.png" id="4_di"]
+[ext_resource type="Texture2D" path="res://assets/icons/settings.svg" id="5_settings"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -79,8 +80,9 @@ theme_override_font_sizes/font_size = 22
 custom_minimum_size = Vector2(50, 50)
 layout_mode = 2
 tooltip_text = "STR_MENU_BOT_CONFIG"
-text = "⚙"
-theme_override_font_sizes/font_size = 22
+theme_override_constants/icon_max_width = 22
+icon = ExtResource("5_settings")
+icon_alignment = 1
 
 [node name="AllTogetherButton" type="Button" parent="CenterContainer/VBoxContainer"]
 custom_minimum_size = Vector2(200, 50)

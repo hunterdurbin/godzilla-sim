@@ -107,7 +107,7 @@ func test_plain_lines_indent_two_spaces_per_depth_with_banners_and_captions() ->
 	assert_str(lines[2]).is_equal(GameLog.render_plain(played, 0))
 	assert_str(lines[3]).is_equal("  " + GameLog.render_plain(enter, 0))
 	assert_str(lines[4]).is_equal("    " + GameLog.render_plain(destroyed, 0))
-	assert_str(lines[5]).is_equal("    %s  ⤷ from \"%s\"" % [GameLog.render_plain(revenge, 0),
+	assert_str(lines[5]).is_equal("    %s  └ from \"%s\"" % [GameLog.render_plain(revenge, 0),
 			GameLog.render_plain(destroyed, 0)])
 	assert_str(lines[6]).is_equal("      " + GameLog.render_plain(rage, 0))
 	assert_str(lines[7]).is_equal("STR_LOG_EXPORT_FAILED")
@@ -119,8 +119,27 @@ func test_the_plain_export_shows_the_keyword_on_the_resolution_entry() -> void:
 	var awakening := _stamp(GameLog.ability_resolved(0, "A", "on_enter", {"awakening": 6}), 2, 1)
 	var dominate := _stamp(GameLog.ability_resolved(0, "B", "on_phase_start", {"dominate": true}), 3)
 	var lines := GameLog.render_plain_lines([played, awakening, dominate], 0)
-	assert_str(lines[1]).is_equal("  ✦ ❰A❱ · Enter · Awakening 6")
-	assert_str(lines[2]).is_equal("✦ ❰B❱ · Phase start · Dominate")
+	assert_str(lines[1]).is_equal("  ◆ ‹A› · Enter · Awakening 6")
+	assert_str(lines[2]).is_equal("◆ ‹B› · Phase start · Dominate")
+
+
+func test_lines_of_an_older_version_get_todays_marks() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#435
+	var old := "✦ [url=A_0_1]❰A❱[/url] · Enter"
+	assert_array(GameLog.render_plain_lines([old])).is_equal(["◆ ‹A› · Enter"])
+	assert_str(OldLogMarks.replaced("❰A❱ · Revenge  ⤷ from ❰B❱")).is_equal("‹A› · Revenge  └ from ‹B›")
+	var view: GameLogView = auto_free(load("res://scenes/board/hud/GameLogView.tscn").instantiate())
+	add_child(view)
+	view.append(old)
+	assert_array(view._rows[0].chip_metas()).is_equal(["A_0_1"])
+
+
+func test_a_file_of_an_older_version_shows_todays_marks() -> void:
+	var path := create_temp_dir("old_log") + "/old.txt"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("  ✦ ❰A❱ · Enter")
+	file.close()
+	assert_str(GameLogExport.load_log_text(path)).is_equal("  ◆ ‹A› · Enter")
 
 
 func test_a_folded_move_past_zone_8_counts_its_steps() -> void:
@@ -153,16 +172,16 @@ func test_a_nested_effect_line_is_a_sentence_without_its_source_card() -> void:
 	# Inside its ability resolution entry the source card is the parent row's.
 	var nested := _stamp(GameLog.effect_destroyed_card(0, "SRC", 1, 2, "B"), 4, 3)
 	var line := GameLog.render_plain(nested, 0)
-	assert_str(line).is_equal("Destroy: %s destroyed ❰B❱ in Bob's Zone 3" % TranslationServer.translate("STR_LOG_YOU"))
+	assert_str(line).is_equal("Destroy: %s destroyed ‹B› in Bob's Zone 3" % TranslationServer.translate("STR_LOG_YOU"))
 	# The viewer's own zone reads "your".
 	var own := GameLog.render_plain(_stamp(GameLog.effect_destroyed_card(1, "SRC", 0, 2, "B"), 5, 3), 0)
-	assert_str(own).is_equal("Destroy: Bob destroyed ❰B❱ in your Zone 3")
+	assert_str(own).is_equal("Destroy: Bob destroyed ‹B› in your Zone 3")
 
 
 func test_a_flat_effect_line_keeps_its_source_card() -> void:
 	# An older replay without stamps has no resolution entry to sit under.
 	var line := GameLog.render_plain(GameLog.effect_added_card_to_hand(0, "SRC", "B"), GameLog.NO_VIEWER)
-	assert_str(line).is_equal("Alice added ❰B❱ to hand (❰SRC❱)")
+	assert_str(line).is_equal("Alice added ‹B› to hand (‹SRC›)")
 
 
 # --- GAME OVER reason (hunterdurbin/godzilla-sim-issue-tracker#304) -----------
@@ -225,8 +244,8 @@ func _blocked(token: Dictionary) -> Dictionary:
 ## The export indents a blocked Evolve inside the effect that asked for it.
 func test_a_blocked_evolve_reads_blocked_in_both_languages(language: String, own: String, inside: String,
 		test_parameters := [
-			["en", "✦ ❰A❱ · Phase start (blocked)", "  ✦ ❰B❱ · Evolution (blocked)"],
-			["ja", "✦ ❰A❱ · フェイズ開始時（進化不可）", "  ✦ ❰B❱ · 進化（進化不可）"],
+			["en", "◆ ‹A› · Phase start (blocked)", "  ◆ ‹B› · Evolution (blocked)"],
+			["ja", "◆ ‹A› · フェイズ開始時（進化不可）", "  ◆ ‹B› · 進化（進化不可）"],
 		]) -> void:
 	var saved := TranslationServer.get_locale()
 	TranslationServer.set_locale(language)

@@ -560,9 +560,9 @@ func test_a_replaced_overload_is_a_would_be_entry_with_the_replacement_under_it(
 	assert_int(_cause(replacement)).is_equal(_eid(would))
 	assert_int(tokens.filter(func(t: Dictionary) -> bool:
 			return t.get("type", "") == "battle_card_overloaded").size()).is_equal(0)
-	assert_str(GameLog.render_plain(would, 0)).is_equal("❰OLD❱ in your Zone 3 would be overloaded")
+	assert_str(GameLog.render_plain(would, 0)).is_equal("‹OLD› in your Zone 3 would be overloaded")
 	assert_str(GameLog.render_plain(replacement, 0)) \
-			.is_equal("❰OLD❱'s effect: it went to the bottom of the deck instead")
+			.is_equal("‹OLD›'s effect: it went to the bottom of the deck instead")
 	assert_int(GameLog.kind_of(would)).is_equal(GameLog.Kind.RULE_ACTION)
 	assert_int(GameLog.kind_of(replacement)).is_equal(GameLog.Kind.ABILITY)
 	assert_str(str(state.players[0].main_deck[-1].get("id", ""))).is_equal("OLD")
@@ -589,7 +589,7 @@ func test_an_effect_destroy_that_is_replaced_nests_under_the_ability() -> void:
 	var replacement := _one(tokens, "destroy_replacement", "REPL", "replacer_id")
 	assert_int(_cause(would)).is_equal(_eid(enter))
 	assert_int(_cause(replacement)).is_equal(_eid(would))
-	assert_str(GameLog.render_plain(would, 0)).is_equal("❰REPL❱ in Player 2's Zone 3 would be destroyed")
+	assert_str(GameLog.render_plain(would, 0)).is_equal("‹REPL› in Player 2's Zone 3 would be destroyed")
 	_assert_ids_in_order(tokens)
 
 
@@ -702,7 +702,7 @@ func test_a_replaced_crush_is_a_would_be_crushed_entry() -> void:
 	var replacement := _one(tokens, "destroy_replacement", "VICTIM", "replacer_id")
 	assert_int(_cause(would)).is_equal(_eid(enter))
 	assert_int(_cause(replacement)).is_equal(_eid(would))
-	assert_str(GameLog.render_plain(would, 0)).is_equal("❰VICTIM❱ in your Zone 3 would be crushed")
+	assert_str(GameLog.render_plain(would, 0)).is_equal("‹VICTIM› in your Zone 3 would be crushed")
 	_assert_ids_in_order(tokens)
 
 
@@ -897,13 +897,13 @@ func _keyword_entry(filters: Dictionary, monster_zone: int) -> Dictionary:
 func test_an_awakening_ability_shows_its_keyword_on_its_entry() -> void:
 	var entry: Dictionary = await _keyword_entry({"awakening": 6}, 6)
 	assert_int(int(entry.get("awakening", 0))).is_equal(6)
-	assert_str(GameLog.render_plain(entry)).is_equal("✦ ❰KW❱ · Enter · Awakening 6")
+	assert_str(GameLog.render_plain(entry)).is_equal("◆ ‹KW› · Enter · Awakening 6")
 
 
 func test_a_dominate_ability_shows_its_keyword_on_its_entry() -> void:
 	var entry: Dictionary = await _keyword_entry({"dominate": true}, 3)
 	assert_bool(bool(entry.get("dominate", false))).is_true()
-	assert_str(GameLog.render_plain(entry)).is_equal("✦ ❰KW❱ · Enter · Dominate")
+	assert_str(GameLog.render_plain(entry)).is_equal("◆ ‹KW› · Enter · Dominate")
 
 
 func test_an_ability_without_a_keyword_shows_none() -> void:
@@ -931,7 +931,7 @@ func test_a_protection_that_stops_a_destroy_is_logged_inside_the_stopped_resolut
 	assert_str(str(stop["kind"])).is_equal(GameEvents.PASSIVE_DESTROY_PROTECTION)
 	assert_int(_cause(stop)).is_equal(_eid(enter))
 	assert_bool(enter.has("result")).is_false()
-	assert_str(GameLog.render_plain(stop)).is_equal("❰PROT❱ prevented the destroy")
+	assert_str(GameLog.render_plain(stop)).is_equal("‹PROT› prevented the destroy")
 	assert_int(GameLog.kind_of(stop)).is_equal(GameLog.Kind.RULE_ACTION)
 	assert_int(state.players[1].get_zone_top_card(2).size()).is_greater(0)
 
@@ -1041,7 +1041,7 @@ func test_an_advance_block_is_logged_inside_the_stopped_resolution() -> void:
 	var tokens: Array[Dictionary] = m["tokens"]
 	tm.effect_handler.dispatcher.trigger_enter(0, advancer)
 	await tm.effect_handler.check_timing.resolve()
-	var stop := _stop(tokens, "NOADV", GameEvents.PASSIVE_ADVANCE_BLOCK, 0, "❰NOADV❱ prevented the advance")
+	var stop := _stop(tokens, "NOADV", GameEvents.PASSIVE_ADVANCE_BLOCK, 0, "‹NOADV› prevented the advance")
 	assert_int(_cause(stop)).is_equal(_eid(_resolution(tokens, "ADV", "on_enter")))
 	assert_int(state.players[0].monster_zone).is_equal(1)
 
@@ -1054,7 +1054,7 @@ func test_the_end_phase_advance_block_is_logged_at_phase_level() -> void:
 	})
 	var tm: TurnManager = m["tm"]
 	tm.action_handler.execute_end_phase_advance(state)
-	var stop := _stop(m["tokens"], "NOADV", GameEvents.PASSIVE_ADVANCE_BLOCK, 0, "❰NOADV❱ prevented the advance")
+	var stop := _stop(m["tokens"], "NOADV", GameEvents.PASSIVE_ADVANCE_BLOCK, 0, "‹NOADV› prevented the advance")
 	assert_int(_cause(stop)).is_equal(-1)
 	assert_int(state.players[0].monster_zone).is_equal(1)
 
@@ -1087,7 +1087,7 @@ func test_a_monster_move_block_is_logged_inside_the_stopped_resolution() -> void
 	tm.effect_handler.dispatcher.trigger_enter(0, mover)
 	await tm.effect_handler.check_timing.resolve()
 	var stop := _stop(tokens, "DORMANT", GameEvents.PASSIVE_MONSTER_MOVE_BLOCK, 1,
-			"❰DORMANT❱ prevented moving the monster")
+			"‹DORMANT› prevented moving the monster")
 	var enter := _resolution(tokens, "MOVER", "on_enter")
 	assert_int(_cause(stop)).is_equal(_eid(enter))
 	assert_bool(enter.has("result")).is_false()
@@ -1108,7 +1108,7 @@ func test_a_rage_reduction_prevention_is_logged_inside_the_stopped_resolution() 
 	tm.effect_handler.dispatcher.trigger_enter(0, reducer)
 	await tm.effect_handler.check_timing.resolve()
 	var stop := _stop(tokens, "GUARD", GameEvents.PASSIVE_RAGE_REDUCTION_BLOCK, 1,
-			"❰GUARD❱ prevented the Rage reduction")
+			"‹GUARD› prevented the Rage reduction")
 	assert_int(_cause(stop)).is_equal(_eid(_resolution(tokens, "REDUCER", "on_enter")))
 	assert_int(state.players[1].rage).is_equal(3)
 
@@ -1141,7 +1141,7 @@ func test_the_monsters_own_invasion_block_is_logged_inside_the_pass() -> void:
 	var m: Dictionary = await _pass_main_phase(
 			{"current_monster": _no_invade_monster(), "hand": [Cards.battle(1, 5000, "INV")]}, {})
 	var tokens: Array[Dictionary] = m["tokens"]
-	var stop := _stop(tokens, "ROSE", GameEvents.PASSIVE_INVASION_BLOCK, 0, "❰ROSE❱ prevented the invasion")
+	var stop := _stop(tokens, "ROSE", GameEvents.PASSIVE_INVASION_BLOCK, 0, "‹ROSE› prevented the invasion")
 	assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
 
 
@@ -1149,7 +1149,7 @@ func test_the_opponents_invasion_block_is_logged_inside_the_pass() -> void:
 	var m: Dictionary = await _pass_main_phase({"hand": [Cards.battle(1, 5000, "INV")]},
 			{"zone_cards": {4: _card("LOCK", PATH_INVASION_LOCK)}})
 	var tokens: Array[Dictionary] = m["tokens"]
-	var stop := _stop(tokens, "LOCK", GameEvents.PASSIVE_INVASION_BLOCK, 1, "❰LOCK❱ prevented the invasion")
+	var stop := _stop(tokens, "LOCK", GameEvents.PASSIVE_INVASION_BLOCK, 1, "‹LOCK› prevented the invasion")
 	assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
 
 
@@ -1164,7 +1164,7 @@ func test_an_invasion_block_is_logged_whatever_the_hand_holds() -> void:
 		var m: Dictionary = await _pass_main_phase({"current_monster": _no_invade_monster(),
 			"hand": hand}, {})
 		var tokens: Array[Dictionary] = m["tokens"]
-		var stop := _stop(tokens, "ROSE", GameEvents.PASSIVE_INVASION_BLOCK, 0, "❰ROSE❱ prevented the invasion")
+		var stop := _stop(tokens, "ROSE", GameEvents.PASSIVE_INVASION_BLOCK, 0, "‹ROSE› prevented the invasion")
 		assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
 
 
@@ -1181,7 +1181,7 @@ func test_the_strategy_lock_is_logged_inside_the_pass() -> void:
 			{"strategy_zones": [Real.instance("EBP02-070")]})
 	var tokens: Array[Dictionary] = m["tokens"]
 	var stop := _stop(tokens, "EBP02-070_T_0", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
-			"❰%s❱ prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
+			"‹%s› prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
 	assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
 
 
@@ -1194,7 +1194,7 @@ func test_the_strategy_lock_is_logged_whatever_the_hand_holds() -> void:
 				{"strategy_zones": [Real.instance("EBP02-070")]})
 		var tokens: Array[Dictionary] = m["tokens"]
 		var stop := _stop(tokens, "EBP02-070_T_0", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
-				"❰%s❱ prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
+				"‹%s› prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
 		assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
 
 
@@ -1211,7 +1211,7 @@ func test_a_strategy_lock_with_no_empty_strategy_zone_is_not_logged() -> void:
 ## player 0's rank-3 strategy plays (hunterdurbin/godzilla-sim-issue-tracker#134).
 func _gigan_stop(tokens: Array[Dictionary]) -> Dictionary:
 	return _stop(tokens, "EBP05-045_T_0", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
-			"❰%s❱ stopped rank-3 strategy plays" % GameLog.card_label("EBP05-045"))
+			"‹%s› stopped rank-3 strategy plays" % GameLog.card_label("EBP05-045"))
 
 
 func test_a_rank_strategy_lock_is_logged_inside_the_pass() -> void:
@@ -1260,7 +1260,7 @@ func test_each_rank_strategy_lock_gets_its_own_line() -> void:
 	var tokens: Array[Dictionary] = m["tokens"]
 	_gigan_stop(tokens)
 	_stop(tokens, "EBP05-045_T_1", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
-			"❰%s❱ stopped rank-2 strategy plays" % GameLog.card_label("EBP05-045"))
+			"‹%s› stopped rank-2 strategy plays" % GameLog.card_label("EBP05-045"))
 	assert_array(_stops(m)).has_size(2)
 
 
@@ -1272,7 +1272,7 @@ func test_both_strategy_locks_are_logged_inside_the_pass() -> void:
 	var pass_eid := _eid(_one(tokens, "player_pass", ""))
 	assert_int(_cause(_gigan_stop(tokens))).is_equal(pass_eid)
 	var lock := _stop(tokens, "EBP02-070_T_0", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
-			"❰%s❱ prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
+			"‹%s› prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
 	assert_int(_cause(lock)).is_equal(pass_eid)
 	assert_array(_stops(m)).has_size(2)
 
@@ -1294,7 +1294,7 @@ func test_a_strategy_lock_on_an_effect_play_is_logged_inside_the_stopped_resolut
 	tm.effect_handler.dispatcher.trigger_enter(0, destoroyah, true, true)
 	await tm.effect_handler.check_timing.resolve()
 	var stop := _stop(tokens, "EBP02-070_T_0", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
-			"❰%s❱ prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
+			"‹%s› prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
 	assert_int(_cause(stop)).is_equal(_eid(_resolution(tokens, "EBP01-060_T_0", "on_enter")))
 	assert_bool(state.players[0].strategy_zones[0].is_empty()).is_true()
 
