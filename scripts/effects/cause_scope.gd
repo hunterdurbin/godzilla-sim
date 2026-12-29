@@ -417,9 +417,8 @@ func close_resolution(eid: int, drop_if_empty: bool = false) -> void:
 
 func note_declined() -> void:
 	## A player declined an optional prompt ("may": No, skip, none chosen)
-	## inside the innermost resolution. The prompt primitives call it; for a
-	## pick from a set of cards, CardMover._note_pick_declined decides (taking
-	## none of the cards in a hidden area is not noted,
+	## inside the innermost resolution. The prompt primitives call it, but not
+	## for a pick from hidden cards (CardMover._note_pick_declined;
 	## hunterdurbin/godzilla-sim-issue-tracker#436).
 	if not _frames.is_empty() and not _frames[-1].resolution_entry.is_empty():
 		_frames[-1].declined = true

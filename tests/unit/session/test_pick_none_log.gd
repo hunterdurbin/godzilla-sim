@@ -7,8 +7,8 @@ extends GdUnitTestSuite
 ## log. Run on the dedicated server's own board, seat 1 picking, with a
 ## MultiplayerAPI that records in the network's place.
 
-const Cards := preload("res://tests/fixtures/cards.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
+const States := preload("res://tests/fixtures/states.gd")
 
 const PEER_0 := 20
 const PEER_1 := 21
@@ -285,3 +285,81 @@ func test_a_skipped_discard_pile_search_still_reads_declined() -> void:
 			_player().discard_pile.assign([_copy("ESD01-005_1_90")])
 			await handler.search_discard(1, _all, ""), [[SEARCH_ANSWER, "{}"]])
 	assert_array(_results(seen)).is_equal([CauseScope.RESULT_DECLINED])
+
+
+# --- Monster deck cards: the same id on several sides ---
+# A monster deck card's id is its card number alone, so other seats, or
+# another area of the same side, may hold a card of the same id.
+
+const MONSTER := "EBP03-011"
+
+
+## The result logged when `picker` takes none in `body`
+## (Callable(handler: EffectHandler, picker: PlayerState)).
+func _result_of(state: GameState, picker: int, body: Callable) -> String:
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"search_cards": [{}], "select_cards": [[]]}
+	var session := States.make_session(state, input)
+	var handler: EffectHandler = session["effect_handler"]
+	var results: Array[String] = []
+	handler.log_message.connect(func(token: Dictionary) -> void:
+		results.append(str(token.get(CauseScope.KEY_RESULT, ""))))
+	await handler.check_timing.run_effect(picker, _copy(SOURCE),
+			func() -> void: await body.call(handler, state.players[picker]), "on_enter")
+	(session["action_handler"] as ActionHandler).teardown()
+	handler.teardown()
+	assert_int(input.calls.size()).override_failure_message("the pick was not asked").is_equal(1)
+	return results[0] if results.size() == 1 else str(results)
+
+
+## A table where every seat but `picker` holds MONSTER in `others`, and
+## `picker` holds it in each area of `own`.
+func _table(seats: int, picker: int, own: Array[String], others: String) -> GameState:
+	var opts: Dictionary = {}
+	for pid in range(seats):
+		var areas: Dictionary = {}
+		for area: String in (own if pid == picker else [others]):
+			areas[area] = [_copy(MONSTER)]
+		opts["p%d" % pid] = areas
+	var state := States.make_table(seats, opts)
+	for pid in range(seats):
+		if "discard" in (own if pid == picker else [others]):
+			state.players[pid].discard_pile.append(_copy(MONSTER))
+	return state
+
+
+func _pick_from(area: String, pick: String) -> Callable:
+	return func(handler: EffectHandler, picker: PlayerState) -> void:
+		var pid := picker.player_id
+		var pool: Array[Dictionary] = (picker.get(area) as Array[Dictionary]).duplicate()
+		match pick:
+			"search_discard":
+				await handler.search_discard(pid, _all, "")
+			"select_from_cards":
+				await handler.select_from_cards(pid, pool, pool, "", true)
+			"select_cards_from_pool":
+				await handler.select_cards_from_pool(pid, pool, pool, "", 0, 2)
+
+
+func test_a_discard_pile_pick_reads_declined_whoever_holds_the_same_monster_card(seats: int,
+		test_parameters := [[2], [3], [4]]) -> void:
+	for picker in range(seats):
+		for pick: String in ["search_discard", "select_from_cards", "select_cards_from_pool"]:
+			for own: Array[String] in [["discard"] as Array[String], ["discard", "monster_deck"] as Array[String]]:
+				for others: String in ["monster_deck", "discard"]:
+					var result: String = await _result_of(_table(seats, picker, own, others), picker,
+							_pick_from("discard_pile", pick))
+					assert_str(result).override_failure_message("seat %d of %d, %s, own %s, others %s: %s"
+							% [picker, seats, pick, own, others, result]).is_equal(CauseScope.RESULT_DECLINED)
+
+
+func test_a_hidden_pick_reads_no_effect_whoever_holds_the_same_monster_card(area: String,
+		test_parameters := [["main_deck"], ["monster_deck"], ["hand"]]) -> void:
+	for seats in [2, 4]:
+		for picker in range(seats):
+			for pick: String in ["select_from_cards", "select_cards_from_pool"]:
+				for own: Array[String] in [[area] as Array[String], [area, "discard"] as Array[String]]:
+					var result: String = await _result_of(_table(seats, picker, own, "discard"), picker,
+							_pick_from(area, pick))
+					assert_str(result).override_failure_message("seat %d of %d, %s, own %s: %s"
+							% [picker, seats, pick, own, result]).is_equal(CauseScope.RESULT_NO_EFFECT)

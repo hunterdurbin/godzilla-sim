@@ -235,14 +235,11 @@ func reveal(cards: Array[Dictionary]) -> void:
 	## out of one, flips in place there (CardFlight.CAUSE_REVEAL): a REVEAL
 	## change per place, settled together (ChangeFinish.settle_all: one
 	## group, a flight per place).
-	var places: Dictionary[String, Dictionary] = {}
 	var at_place: Array[Array] = []  # [place, cards]
 	for card in cards:
 		if h.log_scope.is_public(card):
 			continue
-		if places.is_empty():
-			places = LogPlace.index_all(game_state.players)
-		var at := _place_of(card, places)
+		var at := _place_of(card)
 		if not LogPlace.is_hidden_area(at):
 			continue
 		var bucket: Array = []
@@ -267,24 +264,26 @@ func _from_public_area(cards: Array[Dictionary]) -> void:
 	h.log_scope.note_public(cards)
 
 
-func _place_of(card: Dictionary, places: Dictionary[String, Dictionary]) -> Dictionary:
-	## Where `card` is, of `places` (LogPlace.index_all), or the area a
-	## primitive took it out of; {} when neither is known.
-	var id := str(card.get("id", ""))
-	return places.get(id, _taken_from.get(id, {}))
+func _place_of(card: Dictionary) -> Dictionary:
+	## Where `card` itself is (LogPlace.place_of: another seat may hold a card
+	## of the same id), or the area a primitive took it out of; {} when
+	## neither is known.
+	var at := LogPlace.place_of(card, game_state.players)
+	return at if not at.is_empty() else _taken_from.get(str(card.get("id", "")), {})
 
 
 func _note_pick_declined(pool: Array[Dictionary]) -> void:
-	## An optional pick from the cards `pool` took none, though one could be
-	## picked. Among cards both players see it is a decline
-	## (CauseScope.note_declined). Among cards in a hidden area that no effect
-	## revealed (a deck search, a hand) nothing is noted: the ability reads
-	## "(no effect)", as when none could be picked, because a log line never
-	## depends on hidden cards (CODING_STANDARDS.md § Game log;
-	## hunterdurbin/godzilla-sim-issue-tracker#436).
-	var places := LogPlace.index_all(game_state.players)
+	## An optional pick took none of the cards `pool`, handed over by a card
+	## script, though one could be picked. Among cards both players see it is
+	## a decline (CauseScope.note_declined). Among cards in a hidden area that
+	## no effect revealed nothing is noted: the ability reads "(no effect)",
+	## as when none could be picked, because a log line never depends on
+	## hidden cards (CODING_STANDARDS.md § Game log;
+	## hunterdurbin/godzilla-sim-issue-tracker#436). A pick from a known area
+	## needs no look: the discard pile's is always a decline
+	## (choose_discard_card), a deck search's and a hand's never noted.
 	for card in pool:
-		if not h.log_scope.is_public(card) and LogPlace.is_hidden_area(_place_of(card, places)):
+		if not h.log_scope.is_public(card) and LogPlace.is_hidden_area(_place_of(card)):
 			return
 	h.log_scope.note_declined()
 
@@ -413,8 +412,8 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 	var selected: Dictionary = await input.search_cards(player_id, matching, player.main_deck.duplicate(), prompt,
 			allow_skip or matching.is_empty())
 	_unhighlight_active_effect()
-	if allow_skip and selected.is_empty() and not matching.is_empty():
-		_note_pick_declined(player.main_deck)
+	# Taking no card is not noted as a decline: the deck is hidden
+	# (_note_pick_declined).
 
 	if not selected.is_empty():
 		# Look up the original card from the deck (the resolved selection may have come
@@ -680,7 +679,7 @@ func choose_discard_card(player_id: int, filter: Callable, prompt: String, allow
 	var selected: Dictionary = await input.search_cards(player_id, matching, player.discard_pile.duplicate(), prompt, effective_skip)
 	_unhighlight_active_effect()
 	if allow_skip and selected.is_empty() and not matching.is_empty():
-		_note_pick_declined(player.discard_pile)
+		h.log_scope.note_declined()
 
 	if selected.is_empty():
 		return {}
@@ -755,8 +754,8 @@ func _pick_hand_index(player_id: int, filter: Callable, prompt: String, allow_sk
 	@warning_ignore("redundant_await")
 	var chosen_index: int = await input.select_hand_card(player_id, valid_indices, prompt, allow_skip)
 	_unhighlight_active_effect()
-	if allow_skip and chosen_index < 0:
-		_note_pick_declined(player.hand)
+	# A skip is not noted as a decline: the hand is hidden
+	# (_note_pick_declined).
 
 	if chosen_index < 0 or chosen_index >= player.hand.size():
 		return -1
