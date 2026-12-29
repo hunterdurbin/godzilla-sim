@@ -630,7 +630,7 @@ func test_an_effect_play_that_overloads_logs_the_play_first_with_the_overload_un
 	assert_int(_eid(overloaded)).is_greater(_eid(played))
 	assert_int(_cause(leave)).is_equal(_eid(played))
 	# Triggered as the old stack left, before its overload line: the play
-	# it sits under is its trigger, so no `⤷ from` caption.
+	# it sits under is its trigger, so no `from` caption.
 	assert_bool(leave.has("from")).is_false()
 	assert_int(_cause(enter)).is_equal(_eid(ability))
 	assert_int(_from(enter)).is_equal(_eid(played))
