@@ -38,10 +38,7 @@ func get_play_rank_modifier_for_card(ctx: EffectContext, target_card: Dictionary
 func apply_play_cost(ctx: EffectContext, _zone_index: int) -> bool:
 	# 'May' cost: report paid / declined only. A declined play goes ahead
 	# when rank 8 fits without the reduction (the engine's call:
-	# hunterdurbin/godzilla-sim-issue-tracker#333). Prompt whenever a discard
-	# is available, so the player can cycle.
-	if not _has_godzilla_in_hand(ctx):
-		return false
+	# hunterdurbin/godzilla-sim-issue-tracker#333), so the player can cycle.
 	var filter := func(card: Dictionary) -> bool:
 		return CardEnums.CardTrait.GODZILLA in card.get("traits", [])
 	var discarded := await ctx.effect_handler.select_hand_card(

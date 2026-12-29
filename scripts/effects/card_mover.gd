@@ -695,8 +695,8 @@ func select_hand_card(player_id: int, filter: Callable, prompt: String, allow_sk
 	## Ask a player to choose a card from their hand matching filter.
 	## The selected card is discarded through discard_from_hand (EFFECT): one
 	## log line, GameEvents.cards_discarded_from_hand and its discard watchers
-	## in standby. Returns the selected card, or empty dict if no valid cards
-	## or player skips.
+	## in standby. Returns the selected card, or empty dict if the player
+	## skips or nothing can be picked (when it asks: _pick_hand_index).
 	var player := game_state.players[player_id]
 	var chosen_index: int = await _pick_hand_index(player_id, filter, prompt, allow_skip)
 	if chosen_index < 0:
@@ -713,7 +713,8 @@ func take_hand_card(player_id: int, filter: Callable, prompt: String, allow_skip
 	## go to the discard pile and no discard triggers fire; the caller decides
 	## where it ends up (e.g. EPR-016 places it under itself); it flies from
 	## the hand when a primitive puts it somewhere (take_origin).
-	## Returns the selected card, or empty dict if no valid cards or player skips.
+	## Returns the selected card, or empty dict if the player skips or nothing
+	## can be picked (when it asks: _pick_hand_index).
 	var player := game_state.players[player_id]
 	var chosen_index: int = await _pick_hand_index(player_id, filter, prompt, allow_skip)
 	if chosen_index < 0:
@@ -728,7 +729,8 @@ func choose_hand_card(player_id: int, filter: Callable, prompt: String, allow_sk
 	## Ask a player to choose a card from their hand matching filter, WITHOUT
 	## moving it: the card stays in hand and the caller hands it to a primitive
 	## that moves it (e.g. play_battle_card_from_hand for "play 1 ... from your
-	## hand"). Returns the chosen card, or empty dict if no valid cards or skip.
+	## hand"). Returns the chosen card, or empty dict if the player skips or
+	## nothing can be picked (when it asks: _pick_hand_index).
 	var chosen_index: int = await _pick_hand_index(player_id, filter, prompt, allow_skip)
 	if chosen_index < 0:
 		return {}
@@ -737,15 +739,19 @@ func choose_hand_card(player_id: int, filter: Callable, prompt: String, allow_sk
 
 func _pick_hand_index(player_id: int, filter: Callable, prompt: String, allow_skip: bool) -> int:
 	## Shared hand prompt for select/take/choose_hand_card: the chosen hand
-	## index, or -1 when nothing matches, the player skips, or the answer is
-	## out of range.
+	## index, or -1 when the player skips or the answer is not on offer.
+	## An optional pick asks whenever the hand holds a card: when none matches
+	## there is only Skip, so both players get the same messages either way
+	## (hunterdurbin/godzilla-sim-issue-tracker#441). A card script needs no
+	## check of the hand before it. An empty hand, and a mandatory pick with
+	## no match, ask nothing (-1).
 	var player := game_state.players[player_id]
 	var valid_indices: Array[int] = []
 	for i in range(player.hand.size()):
 		if filter.call(player.hand[i]):
 			valid_indices.append(i)
 
-	if valid_indices.is_empty():
+	if player.hand.is_empty() or (valid_indices.is_empty() and not allow_skip):
 		return -1
 
 	_highlight_active_effect()
@@ -756,9 +762,7 @@ func _pick_hand_index(player_id: int, filter: Callable, prompt: String, allow_sk
 	# A skip is not noted as a decline: the hand is hidden
 	# (_note_pick_declined).
 
-	if chosen_index < 0 or chosen_index >= player.hand.size():
-		return -1
-	return chosen_index
+	return chosen_index if chosen_index in valid_indices else -1
 
 
 func select_from_cards(player_id: int, options: Array[Dictionary], all_visible: Array[Dictionary], prompt: String, allow_skip: bool = true) -> Dictionary:

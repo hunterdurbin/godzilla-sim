@@ -10,8 +10,8 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: The discard is offered only when it can pay off: another green
 ##   MINUS ZERO card is in the discard pile, or one in hand could be discarded
-##   and returned (it is in the discard pile by then). Any card type is
-##   returnable.
+##   and returned (it is in the discard pile by then). Otherwise the prompt
+##   offers only Skip. Any card type is returnable.
 ## Rules: <Revenge> (12.7) is engine-dispatched.
 ##   Official Q&A: Q806 "Q: What is 【Revenge】? A: This is an ability that
 ##   triggers when the card is destroyed by a card effect or by a monster’s
@@ -60,10 +60,9 @@ func on_revenge(ctx: EffectContext) -> void:
 	var self_id: String = ctx.card_data.get("id", "")
 	var is_target := func(card: Dictionary) -> bool:
 		return card.get("id", "") != self_id and _is_green_minus_zero(card)
-	if ctx.owner.hand.is_empty() or not (ctx.owner.discard_pile.any(is_target) or ctx.owner.hand.any(is_target)):
-		return
+	var pays_off: bool = ctx.owner.discard_pile.any(is_target) or ctx.owner.hand.any(is_target)
 	var discarded: Dictionary = await ctx.effect_handler.select_hand_card(
-		ctx.owner.player_id, func(_card: Dictionary) -> bool: return true,
+		ctx.owner.player_id, func(_card: Dictionary) -> bool: return pays_off,
 		"STR_EFF_EBP05_043_DISCARD", true)
 	if discarded.is_empty():
 		return

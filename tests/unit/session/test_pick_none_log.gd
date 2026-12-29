@@ -4,8 +4,11 @@ extends GdUnitTestSuite
 ## not one of them could be picked
 ## (hunterdurbin/godzilla-sim-issue-tracker#436): in the engine's tokens, in
 ## what the other player's client is sent, in the replay and in the exported
-## log. Run on the dedicated server's own board, seat 1 picking, with a
-## MultiplayerAPI that records in the network's place.
+## log. The messages to the other player's client are the same too, prompts
+## and highlights included: an optional pick from a hand that holds a card
+## always asks (hunterdurbin/godzilla-sim-issue-tracker#441). Run on the
+## dedicated server's own board, seat 1 picking unless a test says seat 0,
+## with a MultiplayerAPI that records in the network's place.
 
 const Real := preload("res://tests/fixtures/real_cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
@@ -56,7 +59,7 @@ class Seen:
 	extends RefCounted
 	## The engine's log tokens, whole.
 	var tokens: Array = []
-	## Every message to seat 0's client, a state message as its envelope.
+	## Every message to the other seat's client, a state message as its envelope.
 	var messages: Array = []
 	## The log tokens among them.
 	var received: Array = []
@@ -71,14 +74,22 @@ var _board: HeadlessBoard
 var _board_path: NodePath
 var _session: GameSession
 var _sync: MultiplayerSync
+## The seat that picks, and the cards in its hand.
+var _seat := 1
+var _hand: Array[String] = ["ESD01-005_1_80"]
+
+
+func before_test() -> void:
+	_seat = 1
+	_hand = ["ESD01-005_1_80"]
 
 
 func after_test() -> void:
 	_close()
 
 
-## The room GameRoom.setup builds, without the room; seat 1 holds OTHER in
-## hand and `deck` as its deck, LARVA in zone 3.
+## The room GameRoom.setup builds, without the room; the picking seat holds
+## `_hand` in hand and `deck` as its deck, LARVA in zone 3.
 func _open(deck: Array[String]) -> void:
 	var net := NetContext.for_room({PEER_0: 0, PEER_1: 1})
 	_board = HeadlessBoard.new()
@@ -102,7 +113,7 @@ func _open(deck: Array[String]) -> void:
 	seed(436)
 	_board.start_match(SessionConfig.new())
 	_player().main_deck.assign(deck.map(_copy))
-	_player().hand.assign([_copy("ESD01-005_1_80")])
+	_player().hand.assign(_hand.map(_copy))
 	_player().push_zone_card(2, _copy(LARVA))
 	_sync.flush_broadcast()
 	_api.sent.clear()
@@ -118,7 +129,7 @@ func _close() -> void:
 
 
 func _player() -> PlayerState:
-	return _session.turn_manager.game_state.players[1]
+	return _session.turn_manager.game_state.players[_seat]
 
 
 func _copy(id: String) -> Dictionary:
@@ -128,12 +139,12 @@ func _copy(id: String) -> Dictionary:
 
 
 func _answer(method: StringName, value: Variant) -> void:
-	_api.sender = PEER_1
+	_api.sender = [PEER_0, PEER_1][_seat]
 	_sync.call(method, value)
 	_api.sender = 0
 
 
-## Seat 1's `body` (Callable(handler: EffectHandler)) resolves as an ability
+## The picking seat's `body` (Callable(handler: EffectHandler)) resolves as an ability
 ## on a fresh board, each prompt answered with `answers` ([method, value]);
 ## what it showed.
 func _resolve(body: Callable, answers: Array, deck: Array[String] = [IMAGO, OTHER]) -> Seen:
@@ -142,12 +153,12 @@ func _resolve(body: Callable, answers: Array, deck: Array[String] = [IMAGO, OTHE
 	var handler := _session.effect_handler
 	var recorder := _session.setup_replay_recorder()
 	handler.log_message.connect(func(token: Dictionary) -> void: seen.tokens.append(token.duplicate(true)))
-	handler.check_timing.run_effect(1, _copy(SOURCE), func() -> void: await body.call(handler), "on_enter")
+	handler.check_timing.run_effect(_seat, _copy(SOURCE), func() -> void: await body.call(handler), "on_enter")
 	for answer: Array in answers:
 		_answer(answer[0], answer[1])
 	_sync.flush_broadcast()
 	for row: Array in _api.sent:
-		if row[0] not in [0, PEER_0]:  # 0: to every client
+		if row[0] not in [0, [PEER_1, PEER_0][_seat]]:  # 0: to every client
 			continue
 		if row[1] != "_rpc_receive_state":
 			seen.messages.append([row[1], row[2]])
@@ -226,17 +237,78 @@ func test_a_refused_search_still_reads_declined() -> void:
 
 # --- The hand ---
 
-## Without a card to pick no prompt opens, so its highlight is not sent: only
-## the log is compared.
-func test_a_hand_pick_that_takes_no_card_logs_the_same(pick: String,
-		test_parameters := [["select_hand_card"], ["take_hand_card"], ["choose_hand_card"]]) -> void:
-	var body := func(filter: Callable) -> Callable:
-		return func(handler: EffectHandler) -> void: await handler.call(pick, 1, filter, "", true)
-	var with_match: Seen = _resolve(body.call(_all), [[HAND_ANSWER, -1]])
-	var without: Seen = _resolve(body.call(_none), [])
+const HAND_PICKS := [["select_hand_card", 0], ["select_hand_card", 1], ["take_hand_card", 0],
+		["take_hand_card", 1], ["choose_hand_card", 0], ["choose_hand_card", 1]]
+const HAND_SKIP := [[HAND_ANSWER, -1]]
+
+
+func _hand_pick(pick: String, filter: Callable, allow_skip: bool = true) -> Callable:
+	return func(handler: EffectHandler) -> void: await handler.call(pick, _seat, filter, "", allow_skip)
+
+
+## The highlight messages the other player's client got.
+func _highlights(seen: Seen) -> Array:
+	return seen.messages.map(func(message: Array) -> String: return message[0]) \
+			.filter(func(method: String) -> bool: return method.ends_with("_highlighted"))
+
+
+func test_a_hand_pick_that_takes_no_card_shows_the_same(pick: String, seat: int,
+		test_parameters := HAND_PICKS) -> void:
+	_seat = seat
+	var with_match: Seen = _resolve(_hand_pick(pick, _all), HAND_SKIP)
+	var without: Seen = _resolve(_hand_pick(pick, _none), HAND_SKIP)
 
 	assert_array(_results(with_match)).is_equal([CauseScope.RESULT_NO_EFFECT])
 	_assert_same_log(with_match, without)
+	assert_array(with_match.messages).is_equal(without.messages)
+	assert_array(_highlights(without)).is_not_empty()
+
+
+## An empty hand is public: nothing is asked (`_resolve` fails on an open prompt).
+func test_an_optional_pick_from_an_empty_hand_asks_nothing(pick: String, seat: int,
+		test_parameters := HAND_PICKS) -> void:
+	_seat = seat
+	_hand = []
+	assert_array(_highlights(_resolve(_hand_pick(pick, _all), []))).is_empty()
+
+
+## The cards that looked at the hand themselves: [card, hook, a hand with a
+## card that fits (or pays off), one without].
+const OWN_CHECKS := [
+	["EBP03-012", "on_enter", "EBP01-061_1_80", "ESD01-005_1_80"],
+	["EBP05-043", "on_revenge", "EBP05-013_1_80", "ESD01-005_1_80"],
+	["EBP04-045", "apply_play_cost", "EBP01-016_1_80", "ESD01-005_1_80"],
+	["ESC01-001", "apply_play_cost", "ESD01-005_1_80", "EBP01-061_1_80"],
+]
+
+
+func test_a_card_asks_whatever_the_hand_holds(card_id: String, hook: String, fitting: String, other: String,
+		seat: int, test_parameters := _own_check_rows()) -> void:
+	_seat = seat
+	var use := func(handler: EffectHandler) -> void:
+		var card := _copy("%s_%d_95" % [card_id, _seat])
+		if hook == "apply_play_cost":
+			await handler.mover.apply_play_cost(_seat, card, 2)
+		else:
+			await handler.get_effect(card).call(hook, EffectContext.create(handler.game_state, _seat, card, handler))
+	_hand = [fitting]
+	var with_match: Seen = _resolve(use, HAND_SKIP)
+	_hand = [other]
+	var without: Seen = _resolve(use, HAND_SKIP)
+
+	_assert_same_log(with_match, without)
+	assert_array(with_match.messages).is_equal(without.messages)
+	assert_array(_highlights(without)).is_not_empty()
+	_hand = []
+	assert_array(_highlights(_resolve(use, []))).is_empty()
+
+
+static func _own_check_rows() -> Array:
+	var rows: Array = []
+	for row: Array in OWN_CHECKS:
+		for seat in range(2):
+			rows.append(row + [seat])
+	return rows
 
 
 # --- A set of cards: hidden, or public ---
