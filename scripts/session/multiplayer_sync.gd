@@ -89,6 +89,11 @@ var _handing_over: bool = false
 # be while one is held (_take_resync_request).
 var _resync_answers_ms: Dictionary[int, int] = {}
 
+# Host: the client's board is not ready (hold_sends): nothing goes out.
+var _holding: bool = false
+# Host: what send_to_peers was given meanwhile, in order ([rpc_method, args]).
+var _held_sends: Array[Array] = []
+
 # Client receive state
 var _client_state_version: int = 0 # Last received version (client only)
 var _client_full_state: Dictionary = {} # Client: accumulated full state from deltas
@@ -130,6 +135,8 @@ func flush_broadcast() -> void:
 
 func _do_broadcast() -> void:
 	_broadcast_pending = false
+	if _holding:
+		return # release_sends broadcasts; the log, sounds and flights stay buffered
 	if not is_multiplayer_match or not net.is_host():
 		return
 	if not _session.turn_manager or not _session.turn_manager.game_state:
@@ -292,6 +299,31 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 	return data
 
 
+# --- Holding until the client's board is ready (host) ---
+
+## The client's board can't take messages yet (MatchHost.prepare,
+## NetContext.awaits_client_board): state broadcasts and what goes to every
+## peer (chat, a result) wait for release_sends.
+func hold_sends() -> void:
+	_holding = true
+
+
+func is_holding_sends() -> bool:
+	return _holding
+
+
+## The client's board is ready: the state goes out, then what was held, in
+## order.
+func release_sends() -> void:
+	_holding = false
+	broadcast_state()
+	flush_broadcast()
+	var held := _held_sends
+	_held_sends = []
+	for send: Array in held:
+		send_to_peers(send[0], send[1])
+
+
 # --- Reset / resync helpers ---
 
 ## A rematch (the session's match_reset): the sync state starts afresh.
@@ -337,19 +369,25 @@ func force_full_broadcast(peer_id: int = 0) -> void:
 	flush_broadcast()
 
 
-## Host: full-state resync for a (re)connected client, sending the open
-## remote prompt again if the host was waiting on that client's input, otherwise
+## Host: full-state resync for a (re)connected client, telling it how the
+## first-player choice stands (MatchHost) and sending the open remote prompt
+## again if the host was waiting on that client's input, otherwise
 ## re-prompting whoever's turn it is. After game over it re-sends that
 ## client the match's result instead, as it first went out
 ## (send_game_ended): a client that was away when the match ended (the
 ## opponent claimed the win) would otherwise be left on a frozen board
 ## (hunterdurbin/godzilla-sim-issue-tracker#297). Never a replay: those go
 ## out once there is no rematch (hand_over_replays).
+## Nothing while the sends are held: release_sends brings the client all of it.
 func resync_client(peer_id: int) -> void:
+	if _holding:
+		return
 	force_full_broadcast(peer_id)
 	if _session.is_match_over():
 		_resend_game_end(peer_id)
 		return
+	if _session.match_host:
+		_session.match_host.resend_first_player_choice(peer_id, int(net.peer_player_map.get(peer_id, -1)))
 	if prompts.is_open():
 		prompts.resend(peer_id)
 	elif _session.turn_manager and not _session.turn_manager.is_game_over:
@@ -452,8 +490,12 @@ func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
 
 ## This peer -> every connected peer: send one of this node's RPCs with
 ## `args`, as `rpc_method.rpc(...)` would (a host's mirrors; LogChat's chat
-## from either side). Overridable like send_to_seat.
+## from either side). Kept for release_sends while the client's board is not
+## ready. Overridable like send_to_seat.
 func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
+	if _holding:
+		_held_sends.append([rpc_method, args])
+		return
 	var method := rpc_method.get_method()
 	RpcLogger.log_send(String(method).trim_prefix("_rpc_"), _wire_size(args))
 	callv(&"rpc", [method] + args)
@@ -924,15 +966,14 @@ func _rpc_ability_banner(card_id: String, label: String) -> void:
 # --- Effect overlay request/resolve pairs ---
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_deck_search_requested(matching_json: String, all_json: String, prompt: String, allow_skip: bool = true, decline: PlayerInput.SearchDecline = PlayerInput.SearchDecline.NONE) -> void:
+func _rpc_deck_search_requested(matching_json: String, all_json: String, prompt: String, allow_skip: bool = true) -> void:
 	RpcLogger.log_receive("deck_search_requested", matching_json.length() + all_json.length() + prompt.length())
 	if not _from_authority(&"_rpc_deck_search_requested"):
 		return
-	prompts.receive(&"deck_search", [matching_json, all_json, prompt, allow_skip, decline])
+	prompts.receive(&"deck_search", [matching_json, all_json, prompt, allow_skip])
 
 
-## Client -> Host: deck search resolved (player chose a card, skipped, or
-## declined to evolve)
+## Client -> Host: deck search resolved (player chose a card or skipped)
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_deck_search_resolved(selected_json: String) -> void:
 	RpcLogger.log_receive("deck_search_resolved", selected_json.length())

@@ -56,6 +56,9 @@ var snapshots: Array[Dictionary] = []
 # Each snapshot: { turn_number, current_player_id, phase, players: [serialized, one per seat], log_lines: [],
 #   flights: [] (CardFlight dicts, full ids; missing in replays recorded before
 #   hunterdurbin/godzilla-sim-issue-tracker#241),
+#   totals: [[counter power, threat level], one per seat] (the real totals, read
+#   by totals_of; missing in replays recorded before
+#   hunterdurbin/godzilla-sim-issue-tracker#359),
 #   counter_opponent_id (All Together only: GameState.counter_opponent_id, -1
 #   outside a counter phase's choice) }
 
@@ -182,6 +185,25 @@ static func flights_of(snapshot: Dictionary) -> Array[Dictionary]:
 		var flight := CardFlight.from_wire(item)
 		if not flight.is_empty():
 			out.append(flight)
+	return out
+
+
+## `seat`'s real totals `snapshot` recorded, [counter power, threat level] as
+## the live board's labels showed them; [] for a snapshot without them (a
+## replay recorded before hunterdurbin/godzilla-sim-issue-tracker#359) or
+## with anything malformed there: the viewer shows the printed totals.
+static func totals_of(snapshot: Dictionary, seat: int) -> Array[int]:
+	var out: Array[int] = []
+	var raw: Variant = snapshot.get("totals")
+	if not raw is Array or seat < 0 or seat >= (raw as Array).size():
+		return out
+	var pair: Variant = raw[seat]
+	if not pair is Array or (pair as Array).size() != 2:
+		return out
+	for value: Variant in pair:
+		if not (value is int or value is float):
+			return [] as Array[int]
+		out.append(int(value))
 	return out
 
 

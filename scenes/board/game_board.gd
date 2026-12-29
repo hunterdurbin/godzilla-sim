@@ -70,6 +70,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## The card-flight queue (ADR 0012): a person's action makes it catch up
 ## (BoardInputRouter, FlightQueue.catch_up), never waits for it.
 @onready var flight_queue: FlightQueue = $FlightQueue
+## scenes/board/modules/README.md, `auto_steps.gd` row.
+@onready var auto_steps: AutoSteps = $AutoSteps
 ## scenes/board/modules/README.md, `mobile_layout.gd` row.
 @onready var mobile: MobileLayout = $MobileLayout
 ## scenes/board/modules/README.md, `effect_stack_panel.gd` row.
@@ -154,8 +156,7 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var deck_search_overlay: DeckSearchOverlayUI = $DeckSearchOverlay
 # Internal deck-search widget refs kept ONLY for the mobile styling pass
 # (logic lives in deck_search_overlay.gd now)
-@onready var deck_search_skip: Button = $DeckSearchOverlay/DeckSearchPanel/VBox/ButtonRow/SkipButton
-@onready var deck_search_dont_evolve: Button = $DeckSearchOverlay/DeckSearchPanel/VBox/ButtonRow/DontEvolveButton
+@onready var deck_search_skip: Button = $DeckSearchOverlay/DeckSearchPanel/VBox/SkipButton
 @onready var deck_search_show_all: CheckButton = $DeckSearchOverlay/DeckSearchPanel/VBox/ToggleRow/ShowAllToggle
 @onready var deck_search_stacked: CheckButton = $DeckSearchOverlay/DeckSearchPanel/VBox/ToggleRow/StackedToggle
 @onready var deck_search_view_board: Button = $DeckSearchOverlay/DeckSearchPanel/VBox/ToggleRow/ViewBoardButton
@@ -263,7 +264,7 @@ func _ready() -> void:
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
 	log_view.viewer_seat = GameLog.NO_VIEWER if session.table.plays_every_seat() else session.table.viewer()
-	log_view.string_resolver = translated_text
+	log_view.string_resolver = PromptText.shown
 
 	# Wire hand CardManagers to PlayerBoards; each board lays itself out for
 	# the view's viewer (hunterdurbin/godzilla-sim-issue-tracker#286).
@@ -285,7 +286,6 @@ func _ready() -> void:
 
 	# Effect prompt router: hooks + per-prompt handlers must be registered
 	# BEFORE the session starts so the router binds them on session_started.
-	effect_router.translate_prompt = translated_text
 	effect_router.on_pre_remote_dispatch = _sync.flush_broadcast
 	effect_router.on_view_board_request = look.minimize_prompt
 	effect_router.card_zoom_request = look.show_card_zoom
@@ -333,6 +333,7 @@ func _ready() -> void:
 		host.rematch_declined_by.connect(end_game.on_opponent_declined.unbind(1))
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
 		host.rematch_agreed.connect(execute_rematch)
+		NetworkManager.client_board_ready.connect(host.client_ready)
 		session.session_started.connect(_connect_match_signals)
 		# The Quiet-board gate every bot waits for before each answer
 		# (hunterdurbin/godzilla-sim-issue-tracker#256): the card flights and
@@ -443,9 +444,14 @@ func _ready() -> void:
 	# (deferred apply_mobile_layout) reparents these same buttons, so it
 	# keeps their disabled state.
 	action_offers.disable_action_buttons()
+	if session.table.has_remote_seats():
+		# A client's board takes the match's messages from here on.
+		NetworkManager.announce_board_ready()
+		reconnect.catch_up()
 	# Begin the match once the board is laid out (host/solo only): MatchHost
 	# resumes a loaded save or decides the first player (a choice offered
-	# here comes through GameBoardLocalSeats).
+	# here comes through GameBoardLocalSeats), waiting for a client whose
+	# board is still loading.
 	if session.turn_manager:
 		session.match_host.begin.call_deferred()
 
@@ -508,9 +514,11 @@ static func stats_report_details() -> Dictionary:
 	return {"is_public": NetworkManager.is_public_room, "reporter": "host"}
 
 
-## The match is over on this screen (EndGameController.end_shown): a
-## first-player choice still open goes, here and in MatchHost.
+## The match is over on this screen (EndGameController.end_shown): a step
+## waiting to confirm itself goes, and a first-player choice still open, here
+## and in MatchHost.
 func _on_end_shown() -> void:
+	auto_steps.drop()
 	if first_player.choosing:
 		first_player.finish()
 	if session.match_host:
@@ -652,7 +660,7 @@ func show_advance_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
 	_confirmation_seat = seat
 	action_offers.disable_action_buttons()
-	btn_confirm.text = translated_text(prompt)
+	layout.set_confirm_text(PromptText.shown(prompt).strip_edges()) # the turn tracker's texts are indented
 	layout.fit_button_text(btn_confirm)
 	_apply_confirmation_offer()
 
@@ -663,34 +671,17 @@ func _apply_confirmation_offer() -> void:
 			BoardIntent.confirm_advance(_confirmation_seat, BoardIntent.PROBE))
 
 
-## Take down the shown advance confirmation (no-op when none is shown, e.g. an
-## auto-skipped step).
+## The step is answered: take down the shown advance confirmation, and let go
+## of one that waits to confirm itself (AutoSteps). No-op when there is neither
+## (an automatic step).
 func close_advance_confirmation() -> void:
+	auto_steps.drop()
 	if not _awaiting_confirmation:
 		return
 	_awaiting_confirmation = false
 	_confirmation_seat = -1
 	btn_confirm.disabled = true
-	btn_confirm.add_theme_font_size_override("font_size", 18)
-
-
-## An engine prompt's or log line's text as shown: a `STR_` key translated,
-## else as is. A defensive client-side fallback: log lines and prompts ship
-## from the host as already-translated strings (host's `tr()` baked the
-## result into the RPC payload). If the host's `tr()` ever returns the key
-## literally — e.g. a transient TranslationServer state or a build/version
-## drift — the client otherwise displays "STR_..." verbatim. Re-running
-## `tr()` on the local side resolves it when the key exists in our
-## translation table.
-func translated_text(text: String) -> String:
-	if not text.begins_with("STR_"):
-		return text
-	# tr() expects no leading/trailing whitespace to find a match
-	var stripped := text.strip_edges()
-	var translated := tr(stripped)
-	if translated == stripped:
-		return text
-	return text.replace(stripped, translated)
+	layout.reset_confirm_font()
 
 
 # --- Action handler visual feedback ---
@@ -944,6 +935,7 @@ func apply_remote_player_names(host_names: Array[String]) -> void:
 ## headless board) for no gain.
 func offer_remote_actions(actions: Array[int], _playable: Dictionary) -> void:
 	_action_pending = false
+	auto_steps.drop() # the host is past every step it asked before
 	# Close a stale hand discard (an ask holding the hand) or play stage
 	# before enabling action buttons
 	if asks.view.holds_hand:
@@ -957,16 +949,6 @@ func offer_remote_actions(actions: Array[int], _playable: Dictionary) -> void:
 # has already decoded the wire arguments and dropped them on the host). The
 # engine prompts open through EffectUIRouter.open_board_ask and the gallery
 # overlays through the router's show_* (hunterdurbin/godzilla-sim-issue-tracker#278) ---
-
-## Draw / next-turn step: answered at once when the player auto-skips it.
-func request_remote_confirmation(prompt: String, setting: String) -> void:
-	var seat := session.table.viewer()
-	if turn_tracker.player_settings[seat].get(setting, false) \
-			and input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
-		input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
-		return
-	show_advance_confirmation(prompt, seat)
-
 
 ## Re-announces the open ask to the controller cursor
 ## (`selection_context_changed`, which lands it on the prompt's first

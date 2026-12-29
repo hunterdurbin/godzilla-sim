@@ -100,7 +100,7 @@ static func build_body(board: Node) -> String:
 		lines.append("```")
 		# Laid out over the whole log (depth needs every cause), then cut.
 		var log_lines := GameLog.render_plain_lines(board.log_chat.log_tokens,
-				board.log_view.viewer_seat, board.translated_text)
+				board.log_view.viewer_seat, PromptText.shown)
 		lines.append_array(log_lines.slice(maxi(0, log_lines.size() - 50)))
 		lines.append("```")
 		lines.append("")

@@ -66,6 +66,6 @@ func on_revenge(ctx: EffectContext) -> void:
 	if not ctx.owner.discard_pile.any(is_target):
 		return
 	var selected := await ctx.effect_handler.search_discard(
-		ctx.owner.player_id, is_target, tr("STR_EFF_EBP05_042_PROMPT"), false)
+		ctx.owner.player_id, is_target, "STR_EFF_EBP05_042_PROMPT", false)
 	if not selected.is_empty():
 		ctx.effect_handler.return_discard_to_hand(ctx.owner.player_id, selected)

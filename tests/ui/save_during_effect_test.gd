@@ -7,6 +7,9 @@ extends Node
 ## discard pile while they ask for its zone. Also: the controller cursor on
 ## the button keeps its place and walks off it, a bot's effect, a match
 ## conceded in the middle of an effect and its rematch, and a loaded save.
+## At the pauses "Main Phase", "End Phase" and "Next Turn" the button is
+## enabled, conceded there too, and its save loads at the same pause with the
+## same board (hunterdurbin/godzilla-sim-issue-tracker#417).
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> SaveDuringEffectTest
@@ -18,6 +21,7 @@ const EVOLUTION_CARD := "ESD02-007"
 
 var _settings: Dictionary = {} # SettingsOverride snapshot
 var _mode: NetworkManager.Mode
+var _auto_phase_advance: bool
 var _board: GameBoard
 var _tm: TurnManager
 var _ed: BoardEditor
@@ -28,6 +32,7 @@ func _ready() -> void:
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	_settings = SettingsOverride.enter_memory_only()
 	_mode = NetworkManager.mode
+	_auto_phase_advance = GameSettings.auto_phase_advance
 	for mobile: bool in [false, true]:
 		GameSettings.use_mobile_layout = mobile
 		NetworkManager.mode = NetworkManager.Mode.SOLO
@@ -38,6 +43,7 @@ func _ready() -> void:
 		await _check_concede_and_rematch()
 		await _check_load()
 		await _drop_board()
+		await _check_pauses()
 		await _check_bot()
 	print("SAVE_DURING_EFFECT_TEST_PASS")
 	AppQuit.quit(get_tree())
@@ -45,6 +51,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	NetworkManager.mode = _mode
+	GameSettings.auto_phase_advance = _auto_phase_advance
 	SettingsOverride.restore(_settings)
 
 
@@ -207,6 +214,68 @@ func _check_load() -> void:
 	GameSerializer.pending_load = data
 	await _boot()
 	await _check_effect("EBP01-034")
+
+
+## Seat 0's turn, phase advance not automatic: a save at each pause after a
+## phase's work, before and after conceding there, loads at that pause.
+func _check_pauses() -> void:
+	GameSettings.auto_phase_advance = false
+	await _boot()
+	_ed.set_monster_zone(1, 6)
+	for seat in range(2): # monsters without abilities, one to rank up to
+		_ed.set_current_monster(seat, _ed.mint_card("ESD01-001"), "")
+		_tm.game_state.players[seat].monster_deck.clear()
+		_ed.add_to_monster_deck(seat, _ed.mint_card("EPR-008"))
+	_ed.add_to_zone(0, 5, _ed.mint_card("ESD02-013"), true) # counters a rank 1 monster
+	for pause: String in ["STR_PHASE_END", "STR_STEP_NEXT_TURN", "STR_PHASE_MAIN"]:
+		await _to_pause(pause)
+		_assert_enabled(true, pause)
+		var players := _players()
+		_save().pressed.emit()
+		await _tick(2)
+		var data := GameSerializer.load_save_file(_newest_save())
+		_board.session.match_host.concede(0)
+		await _tick(4)
+		assert(not _board.session.save_data().is_empty(), "%s: no save once conceded there" % pause)
+		assert(_board.session.save_data().get("sub_phase_done") == true, "%s: the conceded save lost the pause" % pause)
+		await _drop_board()
+		GameSerializer.pending_load = data
+		_board = load("res://scenes/board/GameBoard.tscn").instantiate()
+		add_child(_board)
+		await _tick(20)
+		_tm = _board.session.turn_manager
+		assert(_board.awaiting_confirmation and _board.layout.confirm_text == _shown(pause),
+				"%s: loaded at %s" % [pause, _board.layout.confirm_text])
+		assert(_players() == players, "%s: the load changed the board" % pause)
+		_assert_enabled(true, "%s: loaded" % pause)
+	await _until_action(1)
+	await _drop_board()
+	GameSettings.auto_phase_advance = _auto_phase_advance
+
+
+func _players() -> Array:
+	return _tm.game_state.players.map(GameSerializer.serialize_player_state)
+
+
+func _shown(pause: String) -> String:
+	return PromptText.shown(pause).strip_edges()
+
+
+## Confirm, passing the main phase, until the pause that reads `pause`.
+func _to_pause(pause: String) -> void:
+	for i in range(200):
+		if _board.awaiting_confirmation and _board.layout.confirm_text == _shown(pause):
+			await _tick(2)
+			return
+		if _board.awaiting_confirmation:
+			_board.btn_confirm.pressed.emit()
+		elif _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
+			_tm.submit_action(CardEnums.ActionType.PASS)
+		elif "monster_rankup" in _tm.player_input.pending_kinds():
+			_tm.player_input.resolve_monster_rankup(1, 0)
+		await _tick(2)
+	assert(false, "never paused at %s: turn %d, %s, %s" % [pause, _tm.game_state.turn_number,
+			_tm.player_input.pending_kinds(), _board.layout.confirm_text])
 
 
 ## The bot's own effect: grey while it thinks, then back. The controller

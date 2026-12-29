@@ -59,7 +59,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
 		_is_target.bind(ctx.effect_handler, ctx.opponent.player_id),
-		tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % MAX_RANK)
+		PromptText.of("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT", [MAX_RANK]))
 
 
 func _has_target(opponent: PlayerState, effect_handler: EffectHandler) -> bool:

@@ -37,14 +37,14 @@ func _make_bot(bot_opts: Dictionary, opponent_opts: Dictionary = {}) -> BotPlaye
 
 
 func _maser_modes() -> Array[String]:
-	return [tr("STR_EFF_EBP05_057_ZONE"), tr("STR_EFF_EBP05_057_DESTOROYAH")]
+	return ["STR_EFF_EBP05_057_ZONE", "STR_EFF_EBP05_057_DESTOROYAH"]
 
 
 ## The bot's answer to -057's mode prompt while it resolves for the bot.
 func _maser_mode(bot: BotPlayer) -> int:
 	var out := {"pick": -1}
 	await bot.effect_handler.check_timing.run_effect(1, Real.instance(FREEZING_MASER),
-		func() -> void: out["pick"] = bot._score_choice_options(_maser_modes(), tr(PROMPT_057)))
+		func() -> void: out["pick"] = bot._score_choice_options(_maser_modes(), PROMPT_057))
 	return out["pick"]
 
 
@@ -82,7 +82,7 @@ func test_057_zone_pick_centres_where_it_destroys_most_even_on_an_empty_zone() -
 	var out := {"pick": -1}
 	await bot.effect_handler.check_timing.run_effect(1, Real.instance(FREEZING_MASER),
 		func() -> void: out["pick"] = bot.pick_zone_target(0, [0, 1, 2, 3, 4, 5, 6, 7] as Array[int],
-			tr("STR_EFF_EBP05_057_ZONE_PROMPT"), 4))
+			"STR_EFF_EBP05_057_ZONE_PROMPT", 4))
 	assert_int(out["pick"]).is_equal(1)
 
 
@@ -93,7 +93,7 @@ func test_057_zone_pick_centres_where_it_destroys_most_even_on_an_empty_zone() -
 func _rodan_pick(bot: BotPlayer, valid: Array[int]) -> int:
 	var out := {"pick": -1}
 	await bot.effect_handler.check_timing.run_effect(1, Real.instance(URANIUM_HEAT_RAY),
-		func() -> void: out["pick"] = bot.pick_zone_target(1, valid, tr("STR_EFF_EBP05_056_PROMPT")))
+		func() -> void: out["pick"] = bot.pick_zone_target(1, valid, "STR_EFF_EBP05_056_PROMPT"))
 	return out["pick"]
 
 

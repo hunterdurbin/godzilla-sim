@@ -36,4 +36,4 @@ func on_hand_card_discarded(ctx: EffectContext, discarded_card: Dictionary) -> v
 	if not discarded_card in ctx.owner.discard_pile:
 		return
 	await ctx.effect_handler.play_from_discard_or_skip(ctx.owner.player_id, discarded_card,
-			tr("STR_EFF_EBP05_059_PROMPT_FMT") % discarded_card.get("name", "card"))
+			PromptText.of("STR_EFF_EBP05_059_PROMPT_FMT", [PromptText.card(discarded_card)]))

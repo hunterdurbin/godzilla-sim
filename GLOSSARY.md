@@ -229,7 +229,7 @@ The card whose ability an ability resolution entry resolves, or the card a playe
 _Avoid_: Origin card, effect card
 
 **Ability resolution entry**:
-The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6").
+The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6"). A card an effect tells to evolve gets one only when it can't: "✦ A · Evolution (blocked)", inside the effect's.
 _Avoid_: Trigger line, effect header
 
 ## Board presentation
@@ -243,7 +243,7 @@ A card flight that stops in the middle of the board before it lands, so the play
 _Avoid_: Spotlight, preview
 
 **Quiet board**:
-The board when no card flight or other board effect is still playing; game actions, a person's or a bot's, wait for it.
+The board when no card flight or other board effect is still playing. A bot waits for it before each answer; a person's action never does. A step a player set to automatic waits only for the card flights.
 _Avoid_: Idle, settled
 
 **Rage card**:
@@ -369,6 +369,13 @@ seat's game action, or an advance confirmation. At most one is open at a time.
 It stays open until the seat gives a legal answer, and is sent again when that
 player reconnects.
 _Avoid_: Pending interaction, remote request
+
+**Prompt text**:
+What the engine writes for a player to read: a prompt, a choice's options, a
+reveal's title, a phase step's button. It names the string and the values in
+it, a card by its number, in no language; the screen that shows it puts it
+into its own player's language.
+_Avoid_: Message, translated prompt
 
 **Declining a rematch**:
 Leaving the room once the match is over. There is no other way to refuse: a

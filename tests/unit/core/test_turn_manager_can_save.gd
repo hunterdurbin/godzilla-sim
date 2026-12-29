@@ -151,9 +151,9 @@ func test_a_phase_effect_of_either_player_blocks_it(seat: int, _test_parameters 
 	tm.teardown()
 
 
-## A load runs the saved sub-phase from its entry: right before its step, but
-## a second time at the pause after it.
-func test_a_phase_confirmation_can_be_saved_only_before_its_step() -> void:
+## Before a step's work a load runs it; at the pause after a phase's work it
+## goes on from there (tests/unit/core/test_save_at_phase_pauses.gd).
+func test_every_phase_confirmation_can_be_saved() -> void:
 	var pin := _pin(true)
 	var prompts: Array = []
 	pin.confirmation_requested.connect(func(_seat: int, text: String, _s: String) -> void: prompts.append(text))
@@ -169,9 +169,10 @@ func test_a_phase_confirmation_can_be_saved_only_before_its_step() -> void:
 		savable[prompts[-1]] = tm.can_save()
 		pin.resolve_confirmation(0)
 	assert_dict(savable).is_equal({
-		"Draw 1 card(s)": true, "Discard Strategies": true, "Reset Rage": true, "Main Phase": false,
-		"Counter Phase": true, "Counter Check": true, "End Phase": false,
-		"Advance": true, "Draw 4 card(s)": true, "Next Turn": false,
+		"STR_STEP_DRAW_FMT[1]": true, "STR_GB_PHASE_SUB_DISCARD_STRATEGIES": true,
+		"STR_GB_PHASE_SUB_RESET_RAGE": true, "STR_PHASE_MAIN": true,
+		"STR_PHASE_COUNTER": true, "STR_GB_PHASE_SUB_COUNTER_CHECK": true, "STR_PHASE_END": true,
+		"STR_GB_PHASE_SUB_ADVANCE": true, "STR_STEP_DRAW_FMT[4]": true, "STR_STEP_NEXT_TURN": true,
 	})
 	tm.teardown()
 
@@ -211,10 +212,10 @@ func test_not_at_reset_rage_while_a_cleared_strategys_ability_waits(case: String
 			p0.stacks_under_strategy[strategy["id"]] = [[Cards.battle(1, 0, "UNDER")]]
 	var tm := States.make_turn_manager(state, pin)
 	tm.start_game(0)
-	assert_bool(_confirm_until(tm, pin, prompts, "Discard Strategies")).is_true()
+	assert_bool(_confirm_until(tm, pin, prompts, "STR_GB_PHASE_SUB_DISCARD_STRATEGIES")).is_true()
 	assert_bool(tm.can_save()).is_true()
 	pin.resolve_confirmation(0)
-	assert_str(prompts[-1]).is_equal("Reset Rage")
+	assert_str(prompts[-1]).is_equal("STR_GB_PHASE_SUB_RESET_RAGE")
 	assert_bool(tm.effect_handler.check_timing.has_pending()).is_true()
 	assert_bool(tm.can_save()).is_false()
 
@@ -252,11 +253,11 @@ func test_not_at_counter_phase_while_a_main_phase_end_ability_waits() -> void:
 		pin.resolve_confirmation(0)
 	assert_bool(tm.can_save()).is_true()
 	tm.submit_action(CardEnums.ActionType.PASS)
-	assert_str(prompts[-1]).is_equal("Counter Phase")
+	assert_str(prompts[-1]).is_equal("STR_PHASE_COUNTER")
 	assert_bool(tm.effect_handler.check_timing.has_pending()).is_true()
 	assert_bool(tm.can_save()).is_false()
 	pin.resolve_confirmation(0)
-	assert_str(prompts[-1]).is_equal("Counter Check")
+	assert_str(prompts[-1]).is_equal("STR_GB_PHASE_SUB_COUNTER_CHECK")
 	assert_bool(tm.can_save()).is_true()
 	tm.teardown()
 

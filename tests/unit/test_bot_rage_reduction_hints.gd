@@ -366,13 +366,13 @@ func _answer_choice(bot: BotPlayer, card_id: String, options: Array[String], pro
 
 func _answer_046(opponent_opts: Dictionary, with_strategy: bool = true) -> int:
 	var bot := _awakened_bot(LAND_MOGUERA_046, opponent_opts)
-	var options: Array[String] = [tr("STR_EFF_EBP03_046_CHOICE_B")]
+	var options: Array[String] = ["STR_EFF_EBP03_046_CHOICE_B"]
 	var facts: Array[Dictionary] = [{"reduces_opponent_rage": 1}]
 	if with_strategy:
 		_opp(bot).place_strategy(0, Cards.strategy(1, "OPP-STR"), 1)
-		options.push_front(tr("STR_EFF_EBP03_046_CHOICE_A"))
+		options.push_front("STR_EFF_EBP03_046_CHOICE_A")
 		facts.push_front({"destroys_strategies": 1})
-	return await _answer_choice(bot, LAND_MOGUERA_046, options, tr("STR_EFF_CHOOSE_EFFECT"), facts)
+	return await _answer_choice(bot, LAND_MOGUERA_046, options, "STR_EFF_CHOOSE_EFFECT", facts)
 
 
 func test_046_destroys_the_strategy_card_while_the_rage_cannot_drop() -> void:
@@ -405,14 +405,14 @@ func test_046_still_offers_both_options_while_the_rage_cannot_drop() -> void:
 	var prompts := input.calls.filter(func(entry: Dictionary) -> bool: return entry["kind"] == "choose_option")
 	assert_int(prompts.size()).is_equal(1)
 	assert_array(prompts[0]["options"] if prompts.size() == 1 else []).is_equal(
-			[tr("STR_EFF_EBP03_046_CHOICE_A"), tr("STR_EFF_EBP03_046_CHOICE_B")])
+			["STR_EFF_EBP03_046_CHOICE_A", "STR_EFF_EBP03_046_CHOICE_B"])
 
 
 func _answer_050(opponent_opts: Dictionary) -> int:
 	var bot := Boards.make_bot({"monster_zone": 2, "zone_cards": {7: Real.instance(BATTRA_050)},
 		"hand": [Cards.battle(1, 1000, "HAND-BTL")]}, opponent_opts)
-	var options: Array[String] = [tr("STR_EFF_EBP04_050_CHOICE_A"), tr("STR_EFF_EBP04_050_CHOICE_B")]
-	return await _answer_choice(bot, BATTRA_050, options, tr("STR_EFF_CHOOSE_ONE"),
+	var options: Array[String] = ["STR_EFF_EBP04_050_CHOICE_A", "STR_EFF_EBP04_050_CHOICE_B"]
+	return await _answer_choice(bot, BATTRA_050, options, "STR_EFF_CHOOSE_ONE",
 			[{}, {"reduces_opponent_rage": 1}])
 
 
@@ -440,10 +440,10 @@ func _bot_029(opponent_opts: Dictionary, own: int, theirs: int, own_hand: int, o
 
 
 func _answer_029(opponent_opts: Dictionary, own: int, theirs: int, own_hand: int, opponent_hand: int) -> int:
-	var options: Array[String] = [tr("STR_EFF_EBP03_029_CHOICE_A"), tr("STR_EFF_EBP03_029_CHOICE_B"),
-		tr("STR_EFF_EBP03_029_CHOICE_C")]
+	var options: Array[String] = ["STR_EFF_EBP03_029_CHOICE_A", "STR_EFF_EBP03_029_CHOICE_B",
+		"STR_EFF_EBP03_029_CHOICE_C"]
 	return await _answer_choice(_bot_029(opponent_opts, own, theirs, own_hand, opponent_hand),
-		DRAGON_KING_029, options, tr("STR_EFF_CHOOSE_ONE"),
+		DRAGON_KING_029, options, "STR_EFF_CHOOSE_ONE",
 		[{"destroys_all": true}, {}, {"reduces_opponent_rage": 2}])
 
 
@@ -567,7 +567,7 @@ func _phase_start_hint(bot: BotPlayer) -> bool:
 func _answer_035(bot: BotPlayer) -> int:
 	var out := {"pick": -1}
 	await bot.effect_handler.check_timing.run_effect(1, _me(bot).get_zone_top_card(3),
-		func() -> void: out["pick"] = bot._score_choice_options(YES_NO, tr(PROMPT_035)))
+		func() -> void: out["pick"] = bot._score_choice_options(YES_NO, PROMPT_035))
 	return out["pick"]
 
 
@@ -740,8 +740,8 @@ func test_064_hint_needs_ten_green_battle_cards_and_rage_to_take() -> void:
 
 
 func _answer_064(opponent_opts: Dictionary) -> int:
-	var options: Array[String] = [tr("STR_EFF_EBP04_064_CHOICE"), tr("STR_EFF_BTN_SKIP")]
-	return await _answer_choice(_jet_jaguar_bot(opponent_opts), JET_JAGUAR_064, options, tr("STR_EFF_EBP04_064_PROMPT"),
+	var options: Array[String] = ["STR_EFF_EBP04_064_CHOICE", "STR_EFF_BTN_SKIP"]
+	return await _answer_choice(_jet_jaguar_bot(opponent_opts), JET_JAGUAR_064, options, "STR_EFF_EBP04_064_PROMPT",
 		[{"destroys_self": true, "reduces_opponent_rage": 3}, {}])
 
 

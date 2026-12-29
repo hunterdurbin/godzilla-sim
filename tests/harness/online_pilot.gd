@@ -20,6 +20,28 @@ extends Node
 ##                              seeds each coin flip (_seed_coin_flip)
 ##   --seed=N                   RNG seed (joiner offsets by +1)
 ##   --rematches=N              rematch count after game 1 (default 2)
+##   --relay-port=N             with --listen: the creator hosts a private room
+##                              through the real OnlineLobby and a WebSocket
+##                              relay on 127.0.0.1:N (Mode.ONLINE_HOST), and
+##                              the joiner joins it by its code (--codefile);
+##                              the host's match report is not sent
+##   --public-room              with --relay-port: a public room through the
+##                              real PublicLobby instead; the joiner joins it
+##                              from the room list
+##   --settings=FILE            this pilot's settings file. A joiner that dies
+##                              leaves its reconnect session there, and with
+##                              load-rejoin it dies once START is read, not
+##                              before (hunterdurbin/godzilla-sim-issue-tracker#419)
+##   --reconnect                a new joiner process, with the lost one's
+##                              --settings: it presses the main menu's
+##                              Reconnect in place of a lobby
+##   --freeze=S                 --listen joiner: right after it sent its deck
+##                              its main thread stops for S seconds, so the
+##                              host starts the match and opens its board long
+##                              before the joiner's board loads
+##                              (hunterdurbin/godzilla-sim-issue-tracker#397)
+##   --first-chooser=host|client  --listen host: who wins match 1's coin flip
+##                              (default client); it alternates from there
 ##   --creator-leaves           after the last match the creator presses Main
 ##                              Menu first (default: the joiner does)
 ##   --codefile=PATH            room-code handoff file (default /tmp/gz_pilot_code.txt);
@@ -37,11 +59,34 @@ extends Node
 ##                              saved one replay, with itself the winner, and
 ##                              steps it to its end in the replay viewer
 ##                              (hunterdurbin/godzilla-sim-issue-tracker#396)
+##   --drill=load-drop          --listen with --freeze: the joiner's process
+##                              dies in place of loading its board; the host
+##                              must see the match end (LAN) or claim the win
+##                              (relay)
+##   --drill=load-return        --listen over the relay with --freeze: the
+##                              joiner's link drops while its board loads; it
+##                              reconnects and the match is played
+##   --drill=load-rejoin        as load-drop over the relay, but another joiner
+##                              (a new process, run without the drill) comes
+##                              back by the room code, or with --reconnect by
+##                              the main menu, and plays the match
+##   --drill=rejoin             the same with the joiner dying mid-match
+##   --drill=choice-rejoin      the same with the joiner dying while the first
+##                              player is chosen, by it or (--first-chooser=host)
+##                              by the creator, who chooses a little after
+##                              its return
 ##   --drill=nodraw             simulates a window that stops drawing: the
 ##                              first board screenshot's frame_post_draw is
 ##                              withheld; _shot must time out, log
 ##                              "shot skipped: window not drawing" and play on
+##   --lang=en|ja               this player's language (this run only, never
+##                              saved): every prompt shown must read in it,
+##                              or the pilot FAILs at the end
+##                              (_check_prompt_language)
 ##   --shots=DIR                screenshot dir (fallback: SMOKE_SHOT_DIR env)
+##
+## A drill that drops a side mid-match drops it after its first action, and
+## FAILs at once when the match ended before that (_match_ended_before_drop).
 ##
 ## Once, on its first turn, each pilot runs the viewers drill
 ## (`_viewers_drill`, hunterdurbin/godzilla-sim-issue-tracker#279): its own
@@ -71,7 +116,11 @@ const TICK_S := 0.25
 const STALL_TIMEOUT_S := 90.0
 const SHOT_DRAW_TIMEOUT_S := 10.0
 const TURN_CAP := 100
-const DRILL_DROP_ACTIONS := 6
+## claimwin, claimwin-return, drop, rejoin: the dropping side's actions before
+## it goes (hunterdurbin/godzilla-sim-issue-tracker#405). One, so the match
+## cannot end first: the joiner acts by turn 2, long before any monster can
+## have invaded across all eight zones.
+const DRILL_DROP_ACTIONS := 1
 const DRILL_DROP_TIMEOUT_S := 120.0
 ## claimwin-return: how long the dropped joiner waits for the creator's
 ## claim, and the creator for the joiner's return.
@@ -79,6 +128,11 @@ const DRILL_RETURN_TIMEOUT_S := 80.0
 ## claimwin-return: how long the creator stays after the joiner is back, so
 ## the joiner's resync lands before the creator's leaving reaches it.
 const DRILL_RETURN_LINGER_S := 5.0
+## choice-rejoin with the creator choosing: how long it holds the choice once
+## the joiner's board is back, so the ladder there (every TICK_S) sees the wait.
+const DRILL_CHOICE_HOLD_S := 5.0
+## --reconnect: how long the main menu may take to offer Reconnect.
+const RECONNECT_OFFER_TIMEOUT_MS := 20000
 # --listen coin-flip seeding (_seed_coin_flip): candidate seeds per match.
 const FLIP_SEED_STRIDE := 1000
 const FLIP_SEED_TRIES := 64
@@ -87,15 +141,23 @@ const FLIP_SEED_TRIES := 64
 ## (the creator, which then sends its deck) or joins; SEND_DECK is the
 ## joiner waiting for the connection to send its deck; PRESS_START is the
 ## creator waiting for the lobby to offer Start.
-enum LobbyStep { ENTER, SEND_DECK, PRESS_START, DONE }
+## Over a relay, AWAIT_ROOM is the creator waiting for its room code.
+enum LobbyStep { ENTER, AWAIT_ROOM, SEND_DECK, PRESS_START, DONE }
 
 var is_creator := false
 var server_port := DEFAULT_PORT
 var rematches_target := 2
 var creator_leaves := false
 var code_file := DEFAULT_CODE_FILE
-var drill := "" # --drill=: "claimwin", "claimwin-return", "drop", "nodraw" or none
+var drill := "" # --drill=: "claimwin", "claimwin-return", "drop", "load-drop", "load-rejoin", "load-return", "nodraw", "rejoin", "choice-rejoin" or none
+var lang := "" # --lang=: the language every prompt must read in
 var listen_mode := false
+var relay_port := 0 # --relay-port=: 0 = LAN
+var public_room := false
+var settings_file := "" # --settings=: "" = the user dir's settings.cfg
+var by_reconnect := false # --reconnect
+var freeze_s := 0.0
+var host_chooses_first := false
 var seed_base := 42
 var shot_dir := ""
 var global_timeout_s := 1200.0
@@ -110,6 +172,7 @@ var _busy := false
 var _step := "" # what the ladder is awaiting, for the "blocked in" verdict
 var _step_since_ms := 0
 var _finished := false
+var _japanese := RegEx.create_from_string("[\\x{3040}-\\x{30FF}\\x{4E00}-\\x{9FFF}]")
 var _exiting := false
 var _end_panel_seen := false
 var _leave_drill_done := false
@@ -130,12 +193,17 @@ var _final_wait_ticks := 0
 var _nodraw_done := false
 var _lobby_step := LobbyStep.ENTER
 var _lobby_deck := ""
+var _load_drop_done := false
 var _rematch_wait_logged := 0 # the match whose "asks second" line is out
 var _awaiting_rematch_state := false # a client's reset seen, its next state not yet
 var _decks_logged_for := 0 # the TurnManager whose seats' decks are logged
 # Counted for the PASS line, so a runner can tell what a run reached.
 var _first_player_choices := 0
+var _first_player_pending_seen := false # this board has shown the choice or the wait
+var _opponent_dropped := false # the reconnect overlay has been up
 var _confirmations := 0
+var _prompts_read := {} # --lang: each prompt text checked, once
+var _prompts_misread := 0 # --lang: those in another language
 var _own_turn_announcements := 0
 var _opponent_turn_announcements := 0
 var _announced_seat := -1 # the turn seat last checked by _check_turn_announcement
@@ -145,7 +213,7 @@ var _return_step := ReturnStep.PLAYING
 var _dropped_at_ms := 0 # joiner: when it closed its link
 var _claim_handed_off := false # creator: the .claimed file is written
 var _handoff_at_ms := 0 # creator: when it wrote it
-var _joiner_back_at_ms := 0 # creator: when the joiner's return was seen
+var _joiner_back_at_ms := 0 # creator: when the joiner's return was seen (also choice-rejoin)
 var _return_panel_checked := false # joiner: its end panel was checked
 # drop
 var _replays_before: Array[String] = [] # the replay files there were at the start
@@ -171,12 +239,28 @@ func _ready() -> void:
 			code_file = arg.get_slice("=", 1)
 		elif arg.begins_with("--drill="):
 			drill = arg.get_slice("=", 1)
+		elif arg.begins_with("--lang="):
+			lang = arg.get_slice("=", 1)
 		elif arg.begins_with("--shots="):
 			shot_dir = arg.get_slice("=", 1)
 		elif arg == "--listen":
 			listen_mode = true
+		elif arg.begins_with("--relay-port="):
+			relay_port = int(arg.get_slice("=", 1))
+		elif arg == "--public-room":
+			public_room = true
+		elif arg.begins_with("--settings="):
+			settings_file = arg.get_slice("=", 1)
+		elif arg == "--reconnect":
+			by_reconnect = true
+		elif arg.begins_with("--freeze="):
+			freeze_s = float(arg.get_slice("=", 1))
+		elif arg == "--first-chooser=host":
+			host_chooses_first = true
 		elif arg == "--creator-leaves":
 			creator_leaves = true
+	if not lang.is_empty():
+		TranslationServer.set_locale(lang) # not GameSettings.set_locale: it saves
 	if shot_dir.is_empty():
 		shot_dir = OS.get_environment("SMOKE_SHOT_DIR")
 	if not shot_dir.is_empty():
@@ -195,9 +279,19 @@ func _ready() -> void:
 	if GameSettings.use_mobile_layout:
 		_log("WARNING: mobile layout is on in settings — board drive assumes desktop")
 
+	if not settings_file.is_empty():
+		GameSettings.settings_path = settings_file
+		if by_reconnect:
+			GameSettings._load()
+
 	if listen_mode:
-		# The LanLobby replaces the boot scene; the tick loop drives it.
-		get_tree().change_scene_to_file.call_deferred("res://scenes/lobby/LanLobby.tscn")
+		# The lobby replaces the boot scene; the tick loop drives it.
+		if relay_port > 0:
+			NetworkManager.relay_host = "127.0.0.1"
+			NetworkManager.relay_port = relay_port
+			if is_creator and FileAccess.file_exists(code_file):
+				DirAccess.remove_absolute(code_file)
+		get_tree().change_scene_to_file.call_deferred(_first_scene())
 		_start_tick()
 		return
 
@@ -228,6 +322,14 @@ func _ready() -> void:
 		NetworkManager.join_room(code)
 
 	_start_tick()
+
+
+func _first_scene() -> String:
+	if by_reconnect:
+		return "res://scenes/menus/MainMenu.tscn"
+	if public_room:
+		return "res://scenes/lobby/PublicLobby.tscn"
+	return "res://scenes/lobby/OnlineLobby.tscn" if relay_port > 0 else "res://scenes/lobby/LanLobby.tscn"
 
 
 func _start_tick() -> void:
@@ -287,13 +389,13 @@ func _on_seated(_room: String, pid: int) -> void:
 	_log("seated as player %d, sent deck '%s'" % [pid, deck])
 
 
-## Random decklist that passes FormatValidator for the current mode,
+## Random decklist that passes FormatValidator for `format`,
 ## excluding `exclude`; "" when none passes. A fresh machine has the
 ## decklists DecklistManager seeds, which this loop validates like any other
 ## (hunterdurbin/godzilla-sim-issue-tracker#105): no fallback, since any
 ## deck it could name has just failed validation and the server would
 ## reject it.
-func _pick_valid_deck(exclude: String) -> String:
+func _pick_valid_deck(exclude: String, format: String = NetworkManager.format) -> String:
 	var valid: Array[String] = []
 	for deck_name in DecklistManager.get_all_decklists():
 		if deck_name == exclude:
@@ -302,7 +404,7 @@ func _pick_valid_deck(exclude: String) -> String:
 		if data.is_empty():
 			continue
 		var errors := FormatValidator.validate(
-			NetworkManager.format, data.get("monster", []), data.get("main", []))
+			format, data.get("monster", []), data.get("main", []))
 		if errors.is_empty():
 			valid.append(deck_name)
 	if valid.is_empty():
@@ -316,15 +418,25 @@ func _pick_valid_deck(exclude: String) -> String:
 ## joiner joins 127.0.0.1 and sends its deck once connected. A deck is
 ## "clicked" by emitting deck_selected, as a row click does, so the user's
 ## remembered lobby deck (deck_select.cfg) is neither used nor overwritten.
-func _drive_lan_lobby() -> void:
-	var lobby: Node = get_node_or_null("/root/LanLobby")
+## Over a relay the same steps drive OnlineLobby: the creator's room code
+## goes to the joiner through the code file.
+func _drive_lobby() -> void:
+	if by_reconnect:
+		_press_reconnect()
+		return
+	if public_room:
+		_drive_public_lobby()
+		return
+	var lobby: Node = get_node_or_null("/root/OnlineLobby" if relay_port > 0 else "/root/LanLobby")
 	if lobby == null:
 		return
 	match _lobby_step:
 		LobbyStep.ENTER:
 			# A remembered selection would go out before the pilot's own pick.
 			lobby.deck_select.clear_selection()
-			if is_creator:
+			if relay_port > 0:
+				await _enter_relay_lobby(lobby)
+			elif is_creator:
 				_lobby_step = LobbyStep.PRESS_START
 				lobby.port_edit.text = str(server_port)
 				lobby.host_button.pressed.emit()
@@ -339,16 +451,149 @@ func _drive_lan_lobby() -> void:
 				lobby.join_port_edit.text = str(server_port)
 				lobby.join_button.pressed.emit()
 				_log("lobby: joining 127.0.0.1:%d" % server_port)
+		LobbyStep.AWAIT_ROOM:
+			if NetworkManager.is_host():
+				_lobby_step = LobbyStep.PRESS_START
+				_send_lobby_deck(lobby)
+				_log("lobby: hosting on relay port %d" % relay_port)
+				_on_room_created(NetworkManager.get_game_code())
 		LobbyStep.SEND_DECK:
 			if NetworkManager.opponent_connected:
 				_lobby_step = LobbyStep.DONE
 				_send_lobby_deck(lobby)
+				if freeze_s > 0.0:
+					await get_tree().create_timer(0.05).timeout
+					_freeze()
 		LobbyStep.PRESS_START:
 			if lobby.start_button.visible and not lobby.start_button.disabled:
 				_lobby_step = LobbyStep.DONE
 				_seed_coin_flip()
 				_log("lobby: starting the match")
 				lobby.start_button.pressed.emit()
+
+
+## Over a relay: the creator presses Host, the joiner enters the code from
+## the code file and presses Join.
+func _enter_relay_lobby(lobby: Node) -> void:
+	if is_creator:
+		_lobby_step = LobbyStep.AWAIT_ROOM
+		lobby.host_button.pressed.emit()
+		return
+	_lobby_step = LobbyStep.SEND_DECK
+	var code := await _wait_for_code_file()
+	if code.is_empty():
+		_fail("no room code file after timeout")
+		return
+	lobby.code_edit.text = code
+	lobby.join_button.pressed.emit()
+	_log("lobby: joining room %s" % code)
+
+
+## A public room through the real PublicLobby: the creator presses Create, the
+## joiner Join on the listed room. The lobbies exchange the decks and start the
+## match themselves.
+func _drive_public_lobby() -> void:
+	var lobby: Node = get_node_or_null("/root/PublicLobby")
+	if lobby == null:
+		return
+	match _lobby_step:
+		LobbyStep.ENTER:
+			if _lobby_deck.is_empty() and not _pick_public_deck(lobby):
+				return
+			if is_creator:
+				_lobby_step = LobbyStep.AWAIT_ROOM
+				NetworkManager.game_starting.connect(_seed_coin_flip, CONNECT_ONE_SHOT)
+				lobby.create_button.pressed.emit()
+				return
+			for button: Button in lobby.room_list.find_children("*", "Button", true, false):
+				if not button.disabled and not button.is_queued_for_deletion():
+					_lobby_step = LobbyStep.SEND_DECK
+					lobby.decks.changed.connect(_on_public_deck_picked.bind(lobby.decks))
+					_log("lobby: joining a public room")
+					button.pressed.emit()
+					return
+			if not lobby.refresh_button.disabled:
+				lobby.refresh_button.pressed.emit()
+		LobbyStep.AWAIT_ROOM:
+			if NetworkManager.is_host():
+				_lobby_step = LobbyStep.DONE
+				_log("lobby: hosting on relay port %d (public)" % relay_port)
+
+
+## A public room's joiner sends its deck when the host asks, and START comes a
+## few frames later: freeze as soon as the deck is on the wire.
+func _on_public_deck_picked(decks: LobbyDecks) -> void:
+	if _lobby_step != LobbyStep.SEND_DECK or decks.own_state() != DeckCheck.State.LEGAL:
+		return
+	_lobby_step = LobbyStep.DONE
+	if freeze_s > 0.0:
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_freeze()
+
+
+func _pick_public_deck(lobby: Node) -> bool:
+	const FORMAT := "unrestricted"
+	for i in FormatValidator.FORMATS.size():
+		if FormatValidator.FORMATS[i]["id"] == FORMAT:
+			lobby.mode_dropdown.select(i)
+	_lobby_deck = _pick_valid_deck("", FORMAT)
+	if _lobby_deck.is_empty():
+		_fail("no valid decklist available")
+		return false
+	lobby.deck_select.persist_key = "" # the user's remembered pick stays
+	lobby.deck_select.select_deck(_lobby_deck)
+	lobby.deck_select.deck_selected.emit(_lobby_deck)
+	return true
+
+
+## --reconnect: the main menu offers the lost process's match; press
+## Reconnect, and Retry after a failure (someone else may hold the seat).
+func _press_reconnect() -> void:
+	var menu: Node = get_node_or_null("/root/MainMenu")
+	if menu == null:
+		return
+	for button: Button in menu.find_children("*", "Button", true, false):
+		if button.text == tr("STR_MENU_RETRY") and not button.disabled:
+			var status: Label = button.get_parent().get_parent().get_child(-2)
+			_log("menu: '%s'; retrying" % status.text)
+		elif button.text != tr("STR_MENU_RECONNECT") or button.disabled:
+			continue
+		# The menu's own pick for a solo game is not this match's deck.
+		DecklistManager.select_deck_for_player(1, _pick_valid_deck(""))
+		_lobby_step = LobbyStep.DONE
+		_log("menu: pressing Reconnect")
+		button.pressed.emit()
+		return
+	if _lobby_step == LobbyStep.ENTER and Time.get_ticks_msec() - _start_ms > RECONNECT_OFFER_TIMEOUT_MS:
+		_fail("the main menu offers no Reconnect")
+
+
+## --freeze: once the deck is on the wire, stop the main thread, as a slow
+## load does. The host's START waits unread meanwhile. load-drop, load-rejoin:
+## the process dies there, with no goodbye to the host (with --settings,
+## load-rejoin dies in _drop_while_loading).
+func _freeze() -> void:
+	_log("lobby: frozen for %.1fs" % freeze_s)
+	OS.delay_msec(int(freeze_s * 1000.0))
+	if drill == "load-drop" or drill == "load-rejoin" and settings_file.is_empty():
+		_log("PASS (drill: died while the match started)")
+		OS.kill(OS.get_process_id())
+	_log("lobby: running again")
+
+
+## load-return, load-rejoin: START is in (the lobby is gone and the board not
+## there yet): close the relay link as a lost connection does, or die.
+func _drop_while_loading() -> void:
+	if _load_drop_done or freeze_s <= 0.0 or _lobby_step != LobbyStep.DONE \
+			or get_tree().current_scene != null:
+		return
+	_load_drop_done = true
+	if drill == "load-rejoin":
+		_log("PASS (drill: died while the board loads)")
+		OS.kill(OS.get_process_id())
+	_log("drill: dropping the link while the board loads")
+	(multiplayer.multiplayer_peer as RelayMultiplayerPeer)._ws.close()
 
 
 func _send_lobby_deck(lobby: Node) -> void:
@@ -364,7 +609,7 @@ func _send_lobby_deck(lobby: Node) -> void:
 ## --listen host: seed the global RNG just before a match's coin flip
 ## (MatchHost.begin's `randi() % 2`; 0 = seat 0, the host) so a run
 ## reaches both first-player branches: the client wins the flip on odd
-## matches, the host on even ones. Between this seed and the flip only
+## matches, the host on even ones (--first-chooser=host: the reverse). Between this seed and the flip only
 ## MatchFactory's two main-deck shuffles draw from the global RNG
 ## (Array.shuffle: size - 1 draws, decks of the format's fixed size), so
 ## each candidate from ($SEED + the match index) * FLIP_SEED_STRIDE up is
@@ -374,7 +619,7 @@ func _seed_coin_flip() -> void:
 	if not (listen_mode and is_creator):
 		return
 	var match_index := matches_done + 1
-	var host_wanted := match_index % 2 == 0
+	var host_wanted := (match_index % 2 == 0) != host_chooses_first
 	var shuffle_size := _main_deck_size(_lobby_deck)
 	for k in range(FLIP_SEED_TRIES):
 		var candidate := (seed_base + match_index) * FLIP_SEED_STRIDE + k
@@ -464,8 +709,14 @@ func _turn_number() -> int:
 # --- Tick loop -------------------------------------------------------------
 
 func _process(_delta: float) -> void:
+	if drill in ["load-return", "load-rejoin"] and not is_creator:
+		_drop_while_loading()
 	if listen_mode and is_creator:
 		_log_match_decks()
+	# Every frame: the ladder, parked on an await, can miss a quick return.
+	if board != null and is_instance_valid(board) and board.reconnect \
+			and board.reconnect.is_overlay_active():
+		_opponent_dropped = true
 
 
 func _tick() -> void:
@@ -489,7 +740,7 @@ func _tick() -> void:
 			_busy = false
 			return
 		if listen_mode:
-			_drive_lan_lobby()
+			_drive_lobby()
 		var b := get_node_or_null("/root/GameBoard")
 		if b != null:
 			board = b
@@ -537,9 +788,27 @@ func _hook_board() -> void:
 	_last_progress_ms = Time.get_ticks_msec()
 	_shape_settings()
 	_log("hooked GameBoard (local pid %d)" % session.table.viewer())
+	if relay_port > 0 and is_creator:
+		# A relay host reports its match to the live stats service: not a pilot's.
+		session.match_host.upload_stats = _drop_stats_report
 	if not NetworkManager.is_host():
 		session.match_reset.connect(_on_client_match_reset)
 		session.client_state_applied.connect(_on_client_state_applied)
+
+
+## Choice-rejoin drill, the creator's own choice: the joiner died, is back
+## (the reconnect overlay went) and has had time to show the wait.
+func _joiner_has_seen_the_wait() -> bool:
+	if not _opponent_dropped:
+		return false
+	if _joiner_back_at_ms == 0:
+		_joiner_back_at_ms = Time.get_ticks_msec()
+	return (Time.get_ticks_msec() - _joiner_back_at_ms) / 1000.0 >= DRILL_CHOICE_HOLD_S
+
+
+func _drop_stats_report(_state: GameState, _winner_id: int, reason: String, _first: int, _elapsed: Array[int],
+		_total_ms: int, _is_disconnect: bool, _details: Dictionary) -> void:
+	_log("match report kept here (%s)" % reason)
 
 
 ## A client's rematch, seen through its turn label: before the reset (the
@@ -612,8 +881,12 @@ func _ladder() -> void:
 	if _finished:
 		return
 
+	if _match_ended_before_drop():
+		_fail("drill: the match ended before the mid-match drop")
+		return
+
 	# Claim-win drill, joiner side: die abruptly mid-game (simulated crash).
-	if drill == "claimwin" and not is_creator and not board.end_game_panel.visible:
+	if drill == "claimwin" and not is_creator:
 		var alive_s := (Time.get_ticks_msec() - _board_hook_ms) / 1000.0
 		if _actions_total >= DRILL_DROP_ACTIONS or alive_s > DRILL_DROP_TIMEOUT_S:
 			_log("PASS (drill: dropping abruptly after %d actions)" % _actions_total)
@@ -622,9 +895,18 @@ func _ladder() -> void:
 			return
 
 	# Drop drill, the dropping side: the process dies, nothing said first.
-	if drill == "drop" and is_creator == creator_leaves and not board.end_game_panel.visible \
+	if (drill == "drop" and is_creator == creator_leaves or drill == "rejoin" and not is_creator) \
 			and _actions_total >= DRILL_DROP_ACTIONS:
 		_log("PASS (drill: dying after %d actions)" % _actions_total)
+		_finished = true
+		OS.kill(OS.get_process_id())
+		return
+
+	# Choice-rejoin drill: the joiner's process dies while its board shows the
+	# choice or the wait for the creator's.
+	if drill == "choice-rejoin" and not is_creator and board.first_player.choosing:
+		await _shot("first_player")
+		_log("PASS (drill: dying while the first player is chosen, chooser here=%s)" % (board.first_player.chooser_id >= 0))
 		_finished = true
 		OS.kill(OS.get_process_id())
 		return
@@ -637,7 +919,8 @@ func _ladder() -> void:
 	var reconnect: Node = board.reconnect
 	if reconnect and reconnect.is_overlay_active():
 		await _shot("reconnect_overlay")
-		if reconnect._claim_btn and reconnect._claim_btn.visible and not _claim_pressed:
+		if reconnect._claim_btn and reconnect._claim_btn.visible and not _claim_pressed \
+				and not drill.ends_with("rejoin"):
 			_claim_pressed = true
 			_log("pressing Claim Win")
 			reconnect._claim_btn.pressed.emit()
@@ -649,9 +932,20 @@ func _ladder() -> void:
 		await _handle_end_game()
 		return
 
+	# The host's screen while the frozen client's board loads.
+	if freeze_s > 0.0 and is_creator and matches_done == 0 and session.match_host.chooser() < 0 \
+			and not session.match_host.has_first_player():
+		await _shot("client_loading")
+		return
+
 	# 3. First-player (coin flip) choice
+	if board.first_player.choosing and not _first_player_pending_seen:
+		_first_player_pending_seen = true
+		_log("first player: this board %s" % ("chooses" if session.table.viewer() == board.first_player.chooser_id else "waits"))
 	var fp_container: Node = board.action_panel.get_node_or_null("FirstPlayerContainer")
 	if fp_container != null and board.first_player.choosing:
+		if drill == "choice-rejoin" and is_creator and not _joiner_has_seen_the_wait():
+			return
 		var buttons: Array = []
 		for child in fp_container.get_children():
 			if child is Button:
@@ -663,6 +957,8 @@ func _ladder() -> void:
 			_log("first-player choice: %s" % ("go first" if pick == 0 else "go second"))
 			buttons[pick].pressed.emit()
 		return
+
+	_check_prompt_language()
 
 	# 4. Deck search overlay
 	if board.deck_search_overlay.visible:
@@ -771,6 +1067,49 @@ func _ladder() -> void:
 		_at("take_action")
 		await _take_action()
 		return
+
+
+## --lang: every text of the prompt on screen reads in this player's language,
+## whichever language the host plays in
+## (hunterdurbin/godzilla-sim-issue-tracker#403). The match plays on past one
+## that does not, so a run lists them all.
+func _check_prompt_language() -> void:
+	if lang.is_empty():
+		return
+	for text: String in _shown_prompt_texts():
+		if text.is_empty() or _prompts_read.has(text):
+			continue
+		_prompts_read[text] = true
+		var is_japanese := _japanese.search(text) != null
+		var misread := text.contains("STR_") or is_japanese != (lang == "ja")
+		if misread:
+			_prompts_misread += 1
+		_log("prompt %s: '%s'" % ["NOT IN %s" % lang if misread else "reads", text.replace("\n", " / ")])
+
+
+## What the prompt on screen says: a gallery's title, the choice panel's
+## header and buttons, the prompt row, the advance confirmation's button.
+func _shown_prompt_texts() -> Array[String]:
+	var texts: Array[String] = []
+	for overlay: Control in [board.deck_search_overlay, board.deck_arrange_overlay,
+			board.card_pool_select_overlay]:
+		if overlay.visible:
+			texts.append(overlay._prompt.text)
+	if board.monster_deck_view_overlay.rankup_selecting:
+		texts.append(board.monster_deck_view_overlay._title.text)
+	if board.zone_stack_view_overlay.visible and board.zone_stack_view_overlay._revealed_active:
+		texts.append(board.zone_stack_view_overlay._title.text)
+	if board.asks.is_open(ChoiceAsk.KIND):
+		texts.append((board.choice_panel.control().get_node("ChoiceInner/ChoiceHeader") as Label).text)
+		for button: Button in board.choice_panel.buttons:
+			texts.append(button.text)
+	for kind: StringName in [HandDiscardAsk.KIND, HandCardAsk.KIND, &"zone_target", &"zones_target",
+			StrategyTargetAsk.KIND]:
+		if board.asks.is_open(kind):
+			texts.append(board.card_select_prompt.text)
+	if board.awaiting_confirmation:
+		texts.append(board.layout.confirm_text)
+	return texts
 
 
 ## Stall watchdog: any observable progress resets the clock.
@@ -1104,12 +1443,15 @@ func _handle_end_game() -> void:
 		await _shot("end_game_panel")
 		if not _check_rematch_pick_shows_lobby_deck():
 			return
+		if not NetworkManager.is_host() and GameSettings.has_valid_reconnect_session():
+			_fail("a Reconnect would be offered for the match that ended")
+			return
 
 	if drill == "claimwin-return":
 		if not _claimwin_return_end_panel():
 			return
 
-	if drill == "drop" and not _check_drop_end_panel():
+	if (drill == "drop" or drill == "load-drop" and relay_port == 0) and not _check_drop_end_panel():
 		return
 
 	# Leave-dialog drill: pop the confirm, screenshot, CANCEL (must not leave).
@@ -1166,6 +1508,25 @@ func _handle_end_game() -> void:
 	board.btn_rematch.pressed.emit()
 
 
+## A drill that drops a side mid-match: the end panel is up with that drop
+## still to come, so the drill can no longer prove anything, and the other
+## side would wait for a claim or a return that never comes. The `drop`
+## drill's side left checks its panel's words instead (_check_drop_end_panel).
+func _match_ended_before_drop() -> bool:
+	if not board.end_game_panel.visible:
+		return false
+	match drill:
+		"claimwin", "claimwin-return":
+			# The creator's panel must be its claimed win's.
+			return not _claim_pressed if is_creator else _return_step == ReturnStep.PLAYING
+		"drop":
+			return is_creator == creator_leaves
+		"rejoin":
+			# The joiner that is to die, or the host that never saw it go.
+			return not is_creator or not _opponent_dropped
+	return false
+
+
 ## claimwin-return: the file the creator writes once its claimed win shows,
 ## which the dropped joiner waits for before it reconnects.
 func _claimed_file() -> String:
@@ -1184,9 +1545,6 @@ func _claimwin_return_joiner() -> bool:
 	var reconnect: Node = board.reconnect
 	match _return_step:
 		ReturnStep.PLAYING:
-			if board.end_game_panel.visible:
-				_fail("drill: the match ended before the joiner dropped")
-				return true
 			var alive_s := (Time.get_ticks_msec() - _board_hook_ms) / 1000.0
 			if _actions_total < DRILL_DROP_ACTIONS and alive_s <= DRILL_DROP_TIMEOUT_S:
 				return false
@@ -1252,7 +1610,7 @@ func _claimwin_return_end_panel() -> bool:
 	return true
 
 
-## drop, the side left: its end panel reads the disconnect alone, with no
+## drop, and load-drop on LAN, the side left: its end panel reads the disconnect alone, with no
 ## Rematch. False after a FAIL.
 func _check_drop_end_panel() -> bool:
 	if _drop_panel_checked:
@@ -1440,6 +1798,11 @@ func _shot(kind: String) -> void:
 func _pass_and_quit() -> void:
 	if _finished:
 		return
+	# A drill may end its match before any prompt.
+	if _prompts_misread > 0 or (not lang.is_empty() and drill.is_empty() and _prompts_read.is_empty()):
+		_fail("%d of %d prompt texts are not in this player's language (%s)" % [
+				_prompts_misread, _prompts_read.size(), lang])
+		return
 	_finished = true
 	# play_cancelled RPCs: the listen host's sends, a client's receives
 	# (NetworkManager has left the match by now, so ask the flags).
@@ -1447,10 +1810,10 @@ func _pass_and_quit() -> void:
 			else RpcLogger._recv_stats)
 	var play_cancels: int = int(stats.get("play_cancelled", {}).get("count", 0))
 	_log(("PASS (matches=%d actions=%d shots=%d fallbacks=%d first_player_choices=%d"
-			+ " confirmations=%d play_cancels=%d turn_announcements=own:%d/opponent:%d)") % [
+			+ " confirmations=%d play_cancels=%d turn_announcements=own:%d/opponent:%d prompts_read=%d)") % [
 		matches_done, _actions_total, _shot_counter, _fallbacks,
 		_first_player_choices, _confirmations, play_cancels,
-		_own_turn_announcements, _opponent_turn_announcements])
+		_own_turn_announcements, _opponent_turn_announcements, _prompts_read.size()])
 	AppQuit.quit(get_tree(), 0)
 
 

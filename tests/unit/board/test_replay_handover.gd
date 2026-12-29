@@ -89,6 +89,8 @@ func before_test() -> void:
 func after_test() -> void:
 	NetworkManager.mode = _saved_mode
 	NetworkManager.opponent_connected = _saved_connected
+	NetworkManager._match_started = false
+	NetworkManager._client_board_is_ready = false
 	_session.discard_match()
 	_board.free()
 
@@ -273,6 +275,21 @@ func test_a_host_that_owes_nothing_leaves_at_once() -> void:
 	assert_array(_sync.names()).not_contains([REPLAY, ALL_SENT])
 
 
+## After the end the client is gone, and whoever is connected has no board.
+func test_the_host_does_not_wait_for_a_peer_with_no_board() -> void:
+	NetworkManager.mode = NetworkManager.Mode.ONLINE_HOST
+	NetworkManager._match_started = true
+	_end_match()
+
+	assert_bool(_end_game.start_handover()).is_false()
+	assert_int(_end_game._replays_owed_at_quit()).is_equal(0)
+	assert_array(_sync.names()).not_contains([REPLAY, ALL_SENT])
+
+	NetworkManager._client_board_is_ready = true
+	assert_bool(_end_game.start_handover()).is_true()
+	assert_int(_sync.replays().size()).is_equal(1)
+
+
 func test_the_host_leaves_at_once_when_the_client_already_has_them() -> void:
 	_end_match()
 	_host.rematch_declined(1)
@@ -419,7 +436,7 @@ func test_a_returning_opponent_brings_no_rematch_back_after_the_handover() -> vo
 	_end_match()
 	_host.rematch_declined(1)
 
-	await _reconnect._on_opponent_reconnected(2)
+	_reconnect._on_opponent_reconnected()
 
 	assert_bool(_board.btn_rematch.visible).is_false()
 

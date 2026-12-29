@@ -25,6 +25,6 @@ func on_enter(ctx: EffectContext) -> void:
 	# 'Up to 2' — min_count=0 lets the player confirm any amount including zero.
 	var selected := await ctx.effect_handler.select_cards_from_pool(
 		ctx.owner.player_id, matching, ctx.owner.discard_pile.duplicate(),
-		tr("STR_EFF_EBP04_088_PROMPT"), 0, 2)
+		"STR_EFF_EBP04_088_PROMPT", 0, 2)
 	for card in selected:
 		ctx.effect_handler.return_discard_to_hand(ctx.owner.player_id, card)

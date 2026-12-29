@@ -33,7 +33,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if ctx.effect_handler.legal_play_zones(ctx.owner.player_id, {}).is_empty():
 		return
 	var selected := await ctx.effect_handler.search_discard(
-		ctx.owner.player_id, _is_target, tr("STR_EFF_EBP05_008_PROMPT"), false)
+		ctx.owner.player_id, _is_target, "STR_EFF_EBP05_008_PROMPT", false)
 	if selected.is_empty():
 		return
 	await ctx.effect_handler.play_from_discard(ctx.owner.player_id, selected)

@@ -77,6 +77,7 @@ static func setup_from_save(tm: TurnManager, data: Dictionary) -> void:
 	tm.game_state.current_player_id = data.get("current_player_id", 0)
 	tm.game_state.current_phase = data.get("current_phase", CardEnums.GamePhase.START) as CardEnums.GamePhase
 	tm.game_state.current_sub_phase = data.get("current_sub_phase", 0)
+	tm.game_state.sub_phase_done = _is_sub_phase_done(tm.game_state, data)
 	# A counter-phase save keeps the counter opponent the turn player chose
 	# (AT-5.4.1): resuming does not ask again
 	# (hunterdurbin/godzilla-sim-issue-tracker#272).
@@ -99,6 +100,16 @@ static func setup_from_save(tm: TurnManager, data: Dictionary) -> void:
 	tm.effect_handler.log_places.setup(tm.game_state)
 
 	_connect_turn_manager(tm)
+
+
+## Whether `data` was saved at the pause after the restored phase's work
+## (hunterdurbin/godzilla-sim-issue-tracker#417). Only `true`, at a sub-phase
+## such a pause follows: a save without the key (every older one), or with
+## anything else there, resumes from the sub-phase's entry.
+static func _is_sub_phase_done(gs: GameState, data: Dictionary) -> bool:
+	var done: Variant = data.get("sub_phase_done")
+	return done is bool and done and TurnManager.LAST_SUB_PHASE.has(gs.current_phase) \
+			and gs.current_sub_phase == TurnManager.LAST_SUB_PHASE[gs.current_phase]
 
 
 static func _build_components(tm: TurnManager, seats: int, table: GameState.Table) -> void:

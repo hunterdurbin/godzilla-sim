@@ -785,6 +785,18 @@ func test_patch_snapshot_sets_first_player_and_explicit_sub_phase() -> void:
 	assert_int(patched.get("first_player_id", -1)).is_equal(1)
 
 
+## A snapshot from the pause after a phase's work stays at it unless the
+## dialog names another place or turn player.
+func test_patch_snapshot_keeps_a_done_sub_phase_only_where_it_is(patch: Dictionary, kept: bool, _test_parameters := [
+		[{}, true], [{"turn_number": 9, "first_player_id": 1}, true],
+		[{"current_phase": 2, "current_sub_phase": 1, "current_player_id": 0}, true],
+		[{"current_phase": 2}, false], [{"current_sub_phase": 0}, false], [{"current_phase": 3}, false],
+		[{"current_player_id": 1}, false]]) -> void:
+	var data := {"current_phase": 2, "current_sub_phase": 1, "current_player_id": 0, "turn_number": 2,
+			"sub_phase_done": true}
+	assert_bool(BoardEditor.patch_snapshot(data, patch).has("sub_phase_done")).is_equal(kept)
+
+
 func test_max_sub_phase_per_phase() -> void:
 	# TurnManager's sub-phases: START 0-3 (effects, draw, discard strategies,
 	# reset rage), MAIN 0-1 (effects, actions), COUNTER 0-1 (effects, check),

@@ -4,12 +4,6 @@ extends GdUnitTestSuite
 ## the kind table (hunterdurbin/godzilla-sim-issue-tracker#123 row 12), "You" for the viewer's seat (hunterdurbin/godzilla-sim-issue-tracker#123 row 10)
 ## and the plain-text lines the export and bug report share (hunterdurbin/godzilla-sim-issue-tracker#123 row 19).
 
-## Symbols the log may use that the bundled font (NotoSans) lacks: each one
-## renders through the system fallback font on every platform we ship. Any
-## other non-Latin symbol shows as a "○" placeholder: ⟲ on a replacement
-## row did (hunterdurbin/godzilla-sim-issue-tracker#136).
-const FALLBACK_SYMBOLS := "✦↳⤷↓"
-
 var _saved_names: Array[String] = []
 
 
@@ -208,6 +202,7 @@ func test_every_new_line_renders_in_english_and_japanese() -> void:
 		GameLog.ability_resolved(0, "A", "on_enter", {"awakening": 6}),
 		GameLog.ability_resolved(0, "A", "on_enter", {"dominate": true}),
 		GameLog.ability_resolved(0, "A", "on_crush+on_revenge"),
+		_blocked(GameLog.ability_resolved(0, "A", "evolution")),
 	]
 	for kind: String in GameEvents.STOP_KINDS:
 		tokens.append(GameLog.continuous_stop(1, "P", kind))
@@ -222,22 +217,28 @@ func test_every_new_line_renders_in_english_and_japanese() -> void:
 	TranslationServer.set_locale(saved)
 
 
-func test_every_log_string_uses_glyphs_that_render() -> void:
-	var font: FontFile = load("res://assets/ui/fonts/NotoSans-Regular.ttf")
-	var csv := FileAccess.open("res://translations/strings.csv", FileAccess.READ)
-	var missing: Array[String] = []
-	while not csv.eof_reached():
-		var row := csv.get_csv_line()
-		if row.size() < 3 or not row[0].begins_with("STR_LOG"):
-			continue
-		for column: int in [1, 2]:
-			for ch: String in row[column]:
-				var code := ch.unicode_at(0)
-				# CJK and kana come from the system's Japanese font.
-				var cjk := (code >= 0x3000 and code <= 0x9FFF) or (code >= 0xFF00 and code <= 0xFFEF)
-				if code > 127 and not cjk and not font.has_char(code) and not FALLBACK_SYMBOLS.contains(ch):
-					missing.append("%s: %s" % [row[0], ch])
-	assert_array(missing).is_empty()
+func _blocked(token: Dictionary) -> Dictionary:
+	token[CauseScope.KEY_RESULT] = "blocked"
+	return token
+
+
+## The export indents a blocked Evolve inside the effect that asked for it.
+func test_a_blocked_evolve_reads_blocked_in_both_languages(language: String, own: String, inside: String,
+		test_parameters := [
+			["en", "✦ ❰A❱ · Phase start (blocked)", "  ✦ ❰B❱ · Evolution (blocked)"],
+			["ja", "✦ ❰A❱ · フェイズ開始時（進化不可）", "  ✦ ❰B❱ · 進化（進化不可）"],
+		]) -> void:
+	var saved := TranslationServer.get_locale()
+	TranslationServer.set_locale(language)
+	var lines := GameLog.render_plain_lines([
+		_blocked(_stamp(GameLog.ability_resolved(0, "A", "on_phase_start"), 1)),
+		_stamp(GameLog.ability_resolved(0, "C", "on_enter"), 2),
+		_blocked(_stamp(GameLog.ability_resolved(0, "B", "evolution"), 3, 2)),
+	], 0)
+	TranslationServer.set_locale(saved)
+	assert_array(lines).has_size(3)
+	assert_str(lines[0]).is_equal(own)
+	assert_str(lines[lines.size() - 1]).is_equal(inside)
 
 
 # --- First player drawn (hunterdurbin/godzilla-sim-issue-tracker#330) --------

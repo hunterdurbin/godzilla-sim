@@ -38,7 +38,7 @@ func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void
 	if not bot_can_fulfill_on_rage_changed(ctx.owner, ctx.opponent):
 		return
 	var chosen: Dictionary = await ctx.effect_handler.search_discard(
-		ctx.owner.player_id, _is_king_ghidorah_monster, tr("STR_EFF_EBP05_021_PROMPT"), true)
+		ctx.owner.player_id, _is_king_ghidorah_monster, "STR_EFF_EBP05_021_PROMPT", true)
 	if chosen.is_empty():
 		return
 	var placed: Array[Dictionary] = [chosen]

@@ -33,5 +33,12 @@ func is_host() -> bool:
 	return true if _room_mode else NetworkManager.is_host()
 
 
+## Host: the started match's client has not said its board is ready
+## (NetworkManager.awaits_client_board). Never in a room: the dedicated
+## server starts a match once both boards are (GameRoom.mark_board_ready).
+func awaits_client_board() -> bool:
+	return false if _room_mode else NetworkManager.awaits_client_board()
+
+
 func is_multiplayer() -> bool:
 	return true if _room_mode else NetworkManager.is_multiplayer()

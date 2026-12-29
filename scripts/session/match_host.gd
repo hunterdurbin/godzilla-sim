@@ -108,6 +108,8 @@ var _start_called_off: bool = false
 var _has_first_player: bool = false
 ## The prepared match's end has run (_end_match).
 var _end_done: bool = false
+## begin() is waiting for the client's board (client_ready).
+var _begin_waiting: bool = false
 ## The prepared match was loaded from a save: begin() resumes it.
 var _resuming: bool = false
 ## Matches prepared so far (a rematch is every one after the first).
@@ -152,6 +154,9 @@ func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void
 	_resuming = not loaded_save.is_empty()
 	_rematch_closed = false
 	_start_called_off = false
+	_begin_waiting = false
+	if _sync.net.awaits_client_board():
+		_sync.hold_sends()
 	_end_done = false
 	_has_first_player = _resuming
 	var rematch := _matches_prepared > 0
@@ -196,9 +201,14 @@ func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void
 ## - Head-to-head with a bot: the human at this screen chooses;
 ## - otherwise (hotseat): seat 0 goes first.
 ## Nothing for a match that is already over (a player left as it was built).
+## While the client's board is not ready it waits for client_ready: a message
+## sent before would be lost (hunterdurbin/godzilla-sim-issue-tracker#397).
 func begin() -> void:
 	var tm := _session.turn_manager
 	if tm == null or _start_called_off:
+		return
+	if _sync.is_holding_sends():
+		_begin_waiting = true
 		return
 	if _resuming:
 		_resuming = false
@@ -221,6 +231,18 @@ func begin() -> void:
 		_offer_first_player_choice(_session.table.viewer())
 	else:
 		_decide_first_player(0)
+
+
+## The client's board is ready (NetworkManager.client_board_ready): what was
+## held for it goes out, a result included, and a waiting begin() goes on.
+## Nothing when nothing was held (a client that reconnects mid-match).
+func client_ready() -> void:
+	if not _sync.is_holding_sends():
+		return
+	_sync.release_sends()
+	if _begin_waiting:
+		_begin_waiting = false
+		begin()
 
 
 ## A flow log line, for this match's replay (none on a server or in a
@@ -258,9 +280,8 @@ func _offer_first_player_choice(chooser_seat: int) -> void:
 	_sync.broadcast_state()
 	_sync.flush_broadcast()
 	for seat in range(_session.table.seat_count()):
-		var prompt: Callable = _sync._rpc_first_player_choice_requested if seat == chooser_seat else _sync._rpc_first_player_waiting
 		_route(seat,
-			func() -> void: _sync.send_to_seat(seat, prompt),
+			func() -> void: _sync.send_to_seat(seat, _first_player_message(seat)),
 			func() -> void: _local_seats.offer_first_player_choice(seat, chooser_seat))
 
 	var first: int = await _first_player_answered
@@ -270,6 +291,24 @@ func _offer_first_player_choice(chooser_seat: int) -> void:
 		_sync.send_to_peers(_sync._rpc_cleanup_first_player)
 		log_message.emit(GameLog.first_player_chose(first, true))
 	_decide_first_player(first)
+
+
+## What a remote `seat` is told while the choice is open.
+func _first_player_message(seat: int) -> Callable:
+	return _sync._rpc_first_player_choice_requested if seat == _chooser else _sync._rpc_first_player_waiting
+
+
+## `seat`'s client `peer_id` resyncs (MultiplayerSync.resync_client): it is
+## told again how the first-player choice stands. While it is open, the
+## choice or the wait, which a board opened since has not got; once it is made,
+## that it is over, which may have been lost with the link
+## (hunterdurbin/godzilla-sim-issue-tracker#420). A board that knows already
+## changes nothing (FirstPlayerUI).
+func resend_first_player_choice(peer_id: int, seat: int) -> void:
+	if _chooser >= 0:
+		_sync.send_to_peer(peer_id, _first_player_message(seat))
+	elif _has_first_player:
+		_sync.send_to_peer(peer_id, _sync._rpc_cleanup_first_player)
 
 
 ## `first` takes the first turn: recorded, announced, then the engine starts.
@@ -438,8 +477,12 @@ func _route_play_cancelled(seat: int) -> void:
 
 
 ## A resync with no prompt pending (HostBoard port): re-offer the turn's
-## actions.
+## actions, if the engine awaits one. It may be waiting for the first-player
+## choice, or for this screen's own draw step or effect choice.
 func resume_action_prompt(valid_actions: Array) -> void:
+	var tm := _session.turn_manager
+	if tm == null or tm.flow_state != TurnManager.FlowState.AWAITING_ACTION:
+		return
 	_route_action_context(valid_actions)
 
 

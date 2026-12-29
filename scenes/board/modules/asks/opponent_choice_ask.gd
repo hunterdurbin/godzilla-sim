@@ -81,7 +81,7 @@ func _init(player_id: int, choices: Array[int], prompt: String,
 func render(ctx: AskContext) -> AskView:
 	ctx.disable_actions()
 	ctx.show_step_buttons(false)
-	ctx.show_prompt_row("%s\n%s" % [ctx.translate(_prompt), hint_text()])
+	ctx.show_prompt_row("%s\n%s" % [PromptText.shown(_prompt), hint_text()])
 	_offered.clear()
 	for seat in candidates:
 		if ctx.allows(_answer(seat, -1, BoardIntent.PROBE)):

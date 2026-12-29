@@ -622,7 +622,7 @@ func test_ebp01_035_enter_evolves_adjacent_rank_4_evolution_cards_only() -> void
 	assert_int(p0.get_zone_stack(0).size()).is_equal(1)
 	assert_int(input.count_calls("search_cards")).is_equal(1)
 	# Evolution search pool: Mothra battle cards of rank <= 5 only.
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 # --- EBP01-036: Godzilla(1992) — enter: evolve ALL adjacent Evolution cards ---
@@ -875,4 +875,4 @@ func test_ebp01_044_main_phase_evolves_into_rank_5_mothra() -> void:
 	assert_str(str(state.players[0].get_zone_top_card(1).get("id"))).is_equal(str(target.get("id")))
 	assert_int(state.players[0].get_zone_stack(1).size()).is_equal(2)
 	# Pool excludes rank > 5 and non-Mothra cards.
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)

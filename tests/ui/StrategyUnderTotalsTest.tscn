@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/ui/strategy_under_totals_test.gd" id="1"]
+
+[node name="StrategyUnderTotalsTest" type="Node"]
+script = ExtResource("1")

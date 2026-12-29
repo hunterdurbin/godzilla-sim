@@ -873,7 +873,7 @@ func test_ebp03_023_enter_evolves_mothra_battle_cards() -> void:
 	assert_str(str(p0.get_zone_top_card(2).get("id"))).is_equal(str(imago.get("id")))
 	assert_int(p0.get_zone_stack(2).size()).is_equal(2)
 	# Search pool offered only the Mothra battle card of rank <= 7.
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 func test_ebp03_023_counter_success_retreats_opponent_only_with_base() -> void:

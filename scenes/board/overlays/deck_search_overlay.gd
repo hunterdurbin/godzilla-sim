@@ -2,8 +2,8 @@ class_name DeckSearchOverlayUI
 extends ColorRect
 
 ## Deck-search prompt overlay: pick one matching card from a card grid
-## (optionally skippable; an Evolve's search also offers "Don't evolve"),
-## with show-all and stacked gallery toggles and a "view board" stash.
+## (optionally skippable), with show-all and stacked gallery toggles and a
+## "view board" stash.
 ## Registered with EffectUIRouter as the "deck_search" handler; the resolve
 ## callback passed to show_prompt() turns the pick into an ANSWER intent for
 ## BoardInputRouter.
@@ -12,8 +12,7 @@ const CARD_SCENE: PackedScene = preload("res://scenes/cards/Card.tscn")
 
 @onready var _prompt: Label = $DeckSearchPanel/VBox/PromptLabel
 @onready var _grid: GridContainer = $DeckSearchPanel/VBox/ScrollContainer/CardGrid
-@onready var _skip: Button = $DeckSearchPanel/VBox/ButtonRow/SkipButton
-@onready var _dont_evolve: Button = $DeckSearchPanel/VBox/ButtonRow/DontEvolveButton
+@onready var _skip: Button = $DeckSearchPanel/VBox/SkipButton
 @onready var _show_all: CheckButton = $DeckSearchPanel/VBox/ToggleRow/ShowAllToggle
 @onready var _stacked: CheckButton = $DeckSearchPanel/VBox/ToggleRow/StackedToggle
 @onready var _view_board: Button = $DeckSearchPanel/VBox/ToggleRow/ViewBoardButton
@@ -39,13 +38,12 @@ func _ready() -> void:
 	_skip.pressed.connect(_on_skip)
 	_show_all.toggled.connect(_on_toggled)
 	_stacked.toggled.connect(_on_toggled)
-	_dont_evolve.pressed.connect(_on_dont_evolve)
 	_view_board.pressed.connect(_on_view_board)
 	# Controller: take a focus context while visible (suspends the board
 	# cursor, restores it on close/minimize) and keep the chrome free of
 	# pointer-mode focus rings.
 	GamepadHelper.register_modal(self, _pad_focus_provider)
-	for chrome: Control in [_show_all, _stacked, _view_board, _skip, _dont_evolve]:
+	for chrome: Control in [_show_all, _stacked, _view_board, _skip]:
 		GamepadHelper.make_pad_focusable(chrome)
 	_hints = OverlayHintRow.new()
 	$DeckSearchPanel/VBox.add_child(_hints)
@@ -69,7 +67,7 @@ func _pad_focus_provider() -> Control:
 
 ## Router handler entry point — `prompt` arrives already translated.
 func show_prompt(matching: Array, all_cards: Array, prompt: String, allow_skip: bool,
-		decline: PlayerInput.SearchDecline, resolve_cb: Callable) -> void:
+		resolve_cb: Callable) -> void:
 	OverlayGridUtil.ensure_full_rect(self)
 	_matching = matching
 	_all = all_cards
@@ -80,12 +78,6 @@ func show_prompt(matching: Array, all_cards: Array, prompt: String, allow_skip: 
 
 	_prompt.text = prompt
 	_skip.visible = allow_skip
-	var evolve := decline != PlayerInput.SearchDecline.NONE
-	_dont_evolve.visible = evolve
-	# On an Evolve's search the two "no" answers differ: Skip searched and
-	# shuffles, "Don't evolve" does neither (Q798, Q124).
-	_skip.tooltip_text = tr("STR_GB_SKIP_EVOLVE_TIP") if evolve else ""
-	_dont_evolve.tooltip_text = tr("STR_GB_DONT_EVOLVE_TIP")
 	var hints: Array[Dictionary] = [
 		{"action": &"pad_confirm", "text": tr("STR_GB_HINT_SELECT")},
 		{"action": &"pad_inspect", "text": tr("STR_GB_HINT_INSPECT")},
@@ -152,14 +144,9 @@ func _refresh_grid() -> void:
 				card.modulate = Color(0.5, 0.5, 0.5, 0.7)
 			card.card_right_clicked.connect(_on_card_zoom)
 			_grid.add_child(card)
-	OverlayGridUtil.wire_overlay_focus(_grid, [_show_all, _stacked, _view_board], [_skip, _dont_evolve])
+	OverlayGridUtil.wire_overlay_focus(_grid, [_show_all, _stacked, _view_board], [_skip])
 	if focus_idx >= 0:
-		var fallback: Control = _view_board
-		if _skip.visible:
-			fallback = _skip
-		elif _dont_evolve.visible:
-			fallback = _dont_evolve
-		OverlayGridUtil.focus_index(_grid, focus_idx, fallback)
+		OverlayGridUtil.focus_index(_grid, focus_idx, _skip if _skip.visible else _view_board)
 
 
 func _on_toggled(_value: bool) -> void:
@@ -192,12 +179,8 @@ func _on_skip() -> void:
 	_answer({})
 
 
-func _on_dont_evolve() -> void:
-	_answer(PlayerInput.DECLINED_SEARCH)
-
-
-## `selected` ({} = skip, PlayerInput.DECLINED_SEARCH = "don't evolve") to
-## the resolve callback, which hides the overlay once the answer is accepted.
+## `selected` ({} = skip) to the resolve callback, which hides the overlay
+## once the answer is accepted.
 func _answer(selected: Dictionary) -> void:
 	var cb := _resolve_cb
 	if cb.is_valid():

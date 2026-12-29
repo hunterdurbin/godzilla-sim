@@ -61,13 +61,14 @@ const HANDOVER_STALL_S := 2.0
 const REASON_DISCONNECT := TurnManager.REASON_OPPONENT_DISCONNECTED
 
 
-## A disconnect-reason game end with the opponent still absent means nobody is
+## A disconnect-reason game end with the opponent still absent (their board,
+## on a host: NetworkManager.opponent_is_there) means nobody is
 ## on the other side to accept a rematch — the button would hang at "Waiting".
 ## When the opponent later reconnects, their resync re-sends them the game end
 ## (MultiplayerSync.resync_client), and on a relay host ReconnectController
 ## re-shows this screen's Rematch.
 func _rematch_possible(reason_key: String) -> bool:
-	return reason_key != REASON_DISCONNECT or NetworkManager.opponent_connected
+	return reason_key != REASON_DISCONNECT or NetworkManager.opponent_is_there()
 
 
 ## Rematch-button + deck-select state shared by the host and client
@@ -514,11 +515,11 @@ func lock_for_leaving() -> void:
 ## replays are still on their way between the two: the caller stays connected
 ## until handover_finished. A host sends what it holds; a player-hosted
 ## client's decline has asked the host for it. False when nothing is owed:
-## nobody is there (whoever connects to a LAN host after its opponent dropped
+## nobody is there (a peer with no board is not the opponent; whoever connects to a LAN host after its opponent dropped
 ## is not in this match), they already arrived, or the match is on the
 ## dedicated server, which keeps no replay.
 func start_handover() -> bool:
-	if game_ended_by_disconnect or not NetworkManager.opponent_connected:
+	if game_ended_by_disconnect or not NetworkManager.opponent_is_there():
 		return false
 	if NetworkManager.is_host():
 		if _sync.has_held_replays():
@@ -594,7 +595,7 @@ func _save_next_replay() -> void:
 	if _unsaved_replays.is_empty():
 		return
 	_save_replay(_unsaved_replays.pop_front())
-	if NetworkManager.opponent_connected:
+	if NetworkManager.opponent_is_there():
 		_sync.send_to_host(_sync._rpc_replay_saved)
 	handover_progressed.emit()
 	_finish_receiving()

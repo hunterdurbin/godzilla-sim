@@ -79,8 +79,7 @@ var choice_source_refs: Array[Dictionary] = []
 var choice_named_ids: Array[String] = []
 
 ## What each of the most recent select_choice options does, parallel to
-## them, for the bot (BotScoring reads this, never the option texts, which
-## are translated). Empty when the caller declares nothing; cleared when the
+## them, for the bot (BotScoring reads this, never the option texts). Empty when the caller declares nothing; cleared when the
 ## choice resolves. Keys: CHOICE_FACT_KEYS.
 var choice_option_facts: Array[Dictionary] = []
 
@@ -101,6 +100,7 @@ const CHOICE_FACT_KEYS: Array[StringName] = [
 	&"any_rank", # true: that monster card may have any rank
 	&"evolves_zone", # int: the own zone (0-based) that evolves next
 	&"count", # int: "up to X", how many
+	&"searches_deck", # bool: the own deck; false when nothing found could be played
 ]
 
 ## The PICK_ANY target pick asking for its board now (TargetBoardPick;
@@ -314,6 +314,8 @@ func select_strategy_target(player_id: int, target_player_id: int, valid_indices
 func select_choice(player_id: int, options: Array[String], prompt: String, card_ids: Array[String] = [],
 		decline_index: int = -1, facts: Array[Dictionary] = [], named_ids: Array[String] = []) -> int:
 	## Present multiple text options to the player and let them choose one.
+	## `options` and `prompt` are prompt texts (PromptText), as in every prompt
+	## the engine opens.
 	## Returns the chosen index (0-based), or 0 as fallback if no UI connected.
 	## `card_ids` (optional) gives the base card id behind each option so the
 	## UI can show the card's art next to the text.
@@ -345,7 +347,7 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 	choice_named_ids = []
 	# A "may" asked as Yes / No (or Skip) and refused.
 	if index >= 0 and index < options.size() and (index == decline_index
-			or options[index] in [tr("STR_EFF_BTN_NO"), tr("STR_EFF_BTN_SKIP")]):
+			or options[index] in ["STR_EFF_BTN_NO", "STR_EFF_BTN_SKIP"]):
 		log_scope.note_declined()
 	return index
 
@@ -363,12 +365,13 @@ func _check_choice_facts(options: Array[String], facts: Array[Dictionary]) -> vo
 
 
 
-func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prompt: String) -> int:
+func choose_up_to_count(player_id: int, max_count: int, option_key: String, prompt: String) -> int:
 	## "Up to X": ask the player how many, 0..max_count. Rule 1.3.6: "If a
 	## number is specified for the upper limit in a form such as 'up to X',
 	## unless a number is specified for the lower limit, you can choose 0."
 	## One select_choice prompt (UI / RPC / bot / scripted alike); its options
-	## are `option_fmt % n`, listed highest first ("N" … "0") so a first-pick
+	## are the `STR_` key `option_key` with its %d = n,
+	## listed highest first ("N" … "0") so a first-pick
 	## answer (the PlayerInput default) takes the maximum, as the bot does
 	## (each option's fact is its count). Prompts only when
 	## max_count >= 1; like select_choice it emits effect_card_highlighted /
@@ -380,7 +383,7 @@ func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prom
 	var options: Array[String] = []
 	var facts: Array[Dictionary] = []
 	for n in range(max_count, -1, -1):
-		options.append(option_fmt % n)
+		options.append(PromptText.of(option_key, [n]))
 		facts.append({"count": n})
 	var index: int = await select_choice(player_id, options, prompt, [], -1, facts)
 	if index < 0 or index >= options.size():
@@ -478,8 +481,8 @@ func destroy_zone_targets_among(player_id: int, targets: Array[PlayerState], fil
 	return await destruction.destroy_zone_targets_among(player_id, targets, filter, count, prompt, up_to)
 
 
-func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budget: int, prompt_fmt: String = "", filter: Callable = Callable()) -> Array[Dictionary]:
-	return await destruction.destroy_zones_within_rank_budget(player_id, target, budget, prompt_fmt, filter)
+func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budget: int, prompt_key: String = "STR_EFF_DESTROY_RANK_BUDGET_FMT", filter: Callable = Callable()) -> Array[Dictionary]:
+	return await destruction.destroy_zones_within_rank_budget(player_id, target, budget, prompt_key, filter)
 
 
 func destroy_chosen_zone(player_id: int, target: PlayerState, valid_zones: Array[int], prompt: String) -> Dictionary:
@@ -529,6 +532,10 @@ func discard_hand_to(player_id: int, target_count: int) -> Array[Dictionary]:
 
 func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
 	return await mover.search_deck(player_id, filter, prompt, allow_skip)
+
+
+func may_search_deck(player_id: int, filter: Callable, prompt: String) -> Dictionary:
+	return await mover.may_search_deck(player_id, filter, prompt)
 
 
 func reveal(cards: Array[Dictionary]) -> void:

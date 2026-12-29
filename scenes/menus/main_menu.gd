@@ -1055,7 +1055,7 @@ func _show_reconnect_dialog() -> void:
 
 		print("[Reconnect] Attempting join_online('%s')" % saved_code)
 		var err: Error = await NetworkManager.join_online(
-			saved_code, GameSettings.reconnect_format, GameSettings.reconnect_is_public)
+			saved_code, GameSettings.reconnect_format, GameSettings.reconnect_is_public, true)
 		print("[Reconnect] join_online returned: %d, version_verified=%s" % [err, NetworkManager.version_verified])
 		if err == OK:
 			NetworkManager.is_in_game = true
@@ -1070,6 +1070,8 @@ func _show_reconnect_dialog() -> void:
 			print("[Reconnect] version_verified=%s" % NetworkManager.version_verified)
 			if NetworkManager.version_verified:
 				popup.hide()
+				# The host kept this seat's deck: the menu's pick is not it.
+				DecklistManager.clear_selections()
 				NetworkManager.change_scene("res://scenes/board/GameBoard.tscn")
 			else:
 				status_label.text = tr("STR_MENU_RECONNECT_VERSION_MISMATCH")

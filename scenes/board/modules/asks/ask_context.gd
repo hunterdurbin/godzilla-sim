@@ -221,11 +221,6 @@ func clear_previews() -> void:
 	_board.card_previews.clear_row()
 
 
-## An engine prompt's text as shown: a `STR_` key translated, else as is.
-func translate(text: String) -> String:
-	return _board.translated_text(text)
-
-
 ## Locks every action button while the ask is open.
 func disable_actions() -> void:
 	_board.action_offers.disable_action_buttons()
@@ -308,14 +303,14 @@ func show_step_buttons(on: bool) -> void:
 ## not shown: back to Confirm, disabled.
 func show_skip_button(shown: bool, enabled: bool) -> void:
 	var btn: Button = _board.btn_confirm
-	btn.text = tr("STR_GB_SKIP") if shown else tr("STR_GB_CONFIRM")
+	_board.layout.set_confirm_text(tr("STR_GB_SKIP") if shown else tr("STR_GB_CONFIRM"))
 	btn.disabled = not (shown and enabled)
 
 
 ## Shows the Confirm button as Confirm, pressable when `enabled`.
 func show_confirm_button(enabled: bool) -> void:
 	var btn: Button = _board.btn_confirm
-	btn.text = tr("STR_GB_CONFIRM")
+	_board.layout.set_confirm_text(tr("STR_GB_CONFIRM"))
 	btn.disabled = not enabled
 
 

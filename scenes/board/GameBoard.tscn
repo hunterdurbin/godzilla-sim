@@ -50,6 +50,7 @@
 [ext_resource type="Script" path="res://scenes/board/modules/log_outline.gd" id="m_logoutline"]
 [ext_resource type="Script" path="res://scenes/board/modules/total_breakdown_badges.gd" id="m_totalbadges"]
 [ext_resource type="Script" path="res://scenes/board/modules/flight_queue.gd" id="m_flightqueue"]
+[ext_resource type="Script" path="res://scenes/board/modules/auto_steps.gd" id="m_autosteps"]
 [ext_resource type="Script" path="res://scenes/board/modules/board_targets.gd" id="m_boardtargets"]
 [ext_resource type="PackedScene" path="res://scenes/board/hud/LogOutlineOverlay.tscn" id="loo_scene"]
 [ext_resource type="Script" path="res://scenes/board/modules/board_input_router.gd" id="m_boardinputrouter"]
@@ -175,6 +176,9 @@ script = ExtResource("m_logoutline")
 
 [node name="FlightQueue" type="Node" parent="." unique_id=1311310133]
 script = ExtResource("m_flightqueue")
+
+[node name="AutoSteps" type="Node" parent="." unique_id=1311310134]
+script = ExtResource("m_autosteps")
 
 [node name="ActiveAbilityBanner" type="Control" parent="." unique_id=1714801074]
 anchors_preset = 0
@@ -501,6 +505,7 @@ alignment = 2
 [node name="Cancel" type="Button" parent="ActionPanel/Row0" unique_id=31271703]
 custom_minimum_size = Vector2(80, 32)
 layout_mode = 2
+size_flags_vertical = 8
 disabled = true
 text = "STR_GB_CANCEL"
 

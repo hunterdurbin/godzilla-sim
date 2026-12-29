@@ -26,9 +26,9 @@ const ACTION_CONTEXT := "action_context"
 ## playable data is the running match's (`_expected_payload`).
 const ROWS := {
 	"deck_search": {
-		"ask": [[{"id": CARD_A}], [{"id": CARD_A}, {"id": CARD_B}], "STR_SEARCH", true, PlayerInput.SearchDecline.EVOLVE],
+		"ask": [[{"id": CARD_A}], [{"id": CARD_A}, {"id": CARD_B}], "STR_SEARCH", true],
 		"rpc": "_rpc_deck_search_requested",
-		"payload": ['["EBP04-067_1_3"]', '["EBP04-067_1_3","EBP04-089_1_7"]', "STR_SEARCH", true, 1],
+		"payload": ['["EBP04-067_1_3"]', '["EBP04-067_1_3","EBP04-089_1_7"]', "STR_SEARCH", true],
 		"banner": true,
 	},
 	"deck_arrange": {
@@ -208,9 +208,11 @@ func _expected(kind: String) -> Array:
 	return out
 
 
-## What went out since the last call, state broadcasts left out.
+## What went out since the last call, state broadcasts left out, and what a
+## resync says of the first-player choice (test_match_host.gd).
 func _take_sent() -> Array:
-	var out := _api.sent.filter(func(row: Array) -> bool: return row[1] != "_rpc_receive_state")
+	var out := _api.sent.filter(func(row: Array) -> bool:
+		return row[1] not in ["_rpc_receive_state", "_rpc_first_player_choice_requested", "_rpc_first_player_waiting"])
 	_api.sent.clear()
 	return out
 

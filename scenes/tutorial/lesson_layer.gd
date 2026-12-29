@@ -578,10 +578,7 @@ func _build_dialog() -> void:
 	_body_box.add_child(_body)
 	# The theme ships one regular face: the step texts' [b] emphasis needs an
 	# emboldened variation of it, or it renders as plain text.
-	var bold := FontVariation.new()
-	bold.base_font = _body.get_theme_font("normal_font")
-	bold.variation_embolden = 0.9
-	_body.add_theme_font_override("bold_font", bold)
+	_body.add_theme_font_override("bold_font", UiFont.emboldened(_body.get_theme_font("normal_font"), 0.9))
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.add_theme_color_override("font_color", Color(0.55, 0.9, 1.0))

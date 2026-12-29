@@ -11,6 +11,21 @@ HARNESS_PIDS=""
 # each runner calls agent_user_dir_ensure before its first Godot.
 source "$(dirname "${BASH_SOURCE[0]}")/../agent_user_dir.sh"
 
+# The run starts here: a leak or timeout verdict says when the Mac's lid was
+# closed during it (tests/lib/lid.sh).
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/lid.sh"
+lid_run_begin
+HARNESS_TIMED_OUT=0
+# A test client's or pilot's own FAIL line for a wait that ran out.
+HARNESS_TIMEOUT_RE='FAIL: (timeout \(|global timeout|blocked in |stalled [0-9]|no room code file)'
+
+# Print the lid hint when this run timed out: a wait of the runner's own ran
+# out, or a log in dir $1 says a client's did.
+harness_lid_timeout_line() {
+  [ "$HARNESS_TIMED_OUT" = 1 ] || grep -qE "$HARNESS_TIMEOUT_RE" "$1"/*.log 2>/dev/null || return 0
+  lid_timeout_line
+}
+
 # Remember a background process this runner started.
 harness_track() {
   HARNESS_PIDS="$HARNESS_PIDS $1"
@@ -190,6 +205,8 @@ harness_start_server() {
     if [ "${HARNESS_PORT_PINNED:-1}" = "1" ] || [ "$try" -ge "$max_tries" ]; then
       echo "FAIL: server did not start on port $PORT" >&2
       cat "$LOGDIR/server.log" >&2
+      # Still running and not ready: the wait ran out.
+      [ "${HARNESS_SERVER_WAITED_OUT:-0}" = 1 ] && lid_timeout_line
       return 1
     fi
     mv "$LOGDIR/server.log" "$LOGDIR/server_try$try.log"
@@ -208,6 +225,7 @@ harness_server_ready() {
   local timeout_s="${HARNESS_SERVER_TIMEOUT:-20}"
   local log="$LOGDIR/server.log"
   local waited=0
+  HARNESS_SERVER_WAITED_OUT=0
   while [ "$waited" -lt "$timeout_s" ]; do
     grep -q "^\[Server\] READY$" "$log" && return 0
     grep -qE "Failed to listen on port|HTTP listener failed" "$log" && return 1
@@ -215,6 +233,7 @@ harness_server_ready() {
     sleep 1
     waited=$((waited + 1))
   done
+  HARNESS_SERVER_WAITED_OUT=1
   return 1
 }
 
@@ -236,6 +255,7 @@ harness_wait_verdicts() {
     [ "$all" -eq 1 ] && return 0
     if [ "$(date +%s)" -ge "$deadline" ]; then
       echo "FAIL: no verdict after ${timeout_s}s" >&2
+      HARNESS_TIMED_OUT=1
       return 1
     fi
     sleep 3
@@ -253,5 +273,6 @@ harness_log_errors() {
   echo "=== Summary: $label, files-with-desyncs=$desyncs, files-with-script-errors=$errors ($what: $dir) ==="
   if [ "$desyncs" != "0" ]; then grep -h "DESYNC" "$dir"/*.log | head -5; status=1; fi
   if [ "$errors" != "0" ]; then grep -hA3 "SCRIPT ERROR" "$dir"/*.log | head -20; status=1; fi
+  harness_lid_timeout_line "$dir"
   return $status
 }

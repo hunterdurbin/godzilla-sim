@@ -70,7 +70,7 @@ func _init(sync: MultiplayerSync) -> void:
 	# The galleries: the ability banner heads their overlay.
 	_define(&"deck_search", sync._rpc_deck_search_requested, {
 		&"matching": _Wire.CARD_IDS, &"all_cards": _Wire.CARD_IDS, &"prompt": _Wire.AS_IS,
-		&"allow_skip": _Wire.AS_IS, &"decline": _Wire.AS_IS}, _judge_deck_search, true)
+		&"allow_skip": _Wire.AS_IS}, _judge_deck_search, true)
 	_define(&"deck_arrange", sync._rpc_deck_arrange_requested, {
 		&"cards": _Wire.CARD_IDS, &"prompt": _Wire.AS_IS}, _judge_deck_arrange, true)
 	_define(&"card_select", sync._rpc_card_select_requested, {
@@ -270,16 +270,11 @@ func _judge_confirmation(_args: Array) -> Variant:
 	return []
 
 
-## One of the offered cards, by its id; {} = skip and DECLINED_SEARCH = "don't
-## evolve", each only when offered.
+## One of the offered cards, by its id; {} = skip, only when offered.
 func _judge_deck_search(args: Array) -> Variant:
 	var parsed: Variant = _parse(args[0])
 	if not parsed is Dictionary:
 		return "deck_search: not a JSON object"
-	if PlayerInput.is_declined_search(parsed):
-		if _open_facts[&"decline"] == PlayerInput.SearchDecline.NONE:
-			return "deck_search decline: not offered"
-		return [PlayerInput.DECLINED_SEARCH]
 	if parsed.is_empty():
 		if not _open_facts[&"allow_skip"]:
 			return "deck_search skip: skipping not allowed"

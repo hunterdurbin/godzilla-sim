@@ -28,9 +28,6 @@ class RecordingContext:
 	func disable_actions() -> void:
 		pass
 
-	func translate(text: String) -> String:
-		return text
-
 	func show_prompt_row(text: String) -> void:
 		row = text
 

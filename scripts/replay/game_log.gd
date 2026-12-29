@@ -12,7 +12,12 @@ class_name GameLog
 const ABILITY_RESULT_KEYS: Dictionary[String, String] = {
 	CauseScope.RESULT_DECLINED: "STR_LOG_ABILITY_DECLINED",
 	CauseScope.RESULT_NO_EFFECT: "STR_LOG_ABILITY_NO_EFFECT",
+	CauseScope.RESULT_BLOCKED: "STR_LOG_ABILITY_BLOCKED",
 }
+
+## An ability resolution entry's `ability` for a card an effect tells to
+## evolve (no CardEffect method; CardMover.perform_evolution).
+const ABILITY_EVOLUTION := "evolution"
 
 ## Ability resolution entry labels by CardEffect method; others read
 ## STR_LOG_ABILITY_GENERIC. One standby entry that plays several methods
@@ -32,6 +37,7 @@ const ABILITY_LABEL_KEYS: Dictionary[String, String] = {
 	"on_phase_end": "STR_LOG_ABILITY_PHASE_END",
 	"on_leave_play": "STR_LOG_ABILITY_LEAVE_PLAY",
 	"on_discard_from_hand": "STR_LOG_ABILITY_DISCARDED",
+	ABILITY_EVOLUTION: "STR_LOG_ABILITY_EVOLUTION",
 }
 
 const ABILITY_JOIN := "+"
@@ -427,7 +433,7 @@ static func ability_resolved(player_id: int, card_id: String, ability: String,
 	## (TriggerMatch.keywords: `awakening` N, `dominate` true), shown after the label
 	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 25). The cause scope
 	## adds `result` ("declined" / "no_effect") when the resolution logged
-	## nothing (row 4).
+	## nothing (row 4), or "blocked" for an Evolve that is not allowed.
 	var token := {"type": "ability_resolved", "player_id": player_id, "card_id": card_id, "ability": ability}
 	for key in TriggerEvent.CONDITION_KEYWORDS:
 		if keywords.has(key):

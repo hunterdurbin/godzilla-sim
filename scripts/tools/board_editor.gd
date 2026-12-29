@@ -552,7 +552,10 @@ func _add_desc(dst: Dictionary, card: Dictionary) -> void:
 
 ## Override only the flow fields of a serialized game-state dict (turn,
 ## turn player, phase, sub-phase, first player). Jumping phase without an
-## explicit sub-phase restarts the phase from sub-phase 0.
+## explicit sub-phase restarts the phase from sub-phase 0. A snapshot taken at
+## the pause after a phase's work (GameState.sub_phase_done) stays there only
+## while the turn player, phase and sub-phase stay as they were: any other
+## sub-phase runs from its entry.
 static func patch_snapshot(data: Dictionary, patch: Dictionary) -> Dictionary:
 	var out: Dictionary = data.duplicate(true)
 	for key in FLOW_KEYS:
@@ -560,6 +563,9 @@ static func patch_snapshot(data: Dictionary, patch: Dictionary) -> Dictionary:
 			out[key] = patch[key]
 	if patch.has("current_phase") and not patch.has("current_sub_phase"):
 		out["current_sub_phase"] = 0
+	for key: String in ["current_player_id", "current_phase", "current_sub_phase"]:
+		if out.get(key) != data.get(key):
+			out.erase("sub_phase_done")
 	return out
 
 

@@ -34,12 +34,12 @@ func on_enter(ctx: EffectContext) -> void:
 	if adjacent.is_empty():
 		return
 	var selected := await handler.search_discard(
-		ctx.owner.player_id, is_target, tr("STR_EFF_EBP05_016_PROMPT"), false)
+		ctx.owner.player_id, is_target, "STR_EFF_EBP05_016_PROMPT", false)
 	if selected.is_empty():
 		return
 	var zone_idx: int = await handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, adjacent,
-		tr("STR_EFF_PLAY_ADJ_ZONE"), false, CardUtils.base_id(selected))
+		"STR_EFF_PLAY_ADJ_ZONE", false, CardUtils.base_id(selected))
 	if zone_idx < 0:
 		zone_idx = adjacent[0]
 	await handler.play_from_discard(ctx.owner.player_id, selected, zone_idx)

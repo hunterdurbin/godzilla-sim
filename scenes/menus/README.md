@@ -32,7 +32,7 @@ row does (a Callable), and opens it in `_show_saved_matches`.
 
 | File | Role |
 |---|---|
-| `saved_match_kind.gd` | `SavedMatchKind`: titles, which entries get a row, the count and row text, and the `Store` of file operations. `replays()`, `saves()`, `saves_to_host()` (no store: chosen from, not managed; leaves All Together saves out). `can_choose(entry)`: a row it refuses is listed disabled (an All Together save where the mode is not offered). Pure: tested in `tests/unit/menus/test_saved_match_kind.gd` |
+| `saved_match_kind.gd` | `SavedMatchKind`: titles, which entries get a row, the count and row text, and the `Store` of file operations. `replays()`, `saves()`, `saves_to_host()` (no store: chosen from, not managed; leaves All Together saves out). `can_choose(entry)`: a row it refuses is listed disabled (an All Together save where the mode is not offered), and `notice_key(shown)` is the line under the title that says why. Pure: tested in `tests/unit/menus/test_saved_match_kind.gd` |
 | `saved_match_list.gd` | `SavedMatchList`: the popup, filters, favorites, labels, delete and their dialogs. `new(kind, choose)`, `open(entries)`, signal `emptied` |
 | `pad_row_list.gd` | `PadRowList`: a popup's scrolling rows with their pad mesh, landing and cursor restore. `new(toolbar, cancel, landing_column)`, `set_rows(rows)`, `landing()`. The game log list uses it too |
 
@@ -40,7 +40,9 @@ A build that does not offer All Together lists its files and plays its
 replays, but starts no match from one: `AllTogetherSetup.can_open(save)` is
 asked for a row and again before a loaded save is staged for the board (Load
 Game, hosting, the F4 editor's Load), and the replay viewer turns Play From
-Here off. A new way to open a save asks it too.
+Here off. A new way to open a save asks it too. The player reads why in Load
+Game, on a line under the title while such a save is listed
+(`AllTogetherSetup.why_not_open(save)`), and in Play From Here's tooltip.
 
 To add a list of saved matches, add a `SavedMatchKind` constructor; a
 difference between lists is data there, not a branch in the popup.

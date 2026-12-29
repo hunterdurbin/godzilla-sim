@@ -27,8 +27,8 @@ func show_choice(options: Array[String], prompt: String, card_ids: Array[String]
 	_open_ask("choice", [options, prompt, card_ids, source_refs, named_ids])
 
 
-func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: PlayerInput.SearchDecline) -> void:
-	_board.effect_router.show_deck_search(matching, all_cards, prompt, allow_skip, decline)
+func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> void:
+	_board.effect_router.show_deck_search(matching, all_cards, prompt, allow_skip)
 
 
 func show_card_select(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> void:
@@ -77,7 +77,7 @@ func show_monster_rankup(monsters: Array[Dictionary], valid_indices: Array[int],
 
 
 func show_confirmation(prompt: String, setting: String) -> void:
-	_board.request_remote_confirmation(prompt, setting)
+	_board.auto_steps.request(_board.session.table.viewer(), prompt, setting)
 
 
 func set_zone_highlight(player_id: int, zone_index: int, on: bool) -> void:

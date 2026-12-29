@@ -47,6 +47,8 @@ main() {
 	JOBS="${GDUNIT_JOBS:-1}"
 	cd "$(dirname "$0")/.." || exit 1
 	. tests/lib/wait_verdict.sh # wait_verdict: the wedge guard
+	. tests/lib/lid.sh # the closed-lid hint after a timeout
+	lid_run_begin
 	# Agent worktrees keep their own user:// (tests/agent_user_dir.sh): suites
 	# write user:// and GameSettings reads settings.cfg.
 	source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
@@ -131,6 +133,7 @@ main() {
 		for b in ${BAD[@]+"${BAD[@]}"}; do echo "$b"; done
 		echo "Per-suite summary: ${#SUITES[@]} suites | $PASSED passed | $FAILED failed | $ABORTED aborted | $FAILED_TESTS failed test cases"
 		echo "Logs: $OUTDIR"
+		grep -q "^TIMEOUT after" "$OUTDIR"/*.log 2>/dev/null && lid_timeout_line
 		settings_guard_end || exit 1
 		[ $((FAILED + ABORTED)) -eq 0 ]
 		exit $?
@@ -154,6 +157,7 @@ main() {
 		fi
 	fi
 	echo "Full log: $PLAIN"
+	grep -q "^TIMEOUT after" "$PLAIN" && lid_timeout_line
 	settings_guard_end || exit 1
 	exit "$STATUS"
 }

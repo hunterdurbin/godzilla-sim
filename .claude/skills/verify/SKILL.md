@@ -63,6 +63,11 @@ the scenario, prints `[Scenario] FAIL asked for locale ...` and fails.
 that the pending effects, choice buttons, zone prompt and ability banner name
 cards in that language (hunterdurbin/godzilla-sim-issue-tracker#320); read
 its `RESULT` line.
+`scenarios/search_question.gd` (`SCENARIO_LOCALE=en|ja`, `SCENARIO_MOBILE=1`)
+asks before an optional deck search, by mouse and by controller: an Evolve,
+one in a refused zone (no question, a "blocked" log line) and a "you may
+search your deck"
+(hunterdurbin/godzilla-sim-issue-tracker#418); read its `RESULT` line.
 `scenarios/at_choose_opponent.gd` (`SCENARIO_SEATS=4`) drives the All
 Together choose-opponent prompt: a PICK_ANY pick across three opponents by
 mouse and by controller, a SINGLE pick and a counter tie.
@@ -85,6 +90,11 @@ actions (hunterdurbin/godzilla-sim-issue-tracker#338): Gain Rage three times
 0.1 s apart, each taken at once, the rage cards launching in order; then a
 battle card played the moment seat 0's turn comes with the bot's flights
 still queued; read its `RESULT` line.
+`scenarios/auto_steps_wait.gd` (hotseat, `SCENARIO_BOT=1` and
+`SCENARIO_SEATS=4`) ends turns with every step automatic and nobody acting,
+at Normal, Fast and Off: no step's flights may wait behind another's
+(hunterdurbin/godzilla-sim-issue-tracker#432); its lines time each turn end;
+read its `RESULT` line.
 `scenarios/at_first_player.gd` (`SCENARIO_SEATS=3`, with or without
 `SCENARIO_BOT=1`) checks that the drawn first player starts, with no chooser.
 `scenarios/at_standins_follow_layout.gd` (`SCENARIO_SEATS=4`) queues an
@@ -106,6 +116,12 @@ read its `RESULT` line.
 Head-to-head and an All Together replay: the hover preview over the log,
 left clicks that list a place (main deck included), right clicks that zoom
 its top card, a zoom over a list and Esc closing them in turn; read its
+`RESULT` line.
+`scenarios/replay_totals.gd` (desktop, `SCENARIO_MOBILE=1` and
+`SCENARIO_SEATS=4`) stages totals that are not the printed ones and
+compares the replay viewer's CP and threat labels with the live board's at
+each step (Head-to-head: through a counter phase EBP02-029 doubles a card in,
+and after the turn change) (hunterdurbin/godzilla-sim-issue-tracker#359); read its
 `RESULT` line.
 `scenarios/board_layers.gd` (desktop, `SCENARIO_MOBILE=1`, and
 `SCENARIO_SEATS=4 SCENARIO_LOCAL=0`) checks the draw layers (BoardZ,
@@ -205,7 +221,11 @@ hand discards and opponent choices included). Done = `LEAK CHECK PASS
 shares. On `LEAK CHECK FAIL` read the by-class tally, the listed
 `Leaked instance:` lines and `godot.log` in the printed log dir: a leaked
 TurnManager graph means some owner skipped `teardown()`
-(scripts/core/README.md § Contracts). Run it bare and redirect to a log
+(scripts/core/README.md § Contracts). A `LID CLOSED:` line under the verdict
+means the Mac's lid was closed during the run: when every leaked object is a
+sound, the verdict says to run it again with the lid open
+(`tests/harness/README.md` § A closed lid; `smoke.sh` and `scenario.sh` print
+the line after a timeout). Run it bare and redirect to a log
 (a bot run takes a couple of minutes).
 
 ## Recipe: temporary driver scene (other scenes)

@@ -39,7 +39,7 @@ func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect
 
 func get_bot_zone_target(owner: PlayerState, opponent: PlayerState, _card: Dictionary, target_player_id: int, valid_zones: Array[int], prompt: String) -> int:
 	# The Rodan whose column holds the most opponent cards.
-	if target_player_id != owner.player_id or prompt != tr("STR_EFF_EBP05_056_PROMPT"):
+	if target_player_id != owner.player_id or prompt != "STR_EFF_EBP05_056_PROMPT":
 		return -1
 	var best: int = -1
 	var best_count: int = -1
@@ -59,7 +59,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if rodans.is_empty():
 		return
 	var chosen: int = await ctx.effect_handler.select_zone_target(
-		ctx.owner.player_id, ctx.owner.player_id, rodans, tr("STR_EFF_EBP05_056_PROMPT"))
+		ctx.owner.player_id, ctx.owner.player_id, rodans, "STR_EFF_EBP05_056_PROMPT")
 	if chosen not in rodans:
 		chosen = rodans[0]
 	var targets := ctx.get_opponent_column_zones_with_cards(chosen)

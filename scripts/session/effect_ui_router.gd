@@ -41,9 +41,8 @@ extends Node
 ##
 ## Handler signatures (resolve callback always last) and ANSWER values; every
 ## resolve_cb also takes the overlay's `close: Callable` last and returns bool:
-##   "deck_search":    (matching, all_cards, prompt, allow_skip, decline, resolve_cb)
-##                      resolve_cb takes (Dictionary selected card ({} = skip,
-##                      PlayerInput.DECLINED_SEARCH = "don't evolve"), close)
+##   "deck_search":    (matching, all_cards, prompt, allow_skip, resolve_cb)
+##                      resolve_cb takes (Dictionary selected card ({} = skip), close)
 ##                      value: that Dictionary
 ##   "deck_arrange":   (cards, prompt, resolve_cb)
 ##                      resolve_cb takes (Array keep, Array discard, close)
@@ -103,9 +102,6 @@ var card_zoom_request: Callable = Callable()
 ## Pre-RPC hook — flush the buffered state broadcast so the remote peer has
 ## fresh state before the prompt shows.
 var on_pre_remote_dispatch: Callable = Callable()
-
-## Optional translator for prompt text (defaults to TranslationServer).
-var translate_prompt: Callable = Callable()
 
 ## View-board hook: the overlay calls this with itself so the scene can stash
 ## it, hide it, and re-show it later. Signature: (overlay: Control) -> void
@@ -335,23 +331,17 @@ func _hide_banner() -> void:
 		ability_banner_hide.call()
 
 
-func _translate(raw: String) -> String:
-	if translate_prompt.is_valid():
-		return translate_prompt.call(raw)
-	return TranslationServer.translate(raw)
-
-
 # --- Per-prompt dispatchers (host side) ---
 
-func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, allow_skip: bool = true, decline: PlayerInput.SearchDecline = PlayerInput.SearchDecline.NONE) -> void:
+func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, allow_skip: bool = true) -> void:
 	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != _viewer():
 		_send_to_remote(player_id, &"deck_search", {
 			&"matching": matching, &"all_cards": all_cards, &"prompt": prompt,
-			&"allow_skip": allow_skip, &"decline": decline})
+			&"allow_skip": allow_skip})
 		return
-	show_deck_search(matching, all_cards, prompt, allow_skip, decline, player_id)
+	show_deck_search(matching, all_cards, prompt, allow_skip, player_id)
 
 
 func _on_deck_arrange_requested(player_id: int, cards: Array, prompt: String) -> void:
@@ -623,22 +613,22 @@ func _close_gallery_if_still_open(key: String, token: int) -> void:
 
 
 func show_deck_search(matching: Array, all_cards: Array, prompt: String, allow_skip: bool,
-		decline: PlayerInput.SearchDecline, seat: int = -1) -> void:
+		seat: int = -1) -> void:
 	_show_banner()
-	_show("deck_search", [matching, all_cards, _translate(prompt), allow_skip, decline,
+	_show("deck_search", [matching, all_cards, PromptText.shown(prompt), allow_skip,
 			_answer_deck_search.bind(_answer_seat(seat))], _answer_seat(seat))
 
 
 func show_deck_arrange(cards: Array, prompt: String, seat: int = -1) -> void:
 	_show_banner()
-	_show("deck_arrange", [cards, _translate(prompt), _answer_deck_arrange.bind(_answer_seat(seat))],
+	_show("deck_arrange", [cards, PromptText.shown(prompt), _answer_deck_arrange.bind(_answer_seat(seat))],
 			_answer_seat(seat))
 
 
 func show_card_select(matching: Array, all_cards: Array, prompt: String, min_count: int, max_count: int,
 		seat: int = -1) -> void:
 	_show_banner()
-	_show("card_select", [matching, all_cards, _translate(prompt), min_count, max_count,
+	_show("card_select", [matching, all_cards, PromptText.shown(prompt), min_count, max_count,
 			_answer_card_select.bind(_answer_seat(seat))], _answer_seat(seat))
 
 
@@ -647,7 +637,7 @@ func show_cards_revealed(cards: Array, title: String, seat: int = -1) -> void:
 	if handler.is_valid():
 		_show_banner()
 		_note_gallery_shown("cards_revealed", _answer_seat(seat))
-		handler.call(cards, _translate(title), _answer_cards_revealed.bind(_answer_seat(seat)))
+		handler.call(cards, PromptText.shown(title), _answer_cards_revealed.bind(_answer_seat(seat)))
 	else:
 		# No overlay: don't stall the engine.
 		_hide_banner()
@@ -662,7 +652,7 @@ func show_monster_rankup(monsters: Array, valid_indices: Array, prompt: String, 
 	var typed: Array[int] = []
 	for v in valid_indices:
 		typed.append(int(v))
-	_show("monster_rankup", [monsters, typed, _translate(prompt), _answer_monster_rankup.bind(_answer_seat(seat))],
+	_show("monster_rankup", [monsters, typed, PromptText.shown(prompt), _answer_monster_rankup.bind(_answer_seat(seat))],
 			_answer_seat(seat))
 
 

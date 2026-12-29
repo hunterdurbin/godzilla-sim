@@ -63,8 +63,8 @@ func _pay_invasion_cost(hand_index: int, state: GameState) -> Dictionary:
 	if effect_handler and queries.can_replace_invasion_cost(player.player_id):
 		var choice: int = await effect_handler.select_choice(
 			player.player_id,
-			[tr("STR_AH_INVADE_COST_MILL"), tr("STR_AH_INVADE_COST_HAND")] as Array[String],
-			tr("STR_AH_INVADE_COST_PROMPT")
+			["STR_AH_INVADE_COST_MILL", "STR_AH_INVADE_COST_HAND"] as Array[String],
+			"STR_AH_INVADE_COST_PROMPT"
 		)
 		if choice == 0 and not player.main_deck.is_empty():
 			# Mill from deck; the invasion card stays in hand (unnamed: the

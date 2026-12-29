@@ -277,7 +277,7 @@ Related pieces elsewhere:
   effects/prompts and the opponent's turn blank it). Hidden on mobile and in
   pointer mode.
 - `scenes/board/modules/nav_debug_overlay.gd` — **NavDebugOverlay**: F3 in
-  a debug build paints the live graph over the board (green = cursor,
+  a run from the editor paints the live graph over the board (green = cursor,
   blue = valid, red = prompt-jailed, gray = hidden; edge arrows + state
   HUD). In the editor, check `editor_preview` on the GameBoard.tscn node to
   render the static tables. `scripts/tools/nav_graph_audit.gd` (File > Run)

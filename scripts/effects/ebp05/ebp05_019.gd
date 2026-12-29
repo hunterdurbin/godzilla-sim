@@ -55,7 +55,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 		return
 	var placed: Array[Dictionary] = await ctx.effect_handler.select_cards_from_pool(
 		ctx.owner.player_id, minus_zero, ctx.owner.discard_pile.duplicate(),
-		tr("STR_EFF_EBP05_019_PLACE"), 3)
+		"STR_EFF_EBP05_019_PLACE", 3)
 	if placed.size() != 3:
 		return
 	ctx.effect_handler.place_cards_under_monster(ctx.owner.player_id, placed)
@@ -63,7 +63,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 	await ctx.effect_handler.destroy_zone_targets(
 		ctx.owner.player_id, ctx.opponent,
 		func(_card: Dictionary) -> bool: return true,
-		3, tr("STR_EFF_EBP05_019_DESTROY"))
+		3, "STR_EFF_EBP05_019_DESTROY")
 
 	await ctx.mill(3)
 
@@ -72,11 +72,11 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 		return
 	var to_play: Array[Dictionary] = await ctx.effect_handler.select_cards_from_pool(
 		ctx.owner.player_id, king_ghidorah, ctx.owner.discard_pile.duplicate(),
-		tr("STR_EFF_EBP05_019_PLAY"), 0, 3)
+		"STR_EFF_EBP05_019_PLAY", 0, 3)
 	if to_play.is_empty():
 		return
 	await ctx.effect_handler.play_battle_cards_in_zones(
-		ctx.owner, to_play, tr("STR_EFF_EBP05_019_PLAY_PICK"), [], true)
+		ctx.owner, to_play, "STR_EFF_EBP05_019_PLAY_PICK", [], true)
 
 
 func _discard_matching(owner: PlayerState, filter: Callable) -> Array[Dictionary]:

@@ -27,7 +27,7 @@ func show_choice(_options: Array[String], _prompt: String, _card_ids: Array[Stri
 	pass
 
 
-func show_deck_search(_matching: Array[Dictionary], _all_cards: Array[Dictionary], _prompt: String, _allow_skip: bool, _decline: PlayerInput.SearchDecline) -> void:
+func show_deck_search(_matching: Array[Dictionary], _all_cards: Array[Dictionary], _prompt: String, _allow_skip: bool) -> void:
 	pass
 
 
@@ -79,7 +79,7 @@ func show_monster_rankup(_monsters: Array[Dictionary], _valid_indices: Array[int
 	pass
 
 
-## `setting` is the auto-skip settings key; the board may answer at once.
+## `setting` is the auto-skip settings key; the board may answer it itself.
 func show_confirmation(_prompt: String, _setting: String) -> void:
 	pass
 

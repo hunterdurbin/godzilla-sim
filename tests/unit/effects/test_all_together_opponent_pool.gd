@@ -167,14 +167,34 @@ func test_head_to_head_pool_is_always_the_one_opponent() -> void:
 	assert_array(_ids(ctx.opponents)).contains_exactly([0])
 
 
-func test_you_and_opponents_is_the_owner_and_the_pool_in_seat_order() -> void:
-	var state := States.make_table(4, {"current_player_id": 2})
+func test_swept_opponents_are_every_opponent_on_anyones_turn() -> void:
+	# AT-6.2: a sweep of each player's cards chooses no opponent, so the
+	# opponent pool does not bound it. Clockwise from the owner's left.
+	var state := States.make_table(4)
 	var ctx := EffectContext.create(state, 2, Cards.battle(1), null)
-	assert_array(_ids(ctx.you_and_opponents())).contains_exactly([0, 1, 2, 3])
-	state.current_player_id = 3
-	assert_array(_ids(ctx.you_and_opponents())).contains_exactly([2, 3])
-	var h2h := EffectContext.create(States.make_state(), 1, Cards.battle(1), null)
-	assert_array(_ids(h2h.you_and_opponents())).contains_exactly([0, 1])
+	for turn in range(4):
+		state.current_player_id = turn
+		assert_array(_ids(ctx.swept_opponents())).contains_exactly([3, 0, 1])
+		assert_array(_ids(ctx.you_and_opponents())).contains_exactly([0, 1, 2, 3])
+	var h2h_state := States.make_state()
+	var h2h := EffectContext.create(h2h_state, 1, Cards.battle(1), null)
+	for turn in range(2):
+		h2h_state.current_player_id = turn
+		assert_array(_ids(h2h.swept_opponents())).contains_exactly([0])
+		assert_array(_ids(h2h.you_and_opponents())).contains_exactly([0, 1])
+
+
+func test_swept_opponents_leave_out_the_isolated_players() -> void:
+	# AT-5.4.2: player 0 counters player 1; players 2 and 3 are not there.
+	var state := _countering_table()
+	var turn_player := EffectContext.create(state, 0, Cards.battle(1), null)
+	assert_array(_ids(turn_player.swept_opponents())).contains_exactly([1])
+	assert_array(_ids(turn_player.you_and_opponents())).contains_exactly([0, 1])
+	assert_array(_ids(EffectContext.create(state, 1, Cards.battle(1), null).swept_opponents())).contains_exactly([0])
+	# Player 2's projected counter phase isolates no one.
+	var projected := EffectContext.create(state, 2, Cards.battle(1), null)
+	projected.counter_view_pid = 2
+	assert_array(_ids(projected.swept_opponents())).contains_exactly([3, 0, 1])
 
 
 # --- SINGLE resolution ---
@@ -212,6 +232,38 @@ func test_single_ability_takes_the_counter_opponent_in_your_counter_phase() -> v
 
 	assert_int(input.count_calls("choose_opponent")).is_equal(0)
 	assert_array(recorder.seen).contains_exactly([{"opponent": 3, "pool": [3]}])
+
+
+func test_a_pool_of_one_is_the_opponent_whatever_the_scope() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#421: seat 3's opponent on seat
+	# 1's turn, and seat 0's in its counter phase against seat 2.
+	for case: Array in [[3, 1, -1, 1], [0, 0, 2, 2]]:
+		for id: String in [SINGLE_ID, NONE_ID, "EBP01-006", "EBP02-071"]:
+			var state := States.make_table(4, {"current_player_id": case[1]})
+			state.current_phase = CardEnums.GamePhase.COUNTER
+			state.counter_opponent_id = case[2]
+			var ctx := EffectContext.create(state, case[0], Cards.battle(1, 1000, id), null)
+			assert_int(ctx.opponent.player_id).is_equal(case[3])
+
+
+func test_ctx_opponent_follows_the_view_it_is_evaluated_in() -> void:
+	# On seat 2's turn: seat 0's opponent is seat 2, but in a view of seat 0's
+	# own counter phase the pool holds everyone, so it is left to the scope
+	# (the previous player), and in a view of seat 1's it is seat 1.
+	var state := States.make_table(4, {"current_player_id": 2})
+	var ctx := EffectContext.create(state, 0, Cards.battle(1), null)
+	assert_int(ctx.opponent.player_id).is_equal(2)
+	ctx.counter_view_pid = 0
+	assert_int(ctx.opponent.player_id).is_equal(3)
+	ctx.counter_view_pid = 1
+	assert_int(ctx.opponent.player_id).is_equal(1)
+
+
+func test_a_named_opponent_is_kept_whatever_the_pool() -> void:
+	var state := States.make_table(4, {"current_player_id": 1})
+	var ctx := EffectContext.create(state, 0, Cards.battle(1), null)
+	ctx.name_opponent(state.players[2])
+	assert_int(ctx.opponent.player_id).is_equal(2)
 
 
 func test_a_card_with_no_ledger_row_resolves_as_single() -> void:

@@ -14,7 +14,8 @@ extends CardEffect
 ## Rules: None
 ## Interactions: None
 ## Implementation notes: EACH (docs/adr/0011): "both players" / "each
-## player" is you and every opponent in the pool (AT-6.2.1).
+## player" is you and every opponent (AT-6.2;
+##   EffectContext.you_and_opponents).
 
 
 func get_bot_tags() -> Array[String]:
@@ -32,15 +33,15 @@ func get_bot_choice(owner: PlayerState, opponent: PlayerState, _card: Dictionary
 	# which costs us only our own Rage. The hands are read after the invasion
 	# cost is paid
 	# (hunterdurbin/godzilla-sim-issue-tracker#309).
-	if prompt != tr("STR_EFF_CHOOSE_ONE") or opponent_rage_reducible_now(owner, opponent, effect_handler):
+	if prompt != "STR_EFF_CHOOSE_ONE" or opponent_rage_reducible_now(owner, opponent, effect_handler):
 		return -1
 	if opponent.get_battle_card_zone_indices().size() >= owner.get_battle_card_zone_indices().size():
-		return options.find(tr("STR_EFF_EBP03_029_CHOICE_A"))
+		return options.find("STR_EFF_EBP03_029_CHOICE_A")
 	var own_loss: int = maxi(owner.hand.size() - 2, 0)
 	var opponent_loss: int = maxi(opponent.hand.size() - 2, 0)
 	if own_loss <= opponent_loss:
-		return options.find(tr("STR_EFF_EBP03_029_CHOICE_B"))
-	return options.find(tr("STR_EFF_EBP03_029_CHOICE_C"))
+		return options.find("STR_EFF_EBP03_029_CHOICE_B")
+	return options.find("STR_EFF_EBP03_029_CHOICE_C")
 
 
 func get_effect_categories() -> Array[CardEnums.EffectCategory]:
@@ -60,12 +61,12 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 		return
 
 	var options: Array[String] = [
-		tr("STR_EFF_EBP03_029_CHOICE_A"),
-		tr("STR_EFF_EBP03_029_CHOICE_B"),
-		tr("STR_EFF_EBP03_029_CHOICE_C")
+		"STR_EFF_EBP03_029_CHOICE_A",
+		"STR_EFF_EBP03_029_CHOICE_B",
+		"STR_EFF_EBP03_029_CHOICE_C"
 	]
 	var chosen: int = await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_ONE"), [], -1,
+		ctx.owner.player_id, options, "STR_EFF_CHOOSE_ONE", [], -1,
 		[{"destroys_all": true}, {}, {"reduces_opponent_rage": 2}])
 
 	match chosen:

@@ -31,14 +31,14 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# strategy is eligible (select_strategy_target auto-picks in that case).
 	var confirm: int = await ctx.effect_handler.select_choice(
 		ctx.owner.player_id,
-		[tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
-		tr("STR_EFF_EBP04_043_CONFIRM"))
+		["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"],
+		"STR_EFF_EBP04_043_CONFIRM")
 	if confirm != 0:
 		return
 
 	var chosen: int = await ctx.effect_handler.select_strategy_target(
 		ctx.owner.player_id, ctx.owner.player_id, valid_strat,
-		tr("STR_EFF_EBP04_043_PROMPT"))
+		"STR_EFF_EBP04_043_PROMPT")
 	if chosen < 0:
 		return
 

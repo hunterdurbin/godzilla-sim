@@ -16,9 +16,7 @@ extends SignalPlayerInput
 ##     method>", ...}` with, by method: `"value": <index or zone>`
 ##     (choose_option, select_zone, select_strategy), `"value": [zones]`
 ##     (select_zones), `"card": "<id>"` (choose_rankup, search_cards,
-##     select_hand_card; `"skip": true` declines where allowed; search_cards
-##     also `"decline": true`, "don't evolve", where its `decline` offers
-##     it), `"cards":
+##     select_hand_card; `"skip": true` declines where allowed), `"cards":
 ##     [ids]` (select_cards, choose_hand_discards), `"keep": [ids], "discard":
 ##     [ids]` (arrange_deck, top first). Numbers may be floats (parsed data).
 ## The seat's engine choices never emit a request signal (row 27). A choice
@@ -87,7 +85,7 @@ signal script_diverged(seat: int, reason: String)
 ## A seat that is not scripted (the human's) answered an engine choice:
 ## `entry` is the answer the engine receives, in the script-entry shape of
 ## the class doc (`{"choice": "<method>", "value" | "card" | "cards" |
-## "keep"/"discard" | "skip" | "decline": ...}`, cards by base id), emitted as the
+## "keep"/"discard" | "skip": ...}`, cards by base id), emitted as the
 ## answer is returned. The lesson step engine passes an action step whose
 ## game action is this answer (hunterdurbin/godzilla-sim-issue-tracker#158).
 signal choice_answered(seat: int, entry: Dictionary)
@@ -251,16 +249,14 @@ func choose_option(player_id: int, options: Array[String], prompt: String) -> in
 	return _defaults.choose_option(player_id, options, prompt)
 
 
-func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: SearchDecline = SearchDecline.NONE) -> Dictionary:
+func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> Dictionary:
 	if not is_scripted_seat(player_id):
 		_report_opened(player_id, "search_cards")
-		var found: Dictionary = await super(player_id, matching, all_cards, prompt, allow_skip, decline)
+		var found: Dictionary = await super(player_id, matching, all_cards, prompt, allow_skip)
 		_report_answer(player_id, search_answer_entry(found))
 		return found
 	var entry: Dictionary = _scripted_answer(player_id, "search_cards",
-			matching.size() + int(allow_skip) + int(decline != SearchDecline.NONE))
-	if entry.get("decline", false) == true and decline != SearchDecline.NONE:
-		return PlayerInput.DECLINED_SEARCH
+			matching.size() + int(allow_skip))
 	if entry.has("card"):
 		var found := _cards_by_id(matching, [entry["card"]])
 		if found.size() == 1:
@@ -268,13 +264,11 @@ func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[
 	elif entry.get("skip", false) == true and allow_skip:
 		return {}
 	_diverge_on_bad_answer(player_id, entry, "search_cards")
-	return _defaults.search_cards(player_id, matching, all_cards, prompt, allow_skip, decline)
+	return _defaults.search_cards(player_id, matching, all_cards, prompt, allow_skip)
 
 
 ## A search_cards answer in the script-entry shape.
 static func search_answer_entry(found: Dictionary) -> Dictionary:
-	if PlayerInput.is_declined_search(found):
-		return {"choice": "search_cards", "decline": true}
 	if found.is_empty():
 		return {"choice": "search_cards", "skip": true}
 	return {"choice": "search_cards", "card": CardUtils.base_id(found)}

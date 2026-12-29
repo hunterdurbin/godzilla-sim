@@ -38,12 +38,12 @@ func on_enter(ctx: EffectContext) -> void:
 	if count <= 0 or ctx.owner.main_deck.is_empty():
 		return
 	var choice: int = await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, [tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
-		tr("STR_EFF_EBP05_003_CONFIRM"))
+		ctx.owner.player_id, ["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"],
+		"STR_EFF_EBP05_003_CONFIRM")
 	if choice != 0:
 		return
 	await ctx.effect_handler.reveal_deck_top_add_to_hand(
 		ctx.owner.player_id, count,
 		func(card: Dictionary) -> bool: return int(card.get("invasion_icon", 0)) == 2,
-		tr("STR_EFF_EBP05_003_SELECT"))
+		"STR_EFF_EBP05_003_SELECT")
 	await ctx.effect_handler.destroy_zones(ctx.owner, ctx.owner.get_battle_card_zone_indices())

@@ -181,8 +181,10 @@ A `select_choice` prompt is answered by the resolving card's
 `EffectHandler.choice_option_facts`, one dictionary per option, passed by the
 caller as `select_choice`'s last argument (keys: `CHOICE_FACT_KEYS`).
 `BotScoring._score_option_facts` gives each a value on the current board;
-an Evolve order goes to `BotZonePicker._pick_evolve_choice`. The option texts
-are translated, so the bot never reads them: a new choose-one card declares
+an Evolve order goes to `BotZonePicker._pick_evolve_choice`. Asked whether to
+search its deck (`searches_deck`), a bot of any difficulty agrees
+(`BotScoring.deck_search_answer`). The bot
+never reads the option texts: a new choose-one card declares
 facts for its options, since an option without any is worth 0 and a prompt
 without any takes its first option. A prompt for the order of its waiting
 abilities carries card ids instead: `BotScoring.RESOLVES_FIRST`'s cards go

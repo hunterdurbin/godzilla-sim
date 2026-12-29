@@ -28,6 +28,7 @@ var _favorites_only: bool = false
 var _current_version_only: bool = false
 var _rows: PadRowList
 var _count: Label
+var _notice: Label  ## Under the title: why rows are greyed out (SavedMatchKind.notice_key).
 var _cancel: Button
 
 
@@ -57,6 +58,10 @@ func _build() -> void:
 		var subtitle := _label(tr(_kind.subtitle_key), 14)
 		subtitle.add_theme_color_override("font_color", _NOTE_COLOR)
 		vbox.add_child(subtitle)
+	_notice = _label("", 14)
+	_notice.add_theme_color_override("font_color", _NOTE_COLOR)
+	_notice.hide()
+	vbox.add_child(_notice)
 	vbox.add_child(HSeparator.new())
 
 	var tools: Array[Control] = []
@@ -110,6 +115,11 @@ func _refresh() -> void:
 func _show_rows() -> void:
 	var shown := _kind.shown(_entries, _favorites_only, _current_version_only)
 	_count.text = _kind.count_text(_entries, shown.size())
+	var notice := _kind.notice_key(shown)
+	_notice.text = "" if notice.is_empty() else tr(notice)
+	# Once used, its space stays: a filter must not move the buttons under the
+	# pointer.
+	_notice.visible = _notice.visible or not notice.is_empty()
 	var rows: Array[Control] = []
 	for entry in shown:
 		rows.append(_row(entry))

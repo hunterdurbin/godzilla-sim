@@ -64,7 +64,11 @@ func run(v: Node) -> void:
 	_expect(TOP_CARD, _panel_text("ChoicePanel"), "evolve order")
 	_choose(0)
 	await v.wait(1.0)
-	_shot(locale + "_4_search_banner")
+	_shot(locale + "_4_evolve_question")
+	_expect(ZONE_CARD, _panel_text("ChoicePanel"), "evolve question")
+	_choose(0) # Search
+	await v.wait(1.0)
+	_shot(locale + "_5_search_banner")
 	_expect(ZONE_CARD, _text_in(v.board.get_node("ActiveAbilityBanner")), "ability banner")
 	for line in v.log_tail(4):
 		v.note("log: " + line)

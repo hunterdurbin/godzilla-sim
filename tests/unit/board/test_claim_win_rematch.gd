@@ -119,9 +119,13 @@ var _reconnect: ReconnectController
 var _asked: Array = []
 var _saved_mode: NetworkManager.Mode
 var _saved_connected: bool
+var _saves_disabled_before: bool
 
 
 func before_test() -> void:
+	_saves_disabled_before = GameSettings.saves_disabled
+	GameSettings.saves_disabled = true
+	GameSettings.clear_reconnect_session()
 	_saved_mode = NetworkManager.mode
 	_saved_connected = NetworkManager.opponent_connected
 	_sync = RecordingSync.new()
@@ -154,6 +158,11 @@ func before_test() -> void:
 func after_test() -> void:
 	NetworkManager.mode = _saved_mode
 	NetworkManager.opponent_connected = _saved_connected
+	NetworkManager._match_started = false
+	NetworkManager._client_board_is_ready = false
+	NetworkManager._room_code = ""
+	GameSettings.clear_reconnect_session()
+	GameSettings.saves_disabled = _saves_disabled_before
 	_session.discard_match()
 	_tree.board.free()
 
@@ -191,7 +200,7 @@ func test_after_the_reconnect_re_show_a_press_reaches_match_host() -> void:
 	_claim()
 	NetworkManager.opponent_connected = true
 
-	await _reconnect._on_opponent_reconnected(2)
+	_reconnect._on_opponent_reconnected()
 
 	assert_bool(_board.btn_rematch.visible).is_true()
 	assert_int(_end_game.deck_select_refreshes).is_equal(1)
@@ -214,13 +223,13 @@ func test_after_the_reconnect_re_show_a_press_reaches_match_host() -> void:
 func test_a_pressed_rematch_keeps_waiting_across_a_drop_and_return() -> void:
 	_claim()
 	NetworkManager.opponent_connected = true
-	await _reconnect._on_opponent_reconnected(2)
+	_reconnect._on_opponent_reconnected()
 	_end_game.on_rematch_pressed()
 
 	NetworkManager.opponent_connected = false
 	_reconnect._on_opponent_disconnected(2)
 	NetworkManager.opponent_connected = true
-	await _reconnect._on_opponent_reconnected(2)
+	_reconnect._on_opponent_reconnected()
 
 	assert_bool(_board.btn_rematch.visible).is_true()
 	assert_bool(_board.btn_rematch.disabled).is_true()
@@ -233,11 +242,11 @@ func test_a_pressed_rematch_keeps_waiting_across_a_drop_and_return() -> void:
 func test_a_reconnect_leaves_a_showing_rematch_alone() -> void:
 	_claim()
 	NetworkManager.opponent_connected = true
-	await _reconnect._on_opponent_reconnected(2)
+	_reconnect._on_opponent_reconnected()
 	_board.btn_rematch.disabled = true
 	_board.btn_rematch.text = "kept"
 
-	await _reconnect._on_opponent_reconnected(2)
+	_reconnect._on_opponent_reconnected()
 
 	assert_bool(_board.btn_rematch.disabled).is_true()
 	assert_str(_board.btn_rematch.text).is_equal("kept")
@@ -301,7 +310,8 @@ func test_a_resync_after_game_over_re_sends_the_result_to_that_peer() -> void:
 func test_a_resync_while_the_match_is_live_sends_no_result() -> void:
 	_sync.resync_client(2)
 
-	assert_array(_sync.sent_to_peer).is_empty()
+	var methods := _sync.sent_to_peer.map(func(row: Array) -> String: return row[1])
+	assert_array(methods).not_contains(["_rpc_receive_game_ended", "_rpc_rematch_declined"])
 
 
 ## A rematch's reset forgets the finished match's end: a resync of the next
@@ -332,6 +342,111 @@ func test_a_lan_final_disconnect_hides_rematch_and_the_deck_pick() -> void:
 	assert_bool(_end_game.rematch_deck_select.visible).is_false()
 
 
+## A LAN opponent who left while this board loaded: their drop was signalled
+## before the board listened (hunterdurbin/godzilla-sim-issue-tracker#397).
+func test_a_drop_while_the_board_loaded_is_caught_up() -> void:
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	NetworkManager.opponent_connected = false
+	_reconnect.catch_up()
+	assert_bool(_board.end_game_panel.visible).is_false() # no match was started
+
+	NetworkManager._match_started = true
+	_reconnect.catch_up()
+	NetworkManager._match_started = false
+
+	assert_bool(_board.end_game_panel.visible).is_true()
+	assert_bool(_end_game.game_ended_by_disconnect).is_true()
+
+
+func _overlay_shows() -> bool:
+	return _reconnect.is_overlay_active()
+
+
+## The opponent's drop as a relay host's board hears it, with the overlay's
+## parts that setup() builds.
+func _opponent_drops() -> void:
+	if _reconnect._label == null:
+		_reconnect._label = auto_free(Label.new())
+		_reconnect._timer_label = auto_free(Label.new())
+		_reconnect._claim_btn = auto_free(Button.new())
+	NetworkManager.opponent_connected = false
+	_reconnect._on_opponent_disconnected(2)
+
+
+## The host waits, with Claim Win at hand, until the returning opponent's
+## board is ready, not just their connection: they may be in the lobby or
+## still loading (hunterdurbin/godzilla-sim-issue-tracker#397).
+func test_the_overlay_stays_until_the_opponents_board_is_ready() -> void:
+	_reconnect._listen_for_the_opponent()
+	_opponent_drops()
+	NetworkManager.opponent_connected = true
+	NetworkManager.player_connected.emit(2)
+	assert_bool(_overlay_shows()).is_true()
+
+	NetworkManager.client_board_ready.emit()
+	assert_bool(_overlay_shows()).is_false()
+	assert_bool(_board.end_game_panel.visible).is_false()
+
+
+## A started relay match's opponent drops, and a peer connects that has no
+## board: someone else in a public room's lobby, or the opponent, whose board
+## is still loading. The host claims the win meanwhile.
+func _claim_with_a_boardless_peer() -> void:
+	NetworkManager._match_started = true
+	_reconnect._listen_for_the_opponent()
+	_opponent_drops()
+	NetworkManager.opponent_connected = true
+	_claim()
+
+
+func test_a_peer_with_no_board_is_offered_no_rematch() -> void:
+	_claim_with_a_boardless_peer()
+	assert_bool(_board.end_game_panel.visible).is_true()
+	assert_bool(_board.btn_rematch.visible).is_false()
+
+	_sync.sent.clear()
+	_end_game.on_rematch_pressed()
+	assert_array(_asked).is_empty()
+	assert_array(_sync.sent).is_empty()
+	assert_bool(_end_game.start_handover()).is_false()
+
+
+func test_rematch_comes_back_once_the_opponents_board_is_ready() -> void:
+	_claim_with_a_boardless_peer()
+	assert_bool(_board.btn_rematch.visible).is_false()
+
+	NetworkManager._client_board_is_ready = true
+	NetworkManager.client_board_ready.emit()
+	assert_bool(_board.btn_rematch.visible).is_true()
+	assert_bool(_board.btn_rematch.disabled).is_false()
+
+	_end_game.on_rematch_pressed()
+	assert_array(_asked).is_equal([[0, false]])
+
+
+## Someone who joined and left again without a board changes nothing: the
+## claim's countdown goes on.
+func test_a_drop_while_waiting_does_not_restart_the_countdown() -> void:
+	_opponent_drops()
+	_reconnect._claim_btn.visible = true
+	_reconnect._current_start_ms = -5000
+
+	_opponent_drops()
+
+	assert_bool(_reconnect._claim_btn.visible).is_true()
+	assert_int(_reconnect._current_start_ms).is_equal(-5000)
+
+
+## The first ready message of a match is no return.
+func test_a_first_board_ready_logs_no_return() -> void:
+	_session.turn_manager.concede(0)
+	var logged := _board.log_chat.logged.size()
+
+	_reconnect._on_client_board_ready()
+
+	assert_int(_board.log_chat.logged.size()).is_equal(logged)
+
+
 ## A match that ends while the reconnect overlay shows (the engine's own
 ## game over, here a concession) takes the overlay down and stops waiting.
 func test_a_game_end_takes_down_a_showing_reconnect_overlay() -> void:
@@ -353,3 +468,41 @@ func test_a_game_end_clears_the_prompt_previews() -> void:
 	NetworkManager.opponent_connected = true
 	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
 	assert_int(_board.card_previews.cleared).is_equal(1)
+
+
+# --- The session a restarted app comes back with ---
+
+func _reconnect_is_offered() -> bool:
+	return GameSettings.has_valid_reconnect_session()
+
+
+## A relay client's board, its reconnect session saved. The table's seats stay
+## this suite's: the session reads only the network mode.
+func _client_board_opens() -> void:
+	NetworkManager.mode = NetworkManager.Mode.ONLINE_CLIENT
+	NetworkManager.opponent_connected = true
+	NetworkManager._room_code = "ROOM"
+	_reconnect._keep_session()
+
+
+## Whatever ended it (played out, a concession, a win the host claimed while
+## this player was away): an app closed on the end panel is offered no
+## Reconnect (hunterdurbin/godzilla-sim-issue-tracker#419).
+@warning_ignore("unused_parameter")
+func test_no_reconnect_is_offered_once_the_match_ended(reason: String, test_parameters := [
+		["STR_LOG_REASON_INVASION_VICTORY"], [TurnManager.REASON_OPPONENT_DISCONNECTED]]) -> void:
+	_client_board_opens()
+	assert_bool(_reconnect_is_offered()).is_true()
+
+	_end_game.rpc_receive_game_ended(1, reason)
+
+	assert_bool(_reconnect_is_offered()).is_false()
+
+
+func test_a_rematch_can_be_reconnected_to() -> void:
+	_client_board_opens()
+	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
+
+	_session.reset_match()
+
+	assert_bool(_reconnect_is_offered()).is_true()

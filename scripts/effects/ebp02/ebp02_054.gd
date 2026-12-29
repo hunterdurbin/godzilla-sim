@@ -36,4 +36,4 @@ func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void
 		ctx.owner.player_id, ctx.opponent,
 		func(card: Dictionary) -> bool:
 			return ctx.field_rank(card, ctx.opponent.player_id) <= 5,
-		crystal_count, tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 5)
+		crystal_count, PromptText.of("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT", [5]))
