@@ -153,6 +153,28 @@ still print `[Pilot <role>] PASS`, the runner prints each side's
 `shot skipped: window not drawing` line (a side without one fails), and it
 ends `PILOT PASS`.
 
+### A closed lid (`LID CLOSED:`)
+
+With the lid closed a Mac sleeps and its audio mixer stops: runs time out,
+and `run_listen.sh` and `leak_check.sh` report sounds still playing as leaked
+at exit (hunterdurbin/godzilla-sim-issue-tracker#423). So when the lid was
+closed at the start of a run or during it, a runner prints one `LID CLOSED:`
+line beside a leak or timeout verdict (`tests/lib/lid.sh`). The verdict stays
+a failure. A leak of nothing but sound streams and playbacks then reads "run
+it again with the lid open"; any other leaked object still reads as a leak.
+The unit, UI and lesson runners, these runners, the verify skill's
+`smoke.sh`, `scenario.sh` and `leak_check.sh`, and `tests/import.sh` say it;
+the sim runners do not. The state is `ioreg`'s and the times are
+`pmset -g log`'s; on Linux, on a Mac without a lid, or when either tool is
+missing or fails, nothing is printed. A lid closed and opened again while the
+Mac stayed awake (an external display) is not seen. Self-test:
+`tests/test_lid_hint.sh` (stubbed tools: no run needs the lid closed).
+
+The leak counts keep the real audio driver rather than
+`--audio-driver Dummy`: the headless UI leak checks already run on Dummy, so
+`run_listen.sh` and `leak_check.sh` are the only ones that test the sound
+playbacks against the mixer players run.
+
 ### The drills that drop a side mid-match
 
 `claimwin`, `claimwin-return`, `drop` and `rejoin` drop a side after its
@@ -291,7 +313,7 @@ down — and fails above `$LEAK_MAX`, default 0 (today's count in every run).
 `K` counts the suspended coroutines (`GDScriptFunctionState`), reported but
 not gated: a 3-game run leaves 1 to 16 of them, varying run to run. Raise
 the knob only to land a known leak; a host that hasn't exited in 30 s
-fails too. The counting is `lib.sh`'s `harness_count_leaks`, which the
+fails too (a closed lid: § A closed lid). The counting is `lib.sh`'s `harness_count_leaks`, which the
 verify skill's `leak_check.sh` shares (rematches on one board, no network:
 `.claude/skills/verify/SKILL.md` § Leak check).
 

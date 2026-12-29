@@ -1,7 +1,7 @@
 name: Tooling Self-Tests
 
-# The shell self-tests of the sim / import tooling, run against their fake
-# Godot (no real Godot, no real games): one leg per test, in parallel, on
+# The shell self-tests of the sim / import / closed-lid tooling, run against
+# their fake Godot (no real Godot, no real games): one leg per test, in parallel, on
 # PRs that touch what they cover. hunterdurbin/godzilla-sim-issue-tracker#107.
 #
 # NOT a required status check, and must not become one: the paths filter
@@ -15,6 +15,12 @@ on:
       - "tests/sim/**"
       - "tests/import.sh"
       - "tests/test_import_noise.sh"
+      - "tests/test_lid_hint.sh"
+      - "tests/lib/**"
+      - "tests/harness/lib.sh"
+      - "tests/headful_launch.sh"
+      - "tests/agent_user_dir.sh"
+      - ".claude/skills/verify/leak_check.sh"
       # Card ids per script, read through card_coverage.py.
       - "scripts/cards/sets/**"
       # Copied into the self-tests' scratch worktrees.
@@ -49,6 +55,7 @@ jobs:
       matrix:
         test:
           - tests/test_import_noise.sh
+          - tests/test_lid_hint.sh
           - tests/sim/test_base_cache.sh
           - tests/sim/test_sim_plan.sh
           - tests/sim/test_all_together_sim.sh
