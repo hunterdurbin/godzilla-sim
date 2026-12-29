@@ -331,6 +331,7 @@ STR_PB_THREAT,Threat:,脅威度:
 STR_PB_THREAT_SHORT,T:,脅:
 STR_PB_CP_SHORT,CP:,撃:
 STR_PB_ISOLATED,Not in this counter: no abilities,この撃退フェイズには不参加：能力なし
+STR_PB_ISOLATED_TWO_LINES,Not in this counter: no\nabilities,この撃退フェイズには\n不参加：能力なし
 STR_PB_RAGE_ZONE,Rage Zone,怒り置き場
 STR_PB_RAGE_ZONE_SHORT,Rage,怒り
 STR_PB_CP,CP:,撃退力:
