@@ -611,6 +611,7 @@ STR_ONLINE_ENTER_CODE,Enter the host's game code,ホストのゲームコード�
 STR_ONLINE_CONNECT_FAILED_FMT,Failed to connect (error %d),接続に失敗しました (エラー %d)
 STR_ONLINE_CONNECTING_HOST,Connecting to host...,ホストに接続中...
 STR_ONLINE_CONNECTION_FAILED_RETRY,Connection failed. Check the code and try again.,接続に失敗しました。コードを確認して再試行してください。
+STR_ONLINE_ROOM_CLOSED,Connection lost. Your room is closed.,接続が失われました。ルームは閉じられました。
 STR_PUBLIC_SELECT_DECK,"Select a deck, then create or join a lobby.","デッキを選択してから、ロビーを作成または参加してください。"
 STR_PUBLIC_DECK_LOAD_FAILED,Could not load decklist.,デッキリストを読み込めませんでした。
 STR_PUBLIC_NO_LOBBIES,No public lobbies available. Create one!,公開ロビーがありません。作成してください!
