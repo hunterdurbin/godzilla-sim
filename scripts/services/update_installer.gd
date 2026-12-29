@@ -28,6 +28,7 @@ const REPLACED_DIR_NAME := "replaced"
 ## Pre-channel-switch builds parked the old target at `<target>.old`; still
 ## swept by cleanup_leftovers().
 const OLD_SUFFIX := ".old"
+const TRANSLOCATION_DIR := "AppTranslocation/"
 const STAGE_DOWNLOADING := "downloading"
 const STAGE_INSTALLING := "installing"
 const EXEC_PERMISSIONS := FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER \
@@ -56,21 +57,65 @@ static func can_self_update() -> bool:
 		return false
 	if FileAccess.file_exists("/.flatpak-info"):
 		return false
-	var target := install_target()
-	return not target.is_empty() and is_dir_writable(target["dir"])
+	return can_replace(install_target())
+
+
+## False too when the install is no longer at `target`: a translocated bundle
+## keeps naming the place it was opened from after the player moves it, and an
+## update there would leave the moved one as it is.
+static func can_replace(target: Dictionary) -> bool:
+	return not target.is_empty() and _path_exists(target["path"]) and is_dir_writable(target["dir"])
 
 
 ## What gets replaced. Windows/Linux: the exe itself (PCK is embedded).
 ## macOS: the whole .app bundle (exe lives at X.app/Contents/MacOS/<exe>).
-static func install_target(exe_path: String = OS.get_executable_path(), os_name: String = OS.get_name()) -> Dictionary:
+## A Gatekeeper-translocated bundle resolves to its original location;
+## `mount_table` is `mount` output (read lazily when empty).
+static func install_target(exe_path: String = OS.get_executable_path(), os_name: String = OS.get_name(), mount_table: String = "") -> Dictionary:
 	if exe_path.is_empty():
 		return {}
 	if os_name == "macOS":
 		var bundle := exe_path.get_base_dir().get_base_dir().get_base_dir()
 		if not bundle.ends_with(".app"):
 			return {}
+		if bundle.contains(TRANSLOCATION_DIR):
+			if mount_table.is_empty():
+				mount_table = _read_mount_table()
+			bundle = translocated_original(bundle, mount_table)
+			if bundle.is_empty():
+				return {}
 		return {"kind": "bundle", "path": bundle, "dir": bundle.get_base_dir()}
 	return {"kind": "file", "path": exe_path, "dir": exe_path.get_base_dir()}
+
+
+## macOS runs a quarantined app opened from where it was unzipped (e.g.
+## ~/Downloads) from a read-only nullfs mount at
+## `$TMPDIR/AppTranslocation/<UUID>/d/X.app`, so the install dir is never
+## writable there. `mount` lists `<original X.app> on <.../AppTranslocation/<UUID>>`;
+## match on the `AppTranslocation/<UUID>` segment (the exe path may carry a
+## /private prefix the mount line lacks, or vice versa). Returns "" when
+## no line matches.
+static func translocated_original(bundle: String, mount_table: String) -> String:
+	var at := bundle.find(TRANSLOCATION_DIR)
+	if at == -1:
+		return ""
+	var key := TRANSLOCATION_DIR + bundle.substr(at + TRANSLOCATION_DIR.length()).get_slice("/", 0)
+	for line in mount_table.split("\n", false):
+		var on_at := line.find(" on /")
+		if on_at == -1:
+			continue
+		var mount_point := line.substr(on_at + 4).get_slice(" (", 0)
+		if mount_point.ends_with(key):
+			var original := line.substr(0, on_at)
+			return original if original.ends_with(".app") else ""
+	return ""
+
+
+static func _read_mount_table() -> String:
+	var out: Array = []
+	if OS.execute("/sbin/mount", [], out) != 0 or out.is_empty():
+		return ""
+	return String(out[0])
 
 
 static func is_dir_writable(dir_path: String) -> bool:
@@ -154,8 +199,11 @@ static func final_path_for(target: Dictionary, payload: String, switch_channel: 
 
 ## Moves `target_path` (and `final_path`, if something else already lives
 ## there) into `replaced_dir`, then `new_path` to `final_path`. Rolls every
-## move back on failure. Returns "" on success, else a reason.
+## move back on failure. Refuses when nothing is at `target_path` (the player
+## moved the install meanwhile). Returns "" on success, else a reason.
 static func swap_in(target_path: String, new_path: String, final_path: String, replaced_dir: String) -> String:
+	if not _path_exists(target_path):
+		return "the game was moved while it was open"
 	remove_recursive(replaced_dir)
 	DirAccess.make_dir_recursive_absolute(replaced_dir)
 	var moved: Array[PackedStringArray] = []
@@ -221,7 +269,7 @@ func start(info: Dictionary) -> void:
 		return
 	_info = info
 	_target = install_target()
-	if _target.is_empty():
+	if not can_replace(_target):
 		failed.emit("unsupported install layout")
 		return
 	busy = true

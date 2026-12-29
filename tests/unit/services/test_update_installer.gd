@@ -45,6 +45,31 @@ func test_install_target_mac_outside_bundle_is_unsupported() -> void:
 	assert_dict(UpdateInstaller.install_target("/usr/local/bin/sim", "macOS")).is_empty()
 
 
+const TRANSLOCATED_EXE := "/private/var/folders/14/xyz/T/AppTranslocation/067459A3-87CD/d/sim copy.app/Contents/MacOS/Unofficial Godzilla Sim"
+const MOUNT_TABLE := """/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
+/Users/x/Downloads/Godot.app on /private/var/folders/14/xyz/T/AppTranslocation/21F22D14-DD29 (nullfs, local, nodev, nosuid, read-only, nobrowse, mounted by x)
+/Users/x/Downloads/sim copy.app on /private/var/folders/14/xyz/T/AppTranslocation/067459A3-87CD (nullfs, local, nodev, nosuid, read-only, nobrowse, mounted by x)
+"""
+
+
+func test_install_target_mac_translocated_resolves_original_bundle() -> void:
+	var t := UpdateInstaller.install_target(TRANSLOCATED_EXE, "macOS", MOUNT_TABLE)
+	assert_str(t.get("kind", "")).is_equal("bundle")
+	assert_str(t.get("path", "")).is_equal("/Users/x/Downloads/sim copy.app")
+	assert_str(t.get("dir", "")).is_equal("/Users/x/Downloads")
+
+
+func test_install_target_mac_translocated_tolerates_private_prefix_mismatch() -> void:
+	var exe := TRANSLOCATED_EXE.trim_prefix("/private")
+	var t := UpdateInstaller.install_target(exe, "macOS", MOUNT_TABLE)
+	assert_str(t.get("path", "")).is_equal("/Users/x/Downloads/sim copy.app")
+
+
+func test_install_target_mac_translocated_without_mount_entry_is_unsupported() -> void:
+	var table := "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\n"
+	assert_dict(UpdateInstaller.install_target(TRANSLOCATED_EXE, "macOS", table)).is_empty()
+
+
 func test_install_target_windows_is_the_exe() -> void:
 	var t := UpdateInstaller.install_target("C:/Games/sim/sim.exe", "Windows")
 	assert_str(t.get("kind", "")).is_equal("file")
@@ -168,6 +193,22 @@ func test_swap_in_rolls_back_when_payload_missing() -> void:
 	assert_str(reason).is_not_empty()
 	assert_str(_read(unstable)).is_equal("unstable")
 	assert_str(_read(stable)).is_equal("stable")
+
+
+func test_swap_in_refuses_a_target_that_moved_away() -> void:
+	var target := _abs(TEST_DIR).path_join("sim.app")
+	var staged := _abs(TEST_DIR).path_join("staged/sim.app")
+	_write(staged.path_join("Contents/Info.plist"), "new")
+	assert_str(UpdateInstaller.swap_in(target, staged, target, _replaced_dir())).is_not_empty()
+	assert_bool(DirAccess.dir_exists_absolute(target)).is_false()
+
+
+func test_can_replace_needs_the_target_where_it_was() -> void:
+	var target := {"kind": "bundle", "path": _abs(TEST_DIR).path_join("sim.app"), "dir": _abs(TEST_DIR)}
+	assert_bool(UpdateInstaller.can_replace(target)).is_false()
+	_write(String(target["path"]).path_join("Contents/Info.plist"), "old")
+	assert_bool(UpdateInstaller.can_replace(target)).is_true()
+	assert_bool(UpdateInstaller.can_replace({})).is_false()
 
 
 func test_cleanup_leftovers_removes_old_and_staging() -> void:
