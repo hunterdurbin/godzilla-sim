@@ -162,8 +162,7 @@ func _on_player_disconnected(_peer_id: int) -> void:
 
 ## The host's own link closed, and the room with it, whoever was in it.
 func _on_room_closed() -> void:
-	NetworkManager.disconnect_game()
-	_open_lobby(tr("STR_PUBLIC_CONNECTION_FAILED"))
+	_open_lobby(tr(NetworkManager.leave_closed_room()))
 	_show_code("")
 
 
