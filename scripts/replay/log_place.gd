@@ -90,9 +90,9 @@ static func same(a: Dictionary, b: Dictionary) -> bool:
 ## Every card on `players`' sides by instance id → its location. Cards in
 ## flight (the resolution area) and under a strategy card that left the
 ## strategy area are on no board location and are left out.
-## A monster deck card's id is its card number alone, so two sides may hold
-## the same id: the last side wins. With the card itself at hand, place_of
-## tells them apart.
+## Every card of a match has an id of its own (MatchFactory), so an id names
+## one place whichever seat's card it is; only Rage cards under a strategy
+## card share theirs, and no log token names one.
 static func index_all(players: Array) -> Dictionary[String, Dictionary]:
 	var out: Dictionary[String, Dictionary] = {}
 	for player: PlayerState in players:
@@ -103,8 +103,7 @@ static func index_all(players: Array) -> Dictionary[String, Dictionary]:
 	return out
 
 
-## Where `card` itself (this very Dictionary, not another card of its id) is
-## on `players`' sides; {} when it is on none.
+## Where `card` itself (this very Dictionary) is on `players`' sides; {} when it is on none.
 static func place_of(card: Dictionary, players: Array) -> Dictionary:
 	for player: PlayerState in players:
 		if player == null:

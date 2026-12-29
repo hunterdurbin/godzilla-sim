@@ -272,9 +272,8 @@ func _from_public_area(cards: Array[Dictionary]) -> void:
 
 
 func _place_of(card: Dictionary) -> Dictionary:
-	## Where `card` itself is (LogPlace.place_of: another seat may hold a card
-	## of the same id), or the area a primitive took it out of; {} when
-	## neither is known.
+	## Where `card` is (LogPlace.place_of), or the area a primitive took it
+	## out of; {} when neither is known.
 	var at := LogPlace.place_of(card, game_state.players)
 	return at if not at.is_empty() else _taken_from.get(str(card.get("id", "")), {})
 

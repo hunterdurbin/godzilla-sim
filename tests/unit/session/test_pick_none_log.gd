@@ -322,9 +322,10 @@ func test_a_skipped_discard_pile_search_still_reads_declined() -> void:
 	assert_array(_results(seen)).is_equal([CauseScope.RESULT_DECLINED])
 
 
-# --- Monster deck cards: the same id on several sides ---
-# A monster deck card's id is its card number alone, so other seats, or
-# another area of the same side, may hold a card of the same id.
+# --- The same id on several sides ---
+# In these fixtures other seats, or another area of the same side, may hold a
+# card of the same id (in a match they never do, MatchFactory): the result goes
+# by the very card.
 
 const MONSTER := "EBP03-011"
 
