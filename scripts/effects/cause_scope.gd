@@ -48,7 +48,8 @@ extends RefCounted
 ##     itself (push_last_entry / pop): a replaced destroy's "would be …"
 ##     entry (row 28), and an effect play that overloads — its line is
 ##     written before the Overload, which nests under it (pop_to_entry;
-##     hunterdurbin/godzilla-sim-issue-tracker#136).
+##     hunterdurbin/godzilla-sim-issue-tracker#136). So does a deck's
+##     shuffle under the line that put cards into it (log_aside).
 ## A StandbyEntry captures `standby_cause()` and `trigger_entry()` when it
 ## enters standby (CheckTiming.submit); the resolution reopens that cause.
 ##
@@ -469,6 +470,21 @@ func pop_to_entry(eid: int) -> void:
 	## <Enter> after its Overload, EnterZone.enter).
 	pop(eid)
 	_last_eid = eid
+
+
+func log_aside(token: Dictionary, under_last_entry: bool) -> void:
+	## Emit `token`, a line about the entry just emitted (`under_last_entry`:
+	## one level below it, else beside it) that triggers nothing: that entry
+	## stays the last one, which an ability triggered from here on names
+	## (trigger_entry). A deck's shuffle.
+	var last := _last_eid
+	if under_last_entry:
+		push(last)
+	if emit_entry.is_valid():
+		emit_entry.call(token)
+	if under_last_entry:
+		pop(last)
+	_last_eid = last
 
 
 # --- Public cards in flight --------------------------------------------------

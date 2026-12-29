@@ -53,6 +53,7 @@ const KIND_ACCENTS: Dictionary[GameLog.Kind, Color] = {
 	GameLog.Kind.TURN_PHASE: Color("e6d279"),
 	GameLog.Kind.SYSTEM: Color("7d8396"),
 	GameLog.Kind.CHAT: Color("e6d279"),
+	GameLog.Kind.SHUFFLE: Color("5fd3bc"),
 }
 const KIND_ICONS: Dictionary[GameLog.Kind, String] = {
 	GameLog.Kind.ACTION: "res://assets/ui/log_kinds/action.svg",
@@ -65,6 +66,7 @@ const KIND_ICONS: Dictionary[GameLog.Kind, String] = {
 	GameLog.Kind.TURN_PHASE: "res://assets/ui/log_kinds/turn_phase.svg",
 	GameLog.Kind.SYSTEM: "res://assets/ui/log_kinds/system.svg",
 	GameLog.Kind.CHAT: "res://assets/ui/log_kinds/chat.svg",
+	GameLog.Kind.SHUFFLE: "res://assets/ui/log_kinds/shuffle.svg",
 }
 ## Banner accents: the viewer's turn, the other seat's (replays: seat 0 / 1).
 const BANNER_MINE := Color("e6d279")

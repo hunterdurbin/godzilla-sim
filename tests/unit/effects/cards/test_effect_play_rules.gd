@@ -309,9 +309,10 @@ func test_an_effects_blocked_evolve_names_the_card_inside_the_effect() -> void:
 			.is_equal(['STR_EFF_ASK_EVOLVE_FMT[{"card":"ESD02-007"}]'])
 	assert_int(s["shuffles"][0]).is_equal(1)
 	assert_array(s["log"].map(func(t: Dictionary) -> Array:
-			return [t["card_id"], t["ability"], t.get("result"), t.get("cause")])).is_equal([
-		[strategy["id"], "on_enter", null, null],
-		[larva["id"], "evolution", "blocked", eid],
+			return [t["type"], t.get("card_id"), t.get("ability"), t.get("result"), t.get("cause")])).is_equal([
+		["ability_resolved", strategy["id"], "on_enter", null, null],
+		["deck_shuffled", null, null, null, eid], # the other Larva's search
+		["ability_resolved", larva["id"], "evolution", "blocked", eid],
 	])
 	_teardown(s)
 
