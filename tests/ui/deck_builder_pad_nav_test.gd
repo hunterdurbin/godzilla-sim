@@ -433,16 +433,6 @@ func _find_inner_list(root: Node) -> DeckListView:
 	return null
 
 
-func _find_button_with_text(root: Node, text: String) -> Button:
-	if root is Button and (root as Button).text == text:
-		return root
-	for child in root.get_children():
-		var found := _find_button_with_text(child, text)
-		if found != null:
-			return found
-	return null
-
-
 func _find_direct_child_popup_menu(parent: Node) -> PopupMenu:
 	for child in parent.get_children():
 		if child is PopupMenu and not child.is_queued_for_deletion():
