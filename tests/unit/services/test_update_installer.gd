@@ -195,6 +195,22 @@ func test_swap_in_rolls_back_when_payload_missing() -> void:
 	assert_str(_read(stable)).is_equal("stable")
 
 
+func test_swap_in_refuses_a_target_that_moved_away() -> void:
+	var target := _abs(TEST_DIR).path_join("sim.app")
+	var staged := _abs(TEST_DIR).path_join("staged/sim.app")
+	_write(staged.path_join("Contents/Info.plist"), "new")
+	assert_str(UpdateInstaller.swap_in(target, staged, target, _replaced_dir())).is_not_empty()
+	assert_bool(DirAccess.dir_exists_absolute(target)).is_false()
+
+
+func test_can_replace_needs_the_target_where_it_was() -> void:
+	var target := {"kind": "bundle", "path": _abs(TEST_DIR).path_join("sim.app"), "dir": _abs(TEST_DIR)}
+	assert_bool(UpdateInstaller.can_replace(target)).is_false()
+	_write(String(target["path"]).path_join("Contents/Info.plist"), "old")
+	assert_bool(UpdateInstaller.can_replace(target)).is_true()
+	assert_bool(UpdateInstaller.can_replace({})).is_false()
+
+
 func test_cleanup_leftovers_removes_old_and_staging() -> void:
 	var dir := _abs(TEST_DIR)
 	var target := dir.path_join("sim.app")

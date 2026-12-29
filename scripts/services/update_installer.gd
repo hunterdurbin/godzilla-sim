@@ -57,8 +57,14 @@ static func can_self_update() -> bool:
 		return false
 	if FileAccess.file_exists("/.flatpak-info"):
 		return false
-	var target := install_target()
-	return not target.is_empty() and is_dir_writable(target["dir"])
+	return can_replace(install_target())
+
+
+## False too when the install is no longer at `target`: a translocated bundle
+## keeps naming the place it was opened from after the player moves it, and an
+## update there would leave the moved one as it is.
+static func can_replace(target: Dictionary) -> bool:
+	return not target.is_empty() and _path_exists(target["path"]) and is_dir_writable(target["dir"])
 
 
 ## What gets replaced. Windows/Linux: the exe itself (PCK is embedded).
@@ -193,8 +199,11 @@ static func final_path_for(target: Dictionary, payload: String, switch_channel: 
 
 ## Moves `target_path` (and `final_path`, if something else already lives
 ## there) into `replaced_dir`, then `new_path` to `final_path`. Rolls every
-## move back on failure. Returns "" on success, else a reason.
+## move back on failure. Refuses when nothing is at `target_path` (the player
+## moved the install meanwhile). Returns "" on success, else a reason.
 static func swap_in(target_path: String, new_path: String, final_path: String, replaced_dir: String) -> String:
+	if not _path_exists(target_path):
+		return "the game was moved while it was open"
 	remove_recursive(replaced_dir)
 	DirAccess.make_dir_recursive_absolute(replaced_dir)
 	var moved: Array[PackedStringArray] = []
@@ -260,7 +269,7 @@ func start(info: Dictionary) -> void:
 		return
 	_info = info
 	_target = install_target()
-	if _target.is_empty():
+	if not can_replace(_target):
 		failed.emit("unsupported install layout")
 		return
 	busy = true

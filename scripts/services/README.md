@@ -58,7 +58,9 @@ mount at `$TMPDIR/AppTranslocation/<UUID>/d/X.app`. `install_target()` maps
 that back to the original bundle via the `mount` table
 (`translocated_original()`), so the swap targets the real install. The
 replacement bundle is written by the game (no quarantine xattr), so the
-relaunched build isn't translocated again.
+relaunched build isn't translocated again. The table keeps the path the bundle
+was opened from: once the player has moved it, `can_replace()` and `swap_in()`
+refuse, and the update goes through the browser.
 
 1. **Download.** Fetch the platform zip to `<install dir>/.update_staging/pkg.zip`.
    Staging lives next to the install, so the final rename stays on one filesystem.
