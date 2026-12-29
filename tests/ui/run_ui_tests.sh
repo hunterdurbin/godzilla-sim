@@ -50,6 +50,7 @@ main() {
 		"BoardIntentTraceTest|BOARD_INTENT_TRACE_PASS|--quit-after 3000"
 		"BoardTargetsTest|BOARD_TARGETS_TEST_PASS|--quit-after 6000"
 		"ChoicePanelGeometryTest|CHOICE_GEOM_TEST_PASS|--quit-after 1800"
+		"ConfirmLabelTest|CONFIRM_LABEL_TEST_PASS|--quit-after 12000"
 		"DeckBuilderPadNavTest|DECK_BUILDER_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"DeckBuilderSearchBoxTest|DECK_BUILDER_SEARCH_BOX_TEST_PASS|--quit-after 3000"
 		"ExtrasPadNavTest|EXTRAS_PAD_NAV_TEST_PASS|--quit-after 3000"

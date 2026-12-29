@@ -244,8 +244,8 @@ func _check_pauses() -> void:
 		add_child(_board)
 		await _tick(20)
 		_tm = _board.session.turn_manager
-		assert(_board.awaiting_confirmation and _board.btn_confirm.text == _shown(pause),
-				"%s: loaded at %s" % [pause, _board.btn_confirm.text])
+		assert(_board.awaiting_confirmation and _board.layout.confirm_text == _shown(pause),
+				"%s: loaded at %s" % [pause, _board.layout.confirm_text])
 		assert(_players() == players, "%s: the load changed the board" % pause)
 		_assert_enabled(true, "%s: loaded" % pause)
 	await _until_action(1)
@@ -264,7 +264,7 @@ func _shown(pause: String) -> String:
 ## Confirm, passing the main phase, until the pause that reads `pause`.
 func _to_pause(pause: String) -> void:
 	for i in range(200):
-		if _board.awaiting_confirmation and _board.btn_confirm.text == _shown(pause):
+		if _board.awaiting_confirmation and _board.layout.confirm_text == _shown(pause):
 			await _tick(2)
 			return
 		if _board.awaiting_confirmation:
@@ -275,7 +275,7 @@ func _to_pause(pause: String) -> void:
 			_tm.player_input.resolve_monster_rankup(1, 0)
 		await _tick(2)
 	assert(false, "never paused at %s: turn %d, %s, %s" % [pause, _tm.game_state.turn_number,
-			_tm.player_input.pending_kinds(), _board.btn_confirm.text])
+			_tm.player_input.pending_kinds(), _board.layout.confirm_text])
 
 
 ## The bot's own effect: grey while it thinks, then back. The controller
