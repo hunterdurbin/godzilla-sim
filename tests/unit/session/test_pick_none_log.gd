@@ -221,6 +221,26 @@ func test_a_search_that_takes_no_card_logs_the_same() -> void:
 	assert_array(with_match.messages).is_equal(without.messages)
 
 
+## A found strategy card that EBP02-070 keeps from being played: the other
+## player gets the engine's lines, one shuffle after what stopped the play
+## (hunterdurbin/godzilla-sim-issue-tracker#428).
+func test_a_locked_play_of_the_found_card_sends_one_shuffle_line() -> void:
+	var plan := "EBP01-061_1_72"
+	var seen: Seen = _resolve(func(handler: EffectHandler) -> void:
+			handler.game_state.current_player_id = 1  # it locks its opponent's turn
+			handler.game_state.players[0].place_strategy(0, _copy("EBP02-070_0_0"), 0)
+			handler.play_strategy_from_effect(1, await handler.search_deck(1, _all, "")),
+			[[SEARCH_ANSWER, JSON.stringify({"id": plan})]], [plan, OTHER])
+
+	for entries: Array in [seen.tokens, seen.received, seen.replayed]:
+		assert_array(entries.map(func(t: Dictionary) -> String: return t["type"])) \
+				.is_equal(["ability_resolved", "continuous_stop", "deck_shuffled"])
+		for i in [1, 2]:
+			assert_int(int(entries[i][CauseScope.KEY_CAUSE])).is_equal(int(entries[0][CauseScope.KEY_EID]))
+	assert_str(seen.exported[0]).ends_with("  %s shuffled their deck\n" % GameLog.player_name(1))
+	assert_str(seen.exported[1]).ends_with("  You shuffled your deck\n")
+
+
 func test_an_evolve_that_takes_no_card_logs_the_same() -> void:
 	var evolve := func(handler: EffectHandler) -> void: await handler.perform_evolution(1, 2)
 	var answers := [[&"_rpc_choice_resolved", 0], [SEARCH_ANSWER, "{}"]]

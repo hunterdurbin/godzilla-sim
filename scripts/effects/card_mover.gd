@@ -1312,7 +1312,10 @@ func play_battle_card_from_deck(player_id: int, card_data: Dictionary, zone_idx:
 	## played, so the card stays in the deck. Callers take it out of the deck
 	## first (the play's log line can be written before the card lands, while
 	## it is in flight: EnterZone), so it goes back on the bottom (the effect's own shuffle, if any, still follows).
-	return enter_zone.enter(player_id, card_data, zone_idx, EnterZone.Source.DECK, true, stack_on_top)
+	var played := enter_zone.enter(player_id, card_data, zone_idx, EnterZone.Source.DECK, true, stack_on_top)
+	if not played:
+		change_finish.found_card_returned()
+	return played
 
 
 func place_card_under_zone(player: PlayerState, card: Dictionary, zone_idx: int) -> void:
@@ -1362,7 +1365,8 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 	##   card cannot be carried out"; Q277: "In general, 'cannot' takes
 	##   priority.") — the card remains in its original area (the outcome
 	##   12.11.3 gives a monster that cannot be stacked): a deck card goes back and the deck is
-	##   shuffled (search_deck shuffled it out);
+	##   shuffled again only to hide where, so the log tells one shuffle, the
+	##   search's, after the lock's line (hunterdurbin/godzilla-sim-issue-tracker#428);
 	## - the opponent forbids playing that card from the hand
 	##   (EffectQueries.opponent_strategy_card_blocker, EBP05-045).
 	## A lock is noted (GameEvents.passive_applied) and logged inside the
@@ -1384,7 +1388,9 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 		if source == EnterZone.Source.DECK:
 			# Silently: the card goes back to the hidden deck it never left
 			# in the rules' eyes; the stop line explains the missing play.
+			take_origin(card)
 			_shuffle_into_deck(player_id, [card])
+			change_finish.found_card_returned()
 		return -1
 	return enter_zone.play_strategy(player_id, card, source, true, idx)
 

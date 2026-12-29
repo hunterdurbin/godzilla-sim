@@ -46,9 +46,10 @@ extends EffectModule
 ## exception is a deck search that took a card. It shuffles before the card
 ## is put anywhere, and the log tells the search's result first, so its line
 ## waits (`_waiting_shuffle`) for the end of the settle that put the card
-## somewhere (under an Evolution's line, else beside the card's). The next
-## shuffle, or the end of the ability (`log_waiting_shuffle`), ends the wait
-## too. The deck's shuffle flight never waits.
+## somewhere (under an Evolution's line, else beside the card's). A refused
+## play that puts the card back (`found_card_returned`), the next shuffle, or
+## the end of the ability (`log_waiting_shuffle`) ends the wait too. The deck's
+## shuffle flight never waits.
 ##
 ## A monster step's log line is not emitted by settle: the cause scope holds
 ## it and folds the steps of one move into one `monster_moved` entry
@@ -229,7 +230,7 @@ func settle_all(changes: Array[Change]) -> Array[Change]:
 	for change in changes:
 		change.crush_outcomes = _outcomes_for(change, crushed)
 	_depth -= 1
-	if _depth == 0 and _waiting_shuffle != null and not h.mover.is_taken(_waiting_shuffle.found_id):
+	if _depth == 0 and _found_card_is_down():
 		var evolved := changes.any(func(change: Change) -> bool: return change.through_evolution)
 		_log_waiting_shuffle(evolved)
 	return changes
@@ -247,6 +248,19 @@ func close_fold() -> void:
 	## `monster_moved` entry (CauseScope.end_move). Nothing is held, nothing
 	## is emitted.
 	h.log_scope.end_move()
+
+
+func found_card_returned() -> void:
+	## A play of the card a deck search took was refused and the card is back
+	## in the deck, which settles nothing: log the search's shuffle now, if it
+	## waited for that card.
+	if _found_card_is_down():
+		_log_waiting_shuffle(false)
+
+
+func _found_card_is_down() -> bool:
+	## A shuffle waits, and the card it waited for is in an area again.
+	return _waiting_shuffle != null and not h.mover.is_taken(_waiting_shuffle.found_id)
 
 
 func log_waiting_shuffle(scope: int) -> void:

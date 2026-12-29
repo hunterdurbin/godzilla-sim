@@ -174,6 +174,60 @@ func test_a_found_card_that_is_played_logs_the_shuffle_after_the_play() -> void:
 	assert_int(_tokens[4][CauseScope.KEY_FROM]).is_equal(_tokens[1][CauseScope.KEY_EID])
 
 
+## Seat 0 searches with a rank 1 strategy card in its deck while seat 1's
+## EBP02-070 locks strategy plays.
+func _start_locked(first: Dictionary = {}) -> void:
+	var p0 := {"main_deck": [Cards.strategy(1, "PLAN"), Cards.battle(1, 1000, "D0")]}
+	p0.merge(first)
+	_start(States.make_state({"p0": p0, "p1": {"strategy_zones": [Real.instance("EBP02-070")]}}),
+			{"search_cards": [{"id": "PLAN"}]})
+
+
+## EBP04-005: the found strategy card may not be played and stays in the deck
+## (Q354, 12.11.3), so one search is one shuffle, told after what stopped it.
+func test_a_found_strategy_card_that_may_not_be_played_logs_one_shuffle() -> void:
+	var godzilla := Real.instance("EBP04-005")
+	_start_locked({"current_monster": godzilla})
+	_handler.dispatcher.trigger_enter(0, godzilla, true, true)
+	await _handler.check_timing.resolve()
+	var lines := _lines()
+	assert_array(lines).has_size(3)
+	assert_str(lines[1]).starts_with("  ").ends_with("prevented playing a strategy card")
+	assert_str(lines[2]).is_equal("  " + SHUFFLED)
+	assert_str(GameLog.render_plain_lines(_tokens, 0)[2]).is_equal("  You shuffled your deck")
+	assert_int(_trace.count("flight:deck_shuffle")).is_equal(1)
+	assert_int(_trace.count("flight:shuffle_in")).is_equal(0)
+	assert_int(_state.players[0].main_deck.size()).is_equal(2)
+
+
+## The line comes with the stop, not after whatever the ability does next, and
+## nothing still says that the card is out of the deck.
+func test_a_locked_plays_shuffle_comes_before_what_the_ability_does_next() -> void:
+	_start_locked()
+	await _resolve(func() -> void:
+		var found: Dictionary = await _handler.search_deck(0, _any, "")
+		_handler.play_strategy_from_effect(0, found)
+		assert_bool(_handler.mover.is_taken("PLAN")).is_false()
+		_handler.gain_rage(0, 1))
+	assert_array(_tokens.slice(0, 3).map(func(t: Dictionary) -> String: return t["type"])) \
+			.is_equal(["ability_resolved", "continuous_stop", "deck_shuffled"])
+	assert_int(_trace.count("deck_shuffled")).is_equal(1)
+	assert_int(_tokens.size()).is_equal(4)
+
+
+## A found battle card refused by its zone (the monster's) goes back too.
+func test_a_found_battle_card_that_may_not_enter_logs_one_shuffle() -> void:
+	_start(States.make_state({"p0": {"monster_zone": 3, "main_deck": _deck(2)}}), {"search_cards": [{"id": "D1"}]})
+	await _resolve(func() -> void:
+		var found: Dictionary = await _handler.search_deck(0, _any, "")
+		assert_bool(_handler.play_battle_card_from_deck(0, found, 2)).is_false()
+		_handler.gain_rage(0, 1))
+	assert_array(_tokens.map(func(t: Dictionary) -> String: return t["type"])) \
+			.is_equal(["ability_resolved", "deck_shuffled", "rage_gained"])
+	assert_bool(_handler.mover.is_taken("D1")).is_false()
+	assert_int(_state.players[0].main_deck.size()).is_equal(2)
+
+
 # --- Evolution ---
 
 func _evolve(answers: Dictionary) -> void:
