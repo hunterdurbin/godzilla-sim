@@ -49,8 +49,10 @@ and PublicLobby) is the lobbies' one deck exchange
 - **A relay room closes with the host's own link** (the relay's 30-minute
   limit, a network or relay failure), with or without a player in it:
   `NetworkManager.room_closed`, on which OnlineLobby and PublicLobby end the
-  session and open. A bot game goes on; PublicLobby asks `room_is_open()`
-  when the host is back.
+  session and open, and Extras' online host closes its wait. All three call
+  `NetworkManager.leave_closed_room()`, which gives the one message they show
+  (hunterdurbin/godzilla-sim-issue-tracker#427). A bot game goes on;
+  PublicLobby asks `room_is_open()` when the host is back.
 - **Leaving a room** (the host left, a version mismatch, declined, a failed
   connection, a closed relay room) goes through each lobby's
   `_open_lobby(message)`, so every way out ends with the same open controls;

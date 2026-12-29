@@ -18,7 +18,8 @@ signal player_disconnected(peer_id: int)
 signal connection_failed()
 signal game_starting()
 ## Host, before the match: its own link to the relay closed, and the room with
-## it. The session is still the room's: whoever shows it calls disconnect_game.
+## it. The session is still the room's: whoever shows it calls
+## leave_closed_room.
 signal room_closed()
 signal version_mismatch(local_version: String, remote_version: String)
 signal version_verified_ok()
@@ -449,6 +450,14 @@ func is_multiplayer() -> bool:
 
 func is_host() -> bool:
 	return mode == Mode.HOST or mode == Mode.ONLINE_HOST
+
+
+## Host, once its room has closed (room_closed, or room_is_open says so): ends
+## the session, so the player can host again. Returns the strings.csv key of
+## what every screen that hosted the room says.
+func leave_closed_room() -> String:
+	disconnect_game()
+	return "STR_ONLINE_ROOM_CLOSED"
 
 
 ## Host (LAN or relay): the room still takes a player. It outlives its joiner;
