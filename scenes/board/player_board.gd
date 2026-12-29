@@ -59,6 +59,7 @@ var viewer_seat: int = 0:
 
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 const CardScript := preload("res://scenes/cards/card.gd")
+const TotalRow := preload("res://scenes/board/total_row.gd")
 
 # SVG viewBox dimensions for aspect ratio calculation
 const SVG_W := 1728.0
@@ -147,6 +148,8 @@ var _card_badges: CardBadges = null
 var rage_label: Label
 var rage_threat_label: Label
 var rage_display: Control
+## The Rage Zone's slot as the scene places it (`rage_place`).
+var _rage_bg: Panel = null
 var discard_display: Control
 var monster_info_display: Control
 var cp_label: Label
@@ -604,7 +607,10 @@ func _is_small() -> bool:
 ## boxes, which shrink with the board; there
 ##   - a box grows sideways by what its rows lack, as far as the playmat's
 ##     edge or Zone 8 (whose slot is drawn over it), and a value takes a
-##     smaller font than the floor only when that is still too narrow;
+##     smaller font than the floor only when that is still too narrow. The
+##     threat row takes the free space towards Zone 8 before it runs over the
+##     strategy slots, whose cards keep the pointer under it
+##     (`_strategy_card_at`);
 ##   - the rows stand clear of the zones beside them: down to the playmat's
 ##     edge, then closer together (`_fit_rows`).
 ## A box its rows fit stays as the scene has it.
@@ -619,6 +625,34 @@ func _fit_totals() -> void:
 	if _cp_rows and _rage_rows and zone_slots[1] and zone_slots[6]:
 		_fit_rows(_cp_rows, zone_slots[6])
 		_fit_rows(_rage_rows, zone_slots[1])
+		_shift_threat_row()
+
+
+## Moves the left edge of a small mirrored board's rage box towards Zone 8 by
+## as much as its threat row runs over the strategy slots to its right.
+func _shift_threat_row() -> void:
+	var shift := 0.0
+	if _is_small() and is_mirrored and strategy_slots[0] and zone_slots[7]:
+		var row := threat_label.get_parent() as Control
+		var free := (strategy_slots[0].anchor_left - _rage_rows.anchor_left) * _lc_size.x
+		var room := (_rage_rows.anchor_left - zone_slots[7].anchor_right) * _lc_size.x
+		shift = clampf(row.get_combined_minimum_size().x - free, 0.0, maxf(room, 0.0))
+	_rage_rows.offset_left = -shift
+
+
+## Whether a strategy card lies at `point` (global): the threat row drawn
+## over it leaves it the pointer (`TotalRow.yields_at`).
+func _strategy_card_at(point: Vector2) -> bool:
+	for slot: Slot in strategy_slots:
+		if slot.is_visible_in_tree() and slot.has_card() and slot.get_global_rect().has_point(point):
+			return true
+	return false
+
+
+## The Rage Zone's place: the rage box, or on a small board, where its text
+## outgrows it, the slot it is drawn in.
+func rage_place() -> Control:
+	return _rage_bg if _is_small() and _rage_bg else rage_display
 
 
 ## The width `label` (the CP or Threat value) can take before its row passes
@@ -630,7 +664,10 @@ func _value_room(label: Label) -> float:
 	var row_room := box.anchor_right
 	if box.grow_horizontal != Control.GROW_DIRECTION_BEGIN:
 		var zone_8 := zone_slots[7].anchor_left if zone_slots[7] else 1.0
-		row_room = (zone_8 if zone_8 > box.anchor_left else 1.0) - box.anchor_left
+		if zone_8 > box.anchor_left:
+			row_room = zone_8 - box.anchor_left
+		else: # the threat row can start at Zone 8's edge (`_shift_threat_row`)
+			row_room = 1.0 - (zone_slots[7].anchor_right if box == _rage_rows else box.anchor_left)
 	var title := row.get_child(0) as Control
 	return _lc_size.x * row_room - title.get_combined_minimum_size().x - row.get_theme_constant("separation")
 
@@ -708,7 +745,8 @@ func _title_choice(title: BoardTitle) -> BoardTextScale.Title:
 	var label := title.label
 	var area := title.area
 	var size_px := BoardTextScale.px(label.get_meta(_META_TEXT_BASE), _text_height)
-	var available := _lc_size.x * (area.anchor_right - area.anchor_left) + area.offset_right - area.offset_left
+	# The place the scene gives it (`_shift_threat_row` moves an edge).
+	var available := _lc_size.x * (area.anchor_right - area.anchor_left)
 	if title.half:
 		var row := label.get_parent() as Control
 		available = (available - row.get_theme_constant("separation")) / 2.0
@@ -893,6 +931,9 @@ func _setup_references() -> void:
 	for total_label: Label in [cp_label, threat_label]:
 		if total_label:
 			total_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	if threat_label:
+		for part: Control in [threat_label, threat_label.get_parent()]:
+			(part as TotalRow).yields_at = _strategy_card_at
 
 	# Deck: dynamic stack of face-down cards (height reflects card count) + hover count badge
 	if _deck_display:
@@ -1434,6 +1475,7 @@ func _sync_info(display: MatchView.SeatDisplay) -> void:
 		_set_label_autofit(cp_label, NumberFormat.thousands(display.cp_total()))
 	if threat_label:
 		_set_label_autofit(threat_label, NumberFormat.thousands(display.threat_total()))
+		_shift_threat_row()
 
 
 ## Discard: the top card face up and the count badge, as its flight place
@@ -1805,7 +1847,7 @@ func total_shares(threat: bool) -> Array:
 ## board too) of the card at the place `loc` (BoardLocation) names — a
 ## zone's top card, the monster card, a strategy card — else the place
 ## itself (the zone, the monster's zone, the strategy slot), or the rage
-## stack (the rage display while the stack is not shown). Rect2() for a
+## stack (the Rage Zone's place while the stack is not shown). Rect2() for a
 ## place the board lacks.
 func share_place_rect(loc: Dictionary) -> Rect2:
 	var card := _card_at(loc)
@@ -1824,7 +1866,7 @@ func share_place_rect(loc: Dictionary) -> Rect2:
 			var stack := rage_card_rect(0)
 			if count > 0 and stack.has_area():
 				return stack.abs().merge(rage_card_rect(mini(count, RAGE_STACK_LAYERS) - 1).abs())
-			return drawn_rect(rage_display).abs() if rage_display else Rect2()
+			return drawn_rect(rage_place()).abs() if rage_display else Rect2()
 	return Rect2()
 
 
@@ -1908,14 +1950,14 @@ func highlight_strategy_zones() -> void:
 
 
 func _style_rage_bg() -> void:
-	var rage_bg := find_child("RageBg", true, false) as Panel
-	if rage_bg:
+	_rage_bg = find_child("RageBg", true, false) as Panel
+	if _rage_bg:
 		var style := StyleBoxFlat.new()
 		style.bg_color = Color(0.2, 0.2, 0.3, 0.0)
 		style.border_color = Color(1, 1, 1, 0.0)
 		style.set_border_width_all(0)
 		style.set_corner_radius_all(0)
-		rage_bg.add_theme_stylebox_override("panel", style)
+		_rage_bg.add_theme_stylebox_override("panel", style)
 
 
 # --- Rage cards (hunterdurbin/godzilla-sim-issue-tracker#247) ---
@@ -1924,14 +1966,13 @@ func _style_rage_bg() -> void:
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 5), drawn under the Rage
 ## slot's labels so the number reads as a badge on it.
 func _create_rage_stack() -> void:
-	var rage_bg := find_child("RageBg", true, false) as Control
-	if rage_bg == null:
+	if _rage_bg == null:
 		return
 	_rage_stack = Control.new()
 	_rage_stack.name = "RageStack"
 	_rage_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rage_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	rage_bg.add_child(_rage_stack)
+	_rage_bg.add_child(_rage_stack)
 	for i in range(RAGE_STACK_LAYERS):
 		var face := make_rage_face()
 		face.visible = false

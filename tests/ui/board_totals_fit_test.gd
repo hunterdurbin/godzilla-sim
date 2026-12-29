@@ -7,6 +7,9 @@ extends Node
 ## shrinks the other opponents' boards), four-, five- and six-digit totals.
 ## A total reads in full when its label is as wide as its text, lies inside
 ## its board (a PlayerBoard clips) and no zone slot, drawn over it, covers it.
+## It lies over a strategy slot only when there is no free space left towards
+## Zone 8 (hunterdurbin/godzilla-sim-issue-tracker#438), unless its title
+## shares the row equally, as the mobile setting's "T:" does.
 ## The font is never under BoardTextScale.FLOOR.
 ##
 ## Run:
@@ -129,6 +132,15 @@ func _check_board(board: Control, total: int, where: String) -> void:
 		for slot: Control in board.zone_slots:
 			if slot.get_global_rect().intersects(digits):
 				problems.append("under %s" % slot.name)
+		# From the title to the last digit (the row itself may be stretched).
+		var row := (label.get_parent() as Control).get_global_rect()
+		row.end.x = rect.position.x + needed
+		var free := row.position.x - (board.zone_slots[7] as Control).get_global_rect().end.x
+		for slot: Control in board.strategy_slots:
+			var over := row.intersection(slot.get_global_rect()).size.x
+			var packed := (label.get_parent().get_child(0) as Control).size_flags_horizontal == Control.SIZE_SHRINK_END
+			if slot.visible and packed and over > SLACK and free > SLACK:
+				problems.append("%.1f over %s, %.1f free beside it" % [over, slot.name, free])
 		if not problems.is_empty():
 			_failures += 1
 			print("%s %s %d (board %d x %d, font %d): %s" % [where, label.name, total, board.size.x,

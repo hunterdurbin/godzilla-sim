@@ -75,6 +75,7 @@ main() {
 		"ReplayViewerPadNavTest|REPLAY_VIEWER_PAD_NAV_TEST_PASS|--quit-after 3000"
 		"SaveDuringEffectTest|SAVE_DURING_EFFECT_TEST_PASS|--quit-after 12000"
 		"StoppedAudioQuitTest|STOPPED AUDIO QUIT: PASS|--verbose"
+		"StrategyUnderTotalsTest|STRATEGY_UNDER_TOTALS_PASS|--quit-after 60000"
 		"StrategyZoneChoiceTest|STRATEGY_ZONE_CHOICE_PASS|--quit-after 3000"
 		"TotalBreakdownHoverTest|TOTAL_BREAKDOWN_HOVER_PASS|--quit-after 6000"
 		"TurnTrackerQuitTest|TURN TRACKER QUIT: PASS|--verbose"

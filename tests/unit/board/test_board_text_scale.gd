@@ -296,3 +296,27 @@ func test_growing_back_puts_the_rows_back() -> void:
 	assert_int(rage.get_theme_constant("separation")).is_equal(4)
 	assert_float(rage.offset_bottom).is_equal(0.0)
 	assert_float(board.cp_label.custom_minimum_size.x).is_equal(0.0)
+
+
+## What marks the Rage Zone (the breakdown's band, the pad cursor) keeps to
+## its slot, however far the text runs past it.
+func test_the_rage_zones_place_is_its_slot_on_a_small_board() -> void:
+	var small: Control = await _sized_board(164.0, true, 23)
+	var slot: Control = small.get_node("LayoutContainer/RageBg")
+	assert_object(small.rage_place()).is_same(slot)
+	assert_float(small.rage_display.size.x).is_greater(slot.size.x)
+	var big: Control = await _sized_board(640.0, true, 23)
+	assert_object(big.rage_place()).is_same(big.rage_display)
+
+
+func test_the_threat_row_leaves_the_pointer_to_a_strategy_card_only() -> void:
+	var board: Control = await _sized_board(164.0, true)
+	var row: Control = board.threat_label.get_parent()
+	var slot: Slot = board.strategy_slots[0]
+	var over: Rect2 = row.get_global_rect().intersection(slot.get_global_rect())
+	assert_bool(over.has_area()).is_true()
+	var at: Vector2 = row.get_global_transform().affine_inverse() * over.get_center()
+	assert_bool(row._has_point(at)).is_true()
+	slot.place_card(board._create_card(Cards.battle(1, 1000, "A")), false)
+	assert_bool(row._has_point(at)).is_false()
+	assert_bool(row._has_point(Vector2(2.0, row.size.y / 2.0))).is_true()
