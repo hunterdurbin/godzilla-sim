@@ -83,6 +83,19 @@
 set -u
 
 main() {
+	# The host leaked more than LEAK_MAX: say so, with the instances.
+	listen_host_leaked() {
+		lid_leak_check "$LOGDIR/host.log" '^Leaked instance: GDScriptFunctionState:'
+		if [ "$LID_RERUN" = 1 ]; then
+			echo "  leaks: the host leaked $LEAKED sound objects with the lid closed: run it again with the lid open, LEAK_MAX=$LEAK_MAX"
+		else
+			echo "  leaks: the host leaked $LEAKED instances besides suspended coroutines at exit (a match not torn down?), LEAK_MAX=$LEAK_MAX"
+		fi
+		[ -z "$LID_LINE" ] || echo "$LID_LINE"
+		harness_print_leaks "$LOGDIR/host.log"
+		FAIL=1
+	}
+
 	# The drop drill's checks, in place of a full run's; ends the run.
 	drop_verdict() {
 		local side line left=host saves
@@ -101,9 +114,10 @@ main() {
 			if harness_wait_exit "$HOST_PID" 30; then
 				harness_count_leaks "$LOGDIR/host.log"
 				echo "  leaked=$LEAKED (LEAK_MAX=$LEAK_MAX) coroutines=$COROUTINES"
-				[ "$LEAKED" -le "$LEAK_MAX" ] || { harness_print_leaks "$LOGDIR/host.log"; FAIL=1; }
+				[ "$LEAKED" -le "$LEAK_MAX" ] || listen_host_leaked
 			else
 				echo "  leaks: the host had not exited 30s after its verdict"
+				HARNESS_TIMED_OUT=1
 				FAIL=1
 			fi
 		else
@@ -200,6 +214,7 @@ main() {
 		if grep -qE "$HARNESS_VERDICT_RE" "$LOGDIR/host.log" || [ "$waited" -ge 60 ]; then
 			echo "FAIL: the host never started hosting" >&2
 			tail -20 "$LOGDIR/host.log"
+			[ "$waited" -ge 60 ] && lid_timeout_line
 			echo "LISTEN FAIL"
 			exit 1
 		fi
@@ -350,11 +365,10 @@ main() {
 
 	if [ "$LEAKED" = "?" ]; then
 		echo "  leaks: the host had not exited 30s after its verdict"
+		HARNESS_TIMED_OUT=1
 		FAIL=1
 	elif [ "$LEAKED" -gt "$LEAK_MAX" ]; then
-		echo "  leaks: the host leaked $LEAKED instances besides suspended coroutines at exit (a match not torn down?), LEAK_MAX=$LEAK_MAX"
-		harness_print_leaks "$LOGDIR/host.log"
-		FAIL=1
+		listen_host_leaked
 	fi
 
 	harness_log_errors "$LOGDIR" "listen host, $GAMES games" "logs + shots" || FAIL=1
