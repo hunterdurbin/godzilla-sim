@@ -505,6 +505,7 @@ alignment = 2
 [node name="Cancel" type="Button" parent="ActionPanel/Row0" unique_id=31271703]
 custom_minimum_size = Vector2(80, 32)
 layout_mode = 2
+size_flags_vertical = 8
 disabled = true
 text = "STR_GB_CANCEL"
 

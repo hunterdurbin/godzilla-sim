@@ -8,6 +8,12 @@ var _board: GameBoard
 ## The board's session (BoardModule.find_session, kept from _ready).
 var _session: GameSession
 var _table: TableView
+## What Confirm says, with no line break: `btn_confirm.text` may hold one on
+## desktop. Read-only outside (`set_confirm_text`).
+var confirm_text: String = ""
+## The size Confirm's text is drawn at on desktop where it fits (0: the
+## theme's, until the first phase step is answered).
+var _confirm_font_size: int = 0
 
 
 func _ready() -> void:
@@ -223,6 +229,43 @@ func fit_button_text(btn: Button, base_size: int = 18, min_size: int = 10) -> vo
 			break
 		font_size -= 1
 	btn.add_theme_font_size_override("font_size", font_size)
+
+
+## Writes `text` on Confirm. On desktop Confirm keeps its scene width whatever
+## it says, so Cancel beside it stays clear of the turn tracker
+## (hunterdurbin/godzilla-sim-issue-tracker#425): a longer text is drawn
+## smaller or on two lines (ButtonLabelFit), the button growing upwards.
+func set_confirm_text(text: String) -> void:
+	confirm_text = text
+	if _board.mobile.is_mobile_layout:
+		_board.btn_confirm.text = text
+	else:
+		_fit_desktop_confirm()
+
+
+## A phase step was answered: Confirm's text, still shown, and the ones after
+## it are 18 px where they fit.
+func reset_confirm_font() -> void:
+	if _board.mobile.is_mobile_layout:
+		_board.btn_confirm.add_theme_font_size_override("font_size", 18)
+		return
+	_confirm_font_size = 18
+	_fit_desktop_confirm()
+
+
+func _fit_desktop_confirm() -> void:
+	var btn: Button = _board.btn_confirm
+	if _confirm_font_size == 0:
+		_confirm_font_size = btn.get_theme_font_size("font_size")
+	var font := btn.get_theme_font("font")
+	var margins := btn.get_theme_stylebox("normal").get_minimum_size()
+	var fitted := ButtonLabelFit.fit(confirm_text, btn.custom_minimum_size.x - margins.x, font, _confirm_font_size)
+	btn.clip_text = true # its place holds whatever the text needs
+	btn.text = fitted["text"]
+	btn.add_theme_font_size_override("font_size", fitted["size"])
+	# Cancel keeps the row's one-line height at the bottom of a taller row.
+	_board.btn_cancel.custom_minimum_size.y = maxf(btn.custom_minimum_size.y,
+			font.get_height(_confirm_font_size) + margins.y)
 
 
 ## The desktop layout's hand buttons, stacked between the hand and the

@@ -1108,7 +1108,7 @@ func _shown_prompt_texts() -> Array[String]:
 		if board.asks.is_open(kind):
 			texts.append(board.card_select_prompt.text)
 	if board.awaiting_confirmation:
-		texts.append(board.btn_confirm.text)
+		texts.append(board.layout.confirm_text)
 	return texts
 
 
