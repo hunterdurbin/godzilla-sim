@@ -320,3 +320,73 @@ func test_the_threat_row_leaves_the_pointer_to_a_strategy_card_only() -> void:
 	slot.place_card(board._create_card(Cards.battle(1, 1000, "A")), false)
 	assert_bool(row._has_point(at)).is_false()
 	assert_bool(row._has_point(Vector2(2.0, row.size.y / 2.0))).is_true()
+
+
+# --- The isolated banner inside the playmat (hunterdurbin/godzilla-sim-issue-tracker#439) ---
+
+func _isolated_board(width: float) -> Control:
+	var board: Control = await _sized_board(width, true)
+	board.set_isolated(true)
+	await await_idle_frame()
+	return board
+
+
+func _banner_inside(board: Control) -> bool:
+	var banner: Label = board.get_node("IsolatedBanner")
+	return board.playmat_global_rect().encloses(banner.get_global_rect())
+
+
+func test_the_isolated_banner_takes_two_lines_where_one_does_not_fit() -> void:
+	var board: Control = await _isolated_board(164.0)
+	var banner: Label = board.get_node("IsolatedBanner")
+	assert_int(banner.get_line_count()).is_equal(2)
+	assert_float(banner.size.x).is_equal_approx(164.0 - 2.0 * board.ISOLATED_EDGE, 0.01)
+	assert_bool(_banner_inside(board)).is_true()
+	assert_int(banner.mouse_filter).is_equal(Control.MOUSE_FILTER_IGNORE)
+
+
+func test_the_isolated_banners_box_narrows_before_its_text_wraps() -> void:
+	var board: Control = await _isolated_board(224.0)
+	var banner: Label = board.get_node("IsolatedBanner")
+	assert_int(banner.get_line_count()).is_equal(1)
+	assert_bool(_banner_inside(board)).is_true()
+
+
+func test_the_isolated_banner_follows_its_board_as_it_grows_and_shrinks() -> void:
+	var board: Control = await _isolated_board(640.0)
+	var banner: Label = board.get_node("IsolatedBanner")
+	var full := banner.get_rect()
+	assert_int(banner.get_line_count()).is_equal(1)
+	for width: float in [164.0, 640.0]:
+		board.size = Vector2(width, width / board.VISIBLE_ASPECT)
+		await await_idle_frame()
+		assert_int(banner.get_line_count()).override_failure_message("%d wide" % width).is_equal(2 if width < 200.0 else 1)
+		assert_bool(_banner_inside(board)).override_failure_message("%d wide" % width).is_true()
+	assert_vector(banner.position).is_equal_approx(full.position, Vector2.ONE * 0.01)
+	assert_vector(banner.size).is_equal_approx(full.size, Vector2.ONE * 0.01)
+
+
+func test_the_isolated_banner_follows_the_language() -> void:
+	var locale := TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	var board: Control = await _isolated_board(224.0)
+	var banner: Label = board.get_node("IsolatedBanner")
+	var lines: Array[int] = [banner.get_line_count()]
+	var inside: Array[bool] = [_banner_inside(board)]
+	for language: String in ["ja", "en"]:
+		TranslationServer.set_locale(language)
+		await await_idle_frame()
+		await await_idle_frame()
+		lines.append(banner.get_line_count())
+		inside.append(_banner_inside(board))
+	TranslationServer.set_locale(locale)
+	assert_array(lines).is_equal([1, 2, 1])
+	assert_array(inside).is_equal([true, true, true])
+
+
+func test_the_isolated_banners_two_lines_read_as_its_one() -> void:
+	for language: String in ["en", "ja"]:
+		var strings: Translation = load("res://translations/strings.%s.translation" % language)
+		var two: String = strings.get_message("STR_PB_ISOLATED_TWO_LINES")
+		assert_int(two.count("\n")).override_failure_message(language).is_equal(1)
+		assert_str(two.replace("\n", " " if language == "en" else "")).is_equal(String(strings.get_message("STR_PB_ISOLATED")))
