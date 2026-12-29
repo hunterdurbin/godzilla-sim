@@ -4,8 +4,9 @@ extends Control
 ## Visualizes the controller-navigation graph over the board so editing
 ## BoardNavGraph is never blind.
 ##
-## RUNTIME (debug builds only): press F3 to toggle. Paints the LIVE graph
-## from GamepadBoardNav.debug_graph()/debug_state() — every node's rect
+## RUNTIME (a developer tool, UpdateChecker.offers_developer_tools: runs from
+## the editor, never an exported build): press F3 to toggle. Paints the LIVE
+## graph from GamepadBoardNav.debug_graph()/debug_state() — every node's rect
 ## color-coded (green = cursor, blue = valid, red = jailed out by the active
 ## prompt, gray = hidden/disabled), directional arrows to each edge's first
 ## candidate, and a corner HUD with the nav state. Pure paint: full-rect,
@@ -46,6 +47,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if Engine.is_editor_hint():
 		return
+	# Set here, not in _init: this is a @tool script, so an editor save of
+	# GameBoard.tscn would write a z set in the editor into the scene (Q317).
+	z_index = BoardZ.NAV_DEBUG
 	visible = false
 	_nav = get_parent().get_node_or_null("GamepadBoardNav")
 	if _nav:
@@ -57,7 +61,7 @@ func _ready() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if Engine.is_editor_hint() or not OS.is_debug_build():
+	if Engine.is_editor_hint() or not UpdateChecker.offers_developer_tools():
 		return
 	var key := event as InputEventKey
 	if key and key.pressed and not key.echo and key.keycode == KEY_F3:
@@ -153,7 +157,7 @@ func _draw_editor_graph() -> void:
 		_draw_label(id, local.position + Vector2(2, -3), COLOR_VALID)
 	_draw_hud([
 		"BoardNavGraph static preview (%s)" % preview_layout,
-		"hand_<i> / opp_hand_<i> / trk_<i> / choice_<i> rows are runtime-only (F3 in a debug build)",
+		"hand_<i> / opp_hand_<i> / trk_<i> / choice_<i> rows are runtime-only (F3 in a running match)",
 		"edit tables in board_nav_graph.gd",
 	])
 

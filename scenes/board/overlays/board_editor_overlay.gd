@@ -1,7 +1,9 @@
 class_name BoardEditorOverlayUI
 extends Control
 
-## F4 debug board editor (debug builds, local SOLO / SOLO_BOT / LESSON games only).
+## F4 board editor, a developer tool (UpdateChecker.offers_developer_tools:
+## runs from the editor, never an exported build), in local SOLO / SOLO_BOT /
+## LESSON games only.
 ## Left side panel: searchable pool of every card template with click-to-place
 ## onto zones / strategy slots / hands / decks / discards / monster stacks of
 ## either player, an inspector for per-card stack surgery (reorder / remove /
@@ -18,9 +20,17 @@ const GAME_BOARD_SCENE := "res://scenes/board/GameBoard.tscn"
 const POOL_RESULT_CAP := 60
 const POOL_COLUMNS := 3
 const SCROLLBAR_RESERVE := 14.0
+const EFFECT_OPEN := "An effect prompt is in flight — resolve it first."
 
 var _editor: BoardEditor
 var _board: GameBoard
+## The board's session (BoardModule.find_session, kept from _ready): the
+## engine the editor edits (`turn_manager`, null on a client) and its facts.
+var _session: GameSession
+var _table: TableView
+## The match as this screen shows it (GameSession.match, read fresh).
+var _match: MatchView:
+	get: return _session.match
 
 # UI
 var _search_edit: LineEdit
@@ -60,8 +70,8 @@ static func strategy_turn_after(stamp: int, delta: int, current_turn: int) -> in
 	return maxi(0, from + delta)
 
 
-static func can_edit(is_debug: bool, is_multiplayer: bool, has_turn_manager: bool) -> bool:
-	return is_debug and not is_multiplayer and has_turn_manager
+static func can_edit(tools_offered: bool, is_multiplayer: bool, has_turn_manager: bool) -> bool:
+	return tools_offered and not is_multiplayer and has_turn_manager
 
 
 ## Placement choices offered when a board target of `kind` is clicked while
@@ -114,16 +124,22 @@ static func placement_options(card_type: int, kind: String) -> Array:
 ## Slot only emits slot_clicked when it holds a card or is in selection mode
 ## (slot.gd _on_gui_input) — arm slots while placing / stack-picking so
 ## EMPTY zones and strategy slots accept the drop click, the same mechanism
-## the SelectionController uses for zone-target prompts.
+## the board asks use for their zone and strategy picks (AskContext).
 static func arm_slots(slots: Array, on: bool) -> void:
 	for slot in slots:
 		if slot != null:
 			slot.in_selection_mode = on
 
 
+func _init() -> void:
+	z_index = BoardZ.PROMPT_OVERLAY
+
+
 func _ready() -> void:
 	visible = false
 	_board = get_parent() as GameBoard
+	_session = BoardModule.find_session(self)
+	_table = BoardModule.find_table(self)
 	_build_ui()
 	GamepadHelper.register_modal(self, _pad_focus_provider)
 
@@ -133,7 +149,7 @@ func _pad_focus_provider() -> Control:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if Engine.is_editor_hint() or not OS.is_debug_build():
+	if Engine.is_editor_hint() or not UpdateChecker.offers_developer_tools():
 		return
 	var key := event as InputEventKey
 	if key and key.pressed and not key.echo and key.keycode == KEY_F4:
@@ -146,10 +162,11 @@ func toggle() -> void:
 		_close()
 		return
 	if _board == null or not can_edit(
-			OS.is_debug_build(), _board.is_multiplayer_game, _board.turn_manager != null):
+			UpdateChecker.offers_developer_tools(), _table.has_remote_seats(),
+			_session.turn_manager != null):
 		return
 	if _editor == null:
-		_editor = BoardEditor.new(_board.turn_manager)
+		_editor = BoardEditor.new(_session.turn_manager)
 		# deck_clicked has no default board handler — route it ourselves.
 		# (Deferred to first open: the board's @onready refs don't exist yet
 		# when this overlay's _ready runs, children ready before the parent.)
@@ -316,7 +333,7 @@ func _build_ui() -> void:
 	_strategy_turn_value = _spinner_row(stamp_row, "Strategy placed turn", func(delta: int) -> void:
 		if _editor != null:
 			_editor.strategy_turn = strategy_turn_after(
-					_editor.strategy_turn, delta, _board.turn_manager.game_state.turn_number)
+					_editor.strategy_turn, delta, _match.turn_number())
 			_refresh_values())
 	var now_btn := Button.new()
 	now_btn.text = "Now"
@@ -524,7 +541,7 @@ func _begin_placing(template: Dictionary) -> void:
 	_hand_strip.visible = true
 	_highlight_targets(true)
 	_set_status("Placing %s — click a zone / strategy / deck / discard target (ESC cancels)."
-			% template.get("name", template.get("id", "?")))
+			% CardNames.of(str(template.get("id", "?"))))
 
 
 func _stop_placing() -> void:
@@ -557,9 +574,9 @@ func _highlight_targets(on: bool) -> void:
 ## True when `index` is the zone the player's monster currently occupies —
 ## clicks there address the monster's own stack, not the covered zone array.
 func _is_monster_zone(pid: int, index: int) -> bool:
-	if _board == null or _board.turn_manager == null:
+	if _board == null or _session.turn_manager == null:
 		return false
-	var player: PlayerState = _board.turn_manager.game_state.players[pid]
+	var player: PlayerState = _match.player(pid)
 	return not player.current_monster.is_empty() and index == player.monster_zone - 1
 
 
@@ -590,7 +607,7 @@ func intercept_board_click(kind: String, pid: int, index: int) -> bool:
 	if _placing.is_empty():
 		return false
 	if not _edits_allowed():
-		_set_status("An effect prompt is in flight — resolve it first.")
+		_set_status(EFFECT_OPEN)
 		return true
 	var options := placement_options(_placing.get("card_type", -1), kind)
 	if options.is_empty():
@@ -626,7 +643,7 @@ func _drop_card(op: String, pid: int, index: int) -> void:
 	apply_placement(op, pid, index, card)
 	_placed_count += 1
 	_set_status("Placed %s ×%d — keep clicking targets, ESC to stop."
-			% [_placing.get("name", "?"), _placed_count])
+			% [CardNames.of(str(_placing.get("id", "?"))), _placed_count])
 	_after_edit("place %s" % card.get("id", ""))
 
 
@@ -694,7 +711,7 @@ func _close_inspector() -> void:
 
 
 func _inspector_container_cards() -> Array:
-	var player: PlayerState = _board.turn_manager.game_state.players[_inspecting.get("pid", 0)]
+	var player: PlayerState = _match.player(_inspecting.get("pid", 0))
 	match str(_inspecting.get("container", "")):
 		"zone":
 			return player.zones[_inspecting.get("zone", 0)]
@@ -743,7 +760,7 @@ func _refresh_inspector() -> void:
 func _make_inspector_row(pid: int, container: String, i: int, card: Dictionary, total: int) -> Control:
 	var row := HBoxContainer.new()
 	var name_lbl := Label.new()
-	name_lbl.text = str(card.get("name", card.get("id", "?")))
+	name_lbl.text = CardNames.of(str(card.get("id", "?")))
 	name_lbl.clip_text = true
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.tooltip_text = str(card.get("id", ""))
@@ -824,9 +841,9 @@ func _reorder_action(pid: int, container: String, head_row: bool, index: int, de
 					var s_card := _editor.remove_under_strategy(pid, _inspecting.get("slot", 0), index)
 					if not s_card.is_empty():
 						var slot: int = _inspecting.get("slot", 0)
-						var stack: Array = _board.turn_manager.game_state.players[pid].strategy_zone_stacks[slot]
+						var stack: Array = _match.player(pid).strategy_zone_stacks[slot]
 						stack.insert(clampi(index + delta, 0, stack.size()), s_card)
-						_board.turn_manager.game_state.players[pid].strategy_zones_changed.emit()
+						_match.player(pid).strategy_zones_changed.emit()
 			"monster", "monster_stack":
 				if index + delta >= 0:
 					var m_card := _editor.remove_from_monster_stack(pid, index)
@@ -841,25 +858,25 @@ func _reorder_action(pid: int, container: String, head_row: bool, index: int, de
 # ------------------------------------------------------------------
 
 func _panel_player() -> PlayerState:
-	return _board.turn_manager.game_state.players[_panel_pid]
+	return _match.player(_panel_pid)
 
 
 func _hook_state_signals() -> void:
-	if _signals_hooked or _board == null or _board.turn_manager == null:
+	if _signals_hooked or _board == null or _session.turn_manager == null:
 		return
 	_signals_hooked = true
-	for player in _board.turn_manager.game_state.players:
+	for player in _match.players():
 		player.rage_changed.connect(func(_v: int) -> void: _refresh_values())
 		player.monster_changed.connect(_refresh_values)
 
 
 func _refresh_values() -> void:
-	if not visible or _board == null or _board.turn_manager == null:
+	if not visible or _board == null or _session.turn_manager == null:
 		return
 	var player := _panel_player()
 	_rage_value.text = str(player.rage)
 	_zone_value.text = str(player.monster_zone)
-	_strategy_turn_value.text = "now (%d)" % _board.turn_manager.game_state.turn_number \
+	_strategy_turn_value.text = "now (%d)" % _match.turn_number() \
 			if _editor == null or _editor.strategy_turn == BoardEditor.CURRENT_TURN \
 			else str(_editor.strategy_turn)
 	_flag_invaded.set_pressed_no_signal(player.has_invaded_this_turn)
@@ -873,9 +890,8 @@ func _set_status(text: String) -> void:
 func _prompt_active() -> bool:
 	if _board == null:
 		return false
-	return _board.waiting_for_card_select or _board.waiting_for_zone_select \
-			or _board._zone_target_selecting or _board._zones_target_selecting \
-			or _board._discard_selecting or _board._choice_selecting
+	# A play stage or an engine prompt (a BoardAsks ask).
+	return _board.asks.is_open()
 
 
 func _edits_allowed() -> bool:
@@ -886,7 +902,7 @@ func _commit_ok() -> bool:
 	if _editor == null:
 		return false
 	if not _edits_allowed():
-		_set_status("An effect prompt is in flight — resolve it first.")
+		_set_status(EFFECT_OPEN)
 		return false
 	return true
 
@@ -902,7 +918,7 @@ func _after_edit(what: String) -> void:
 ## any in-flight combo/planner state. Debounced; skipped while the bot is
 ## mid-decision (retried on the next edit).
 func _schedule_bot_refresh() -> void:
-	if _board == null or not _board.is_bot_game:
+	if _board == null or not _table.has_kind(TableView.SeatKind.BOT):
 		return
 	if _bot_refresh_timer == null:
 		_bot_refresh_timer = Timer.new()
@@ -926,27 +942,24 @@ func _do_bot_refresh() -> void:
 # Snapshots
 # ------------------------------------------------------------------
 
+## The match as an editor snapshot; {} with a status line while a save would
+## lose part of it (GameSession.save_data).
 func _serialize_current() -> Dictionary:
-	var mode_str: String = "solo"
-	match NetworkManager.mode:
-		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
-		NetworkManager.Mode.LESSON: mode_str = GameSerializer.MODE_LESSON
-	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _board.is_bot_game else ""
-	var d_names: Array[String] = [
-		DecklistManager.get_player_deck_name(0),
-		DecklistManager.get_player_deck_name(1),
-	]
-	var data := GameSerializer.serialize_game_state(
-			_board.turn_manager.game_state, _board._first_player_id, mode_str,
-			diff_str, d_names, randi())
+	var data := _session.save_data()
+	if data.is_empty():
+		_set_status(EFFECT_OPEN)
+		return {}
 	data["editor_snapshot"] = true
 	return data
 
 
 func _on_save_pressed() -> void:
-	if _board == null or _board.turn_manager == null:
+	if _board == null or _session.turn_manager == null:
 		return
-	var path := GameSerializer.save_game_to_file(_serialize_current())
+	var data := _serialize_current()
+	if data.is_empty():
+		return
+	var path := GameSerializer.save_game_to_file(data)
 	_set_status("Saved snapshot: %s" % path.get_file() if not path.is_empty() else "Save failed.")
 
 
@@ -956,7 +969,7 @@ func _on_save_pressed() -> void:
 ## engine has already left sub-phase 0 (MAIN runs its effect timing and
 ## waits in actions), so a preset that starts at sub-phase 0 is set here.
 func _on_save_lesson_pressed() -> void:
-	if _board == null or _board.turn_manager == null:
+	if _board == null or _session.turn_manager == null:
 		return
 	var dialog := ConfirmationDialog.new()
 	dialog.title = "Save as lesson snapshot (P2 scripted)"
@@ -970,9 +983,11 @@ func _on_save_lesson_pressed() -> void:
 	seed_spin.tooltip_text = "Seeds every shuffle after the load; Restart repeats them"
 	vbox.add_child(_labeled("Game seed", seed_spin))
 	dialog.confirmed.connect(func() -> void:
+		var current := _serialize_current()
+		if current.is_empty():
+			return
 		var data := BoardEditor.lesson_snapshot(
-				BoardEditor.patch_snapshot(_serialize_current(), flow_patch.call()),
-				int(seed_spin.value))
+				BoardEditor.patch_snapshot(current, flow_patch.call()), int(seed_spin.value))
 		var path := GameSerializer.save_game_to_file(data)
 		_set_status("Saved lesson snapshot: %s" % path.get_file() if not path.is_empty() else "Save failed."))
 	_free_when_hidden(dialog)
@@ -991,6 +1006,7 @@ func _on_load_pressed() -> void:
 		var entry: Dictionary = saves[i]
 		var tag: String = "★ " if entry.get("is_favorite", false) else ""
 		menu.add_item("%s%s — turn %s" % [tag, entry.get("timestamp", "?"), entry.get("turn_number", "?")], i)
+		menu.set_item_disabled(i, not AllTogetherSetup.can_open(entry))
 	menu.id_pressed.connect(func(id: int) -> void:
 		_load_snapshot(str(saves[id]["path"])))
 	menu.popup_hide.connect(menu.queue_free)
@@ -1000,7 +1016,7 @@ func _on_load_pressed() -> void:
 
 func _load_snapshot(path: String) -> void:
 	var data := GameSerializer.load_save_file(path)
-	if data.is_empty():
+	if data.is_empty() or not AllTogetherSetup.can_open(data):
 		_set_status("Failed to load %s" % path.get_file())
 		return
 	_play_snapshot(data)
@@ -1012,12 +1028,15 @@ func _load_snapshot(path: String) -> void:
 ## current scene is LessonSelect / LessonScene, not the board.
 func _play_snapshot(data: Dictionary) -> void:
 	NetworkManager.mode = GameSerializer.load_mode(str(data.get("mode", "")), NetworkManager.mode)
+	# An All Together snapshot keeps its table (seats, bot difficulties, format)
+	# for the load and Rematch, as Extras' Load Game does.
+	LocalTableSetup.apply_save(data)
 	GameSerializer.pending_load = data
 	NetworkManager.change_scene(GAME_BOARD_SCENE)
 
 
 func _on_turn_pressed() -> void:
-	if _board == null or _board.turn_manager == null:
+	if _board == null or _session.turn_manager == null:
 		return
 	var dialog := AcceptDialog.new()
 	dialog.title = "Set turn / phase / first player (reloads match)"
@@ -1025,7 +1044,9 @@ func _on_turn_pressed() -> void:
 	dialog.add_child(vbox)
 	var flow_patch: Callable = _add_flow_controls(vbox)
 	dialog.confirmed.connect(func() -> void:
-		_play_snapshot(BoardEditor.patch_snapshot(_serialize_current(), flow_patch.call())))
+		var current := _serialize_current()
+		if not current.is_empty():
+			_play_snapshot(BoardEditor.patch_snapshot(current, flow_patch.call())))
 	_free_when_hidden(dialog)
 	add_child(dialog)
 	dialog.popup_centered(Vector2i(340, 260))
@@ -1035,7 +1056,7 @@ func _on_turn_pressed() -> void:
 ## from the match. Returns a Callable giving their BoardEditor.patch_snapshot
 ## patch. Choosing a phase resets the sub-phase to 0 within that phase's range.
 func _add_flow_controls(vbox: VBoxContainer) -> Callable:
-	var gs: GameState = _board.turn_manager.game_state
+	var gs: GameState = _session.game_state
 
 	var phase_opt := OptionButton.new()
 	for key in CardEnums.GamePhase.keys():
@@ -1068,7 +1089,7 @@ func _add_flow_controls(vbox: VBoxContainer) -> Callable:
 	var first_opt := OptionButton.new()
 	first_opt.add_item("P1")
 	first_opt.add_item("P2")
-	first_opt.select(clampi(_board._first_player_id, 0, 1))
+	first_opt.select(clampi(_session.first_player_id, 0, 1))
 	vbox.add_child(_labeled("First player", first_opt))
 
 	return func() -> Dictionary:

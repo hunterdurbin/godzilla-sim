@@ -3,9 +3,10 @@ extends ColorRect
 
 ## Deck-search prompt overlay: pick one matching card from a card grid
 ## (optionally skippable), with show-all and stacked gallery toggles and a
-## "view board" stash. Registered with EffectUIRouter as the "deck_search"
-## handler; the resolve callback passed to show_prompt() turns the pick into
-## an ANSWER intent for BoardInputRouter.
+## "view board" stash.
+## Registered with EffectUIRouter as the "deck_search" handler; the resolve
+## callback passed to show_prompt() turns the pick into an ANSWER intent for
+## BoardInputRouter.
 
 const CARD_SCENE: PackedScene = preload("res://scenes/cards/Card.tscn")
 
@@ -31,8 +32,9 @@ var _resolve_cb: Callable = Callable()
 
 func _ready() -> void:
 	visible = false
-	z_index = 100
+	z_index = BoardZ.PROMPT_OVERLAY
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
+	BoardModule.bind_match_reset(self, _on_match_reset)
 	_skip.pressed.connect(_on_skip)
 	_show_all.toggled.connect(_on_toggled)
 	_stacked.toggled.connect(_on_toggled)
@@ -47,6 +49,11 @@ func _ready() -> void:
 	$DeckSearchPanel/VBox.add_child(_hints)
 
 
+## A rematch (the session's match_reset): hidden, its prompt closed unanswered.
+func _on_match_reset() -> void:
+	hide()
+
+
 ## Initial pad focus: first selectable card, else any card, else the chrome.
 func _pad_focus_provider() -> Control:
 	var cards := OverlayGridUtil.grid_cards(_grid)
@@ -59,7 +66,8 @@ func _pad_focus_provider() -> Control:
 
 
 ## Router handler entry point — `prompt` arrives already translated.
-func show_prompt(matching: Array, all_cards: Array, prompt: String, allow_skip: bool, resolve_cb: Callable) -> void:
+func show_prompt(matching: Array, all_cards: Array, prompt: String, allow_skip: bool,
+		resolve_cb: Callable) -> void:
 	OverlayGridUtil.ensure_full_rect(self)
 	_matching = matching
 	_all = all_cards
@@ -179,6 +187,12 @@ func _answer(selected: Dictionary) -> void:
 		cb.call(selected, _hide)
 	else:
 		_hide()
+
+
+## Hide the prompt unanswered: the engine moved past it
+## (EffectUIRouter.register_closer).
+func close_unanswered() -> void:
+	_hide()
 
 
 func _hide() -> void:

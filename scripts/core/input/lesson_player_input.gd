@@ -253,10 +253,10 @@ func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[
 	if not is_scripted_seat(player_id):
 		_report_opened(player_id, "search_cards")
 		var found: Dictionary = await super(player_id, matching, all_cards, prompt, allow_skip)
-		_report_answer(player_id, {"choice": "search_cards", "skip": true} if found.is_empty()
-				else {"choice": "search_cards", "card": CardUtils.base_id(found)})
+		_report_answer(player_id, search_answer_entry(found))
 		return found
-	var entry: Dictionary = _scripted_answer(player_id, "search_cards", matching.size() + int(allow_skip))
+	var entry: Dictionary = _scripted_answer(player_id, "search_cards",
+			matching.size() + int(allow_skip))
 	if entry.has("card"):
 		var found := _cards_by_id(matching, [entry["card"]])
 		if found.size() == 1:
@@ -265,6 +265,13 @@ func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[
 		return {}
 	_diverge_on_bad_answer(player_id, entry, "search_cards")
 	return _defaults.search_cards(player_id, matching, all_cards, prompt, allow_skip)
+
+
+## A search_cards answer in the script-entry shape.
+static func search_answer_entry(found: Dictionary) -> Dictionary:
+	if found.is_empty():
+		return {"choice": "search_cards", "skip": true}
+	return {"choice": "search_cards", "card": CardUtils.base_id(found)}
 
 
 func select_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> Array[Dictionary]:

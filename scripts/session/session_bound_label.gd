@@ -53,7 +53,7 @@ func _try_bind() -> void:
 		_session = BoardModule.find_session(self)
 	if _session == null:
 		return
-	if _session.is_running() or not _session.client_players.is_empty():
+	if _session.match.has_state():
 		_bind(_session)
 	else:
 		_session.session_started.connect(_on_session_started, CONNECT_ONE_SHOT)

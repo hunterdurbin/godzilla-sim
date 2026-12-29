@@ -78,8 +78,8 @@ action (its PASS) is the next phase moment's (counter check, …).
 which drops every hold and resumes a held engine into the torn-down match,
 where TurnManager's `is_game_over` guards stop it: no coroutine stays
 suspended (a suspended one leaks a `GDScriptFunctionState` at exit). Leak
-check: `godot --headless --verbose --path . res://tests/ui/LessonHoldTeardownTest.tscn`
-(no "Leaked instance" line). Unit tests:
+check (no "Leaked instance" line):
+`tests/ui/run_ui_tests.sh <godot> LessonHoldTeardownTest`. Unit tests:
 `tests/unit/tutorial/test_lesson_player_input.gd`.
 
 ## The course (lesson registry)
@@ -156,7 +156,7 @@ and leaves the steps alone, and two lessons can share a board.
 | `steps[].card` | the one card shown enlarged: `{"card", "at", "callouts"}` |
 | `steps[].dialog` | `top`, `centre` (default) or `bottom`: a preference (hunterdurbin/godzilla-sim-issue-tracker#190 moves it off a spotlight) |
 | `steps[].action` | action steps: the one game action, same shape as a script entry (the player's), e.g. `{"action": "PASS"}` or `{"choice": "choose_hand_discards", "cards": ["ESD01-016"]}`. A `PLAY_BATTLE` must fix `params.zone_index` and a `PLAY_STRATEGY` `params.strategy_index` (a board commit always carries it, so a step without it could never pass: a load error) |
-| `steps[].answers` | action steps: fixed answers to the engine choices the action opens (row 27), `{"choice": ...}` entries |
+| `steps[].answers` | action steps: fixed answers to the engine choices the action opens (row 27), `{"choice": ...}` entries. An answer the step's action and answers do not name is refused: Lesson 13's Evolution allows Search (`{"choice": "choose_option", "value": 0}`) and one card, so "Don't evolve" and Skip are refused |
 | `steps[].wait` | explain steps: `{"moment": "<LessonPlayerInput moment>", "seat": "P1" \| "P2"}` (seat optional: either) or `{"scripted_action": N}` (N counts `script` entries **from 1**, as the lesson scripts number opponent moves) |
 
 The **last step is the goal**: an explain step (the recap); reaching it
@@ -240,5 +240,5 @@ still apply). After completion the engine is frozen at its next moment.
 Tests: `tests/unit/tutorial/test_lesson_runner.gd`,
 `tests/unit/tutorial/test_lesson_file.gd`. Leak check (Exit, Exit while
 held, Restart, completion):
-`godot --headless --verbose --path . res://tests/ui/LessonRunnerTeardownTest.tscn`
+`tests/ui/run_ui_tests.sh <godot> LessonRunnerTeardownTest`
 (no "Leaked instance" line).

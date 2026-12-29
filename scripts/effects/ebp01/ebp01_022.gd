@@ -35,7 +35,7 @@ func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void
 	# Choose which card to move
 	var source: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, occupied,
-		tr("STR_EFF_MOVE_BATTLE_TO_EMPTY"), true)
+		"STR_EFF_MOVE_BATTLE_TO_EMPTY", true)
 
 	ctx.effect_handler.unhighlight_zone_card(ctx.owner.player_id, my_zone)
 
@@ -49,7 +49,7 @@ func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void
 
 	var dest: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, empty_zones,
-		tr("STR_EFF_MOVE_DEST_EMPTY"))
+		"STR_EFF_MOVE_DEST_EMPTY")
 	if dest < 0:
 		return
 

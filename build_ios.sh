@@ -23,6 +23,14 @@ PROJECT_NAME="godzilla_tcg_sim"
 OPEN_XCODE=true
 GODOT_BIN="${GODOT_BIN:-godot}"
 
+# An override.cfg (an agent worktree's own user dir, tests/agent_user_dir.sh,
+# hunterdurbin/godzilla-sim-issue-tracker#306) would be baked into the export:
+# the shipped game would read and write that folder, not the players' data.
+if [[ -f "${PROJECT_DIR}/override.cfg" ]]; then
+    echo "build_ios.sh: ${PROJECT_DIR}/override.cfg exists; never export from an agent worktree (export from a clean checkout)" >&2
+    exit 1
+fi
+
 # Parse arguments
 while [[ $# -gt 0 ]]; do
     case "$1" in

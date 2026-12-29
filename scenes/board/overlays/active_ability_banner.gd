@@ -6,7 +6,7 @@ extends Control
 ## resolution-order choice buttons) plus its location label, so the player
 ## always knows WHICH ability the modal belongs to.
 
-var zoom_requested: Callable # Board's _show_card_zoom; wired like the router callbacks
+var zoom_requested: Callable # LookController.show_card_zoom; wired like the router callbacks
 
 var _panel: PanelContainer
 var _thumb: TextureRect
@@ -16,7 +16,7 @@ var _card_id: String = ""
 
 func _ready() -> void:
 	visible = false
-	z_index = 110 # above the prompt overlays (z 100)
+	z_index = BoardZ.BANNER # above the prompt overlays (BoardZ.PROMPT_OVERLAY)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Anchored strip at the top-center of the screen
 	anchor_left = 0.5
@@ -72,7 +72,8 @@ func _ready() -> void:
 
 ## Show the resolving ability: `card_id` is a base id ("EBP04-089"),
 ## `label` is the same summary used on resolution-order choice buttons
-## (e.g. "Inherited Life (Strategy 1)"). Empty card_id hides the banner.
+## (e.g. "Inherited Life (Strategy 1)"), shown in the UI's language. Empty
+## card_id and label hide the banner.
 func show_ability(card_id: String, label: String) -> void:
 	if card_id.is_empty() and label.is_empty():
 		hide_banner()
@@ -80,7 +81,7 @@ func show_ability(card_id: String, label: String) -> void:
 	_card_id = card_id
 	_thumb.texture = OverlayGridUtil.get_choice_thumb(card_id)
 	_thumb.visible = _thumb.texture != null
-	_label.text = label
+	_label.text = CardNames.in_label(label, card_id)
 	visible = true
 
 
@@ -91,7 +92,7 @@ func hide_banner() -> void:
 	_card_id = ""
 
 
-## The banner draws above everything (z 110) but early tree order means GUI
+## The banner draws above the prompts (BoardZ.BANNER) but early tree order means GUI
 ## picking would never deliver events to it — so catch right-clicks on its
 ## rect here and stop them from reaching whatever sits underneath.
 func _input(event: InputEvent) -> void:

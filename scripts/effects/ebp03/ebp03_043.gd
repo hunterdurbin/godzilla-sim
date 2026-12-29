@@ -45,7 +45,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# Choose which Land Moguera to place under (optional)
 	var chosen: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, land_moguera_zones,
-		tr("STR_EFF_EBP03_043_PROMPT"), true)
+		"STR_EFF_EBP03_043_PROMPT", true)
 
 	if chosen < 0:
 		return
@@ -61,7 +61,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 			if not CardUtils.is_battle(card):
 				return false
 			return CardUtils.has_trait(card, CardEnums.CardTrait.MOGUERA),
-		tr("STR_EFF_EBP03_043_SEARCH"))
+		"STR_EFF_EBP03_043_SEARCH")
 
 	if not selected.is_empty():
 		# Stack on top of the chosen Land Moguera (keep it + Star Falcon underneath)

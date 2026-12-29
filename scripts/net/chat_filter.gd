@@ -4,6 +4,10 @@ class_name ChatFilter
 ## Handles: leetspeak (f*ck, sh1t, @ss), repeated characters (fuuuck),
 ## separator characters (f.u.c.k, f_u_c_k), and standard word matching.
 
+## The display name cap: the Options name field's max_length, and what a
+## received name is cut to.
+const NAME_MAX_LENGTH := 24
+
 # Base words — variants (leetspeak, repeats, separators) are caught automatically.
 static var _banned_words: PackedStringArray = [
 	"fuck", "shit", "ass", "asshole", "bitch", "bastard",
@@ -80,3 +84,24 @@ static func filter(text: String) -> String:
 			var length := end - start
 			result = result.substr(0, start) + "*".repeat(length) + result.substr(end)
 	return result
+
+
+## Remote text on one line with no reordering: each control character or
+## line separator becomes `control_replacement`, and bidi embedding,
+## override and isolate characters are dropped.
+static func strip_controls(text: String, control_replacement: String = "") -> String:
+	var out := ""
+	for i in text.length():
+		var code := text.unicode_at(i)
+		if code < 0x20 or code == 0x7F or code == 0x85 or code == 0x2028 or code == 0x2029:
+			out += control_replacement
+		elif not ((code >= 0x202A and code <= 0x202E) or (code >= 0x2066 and code <= 0x2069)):
+			out += text[i]
+	return out
+
+
+## A display name received from another peer: stripped of control and bidi
+## characters, capped and filtered. `fallback` when nothing is left.
+static func sanitize_name(raw: String, fallback: String) -> String:
+	var cleaned := strip_controls(raw).strip_edges().left(NAME_MAX_LENGTH)
+	return fallback if cleaned.is_empty() else filter(cleaned)

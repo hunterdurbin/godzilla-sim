@@ -9,7 +9,16 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: 5.19.3 "set to 0" = decrease by the difference from the Rage when
+## Rules: The play condition binds every play, an effect's too (the engine asks
+##   can_be_played, EnterZone.rule_legal_zones). Q215: "Q: Even when played by
+##   another effect or swapped with a card in hand, must this card still meet
+##   its appearance conditions? A: Yes, it does." / 「他のカードの効果による
+##   出現や「手札とエリアのカードを入れ替える」といった効果の場合でも、この
+##   カードの条件を満たしていないと出現できないのですか？」「はい、そうです。」
+##   JA card text: 「あなたの捨て札の怪獣カードが７枚以下ではこれは出現でき
+##   ない。」 What an effect does instead: EC-2 (Engineered Future, esd05_005.gd)
+##   and EC-3 (Crystal Prison, ebp05_058.gd), comprehensive_rules/edge-cases.md.
+##   5.19.3 "set to 0" = decrease by the difference from the Rage when
 ##   it is first applied (set_rage_to_zero): a Rage floor stops it.
 ## Interactions: None
 ## Implementation notes: None
@@ -17,6 +26,13 @@ extends CardEffect
 
 func get_bot_tags() -> Array[String]:
 	return ["boosts_threat", "weakens_opponent"]
+
+
+func bot_can_fulfill_on_invasion_observed(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## "If there are no monster cards under this card" is not checked: it is
+	## about the card in play, and the hint scores playing it.
+	return CardUtils.count_monsters_in_discard(owner.discard_pile) > 0 \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 func can_be_played(ctx: EffectContext) -> bool:
@@ -41,7 +57,7 @@ func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zo
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
 			return CardUtils.is_monster(card),
-		tr("STR_EFF_EBP01_073_PROMPT")
+		"STR_EFF_EBP01_073_PROMPT"
 	)
 	if selected.is_empty():
 		return

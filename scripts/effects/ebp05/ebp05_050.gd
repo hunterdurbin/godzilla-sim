@@ -13,8 +13,10 @@ extends CardEffect
 ## Edge cases: 「Heat Ray」 (EBP05-066) is a strategy card: your strategy
 ##   zones count, by name (as EBP01-074).
 ## Rules: <Dominate> (12.10).
+##   Official Q&A: Q723 "Q: Do you also count “Heat Ray” cards that are
+##   outside the strategy zones? A: No, you do not."
 ## Interactions: EBP05-066 Heat Ray.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 const HEAT_RAY := "Heat Ray"

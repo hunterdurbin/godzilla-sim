@@ -19,11 +19,10 @@ extends RefCounted
 ##   card is now (an ability resolution entry: its Source card when it
 ##   starts resolving).
 ## - ZONE_ORIGIN_SIDE types say themselves which zone their card left
-##   (`zone_index`): their line is written before the move
-##   (illegal_card_discarded) or after other lines of the same operation
-##   (a replaced destroy logs the cards under it first, LeaveZone.leave),
-##   when the index no longer holds the card's zone. DEST_BEFORE_MOVE and
-##   LANDS_IN_ZONE name where a card logged before its move goes.
+##   (`zone_index`): their line is written after other lines of the same
+##   operation (a replaced destroy logs the cards under it first,
+##   LeaveZone.leave), when the index no longer holds the card's zone.
+##   LANDS_IN_ZONE names where a card logged before its move goes.
 ## - An emit site may put a field's place in itself (a primitive whose
 ##   operation logged another line first): `stamp` keeps it and fills in
 ##   what it lacks.
@@ -49,8 +48,6 @@ const ZONE_ORIGIN_SIDE: Dictionary[String, String] = {
 	"destroy_replacement": "player_id",
 	"effect_destroyed_card": "target_player_id",
 }
-## Types logged before their card moves → the area it goes to.
-const DEST_BEFORE_MOVE: Dictionary[String, String] = {"illegal_card_discarded": LogPlace.AREA_DISCARD}
 ## Types logged before their card lands in a zone → [card field, zone
 ## field] (Evolve announces the evolved card before it goes on top: its
 ## line reads the card it evolves from).
@@ -153,15 +150,12 @@ func _zone_origin_card(token: Dictionary) -> String:
 
 
 func _apply_declared(place: Dictionary, token: Dictionary, type: String, now_loc: Dictionary) -> void:
-	## ZONE_ORIGIN_SIDE / DEST_BEFORE_MOVE: the token's own zone fields
-	## override the index.
+	## ZONE_ORIGIN_SIDE: the token's own zone field overrides the index.
 	if not ZONE_ORIGIN_SIDE.has(type) or not token.has("zone_index"):
 		return
 	var side := int(token.get(ZONE_ORIGIN_SIDE[type], -1))
 	var origin := LogPlace.location(side, LogPlace.AREA_ZONE, int(token["zone_index"]))
 	var dest: Dictionary = now_loc
-	if DEST_BEFORE_MOVE.has(type) and (dest.is_empty() or LogPlace.same(dest, origin)):
-		dest = LogPlace.location(side, DEST_BEFORE_MOVE[type])
 	place.clear()
 	place[LogPlace.KEY_ORIGIN] = origin
 	if not dest.is_empty() and not LogPlace.same(dest, origin):

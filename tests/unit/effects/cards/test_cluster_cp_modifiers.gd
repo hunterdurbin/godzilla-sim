@@ -634,14 +634,14 @@ func test_total_cp_destoroyah_own_turn_ebp01_062() -> void:
 	})
 	var handler := _wire(state)
 
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(10000)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(10000)
 
 	state.current_player_id = 1
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 	state.current_player_id = 0
 	state.players[0].clear_zone(0)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 
 func test_total_cp_four_battles_own_turn_ebp02_017() -> void:
@@ -658,10 +658,10 @@ func test_total_cp_four_battles_own_turn_ebp02_017() -> void:
 	})
 	var handler := _wire(state)
 
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(5000)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(5000)
 
 	state.players[0].clear_zone(3)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 
 func test_total_cp_crystals_own_turn_ebp02_072() -> void:
@@ -673,10 +673,10 @@ func test_total_cp_crystals_own_turn_ebp02_072() -> void:
 	})
 	var handler := _wire(state)
 
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(20000)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(20000)
 
 	state.players[0].clear_zone(2)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 
 # --- Opponent column doubling (EBP02-029) ---

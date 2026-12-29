@@ -10,11 +10,10 @@ extends GdUnitTestSuite
 ## state and the flight arrive in (host: state first; client: flight first).
 
 const States := preload("res://tests/fixtures/states.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 
 const BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
-func acting_seat() -> int:
-	return 0
 """
 
 var _root: Control
@@ -225,8 +224,7 @@ func test_a_stack_taller_than_its_drawn_layers_keeps_counting() -> void:
 	await get_tree().process_frame
 
 	assert_str(_badge(0)).is_equal(str(tall))
-	assert_int(_seats[0]._rage_cards.filter(func(c: Control) -> bool: return c.visible).size()) \
-			.is_equal(_seats[0].RAGE_STACK_LAYERS)
+	assert_int(BoardReads.rage_faces_shown(_seats[0])).is_equal(_seats[0].RAGE_STACK_LAYERS)
 	assert_bool(_seats[0].rage_card_rect(tall).has_area()).is_true()
 
 
@@ -257,6 +255,30 @@ func test_flights_off_shows_the_new_rage_at_once() -> void:
 
 	assert_bool(_queue.is_busy()).is_false()
 	assert_str(_badge(0)).is_equal("2")
+
+
+func test_speed_dropping_to_off_mid_queue_lands_the_cards_with_no_face_made() -> void:
+	_seats[0].sync_to_state(_state(0, 4))
+	_seats[1].sync_to_state(_state(1, 0))
+	_seats[1].sync_to_state(_state(1, 2))
+	_queue.enqueue(_rage(0, 2, CardFlight.CAUSE_RAGE_DECREASE))
+	_queue.enqueue(_rage(1, 2, CardFlight.CAUSE_RAGE_INCREASE))
+	_seats[0].sync_to_state(_state(0, 2))
+	assert_str(_badge(0)).is_equal("4")
+	assert_str(_badge(1)).is_equal("0")
+	# Off before the group plays: its places' legs lose their stage.
+	var faces := {"n": 0}
+	var count_face := func(node: Node) -> void:
+		if node is TextureRect:
+			faces["n"] += 1
+	_root.child_entered_tree.connect(count_face)
+	_queue.speed_override = 0.0
+	await _drained()
+	_root.child_entered_tree.disconnect(count_face)
+
+	assert_str(_badge(0)).is_equal("2")
+	assert_str(_badge(1)).is_equal("2")
+	assert_int(faces["n"]).override_failure_message("no face stood in at Off").is_equal(0)
 
 
 func test_clearing_the_queue_shows_the_state_rage() -> void:

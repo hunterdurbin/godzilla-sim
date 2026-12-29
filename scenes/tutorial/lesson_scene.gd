@@ -129,7 +129,7 @@ func _mount_board(the_lesson: Lesson) -> TurnManager:
 	board.lesson_restart_requested.connect(restart, CONNECT_DEFERRED)
 	board.input_router.policy = LessonPolicy.new(runner)
 	layer.bind_board(board)
-	return board.turn_manager
+	return board.session.turn_manager
 
 
 func _unmount_board() -> void:

@@ -10,7 +10,7 @@ extends Node
 ##
 ## Run (no "Leaked instance" line may appear; the run prints
 ## "LESSON HOLD TEARDOWN: PASS" and quits):
-##   godot --headless --verbose --path . res://tests/ui/LessonHoldTeardownTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> LessonHoldTeardownTest
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 
@@ -22,7 +22,7 @@ func _ready() -> void:
 	for mode: String in modes:
 		await _run(mode)
 	print("LESSON HOLD TEARDOWN: PASS")
-	get_tree().quit()
+	AppQuit.quit(get_tree())
 
 
 func _run(mode: String) -> void:

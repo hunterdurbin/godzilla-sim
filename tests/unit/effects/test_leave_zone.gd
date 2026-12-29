@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 ## destination is not a zone disappears (9.1.4.2).
 
 const States := preload("res://tests/fixtures/states.gd")
+const FinishSpy := preload("res://tests/fixtures/change_finish_spy.gd")
 const Probe := preload("res://tests/fixtures/effects/enter_zone_probe.gd")
 
 const Destination := LeaveZone.Destination
@@ -144,4 +145,31 @@ func test_an_effect_returning_a_card_to_the_deck_bottom_fires_leave_play() -> vo
 	assert_bool(p0.zone_has_cards(ZONE)).is_false()
 	assert_dict(p0.main_deck[-1]).is_equal(cards[0])
 	assert_array(await _resolve(s)).contains_exactly(["leave:TOP:%d" % ZONE])
+	_teardown(s)
+
+
+# --- Every leave settles (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261) ---
+
+
+func test_a_leave_settles_log_flight_report() -> void:
+	# To the hand: the line for the card under it, then the top card's flight
+	# to the hand and the card under it to the discard pile, then leave-play.
+	var s := _setup()
+	_stack(s)
+	var handler: EffectHandler = s["effect_handler"]
+	var trace: Array[String] = []
+	handler.log_message.connect(func(token: Dictionary) -> void: trace.append("log:%s" % token.get("type")))
+	handler.events.card_flight.connect(func(flight: Dictionary) -> void:
+		trace.append("flight:%s>%s" % [flight[CardFlight.KEY_CAUSE], flight[CardFlight.KEY_TO].get("area")]))
+	var finish_spy := FinishSpy.new(trace)
+	finish_spy.wire(handler)
+	finish_spy.dispatcher = FinishSpy.ReportSpy.new(trace)
+	handler.leave_zone.change_finish = finish_spy
+
+	handler.leave_zone.leave(0, ZONE, Destination.HAND, CardFlight.CAUSE_ADD_TO_HAND)
+
+	assert_array(trace).is_equal(["settle:LEAVE", "log:effect_discarded_cards",
+			"flight:add_to_hand>%s" % LogPlace.AREA_HAND, "flight:add_to_hand>%s" % LogPlace.AREA_DISCARD,
+			"report:leave_play(0,TOP,%d)" % ZONE, "settled:LEAVE"])
+	finish_spy.unwire()
 	_teardown(s)

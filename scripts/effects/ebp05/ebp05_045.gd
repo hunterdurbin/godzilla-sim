@@ -15,8 +15,13 @@ extends CardEffect
 ## Rules: Engine-enforced through locked_opponent_strategy_rank (RulesEngine
 ##   and CardMover.play_strategy_from_effect), which the main-phase pass
 ##   also logs.
+##   Official Q&A: Q765 "Q: What is the 【Opponent’s Turn】 icon? A: This icon
+##   indicates that the ability is active only during your opponent’s turn."
+##   Q790 "Q: If multiple referenced cards exist, does the effect apply
+##   multiple times (e.g., double or triple)? A: No, it does not. It only
+##   checks whether the condition is met or not."
 ## Interactions: EBP05-044 Godzilla Tower.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 const TOWER_NAME := "Godzilla Tower"

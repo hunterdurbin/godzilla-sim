@@ -9,9 +9,10 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: The discard trigger ignores rank (an effect play).
-## Rules: None
+## Rules: Q801 "Q: If this card is discarded by an opponent’s effect, who
+##   activates its effect? A: You do."
 ## Interactions: Same discard trigger as EBP01-059 / EBP04-052.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 const HAND_CP_PREVIEW := true
@@ -35,7 +36,7 @@ func on_discard_from_hand(ctx: EffectContext) -> void:
 		return
 	await ctx.effect_handler.play_from_discard_or_skip(
 		ctx.owner.player_id, ctx.card_data,
-		tr("STR_EFF_PLACE_DISCARD_FMT") % ctx.card_data.get("name", "card"))
+		PromptText.of("STR_EFF_PLACE_DISCARD_FMT", [PromptText.card(ctx.card_data)]))
 
 
 static func _is_offspring_battle(card: Dictionary) -> bool:

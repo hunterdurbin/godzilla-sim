@@ -6,7 +6,8 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q705 "Q: Does this trigger when a monster card appears? A: No. It
+##   refers specifically to when this card is played."
 ## Interactions: None
 ## Implementation notes: <Dominate> = "dominate" in ON_ENTER_ABILITIES, checked
 ##   when the card enters, not at resolution (12.10.1, 10.6.7; ADR 0004).

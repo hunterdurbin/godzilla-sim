@@ -36,7 +36,7 @@ func on_revenge(ctx: EffectContext) -> void:
 			if not CardUtils.is_monster(card):
 				return false
 			return CardUtils.has_trait(card, CardEnums.CardTrait.SACRED_GUARDIAN_BEASTS),
-		tr("STR_EFF_EBP03_062_PROMPT"))
+		"STR_EFF_EBP03_062_PROMPT")
 
 	if not selected.is_empty():
 		ctx.effect_handler.return_discard_to_hand(ctx.owner.player_id, selected)

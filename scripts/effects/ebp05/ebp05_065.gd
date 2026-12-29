@@ -9,9 +9,9 @@ extends CardEffect
 ## Edge cases: Only the hand's rank changes: the Play action's rank cost
 ##   (and anything else reading a hand card's play rank); a card in a zone
 ##   has its printed rank. Effect plays ignore rank anyway.
-## Rules: None
+## Rules: Q717 "Q: Do these effects stack? A: Yes."
 ## Interactions: Stacks with other hand rank modifiers.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes:
 ##   CardEffect.get_opponent_battle_hand_rank_modifier; the turn manager
 ##   notes it for each card it keeps out of the action prompt.
 

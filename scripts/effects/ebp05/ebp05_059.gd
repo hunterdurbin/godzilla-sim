@@ -14,8 +14,10 @@ extends CardEffect
 ## Rules: "By your opponent's effect" — "caused_by_opponent" in
 ##   ON_HAND_CARD_DISCARDED_ABILITIES: the Gain Rage action or the invasion
 ##   cost (no effect) never count.
+##   Official Q&A: Q801 "Q: If this card is discarded by an opponent’s effect,
+##   who activates its effect? A: You do."
 ## Interactions: Destoroyah battle cards (EBP05-037 and the like).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:
@@ -34,4 +36,4 @@ func on_hand_card_discarded(ctx: EffectContext, discarded_card: Dictionary) -> v
 	if not discarded_card in ctx.owner.discard_pile:
 		return
 	await ctx.effect_handler.play_from_discard_or_skip(ctx.owner.player_id, discarded_card,
-			tr("STR_EFF_EBP05_059_PROMPT_FMT") % discarded_card.get("name", "card"))
+			PromptText.of("STR_EFF_EBP05_059_PROMPT_FMT", [PromptText.card(discarded_card)]))

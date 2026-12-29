@@ -7,11 +7,16 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: The lowest rank is the lowest current field rank among all
 ##   of the opponent's battle cards; the owner picks one of those. A
-##   lowest-rank card that cannot be destroyed is no choice, and a higher
-##   one is not offered instead (as EBP03-067). Mandatory, not "up to".
-## Rules: None
+##   lowest-rank card that cannot be destroyed may be chosen (then nothing
+##   is destroyed), and a higher one is not offered instead (as EBP03-067).
+##   Mandatory, not "up to".
+## Rules: Q731 "Q: If there are multiple cards tied for the lowest rank, can
+##   you choose which one to destroy? A: Yes, you may." Q804: "Q: Can you
+##   choose a card that “cannot be destroyed” as a target for a destroy
+##   effect? A: Yes, you may choose." (the engine's destroy target prompts,
+##   DestructionEngine.is_destroy_target_prompt_open).
 ## Interactions: Destroy protection (EBP05-040, EBP01-080, …).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:
@@ -34,4 +39,4 @@ func on_enter(ctx: EffectContext) -> void:
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
 		func(card: Dictionary) -> bool: return ctx.field_rank(card, opp_id) == lowest,
-		tr("STR_EFF_EBP05_063_PROMPT"))
+		"STR_EFF_EBP05_063_PROMPT")

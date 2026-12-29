@@ -20,7 +20,7 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 	# (RulesEngine.counter_numbers' view).
 	var q: EffectQueries = _bot.effect_handler.queries
 	var counted: Array[int] = q.in_counter_view(player.player_id,
-			func() -> Array[int]: return q.get_counted_zone_cps(player.player_id))
+			func() -> Array[int]: return TotalBreakdown.zone_cps(q.totals.cp(player.player_id)))
 	var card_cp: int = card.get("counter_power", 0) if not card.is_empty() else 0
 
 	# Never overwrite a zone card with higher effective CP — would reduce net counter power
@@ -427,22 +427,15 @@ func _get_crush_zone_indices(turns: int = 1) -> Array[int]:
 	return crush_zones
 
 
-func _pick_zone_choice(options: Array[String], opponent: PlayerState) -> int:
-	## For "Zone N: CardName" options, pick the zone with highest CP card.
+func _pick_evolve_choice(facts: Array[Dictionary], opponent: PlayerState) -> int:
+	## Which of its zones the bot evolves next ("evolves_zone" of each
+	## option's facts): the one whose number holds the opponent's battle card
+	## with the highest counter power.
 	var best_idx: int = 0
 	var best_cp: int = -1
-	for i in range(options.size()):
-		var opt: String = options[i]
-		# Parse zone number from "Zone N: ..."
-		var zone_str := opt.substr(5, opt.find(":") - 5).strip_edges()
-		if not zone_str.is_valid_int():
-			continue
-		var zone_num: int = zone_str.to_int()
-		var zone_idx: int = zone_num - 1
-		if zone_idx < 0 or zone_idx >= 8:
-			continue
-		var zone_card := opponent.get_zone_top_card(zone_idx)
-		var cp: int = zone_card.get("counter_power", 0) if not zone_card.is_empty() else 0
+	for i in range(facts.size()):
+		var zone_card := opponent.get_zone_top_card(facts[i]["evolves_zone"])
+		var cp: int = zone_card.get("counter_power", 0)
 		if cp > best_cp:
 			best_cp = cp
 			best_idx = i
@@ -458,7 +451,10 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 	## `whose`: the battle cards a destroy around the zone reaches
 	## (DestructionEngine.zone_and_adjacent_refs). The bot's own cards it
 	## reaches (its zone 8, from the opponent's zone 8: 4.4.5.2; EBP01-064)
-	## are lost: their CP comes off the zone's score.
+	## are lost: their CP comes off the zone's score. A destroy's target
+	## prompt's cards that cannot be destroyed are picked last
+	## (prefer_destroyable).
+	valid_zones = prefer_destroyable(opponent.player_id, valid_zones)
 	var mz := player.monster_zone
 	var can_win := mz == 8 or (mz == 7 and _bot.find_invade_card_with_steps(player, 2) >= 0)
 
@@ -480,11 +476,11 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 	# (counter_numbers' view; a card that cannot engage adds 0).
 	var q: EffectQueries = _bot.effect_handler.queries
 	var counted: Array[int] = q.in_counter_view(opponent.player_id,
-			func() -> Array[int]: return q.get_counted_zone_cps(opponent.player_id))
+			func() -> Array[int]: return TotalBreakdown.zone_cps(q.totals.cp(opponent.player_id)))
 	var own_counted: Array[int] = []
 	if whose != CardEnums.Whose.OPPONENTS:
 		own_counted = q.in_counter_view(player.player_id,
-				func() -> Array[int]: return q.get_counted_zone_cps(player.player_id))
+				func() -> Array[int]: return TotalBreakdown.zone_cps(q.totals.cp(player.player_id)))
 	var found := false
 	var best_zone: int = valid_zones[0]
 	var best_cp: int = 0
@@ -545,13 +541,64 @@ func _declared_zone_target(target_player_id: int, valid_zones: Array[int], promp
 
 
 func _pick_own_zone_target(valid_zones: Array[int], player: PlayerState) -> int:
-	## Pick one of the bot's own zones (for placement, movement, etc.)
+	## Pick one of the bot's own zones (for placement, movement, etc.). A
+	## destroy's target prompt's cards that cannot be destroyed are picked
+	## last (prefer_destroyable); a card that plays itself takes an empty
+	## zone when there is one (prefer_empty_for_self_play).
+	valid_zones = prefer_destroyable(player.player_id, valid_zones)
+	valid_zones = prefer_empty_for_self_play(valid_zones, player)
 	var mz := player.monster_zone
 	var priority := _bot._get_zone_priority(mz)
 	for z in priority:
 		if z in valid_zones:
 			return z
 	return valid_zones[0]
+
+
+func prefer_empty_for_self_play(valid_zones: Array[int], player: PlayerState) -> Array[int]:
+	## While the bot's resolving card asks for the zone to play itself into
+	## (CardMover.card_asking_zone, e.g. EBP03-067 Monster X discarded from
+	## hand), the empty zones of `valid_zones`, so it overloads none of the
+	## bot's cards; every zone when none is empty, or for any other prompt.
+	var card: Dictionary = _bot._own_resolving_card()
+	if card.is_empty() or _bot.effect_handler.mover.card_asking_zone().get("id", "") != card.get("id"):
+		return valid_zones
+	var empty: Array[int] = valid_zones.filter(player.is_zone_empty)
+	return empty if not empty.is_empty() else valid_zones
+
+
+func destroyable_zones(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
+	## While a destroy's target prompt is open
+	## (DestructionEngine.is_destroy_target_prompt_open), the zones of
+	## `valid_zones` whose card the destroy can destroy
+	## (DestructionEngine.can_destroy_card); every zone otherwise.
+	var handler: EffectHandler = _bot.effect_handler
+	if handler == null or handler.destruction == null \
+			or not handler.destruction.is_destroy_target_prompt_open():
+		return valid_zones
+	var target: PlayerState = _bot.game_state.players[target_player_id]
+	var out: Array[int] = []
+	for z in valid_zones:
+		if handler.destruction.can_destroy_card(target, target.get_zone_top_card(z)):
+			out.append(z)
+	return out
+
+
+func prefer_destroyable(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
+	## destroyable_zones, or every zone when none is destroyable. A destroy
+	## may target a card that cannot be destroyed (Q804;
+	## hunterdurbin/godzilla-sim-issue-tracker#322): the bot does so only
+	## when forced (an exact count with nothing else left) or when its own
+	## resolving card declares the pick (CardEffect.get_bot_zone_target).
+	var destroyable := destroyable_zones(target_player_id, valid_zones)
+	return destroyable if not destroyable.is_empty() else valid_zones
+
+
+func skips_protected_only(target_player_id: int, valid_zones: Array[int], allow_skip: bool) -> bool:
+	## A skippable destroy target prompt offering only cards the destroy
+	## cannot destroy: the bot declines it, as it picks none of them in a
+	## multi-zone up-to prompt.
+	return allow_skip and destroyable_zones(target_player_id, valid_zones).is_empty()
 
 
 # --- Strategy target ---

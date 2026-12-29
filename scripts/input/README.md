@@ -70,8 +70,10 @@ Related pieces elsewhere:
   PopupPanel sub-views (replay/save/log lists, hosting lobby, confirm/label/
   player-choice dialogs) are pad-navigable: each popup passes a provider to
   `register_modal` (lists land on the first row's info button, confirms on
-  Cancel), `_wire_list_pad` re-meshes the dynamic rows after every rebuild
-  (with (row, col) pad-cursor restore and scroll follow-focus), and
+  Cancel), `PadRowList` (`scenes/menus/pad_row_list.gd`) re-meshes the rows
+  of every list after each rebuild (with (row, col) pad-cursor restore and
+  scroll follow-focus), `SavedMatchList` wires the replay and save lists and
+  their dialogs with it, and
   `GamepadHelper.wire_pad_close` gives every popup the leading-pad_cancel
   B-close — with real teardown where Cancel has one (hosting lobby
   disconnects, log list frees). Regression test:
@@ -84,6 +86,15 @@ Related pieces elsewhere:
   lesson, B (leading `pad_cancel`, twins swallowed) → main menu; while a
   lesson is hosted the board and the lesson layer own the pad. Regression
   test: `tests/ui/LessonSelectPadNavTest.tscn`.
+- `scenes/board/modules/end_game_controller.gd` — the end panel's rematch
+  deck pick: no explicit neighbours: Godot's geometric focus takes the
+  pad from Rematch (focused at the match end, the end panel's
+  `register_modal` provider) to the picker button
+  (`DeckListView.pad_focus_targets()`) on D-pad up or left, and back on
+  down or right; A opens the
+  deck list, A on a row picks it and focus returns to the picker.
+  Regression test: `tests/ui/RematchPickerPadNavTest.tscn` (solo desktop
+  layout; hunterdurbin/godzilla-sim-issue-tracker#356).
 - `scenes/replay/replay_viewer.gd` — screen focus context landing on
   Play/Pause; one `wire_band_stack` mesh over Exit / both hand rows /
   transport buttons / the two sliders (sliders sit in their OWN bands —
@@ -93,13 +104,18 @@ Related pieces elsewhere:
   (LB back / RB forward) and triggers jump a whole turn (LT / RT) from
   anywhere on the screen, gated on being the top context. Hand cards are
   `make_pad_focusable`d — focus mirrors hover (preview + scroll-into-view),
-  Y zooms via the card's focused `pad_inspect` path. The zoom overlay is a
-  null-provider modal whose `_input` branch swallows the pad twins (focus
-  stays on the card behind the dim); the gallery mirrors
-  `card_grid_viewer.gd` (`wire_overlay_focus`, stacked-toggle rebuild keeps
-  the grid index, B restores the opener). `ReplayViewerPadHints` feeds a
-  ctx-driven hint row floating above both overlays. Regression test:
-  `tests/ui/ReplayViewerPadNavTest.tscn`.
+  Y zooms via the card's focused `pad_inspect` path. The board's
+  `CardZoomOverlay` is registered here as a null-provider modal and its
+  `handle_input` swallows the pad twins (focus stays on the card behind the
+  dim); the card list is the board's `card_grid_viewer.gd`, with its own
+  mesh and focus context. `_input` closes the zoom, then the list, on B /
+  Esc. Each overlay shows its own hint row; `ReplayViewerPadHints` feeds
+  the bare screen's, hidden while one is open. At an All Together
+  table the seat picker's buttons join the top row beside Exit (A picks a
+  seat and the cursor stays on its button) and the one hand panel is the
+  watched seat's (hunterdurbin/godzilla-sim-issue-tracker#346). Regression
+  tests: `tests/ui/ReplayViewerPadNavTest.tscn`,
+  `tests/ui/ReplayViewerAtPadNavTest.tscn` (All Together).
 - `scripts/input/cursor_map.gd` — **CursorMap**: generic directional
   navigation graph (element id → up/right/down/left candidate lists).
   Multi-candidate directions tie-break by the **last-10-visited history**
@@ -116,7 +132,7 @@ Related pieces elsewhere:
   buttons + hand stacks (`ap_*`), the corner utility column (`sys_*` — on
   mobile the runtime-built chrome instead: `sys_menu` "..." menu, `sys_cp` /
   `sys_log` / `sys_turns` tray toggles, `sys_view` board-view cycle, resolved
-  to MobileLayout's buttons), the
+  to MobileLayout's and MobileTrays' buttons), the
   log/chat panel (`log_panel`), tracker labels (`trk_<i>`), choice
   buttons (`choice_<i>`), pending-effect stack rows (`stack_<i>`, chained
   into `choice_0` while a choice is open) and the prompt-preview mini cards
@@ -146,19 +162,24 @@ Related pieces elsewhere:
   the element under the cursor to `BoardInputRouter` (ADR 0009,
   hunterdurbin/godzilla-sim-issue-tracker#182), which makes the intent a
   click there makes: `press_button` (a router-owned button runs its own
-  handler, a choice button answers; chrome — hand sort/toggles, trays,
+  handler, a choice button is the open ChoiceAsk's CHOICE_OPTION gesture
+  (`ChoicePanel.option_of`), so it answers; chrome — hand sort/toggles, trays,
   menus — is the one press still synthesized, inside the router),
-  `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked`, and
+  `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked` /
+  `pile_clicked` / `place_zoomed`, and
   `play_hand_card` for the hovered play (A / LT / RT on a hand card in free
   browse: `BEGIN_ACTION` with `source=pad`, then the card's pick; a pick the
   IntentPolicy refuses is refused, and a card the action's card pick would
-  not offer (`SelectionController.offers_hand_play`: rules + policy) opens
+  not offer (`ActionOffers.offers_hand_play`: rules + policy) opens
   nothing, both before the action begins,
   hunterdurbin/godzilla-sim-issue-tracker#184). The nav fakes no pointer
   press — `pressed.emit()`, `simulate_click()` or `select_card_at()` in it
   fails `scripts/tools/check_board_intents.py`. Free-browse A on a slot,
-  the discard or the monster deck still calls the board's click handler
-  (it opens a viewer — looking, no intent). **THE FOCUS INVARIANT**: while
+  the discard or the monster deck makes the click the pointer makes there
+  (the router's order: the F4 editor, an ask that takes the slot, else a
+  read-only `INSPECT`, which opens LookController's viewer), and Y on a
+  slot or the discard pile its `place_zoomed` (an `INSPECT` zoom;
+  hunterdurbin/godzilla-sim-issue-tracker#279). **THE FOCUS INVARIANT**: while
   the board is the top focus context, no control holds real focus (its
   provider answers null) — mirrored `ui_*` events therefore can't
   double-drive anything. Pad A still arrives twice (`pad_confirm` + the
@@ -172,25 +193,44 @@ Related pieces elsewhere:
   click lands on its button) — otherwise the `ui_*` mirrors walk a second
   focus ring around the panel next to the cursor. Provider-backed contexts
   re-grab via the deferred `refocus()`.
-  Prompts (`SelectionController.selection_context_changed`) pick where the
-  cursor lands and which elements confirm acts on. Zone and strategy
-  targeting (`card_to_zone`/`zone_target`/`zones_target`/`strategy_target`)
+  The open ask (BoardAsks: an engine prompt or a play stage; GameBoard
+  announces it as `ActionOffers.selection_context_changed`, mode =
+  its kind) picks where the cursor lands and which elements confirm acts
+  on. Zone and strategy targeting
+  (`card_to_zone`/`zone_target`/`zones_target`/`strategy_target`/`play_strategy`)
   leave the WHOLE board walkable — the player can inspect any state
   mid-decision; the prompt's element set only picks the landing element and
   gates confirm (A off the valid set is a no-op — the router makes no pick
-  for a slot the prompt does not take, and `card_to_zone` additionally checks the cursor is on
-  the target board so an opponent zone at the same index can't misplay).
+  for a slot the ask does not take; every gesture names its board, so an
+  opponent zone at the same index can't misplay a `card_to_zone`).
   The cursor can also rest on the prompt's own `hint_<i>` preview cards
   (effect source / card being placed): landing mirrors the card to the big
   right-side preview, and A and Y both open the read-only zoom — never a
   selection.
+  Hand picks (`hand_select`, and the hand card and hand discard prompts
+  `hand_card_selection` / `hand_discard`, HandCardAsk / HandDiscardAsk in
+  BoardAsks) jail the cursor to the hand row and land it on the first
+  selectable card; A on one is the click's pick
+  (`BoardInputRouter.pick_hand_card`, which tries the open ask's
+  `BoardGesture.hand_card` first). A hand discard's toggle leaves the
+  cursor where it is (a picks-only redraw is not re-announced); End Main /
+  Confirm confirms the picks.
   The All Together **choose-opponent** prompt (`opponent_choice`,
-  OpponentChoicePrompt) free-roams too: the cursor lands on the first lit
+  OpponentChoiceAsk in BoardAsks) free-roams too: the cursor lands on the first lit
   card of a target pick (else Zone 3 of the first candidate) and stays on
   the board it is on for the next card of a pick; the candidate whose board
   the cursor is on is ringed bold, and A anywhere on a candidate's board
-  picks that player (on a lit card, the card too). B does nothing — the
-  choice is mandatory.
+  picks that player (on a lit card, the card too): the cursor's element is
+  a `BoardGesture` on its board, `BoardAsks.point` while it rests there and
+  `BoardInputRouter.ask_gesture` on A, as the pointer's hover and click
+  are. B does nothing — the choice is mandatory.
+  The **choice** prompt (`choice`, ChoiceAsk in BoardAsks) jails the
+  cursor onto its panel's `choice_<i>` buttons (and the `stack_<i>` rows),
+  landing on `choice_0`; A on one is its click (the option's gesture, a
+  disabled one refused by the policy). The ask's redraws (a card flight
+  ending, a policy change) only re-enable options and are not
+  re-announced, so the cursor and a Select-toggle roam stay put. B does
+  nothing — the choice is mandatory.
   **Opponent hand** (`opp_hand_<i>`): the other seat's fan is a nav row in
   every play mode, and it behaves like the local hand — no auto-expand, the
   hover raise is the indicator (the toggle button expands the fan
@@ -232,12 +272,12 @@ Related pieces elsewhere:
 - `scenes/board/modules/hand_hint_bar.gd` — **HandHintBar**: bottom-left
   glyph+label cluster (A Play / LT Rage / RT Invade) while the cursor
   free-browses a hand card on the local player's action; rows filtered per
-  card through `SelectionController.hand_card_hint_actions()` (button-enabled
+  card through `ActionOffers.hand_card_hint_actions()` (button-enabled
   state doubles as the "awaiting main-phase action" gate, so pending
   effects/prompts and the opponent's turn blank it). Hidden on mobile and in
   pointer mode.
 - `scenes/board/modules/nav_debug_overlay.gd` — **NavDebugOverlay**: F3 in
-  a debug build paints the live graph over the board (green = cursor,
+  a run from the editor paints the live graph over the board (green = cursor,
   blue = valid, red = prompt-jailed, gray = hidden; edge arrows + state
   HUD). In the editor, check `editor_preview` on the GameBoard.tscn node to
   render the static tables. `scripts/tools/nav_graph_audit.gd` (File > Run)

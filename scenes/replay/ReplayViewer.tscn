@@ -1,7 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scenes/replay/replay_viewer.gd" id="1_rv"]
 [ext_resource type="PackedScene" path="res://scenes/board/hud/GameLogView.tscn" id="2_glv"]
+[ext_resource type="PackedScene" path="res://scenes/board/overlays/DiscardViewOverlay.tscn" id="3_list"]
+[ext_resource type="PackedScene" path="res://scenes/board/overlays/CardZoomOverlay.tscn" id="4_zoom"]
 
 [node name="ReplayViewer" type="Control"]
 layout_mode = 3
@@ -194,3 +196,22 @@ min_value = 0.0
 max_value = 1.0
 step = 1.0
 value = 0.0
+
+[node name="CardListOverlay" parent="." instance=ExtResource("3_list")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+empty_text_key = "STR_RV_NO_CARDS"
+
+[node name="CardZoomOverlay" parent="." instance=ExtResource("4_zoom")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2

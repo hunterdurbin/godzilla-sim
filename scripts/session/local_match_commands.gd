@@ -20,9 +20,9 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 	_session.turn_manager.submit_action(action, params)
 
 
-func resolve_confirmation() -> void:
+func resolve_confirmation(seat: int) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_confirmation()
+		_session.player_input.resolve_confirmation(seat)
 
 
 func resolve_first_player(chosen_id: int) -> void:
@@ -30,61 +30,61 @@ func resolve_first_player(chosen_id: int) -> void:
 		_first_player_sink.call(chosen_id)
 
 
-func resolve_choice(index: int) -> void:
+func resolve_choice(seat: int, index: int) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_choice(index)
+		_session.player_input.resolve_choice(seat, index)
 
 
-func resolve_deck_search(selected: Dictionary) -> void:
+func resolve_deck_search(seat: int, selected: Dictionary) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_deck_search(selected)
+		_session.player_input.resolve_deck_search(seat, selected)
 
 
-func resolve_deck_arrange(keep: Array[Dictionary], discard: Array[Dictionary]) -> void:
+func resolve_deck_arrange(seat: int, keep: Array[Dictionary], discard: Array[Dictionary]) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_deck_arrange(keep, discard)
+		_session.player_input.resolve_deck_arrange(seat, keep, discard)
 
 
-func resolve_card_select(selected: Array[Dictionary]) -> void:
+func resolve_card_select(seat: int, selected: Array[Dictionary]) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_card_select(selected)
+		_session.player_input.resolve_card_select(seat, selected)
 
 
-func resolve_cards_revealed() -> void:
+func resolve_cards_revealed(seat: int) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_cards_revealed()
+		_session.player_input.resolve_cards_revealed(seat)
 
 
-func resolve_monster_rankup(index: int) -> void:
+func resolve_monster_rankup(seat: int, index: int) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_monster_rankup(index)
+		_session.player_input.resolve_monster_rankup(seat, index)
 
 
-func resolve_hand_discard(player_id: int, hand_indices: Array[int]) -> void:
+func resolve_hand_discard(seat: int, hand_indices: Array[int]) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_hand_discard(player_id, hand_indices)
+		_session.player_input.resolve_hand_discard(seat, hand_indices)
 
 
-func resolve_hand_card_selection(hand_index: int) -> void:
+func resolve_hand_card_selection(seat: int, hand_index: int) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_hand_card_selection(hand_index)
+		_session.player_input.resolve_hand_card_selection(seat, hand_index)
 
 
-func resolve_zone_target(zone_index: int) -> void:
+func resolve_zone_target(seat: int, zone_index: int) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_zone_target(zone_index)
+		_session.player_input.resolve_zone_target(seat, zone_index)
 
 
-func resolve_zones_target(zone_indices: Array[int]) -> void:
+func resolve_zones_target(seat: int, zone_indices: Array[int]) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_zones_target(zone_indices)
+		_session.player_input.resolve_zones_target(seat, zone_indices)
 
 
-func resolve_strategy_target(strategy_index: int) -> void:
+func resolve_strategy_target(seat: int, strategy_index: int) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_strategy_target(strategy_index)
+		_session.player_input.resolve_strategy_target(seat, strategy_index)
 
 
-func resolve_opponent_choice(chosen_player_id: int) -> void:
+func resolve_opponent_choice(seat: int, chosen_player_id: int) -> void:
 	if _session.player_input:
-		_session.player_input.resolve_opponent_choice(chosen_player_id)
+		_session.player_input.resolve_opponent_choice(seat, chosen_player_id)

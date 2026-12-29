@@ -10,8 +10,15 @@ extends CardEffect
 ##   none, nothing happens. Columns face across the board
 ##   (CardEffect.get_opponent_column_zones).
 ## Rules: 5.12.1.2 (the targets are fixed before any is destroyed).
+##   Official Q&A: Q757 "Q: What does “Destroy” mean? A: “Destroy” means
+##   sending a battle card in a zone to the discard pile. For example, if an
+##   effect says “Destroy 1 of your opponent’s Rank 4 or lower battle cards,”
+##   you choose one such card and place it into the discard pile." Q813 "Q:
+##   What does “same column” mean? A: “Same column” refers to zones aligned
+##   vertically. For example, your Zones 3 and 8 correspond to your opponent’s
+##   Zones 8 and 3 as the same column."
 ## Interactions: Rodan battle cards.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:
@@ -32,7 +39,7 @@ func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect
 
 func get_bot_zone_target(owner: PlayerState, opponent: PlayerState, _card: Dictionary, target_player_id: int, valid_zones: Array[int], prompt: String) -> int:
 	# The Rodan whose column holds the most opponent cards.
-	if target_player_id != owner.player_id or prompt != tr("STR_EFF_EBP05_056_PROMPT"):
+	if target_player_id != owner.player_id or prompt != "STR_EFF_EBP05_056_PROMPT":
 		return -1
 	var best: int = -1
 	var best_count: int = -1
@@ -52,7 +59,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if rodans.is_empty():
 		return
 	var chosen: int = await ctx.effect_handler.select_zone_target(
-		ctx.owner.player_id, ctx.owner.player_id, rodans, tr("STR_EFF_EBP05_056_PROMPT"))
+		ctx.owner.player_id, ctx.owner.player_id, rodans, "STR_EFF_EBP05_056_PROMPT")
 	if chosen not in rodans:
 		chosen = rodans[0]
 	var targets := ctx.get_opponent_column_zones_with_cards(chosen)

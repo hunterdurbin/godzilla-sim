@@ -12,7 +12,12 @@ class_name GameLog
 const ABILITY_RESULT_KEYS: Dictionary[String, String] = {
 	CauseScope.RESULT_DECLINED: "STR_LOG_ABILITY_DECLINED",
 	CauseScope.RESULT_NO_EFFECT: "STR_LOG_ABILITY_NO_EFFECT",
+	CauseScope.RESULT_BLOCKED: "STR_LOG_ABILITY_BLOCKED",
 }
+
+## An ability resolution entry's `ability` for a card an effect tells to
+## evolve (no CardEffect method; CardMover.perform_evolution).
+const ABILITY_EVOLUTION := "evolution"
 
 ## Ability resolution entry labels by CardEffect method; others read
 ## STR_LOG_ABILITY_GENERIC. One standby entry that plays several methods
@@ -32,6 +37,7 @@ const ABILITY_LABEL_KEYS: Dictionary[String, String] = {
 	"on_phase_end": "STR_LOG_ABILITY_PHASE_END",
 	"on_leave_play": "STR_LOG_ABILITY_LEAVE_PLAY",
 	"on_discard_from_hand": "STR_LOG_ABILITY_DISCARDED",
+	ABILITY_EVOLUTION: "STR_LOG_ABILITY_EVOLUTION",
 }
 
 const ABILITY_JOIN := "+"
@@ -55,8 +61,8 @@ const KEY_STEPS := "steps"
 
 static var player_names: Array[String] = ["Player 1", "Player 2"]
 
-## render()'s viewer seat for a log nobody plays in (replays): both players
-## by name.
+## render()'s viewer seat for a log nobody plays in (a Head-to-head replay,
+## the server): both players by name.
 const NO_VIEWER := -1
 
 ## Hidden information (GLOSSARY "Log entry"; hunterdurbin/godzilla-sim-issue-tracker#123
@@ -119,6 +125,8 @@ const KIND_BY_TYPE: Dictionary[String, Kind] = {
 	"counter_failed": Kind.ACTION,
 	"counter_immunity": Kind.ACTION,
 	"counter_prevented": Kind.ACTION,
+	"counter_opponent_chosen": Kind.TURN_PHASE,
+	"counter_points_scored": Kind.RULE_ACTION,
 	# Abilities and card notes.
 	"ability_resolved": Kind.ABILITY,
 	"revenge_triggered": Kind.ABILITY, # render-only: older replays
@@ -177,6 +185,7 @@ const KIND_BY_TYPE: Dictionary[String, Kind] = {
 	"game_over": Kind.SYSTEM,
 	"coin_flip_won": Kind.SYSTEM,
 	"first_player_chose": Kind.SYSTEM,
+	"first_player_drawn": Kind.SYSTEM,
 	"seed": Kind.SYSTEM,
 	"opponent_wants_rematch": Kind.SYSTEM,
 	"opponent_disconnected_waiting": Kind.SYSTEM,
@@ -200,13 +209,27 @@ static func _icon(size: int, category: String, filename: String) -> String:
 	return "[img=%d]res://assets/effects/icons/%s/%s/%s[/img]" % [size, _icon_locale_dir(), category, filename]
 
 
+## The seat names as `local_id`'s screen shows them, a clash told apart:
+## Head-to-head's opponent of the same name reads "<name> (2)" (seat 1 for
+## a screen with no seat, NO_VIEWER: a replay or the server); at an All
+## Together table every seat but `local_id`'s whose name another seat shares
+## reads "<name> (<seat number>)", e.g. "Bot (2)"
+## (hunterdurbin/godzilla-sim-issue-tracker#344).
 static func disambiguate(names: Array[String], local_id: int) -> Array[String]:
-	if names.size() == 2 and names[0] == names[1]:
+	if names.size() == 2:
+		if names[0] != names[1]:
+			return names
 		var result: Array[String] = names.duplicate()
-		var opponent_id := 1 - local_id
+		var opponent_id := 1 - local_id if local_id >= 0 else 1
 		result[opponent_id] = "%s (2)" % result[opponent_id]
 		return result
-	return names
+	var told_apart: Array[String] = names.duplicate()
+	var clash := false
+	for seat in range(names.size()):
+		if seat != local_id and names.count(names[seat]) > 1:
+			told_apart[seat] = "%s (%d)" % [names[seat], seat + 1]
+			clash = true
+	return told_apart if clash else names
 
 
 static func player_name(player_id: int) -> String:
@@ -230,9 +253,17 @@ static func is_viewer(player_id: int, viewer_seat: int) -> bool:
 	return viewer_seat != NO_VIEWER and player_id == viewer_seat
 
 
-## A player as `viewer_seat` reads them: "You" for their own seat.
+## Remote text (chat, player names, host or replay strings) as BBCode that
+## shows it literally.
+## to_plain_text reverses it.
+static func escape_bbcode(text: String) -> String:
+	return text.replace("[", "[lb]")
+
+
+## A player as `viewer_seat` reads them in BBCode: "You" for their own seat.
 static func _who(player_id: int, viewer_seat: int) -> String:
-	return String(TranslationServer.translate("STR_LOG_YOU")) if is_viewer(player_id, viewer_seat) else player_name(player_id)
+	return String(TranslationServer.translate("STR_LOG_YOU")) if is_viewer(player_id, viewer_seat) \
+			else escape_bbcode(player_name(player_id))
 
 
 ## A player's possessive as `viewer_seat` reads it, mid-sentence: "your"
@@ -241,7 +272,7 @@ static func _who(player_id: int, viewer_seat: int) -> String:
 static func _whose(player_id: int, viewer_seat: int) -> String:
 	if is_viewer(player_id, viewer_seat):
 		return String(TranslationServer.translate("STR_LOG_YOUR"))
-	return String(TranslationServer.translate("STR_LOG_POSSESSIVE_FMT")).replace("{PLAYER}", player_name(player_id))
+	return String(TranslationServer.translate("STR_LOG_POSSESSIVE_FMT")).replace("{PLAYER}", escape_bbcode(player_name(player_id)))
 
 
 ## "your Zone 3" / "Bob's Zone 3" (`zone_index` 0-based).
@@ -277,27 +308,19 @@ static func card_number(raw_id: String) -> String:
 	return _strip_card_id(raw_id)
 
 
-## A card's chip label: its name in the current locale (`CARD_<id>_NAME`),
-## else the English name from CardData, else the card number; long names
-## shortened.
+## A card's chip label: its name as the UI shows it (CardNames.of), long
+## names shortened. BBCode: an unknown card's number is remote text, escaped.
 static func card_label(raw_id: String) -> String:
-	var number := _strip_card_id(raw_id)
-	var label := number
-	var card_data: Node = Engine.get_main_loop().root.get_node_or_null("CardData")
-	var raw_name := ""
-	if card_data:
-		var template: Dictionary = card_data.get_card_by_id(number)
-		if not template.is_empty():
-			raw_name = template.get("name", "")
-	var key := "CARD_%s_NAME" % number
-	var translated: String = TranslationServer.translate(key)
-	if translated != key:
-		label = translated
-	elif not raw_name.is_empty():
-		label = raw_name
+	var label := CardNames.of(raw_id)
 	if label.length() > 18:
 		label = label.left(15) + "..."
-	return label
+	return escape_bbcode(label)
+
+
+## Whether a token's card id may go inside a [url=] tag. No card id has a
+## bracket or a quote, and one would end the tag.
+static func _is_meta_safe(id: String) -> bool:
+	return not (id.contains("[") or id.contains("]") or id.contains("\""))
 
 
 static func card_link(raw_id: String, meta_prefix: String = "") -> String:
@@ -305,8 +328,8 @@ static func card_link(raw_id: String, meta_prefix: String = "") -> String:
 	## id, so a chip knows which copy it names (its places, LogLocator;
 	## hunterdurbin/godzilla-sim-issue-tracker#131); the label is
 	## card_label's. `meta_prefix` HIDDEN_META_PREFIX marks a replay's
-	## hidden card.
-	if _strip_card_id(raw_id).is_empty():
+	## hidden card. "" for an id that is not _is_meta_safe.
+	if _strip_card_id(raw_id).is_empty() or not _is_meta_safe(raw_id):
 		return ""
 	return "[url=%s%s]❰%s❱[/url]" % [meta_prefix, raw_id, card_label(raw_id)]
 
@@ -410,7 +433,7 @@ static func ability_resolved(player_id: int, card_id: String, ability: String,
 	## (TriggerMatch.keywords: `awakening` N, `dominate` true), shown after the label
 	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 25). The cause scope
 	## adds `result` ("declined" / "no_effect") when the resolution logged
-	## nothing (row 4).
+	## nothing (row 4), or "blocked" for an Evolve that is not allowed.
 	var token := {"type": "ability_resolved", "player_id": player_id, "card_id": card_id, "ability": ability}
 	for key in TriggerEvent.CONDITION_KEYWORDS:
 		if keywords.has(key):
@@ -728,16 +751,39 @@ static func battle_card_crushed(card_id: String, player_id: int, zone_index: int
 	return {"type": "battle_card_crushed", "card_id": card_id, "player_id": player_id, "zone_index": zone_index}
 
 
-static func counter_succeeded(player_id: int, total_cp: int, threat: int, rage_threat: int = 0, effect_threat: int = 0) -> Dictionary:
-	return {"type": "counter_succeeded", "player_id": player_id, "total_cp": total_cp, "threat": threat, "threat_rage": rage_threat, "threat_effects": effect_threat}
+## `defender_id` >= 0 (All Together only) names the counter opponent
+## (AT-5.4.1) on the rendered line; -1 leaves the token as it always was.
+static func counter_succeeded(player_id: int, total_cp: int, threat: int, rage_threat: int = 0, effect_threat: int = 0, defender_id: int = -1) -> Dictionary:
+	var token := {"type": "counter_succeeded", "player_id": player_id, "total_cp": total_cp, "threat": threat, "threat_rage": rage_threat, "threat_effects": effect_threat}
+	return _with_defender(token, defender_id)
 
 
-static func counter_failed(player_id: int, total_cp: int, threat: int, rage_threat: int = 0, effect_threat: int = 0) -> Dictionary:
-	return {"type": "counter_failed", "player_id": player_id, "total_cp": total_cp, "threat": threat, "threat_rage": rage_threat, "threat_effects": effect_threat}
+static func counter_failed(player_id: int, total_cp: int, threat: int, rage_threat: int = 0, effect_threat: int = 0, defender_id: int = -1) -> Dictionary:
+	var token := {"type": "counter_failed", "player_id": player_id, "total_cp": total_cp, "threat": threat, "threat_rage": rage_threat, "threat_effects": effect_threat}
+	return _with_defender(token, defender_id)
 
 
-static func counter_immunity(player_id: int, total_cp: int, threshold: int) -> Dictionary:
-	return {"type": "counter_immunity", "player_id": player_id, "total_cp": total_cp, "threshold": threshold}
+static func counter_immunity(player_id: int, total_cp: int, threshold: int, defender_id: int = -1) -> Dictionary:
+	var token := {"type": "counter_immunity", "player_id": player_id, "total_cp": total_cp, "threshold": threshold}
+	return _with_defender(token, defender_id)
+
+
+static func _with_defender(token: Dictionary, defender_id: int) -> Dictionary:
+	if defender_id >= 0:
+		token["defender_id"] = defender_id
+	return token
+
+
+## All Together: `player_id`'s counter phase is against `opponent_id`, the
+## counter opponent they chose (AT-5.4.1).
+static func counter_opponent_chosen(player_id: int, opponent_id: int) -> Dictionary:
+	return {"type": "counter_opponent_chosen", "player_id": player_id, "opponent_id": opponent_id}
+
+
+## All Together: `player_id` scored `points` counter points, `total` now
+## (AT-5.4.3).
+static func counter_points_scored(player_id: int, points: int, total: int) -> Dictionary:
+	return {"type": "counter_points_scored", "player_id": player_id, "points": points, "total": total}
 
 
 # Engine and card notes. Each renders one fixed STR key; a FMT key's
@@ -766,8 +812,30 @@ static func inherited_life_milestone(milestone: int) -> Dictionary:
 ## printed passive (EBP04-031/032) or the card whose ability applied a
 ## lasting modifier (EBP04-014; hunterdurbin/godzilla-sim-issue-tracker#123
 ## row 22). Older tokens carry no card and render the card-less text.
-static func counter_prevented(player_id: int, card_id: String) -> Dictionary:
-	return {"type": "counter_prevented", "player_id": player_id, "card_id": card_id}
+## `counterer_id` >= 0 (All Together only) names whose counter was prevented
+## (`player_id` is the defender, already named).
+static func counter_prevented(player_id: int, card_id: String, counterer_id: int = -1) -> Dictionary:
+	var token := {"type": "counter_prevented", "player_id": player_id, "card_id": card_id}
+	if counterer_id >= 0:
+		token["counterer_id"] = counterer_id
+	return token
+
+
+static func _counterer_suffix(token: Dictionary, viewer_seat: int) -> String:
+	if int(token.get("counterer_id", -1)) < 0:
+		return ""
+	return String(TranslationServer.translate("STR_LOG_COUNTER_PREVENTED_VS_SUFFIX_FMT")) \
+		.replace("{OPPONENT}", _who(int(token["counterer_id"]), viewer_seat))
+
+
+static func _vs_key(key: String, token: Dictionary) -> String:
+	## The counter line's variant that names the defender (All Together:
+	## the token carries `defender_id`), else the head-to-head key.
+	return key.replace("_FMT", "_VS_FMT") if int(token.get("defender_id", -1)) >= 0 else key
+
+
+static func _defender_name(token: Dictionary, viewer_seat: int) -> String:
+	return _who(int(token.get("defender_id", 0)), viewer_seat) if int(token.get("defender_id", -1)) >= 0 else ""
 
 
 static func _threat_breakdown_suffix(token: Dictionary) -> String:
@@ -788,6 +856,11 @@ static func _threat_breakdown_suffix(token: Dictionary) -> String:
 
 static func coin_flip_won(player_id: int) -> Dictionary:
 	return {"type": "coin_flip_won", "player_id": player_id}
+
+
+## All Together: the seat MatchFactory drew to go first (AT-4.2.1).
+static func first_player_drawn(player_id: int) -> Dictionary:
+	return {"type": "first_player_drawn", "player_id": player_id}
 
 
 static func first_player_chose(player_id: int, went_first: bool) -> Dictionary:
@@ -835,7 +908,8 @@ static func concede_reason_key(loser_id: int) -> String:
 static func render_reason(reason_key: String) -> String:
 	## Translate a game-over reason key, supporting pipe-separated params
 	## (e.g. "STR_LOG_REASON_CONCEDED_FMT|player=0"). `player=N` is substituted
-	## as `{PLAYER}` using the local player_names table.
+	## as `{PLAYER}` using the local player_names table. Returns plain text; a
+	## BBCode caller passes it through escape_bbcode.
 	if reason_key.is_empty():
 		return ""
 	var parts := reason_key.split("|")
@@ -864,14 +938,14 @@ static func _icon_or_fallback(icon_path: String, fallback_key: String, rank: int
 static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
 	## Render a log token as BBCode in the current locale. The viewer's own
 	## seat reads "You" (hunterdurbin/godzilla-sim-issue-tracker#123 row 10);
-	## NO_VIEWER (replays) names both players. Hidden cards (KEY_HIDDEN) are
+	## NO_VIEWER (a Head-to-head replay) names both players. Hidden cards (KEY_HIDDEN) are
 	## counted, the same text on both seats (row 16); `names_hidden` (a
 	## replay, row 18) names them as hidden chips instead.
 	var t: String = token.get("type", "")
 	match t:
 		"turn_start":
 			return TranslationServer.translate("STR_LOG_TURN_START_FMT") \
-				.replace("{N}", str(token.get("turn", 0))) \
+				.replace("{N}", str(int(token.get("turn", 0)))) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"phase_start":
 			return TranslationServer.translate("STR_LOG_PHASE_START_FMT") \
@@ -895,7 +969,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			# No longer written (draws log cards_drawn); kept so older replays
 			# still render.
 			return TranslationServer.translate("STR_LOG_START_PHASE_DRAW_FMT") \
-				.replace("{N}", str(token.get("count", 0)))
+				.replace("{N}", str(int(token.get("count", 0))))
 		"player_pass":
 			return TranslationServer.translate("STR_LOG_PLAYER_PASS_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
@@ -916,21 +990,21 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate("STR_LOG_GAINED_RAGE_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{N}", str(token.get("rage", 0))) \
+				.replace("{N}", str(int(token.get("rage", 0)))) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"rage_gained":
 			return TranslationServer.translate("STR_LOG_RAGE_GAINED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{AMOUNT}", str(token.get("amount", 0))) \
-				.replace("{N}", str(token.get("total", 0))) \
+				.replace("{AMOUNT}", str(int(token.get("amount", 0)))) \
+				.replace("{N}", str(int(token.get("total", 0)))) \
 				.replace("{SOURCE}", _source(token))
 		"played_monster":
 			return TranslationServer.translate("STR_LOG_PLAYED_MONSTER_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{N}", str(token.get("rage", 0)))
+				.replace("{N}", str(int(token.get("rage", 0))))
 		"invaded":
 			var key := "STR_LOG_INVADED_STEP2_FMT" if token.get("is_step2", false) else "STR_LOG_INVADED_FMT"
 			if token.get("cost_milled", false):
@@ -945,11 +1019,12 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				# No winner: an All Together concession abandons the match
 				# (TurnManager.concede; hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
 				return TranslationServer.translate("STR_LOG_MATCH_ABANDONED_FMT") \
-					.replace("{REASON}", render_reason(reason_key))
-			var reason: String = String(TranslationServer.translate(reason_key)) if not reason_key.is_empty() else ""
+					.replace("{REASON}", escape_bbcode(render_reason(reason_key)))
+			# render_reason parses piped keys such as concede_reason_key's
+			# "|player=N" (hunterdurbin/godzilla-sim-issue-tracker#304).
 			return TranslationServer.translate("STR_LOG_GAME_OVER_FMT") \
 				.replace("{PLAYER}", _who(token.get("winner_id", 0), viewer_seat)) \
-				.replace("{REASON}", reason)
+				.replace("{REASON}", escape_bbcode(render_reason(reason_key)))
 		"burst_played":
 			var rank: int = int(token.get("burst_rank", 0))
 			var prefix := _icon_or_fallback("res://assets/effects/icons/%s/bursts/Burst%d.png" % [_icon_locale_dir(), rank], "STR_LOG_BURST_FALLBACK_PREFIX_FMT", rank)
@@ -958,7 +1033,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{BURST_PREFIX}", prefix) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{N}", str(token.get("rage", 0)))
+				.replace("{N}", str(int(token.get("rage", 0))))
 		"revenge_triggered":
 			# No longer written: the <Revenge> ability resolution entry says
 			# it (hunterdurbin/godzilla-sim-issue-tracker#123 row 4); kept so
@@ -1005,7 +1080,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate("STR_LOG_EFFECT_RAGE_FROM_MILL_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{N}", str(token.get("rage", 0))) \
+				.replace("{N}", str(int(token.get("rage", 0)))) \
 				.replace("{MILLED_CARD}", card_link(token.get("milled_id", ""))) \
 				.replace("{SOURCE}", _source(token))
 		"effect_gained_rage":
@@ -1014,8 +1089,8 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate("STR_LOG_RAGE_GAINED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{AMOUNT}", str(token.get("amount", 0))) \
-				.replace("{N}", str(token.get("rage", 0))) \
+				.replace("{AMOUNT}", str(int(token.get("amount", 0)))) \
+				.replace("{N}", str(int(token.get("rage", 0)))) \
 				.replace("{SOURCE}", _source(token))
 		"effect_destroyed_card":
 			return TranslationServer.translate("STR_LOG_EFFECT_DESTROYED_FMT") \
@@ -1113,7 +1188,11 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			# Encode the card ids into the meta so the log line is clickable and shows
 			# a snapshot of what was shuffled in — stateless, so it works identically
 			# on host and client without a separate registry.
-			var snapshot_meta := "reshuffle:" + ",".join(PackedStringArray(shuffled_ids))
+			var linked_ids := PackedStringArray()
+			for raw_id: Variant in shuffled_ids:
+				if _is_meta_safe(str(raw_id)):
+					linked_ids.append(str(raw_id))
+			var snapshot_meta := "reshuffle:" + ",".join(linked_ids)
 			return TranslationServer.translate("STR_LOG_EFFECT_SHUFFLE_DISCARD_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{IDS}", snapshot_meta) \
@@ -1198,8 +1277,8 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate("STR_LOG_RAGE_REDUCED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-				.replace("{AMOUNT}", str(token.get("amount", 0))) \
-				.replace("{N}", str(token.get("total", 0)))
+				.replace("{AMOUNT}", str(int(token.get("amount", 0)))) \
+				.replace("{N}", str(int(token.get("total", 0))))
 		"cards_drawn":
 			var count := int(token.get("count", 0))
 			return TranslationServer.translate("STR_LOG_DREW_ONE_FMT" if count == 1 else "STR_LOG_DREW_FMT") \
@@ -1213,25 +1292,38 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{N}", str(int(token.get("turn", 0)))) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"counter_succeeded":
-			return TranslationServer.translate("STR_LOG_COUNTER_SUCCESS_FMT") \
+			return TranslationServer.translate(_vs_key("STR_LOG_COUNTER_SUCCESS_FMT", token)) \
+				.replace("{OPPONENT}", _defender_name(token, viewer_seat)) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
-				.replace("{CP}", str(token.get("total_cp", 0))) \
-				.replace("{THREAT}", str(token.get("threat", 0))) \
+				.replace("{CP}", str(int(token.get("total_cp", 0)))) \
+				.replace("{THREAT}", str(int(token.get("threat", 0)))) \
 				+ _threat_breakdown_suffix(token)
 		"counter_failed":
-			return TranslationServer.translate("STR_LOG_COUNTER_FAIL_FMT") \
+			return TranslationServer.translate(_vs_key("STR_LOG_COUNTER_FAIL_FMT", token)) \
+				.replace("{OPPONENT}", _defender_name(token, viewer_seat)) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
-				.replace("{CP}", str(token.get("total_cp", 0))) \
-				.replace("{THREAT}", str(token.get("threat", 0))) \
+				.replace("{CP}", str(int(token.get("total_cp", 0)))) \
+				.replace("{THREAT}", str(int(token.get("threat", 0)))) \
 				+ _threat_breakdown_suffix(token)
 		"counter_immunity":
-			return TranslationServer.translate("STR_LOG_COUNTER_IMMUNE_FMT") \
+			return TranslationServer.translate(_vs_key("STR_LOG_COUNTER_IMMUNE_FMT", token)) \
+				.replace("{OPPONENT}", _defender_name(token, viewer_seat)) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
-				.replace("{CP}", str(token.get("total_cp", 0))) \
-				.replace("{THRESHOLD}", str(token.get("threshold", 0)))
+				.replace("{CP}", str(int(token.get("total_cp", 0)))) \
+				.replace("{THRESHOLD}", str(int(token.get("threshold", 0))))
+		"counter_opponent_chosen":
+			return TranslationServer.translate("STR_LOG_COUNTER_OPPONENT_CHOSEN_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{OPPONENT}", _who(int(token.get("opponent_id", 0)), viewer_seat))
+		"counter_points_scored":
+			return TranslationServer.translate("STR_LOG_COUNTER_POINTS_SCORED_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{N}", str(int(token.get("points", 0)))) \
+				.replace("{T}", str(int(token.get("total", 0))))
 		"counter_prevented":
 			return _named_or("STR_LOG_COUNTER_PREVENTED_BY_FMT", "STR_LOG_COUNTER_PREVENTED_FMT", token) \
-				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				+ _counterer_suffix(token, viewer_seat)
 		"invade1_blocked":
 			return _named_or("STR_LOG_INVADE1_BLOCKED_BY_FMT", "STR_AH_INVADE1_BLOCKED", token)
 		"end_phase_draw_blocked":
@@ -1251,10 +1343,13 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return ""
 		"chat":
 			var sender_id: int = int(token.get("sender_id", -1))
-			var pname := _who(sender_id, viewer_seat) if sender_id >= 0 else String(token.get("sender_name", ""))
+			var pname := _who(sender_id, viewer_seat) if sender_id >= 0 else escape_bbcode(String(token.get("sender_name", "")))
 			return chat_message(pname, String(token.get("text", "")))
 		"coin_flip_won":
 			return TranslationServer.translate("STR_LOG_COIN_FLIP_WON_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
+		"first_player_drawn":
+			return TranslationServer.translate("STR_LOG_FIRST_PLAYER_DRAWN_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"first_player_chose":
 			var key := "STR_LOG_CHOSE_TO_GO_FIRST_FMT" if token.get("went_first", true) else "STR_LOG_CHOSE_TO_GO_SECOND_FMT"
@@ -1262,7 +1357,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"seed":
 			return TranslationServer.translate("STR_LOG_SEED_FMT") \
-				.replace("{N}", str(token.get("seed", 0)))
+				.replace("{N}", str(int(token.get("seed", 0))))
 		"opponent_wants_rematch":
 			var key := "STR_LOG_OPPONENT_WANTS_REMATCH_NEW_DECK" if token.get("new_deck", false) else "STR_LOG_OPPONENT_WANTS_REMATCH"
 			return TranslationServer.translate(key)
@@ -1279,7 +1374,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 		"log_exported":
 			return TranslationServer.translate("STR_LOG_EXPORTED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
-				.replace("{FILE}", str(token.get("file", "")))
+				.replace("{FILE}", escape_bbcode(str(token.get("file", ""))))
 		_:
 			return ""
 
@@ -1304,7 +1399,7 @@ static func render_plain(token: Dictionary, viewer_seat: int = NO_VIEWER, names_
 static func turn_banner_text(token: Dictionary, viewer_seat: int = NO_VIEWER) -> String:
 	return TranslationServer.translate("STR_LOG_TURN_BANNER_FMT") \
 		.replace("{N}", str(int(token.get("turn", 0)))) \
-		.replace("{PLAYER}", _who(int(token.get("player_id", 0)), viewer_seat))
+		.replace("{PLAYER}", to_plain_text(_who(int(token.get("player_id", 0)), viewer_seat)))
 
 
 ## The `⤷ from "<entry>"` caption of an automatic ability's resolution entry
@@ -1386,10 +1481,12 @@ static func to_plain_text(bbcode: String) -> String:
 	# Strip [color=...]...[/color] keeping inner text
 	regex.compile("\\[color=[^\\]]*\\](.*?)\\[/color\\]")
 	text = regex.sub(text, "$1", true)
-	return text
+	# Last, so escaped remote text is never stripped as a tag.
+	return text.replace("[lb]", "[")
 
 
 # --- Chat -----------------------------------------------------------------
 
+## `pname` is BBCode (already escaped); `text` is the typed line.
 static func chat_message(pname: String, text: String) -> String:
-	return "[color=#e6d279]%s: %s[/color]" % [_bold(pname), text]
+	return "[color=#e6d279]%s: %s[/color]" % [_bold(pname), escape_bbcode(text)]

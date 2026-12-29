@@ -17,6 +17,14 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "column_dependent_monster"]
 
 
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## No zone is picked yet: a legal one in the column is enough, and
+	## "column_dependent_monster" steers the zone pick there.
+	return owner.rage >= 2 \
+			and has_legal_zone_facing_opponent_monster(owner, opponent, effect_handler) \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
 func on_enter(ctx: EffectContext) -> void:
 	if not is_in_opponent_monster_column(ctx):
 		return

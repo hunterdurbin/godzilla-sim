@@ -29,7 +29,23 @@ case "$GODOT" in
 	/*) ;;
 	*/*) GODOT="$(pwd)/$GODOT" ;;
 esac
+# This script's own tests/agent_user_dir.sh (resolved before the cd).
+AGENT_USER_DIR_LIB="$(cd "$(dirname "$0")" && pwd -P)/agent_user_dir.sh"
+# The closed-lid hint after a timeout, resolved the same way.
+LID_LIB="$(cd "$(dirname "$0")" && pwd -P)/lib/lid.sh"
+if [ -f "$LID_LIB" ]; then
+	source "$LID_LIB"
+	lid_run_begin
+else
+	lid_timeout_line() { :; }
+fi
 cd "${2:-$(dirname "$0")/..}" || { echo "import.sh: no project dir: ${2:-$(dirname "$0")/..}" >&2; exit 1; }
+# Agent trees keep their own user:// (hunterdurbin/godzilla-sim-issue-tracker#306):
+# the project dir gets its override.cfg before Godot runs (run_sim_diff.sh's
+# snapshot and base trees included).
+if [ -f "$AGENT_USER_DIR_LIB" ]; then
+	source "$AGENT_USER_DIR_LIB" && agent_user_dir_ensure . || exit 1
+fi
 
 if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	echo "import.sh: Godot binary not found: $GODOT (pass it as \$1 or set GODOT_BIN)"
@@ -65,6 +81,7 @@ while :; do
 	fi
 	if [ "$ELAPSED" -ge "$TIMEOUT" ]; then
 		echo "TIMEOUT after ${TIMEOUT}s"
+		lid_timeout_line
 		STATUS=1; break
 	fi
 done

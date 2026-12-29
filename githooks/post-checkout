@@ -1,0 +1,14 @@
+#!/bin/bash
+# A new worktree (or clone) gets its own user:// before anything runs Godot
+# in it (tests/agent_user_dir.sh, hunterdurbin/godzilla-sim-issue-tracker#306).
+# git runs this in the new tree's root with the null SHA as the old ref on
+# `git worktree add` and on a clone's first checkout; a branch switch passes a
+# real old ref and is left alone. The helper decides: a linked worktree (the
+# sim's detached trees and merge_ticket.sh's included: they would get it from
+# tests/import.sh anyway), or any tree under Claude Code (CLAUDECODE).
+# An extra layer only: every runner makes sure of it itself. Never fails the
+# checkout. Install: ln -s ../../githooks/post-checkout .git/hooks/post-checkout
+[ "${1:-}" = "0000000000000000000000000000000000000000" ] || exit 0
+[ -f tests/agent_user_dir.sh ] || exit 0
+bash tests/agent_user_dir.sh . > /dev/null 2>&1 || true
+exit 0

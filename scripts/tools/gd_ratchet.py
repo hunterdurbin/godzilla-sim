@@ -262,6 +262,98 @@ def func_chunks(text):
             for name, c in acc.items()}
 
 
+def statements(lines):
+    """The logical statements of GDScript source lines: trailing comments
+    stripped, blank lines dropped, and a line that continues the one above
+    it (inside brackets or a multi-line string, after a trailing `\\`)
+    joined to it with a space. Indentation is not kept."""
+    return [text for _first, text in indexed_statements(lines)]
+
+
+def indexed_statements(lines):
+    """statements(lines), each as (first line index, text): the 0-based
+    index of the line the statement starts on, for reporting."""
+    out = []
+    for i, (line, cont) in enumerate(zip(lines, _continued(lines))):
+        s = strip_comment(line).strip()
+        if cont and out:
+            out[-1][1].append(s)
+        elif s:
+            out.append((i, [s]))
+    return [(i, " ".join(parts)) for i, parts in out]
+
+
+def blank_strings_and_comments(text):
+    """`text` with string contents (single, double, triple quoted) and
+    comments replaced by spaces; newlines and quote characters are kept, so
+    line numbers, columns and brackets stay where they were."""
+    out, i, n = [], 0, len(text)
+    quote = None
+    while i < n:
+        ch = text[i]
+        if quote:
+            if text.startswith(quote, i):
+                out.append(quote)
+                i += len(quote)
+                quote = None
+                continue
+            if ch == "\\" and i + 1 < n:
+                out.append("  " if text[i + 1] != "\n" else " \n")
+                i += 2
+                continue
+            out.append("\n" if ch == "\n" else " ")
+            i += 1
+            continue
+        if text.startswith('"""', i) or text.startswith("'''", i):
+            quote = text[i:i + 3]
+            out.append(quote)
+            i += 3
+            continue
+        if ch in "\"'":
+            quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "#":
+            while i < n and text[i] != "\n":
+                out.append(" ")
+                i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def private_reads(text, receiver, after_dot=False):
+    """(line number, receiver, member name) per private member (`_name`)
+    reached through a receiver in a GDScript source, in source order.
+    `receiver` is a regex with no groups, matched as a whole name;
+    `after_dot` also takes it as another object's member (`board.<receiver>`).
+    Counted:
+      - `<receiver>._<name>` (a read, a write or a call), comments and
+        strings stripped, also through a cast `(<receiver> as T)._x` and with
+        a `\\` line continuation before the dot;
+      - on the text with its strings kept (comments stripped), a member named
+        by string: `<receiver>.get / set / call / callv / has_method /
+        get_indexed("_x" ...)` and `<receiver>["_x"]`."""
+    start = r"(?<!\w)" if after_dot else r"(?<![\w.])"
+    read_re = re.compile(
+        start + r"(?:\(\s*(%s)\s+as\s+[A-Za-z_]\w*\s*\)|(%s))" % (receiver, receiver)
+        + r"\s*(?:\\\s*\n\s*)?\.\s*(_[A-Za-z]\w*)")
+    named_re = re.compile(
+        start + r"(%s)" % receiver
+        + r"\s*(?:\.\s*(?:get|set|call|callv|has_method|get_indexed)\s*\(|\[)"
+        + r"\s*&?[\"'](_[A-Za-z]\w*)[\"':]")
+    out = []
+    clean = blank_strings_and_comments(text)
+    for m in read_re.finditer(clean):
+        out.append((clean.count("\n", 0, m.start()) + 1, m.group(1) or m.group(2), m.group(3)))
+    for i, line in enumerate(text.split("\n"), 1):
+        for m in named_re.finditer(strip_comment(line)):
+            out.append((i, m.group(1), m.group(2)))
+    return sorted(out)
+
+
 def func_signature(header):
     """(prefix, params, tail) of a one-line func header: params split at
     top-level commas, tail is what follows `)` (return type and `:`, plus an

@@ -3,6 +3,7 @@ class_name DeckValidator
 
 # --- Error message translation keys ---
 const ERR_UNKNOWN_CARD := "STR_VALIDATE_UNKNOWN_CARD_FMT"
+const ERR_BAD_QUANTITY := "STR_VALIDATE_BAD_QUANTITY_FMT"
 const ERR_NOT_MONSTER := "STR_VALIDATE_NOT_MONSTER_FMT"
 const ERR_TOKEN_IN_DECK := "STR_VALIDATE_TOKEN_IN_DECK_FMT"
 const ERR_RAGE_IN_DECK := "STR_VALIDATE_RAGE_IN_DECK_FMT"
@@ -17,6 +18,11 @@ const ERR_MISSING_TRAIT := "STR_VALIDATE_MISSING_TRAIT_FMT"
 const ERR_BELOW_MIN_RANK := "STR_VALIDATE_BELOW_MIN_RANK_FMT"
 const ERR_STRATEGY_COUNT := "STR_VALIDATE_STRATEGY_COUNT_FMT"
 const ERR_OVERLORD_IN_MAIN := "STR_VALIDATE_OVERLORD_IN_MAIN_FMT"
+
+## Copies of one card number allowed across monster + main decks.
+const MAX_COPIES := 4
+## The limit of a card with `unlimited_copies` (a whole main deck).
+const UNLIMITED_COPIES := 50
 
 # --- Warning message translation keys ---
 const WARN_NO_SHARED_TRAITS := "STR_VALIDATE_NO_SHARED_TRAITS_FMT"
@@ -40,6 +46,9 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 		var cn: String = entry["card_number"]
 		var base_cn: String = cn.trim_suffix("+")
 		var qty: int = entry["quantity"]
+		if qty < 1:
+			errors.append(Loc.t(ERR_BAD_QUANTITY) % [cn, qty])
+			continue
 		monster_total += qty
 		card_number_counts[base_cn] = card_number_counts.get(base_cn, 0) + qty
 
@@ -83,7 +92,7 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 				continue
 			if not _has_allowed_color(template, allowed_colors):
 				errors.append(Loc.t(ERR_COLOR_MISMATCH) % [
-					template.get("name", entry["card_number"]), entry["card_number"]])
+					CardNames.of(entry["card_number"]), entry["card_number"]])
 
 	# --- Main Deck ---
 	var main_total := 0
@@ -93,6 +102,9 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 		var cn: String = entry["card_number"]
 		var base_cn: String = cn.trim_suffix("+")
 		var qty: int = entry["quantity"]
+		if qty < 1:
+			errors.append(Loc.t(ERR_BAD_QUANTITY) % [cn, qty])
+			continue
 		main_total += qty
 		card_number_counts[base_cn] = card_number_counts.get(base_cn, 0) + qty
 
@@ -109,7 +121,7 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 
 		# <Overlord>: "this card can only be included in a monster deck" (12.11.2).
 		if CardUtils.is_overlord(template):
-			errors.append(Loc.t(ERR_OVERLORD_IN_MAIN) % [template.get("name", cn), cn])
+			errors.append(Loc.t(ERR_OVERLORD_IN_MAIN) % [CardNames.of(cn), cn])
 
 		if template.get("invasion_icon", 0) >= 2:
 			invasion2_count += qty
@@ -117,7 +129,7 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 		# Color check
 		if allowed_colors.size() > 1:
 			if not _has_allowed_color(template, allowed_colors):
-				errors.append(Loc.t(ERR_COLOR_MISMATCH) % [template.get("name", cn), cn])
+				errors.append(Loc.t(ERR_COLOR_MISMATCH) % [CardNames.of(cn), cn])
 
 	if main_total != 50:
 		errors.append(Loc.t(ERR_MAIN_COUNT) % main_total)
@@ -127,10 +139,9 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 
 	# --- Cross-deck copy limit ---
 	for cn in card_number_counts:
-		if card_number_counts[cn] > 4:
-			var tmpl: Dictionary = CardData.CARD_TEMPLATES.get(cn, {})
-			if not tmpl.get("unlimited_copies", false):
-				errors.append(Loc.t(ERR_COPY_LIMIT) % [cn, card_number_counts[cn]])
+		var limit := copy_limit(CardData.CARD_TEMPLATES.get(cn, {}))
+		if card_number_counts[cn] > limit:
+			errors.append(Loc.t(ERR_COPY_LIMIT) % [cn, card_number_counts[cn], limit])
 
 	# --- Resonance requirements ---
 	if not resonance.is_empty():
@@ -165,6 +176,10 @@ static func get_invalid_cards(monster_entries: Array, main_entries: Array, print
 		var base: String = entry["card_number"].trim_suffix("+")
 		card_number_counts[base] = card_number_counts.get(base, 0) + entry["quantity"]
 
+	for entry in monster_entries + main_entries:
+		if entry["quantity"] < 1:
+			invalid[entry["card_number"]] = true
+
 	# Monster deck checks
 	for entry in monster_entries:
 		var cn: String = entry["card_number"]
@@ -179,7 +194,7 @@ static func get_invalid_cards(monster_entries: Array, main_entries: Array, print
 		if allowed_colors.size() > 1 and not _has_allowed_color(tmpl, allowed_colors):
 			invalid[cn] = true
 		var base: String = cn.trim_suffix("+")
-		if card_number_counts.get(base, 0) > 4 and not tmpl.get("unlimited_copies", false):
+		if card_number_counts.get(base, 0) > copy_limit(tmpl):
 			invalid[cn] = true
 
 	# Main deck checks
@@ -202,7 +217,7 @@ static func get_invalid_cards(monster_entries: Array, main_entries: Array, print
 		if allowed_colors.size() > 1 and not _has_allowed_color(tmpl, allowed_colors):
 			invalid[cn] = true
 		var base: String = cn.trim_suffix("+")
-		if card_number_counts.get(base, 0) > 4 and not tmpl.get("unlimited_copies", false):
+		if card_number_counts.get(base, 0) > copy_limit(tmpl):
 			invalid[cn] = true
 		var card_type: int = tmpl.get("card_type", -1)
 		var traits: Array = CardData.get_printed_field(tmpl, "traits", printing, [])
@@ -217,6 +232,11 @@ static func get_invalid_cards(monster_entries: Array, main_entries: Array, print
 				invalid[cn] = true
 
 	return invalid
+
+
+static func copy_limit(template: Dictionary) -> int:
+	## The deck-building copy limit before any format list (FormatValidator).
+	return UNLIMITED_COPIES if template.get("unlimited_copies", false) else MAX_COPIES
 
 
 static func warnings(monster_entries: Array, main_entries: Array) -> Array[String]:
@@ -243,7 +263,7 @@ static func warnings(monster_entries: Array, main_entries: Array) -> Array[Strin
 			lowest_overlord_rank = mini(lowest_overlord_rank, template.get("rank", 0))
 			if template.get("rank", 0) < 4:
 				result.append(Loc.t(WARN_OVERLORD_BELOW_RANK_4) % [
-					template.get("name", entry["card_number"]), template.get("rank", 0)])
+					CardNames.of(entry["card_number"]), template.get("rank", 0)])
 	if overlord_count >= 2:
 		result.append(Loc.t(WARN_MULTIPLE_OVERLORDS) % overlord_count)
 
@@ -269,8 +289,8 @@ static func warnings(monster_entries: Array, main_entries: Array) -> Array[Strin
 				break
 		if not shared:
 			result.append(Loc.t(WARN_NO_SHARED_TRAITS) % [
-				current.get("name", Loc.t("STR_VALIDATE_RANK_FALLBACK_FMT") % r), r,
-				next.get("name", Loc.t("STR_VALIDATE_RANK_FALLBACK_FMT") % (r + 1)), r + 1])
+				CardNames.of(current["id"]), r,
+				CardNames.of(next["id"]), r + 1])
 
 	return result
 
@@ -326,7 +346,7 @@ static func _validate_resonance(resonance: Dictionary, main_entries: Array, prin
 			continue
 		var card_type: int = tmpl.get("card_type", -1)
 		var traits: Array = CardData.get_printed_field(tmpl, "traits", printing, [])
-		var card_label: Array = [tmpl.get("name", entry["card_number"]), entry["card_number"]]
+		var card_label: Array = [CardNames.of(entry["card_number"]), entry["card_number"]]
 
 		if card_type == CardEnums.CardType.STRATEGY:
 			strategy_count += entry["quantity"]

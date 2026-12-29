@@ -29,6 +29,6 @@ func on_card_returned_from_discard(ctx: EffectContext, _card: Dictionary) -> voi
 	var found := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
 		func(_c: Dictionary) -> bool: return true,
-		tr("STR_EFF_EBP04_073_PROMPT"))
+		"STR_EFF_EBP04_073_PROMPT")
 	if not found.is_empty():
 		ctx.effect_handler.return_discard_to_hand(ctx.owner.player_id, found)

@@ -187,7 +187,7 @@ def render_gd(rows):
         "## Keys are base card ids: look a card up with CardUtils.base_id(card).",
         "",
         "## SINGLE: one opponent for the whole effect. PICK_ANY: each card picked may",
-        "## belong to any opponent in the pool. EACH: every opponent in the pool.",
+        "## belong to any opponent in the pool. EACH: every opponent, with no choice.",
         "## NONE: the card never refers to an opponent.",
         "enum Scope { NONE, SINGLE, PICK_ANY, EACH }",
         "",

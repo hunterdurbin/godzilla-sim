@@ -15,24 +15,45 @@ func _session(state: GameState) -> Dictionary:
 	return session
 
 
-# --- EBP01-045: Meganula — enter in opp monster column w/ 2+ battle cards:
-# --- reduce opponent rage 1 ---
+# --- EBP01-045: Meganula — enter in opp monster column w/ 2+ other battle
+# --- cards: reduce opponent rage 1 ---
 
 
-func test_ebp01_045_enter_reduces_rage_in_monster_column_with_2_battle_cards() -> void:
+## Meganula in zone 3 (idx 2), which faces opponent zones 3/8, with the
+## opponent's monster at 3 and `others` beside it. Returns their Rage after
+## its <Enter>.
+func _meganula_enter_rage(others: Array[Dictionary]) -> int:
 	var card := Real.instance("EBP01-045")
-	# Zone 3 (idx 2) faces opponent zones 3/8 — opponent monster at 3 matches.
+	var zones := {2: card}
+	for i in range(others.size()):
+		zones[4 + i] = others[i]
 	var state := States.make_state({
-		"p0": {"zone_cards": {2: card, 4: Cards.battle(1, 2000, "B2")}},
+		"p0": {"zone_cards": zones},
 		"p1": {"monster_zone": 3, "rage": 2},
 	})
 	var s := _session(state)
 	var handler: EffectHandler = s["effect_handler"]
-
 	handler.dispatcher.trigger_enter(0, card)
 	await handler.check_timing.resolve()
+	return state.players[1].rage
 
-	assert_int(state.players[1].rage).is_equal(1)
+
+func test_ebp01_045_enter_silent_with_1_other_battle_card() -> void:
+	var rage: int = await _meganula_enter_rage([Cards.battle(1, 2000, "B2")])
+	assert_int(rage).is_equal(2)
+
+
+func test_ebp01_045_enter_reduces_rage_with_2_other_battle_cards() -> void:
+	var rage: int = await _meganula_enter_rage(
+			[Cards.battle(1, 2000, "B2"), Cards.battle(1, 2000, "B3")])
+	assert_int(rage).is_equal(1)
+
+
+func test_ebp01_045_second_meganula_counts_as_another_battle_card() -> void:
+	# Q173: a card with the same name is another card.
+	var rage: int = await _meganula_enter_rage(
+			[Real.instance("EBP01-045", 1), Cards.battle(1, 2000, "B2")])
+	assert_int(rage).is_equal(1)
 
 
 func test_ebp01_045_silent_outside_column_or_with_single_battle_card() -> void:
@@ -85,7 +106,7 @@ func test_ebp01_048_main_phase_evolves_into_rank_7_biollante() -> void:
 
 	assert_str(str(state.players[0].get_zone_top_card(3).get("id"))).is_equal(str(target.get("id")))
 	assert_int(state.players[0].get_zone_stack(3).size()).is_equal(2)
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 # --- EBP01-049: Destoroyah Aggregate Form — main phase: Evolution6 ---
@@ -112,7 +133,7 @@ func test_ebp01_049_main_phase_evolves_into_rank_6_destoroyah() -> void:
 
 	assert_str(str(state.players[0].get_zone_top_card(1).get("id"))).is_equal(str(target.get("id")))
 	assert_int(state.players[0].get_zone_stack(1).size()).is_equal(2)
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 # --- EBP01-050: Mothra(larva)(1992) — main phase: Evolution7 <Mothra> ---
@@ -139,7 +160,7 @@ func test_ebp01_050_main_phase_evolves_into_rank_7_mothra() -> void:
 
 	assert_str(str(state.players[0].get_zone_top_card(2).get("id"))).is_equal(str(target.get("id")))
 	assert_int(state.players[0].get_zone_stack(2).size()).is_equal(2)
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 # --- EBP01-054: Destoroyah Flying Form — Evolution8 + enter-through-evolution
@@ -393,7 +414,7 @@ func test_ebp01_060_evolution_enter_replays_godzilla_vs_destoroyah_from_discard(
 	assert_bool(state.players[1].zone_has_cards(1)).is_false()
 	assert_bool(state.players[1].zone_has_cards(6)).is_true()
 	# Only name+type matched cards were offered.
-	assert_int(input.calls[0]["matching"].size()).is_equal(1)
+	assert_int(input.calls_of("search_cards")[0]["matching"].size()).is_equal(1)
 
 
 func test_ebp01_060_requires_evolution_play_and_free_strategy_room() -> void:
@@ -479,7 +500,8 @@ func test_ebp01_063_enter_evolves_all_rank_4_evolution_cards_in_chosen_order() -
 	# Rank 6 evolution card: ineligible, untouched.
 	assert_int(p0.get_zone_stack(7).size()).is_equal(1)
 	# Order was only asked once (the final evolution auto-resolves).
-	assert_int(input.count_calls("choose_option")).is_equal(1)
+	assert_array(input.calls_of("choose_option").filter(func(ask: Dictionary) -> bool:
+			return ask["prompt"] == "STR_EFF_CHOOSE_EVOLVE_ZONE")).has_size(1)
 
 
 # --- EBP01-064: Godzilla vs. Megaguirus — choose: destroy 1 rank<=4 OR
@@ -617,10 +639,28 @@ func test_ebp01_066_gains_2_rage_when_discarded_by_opponent_effect() -> void:
 	await handler.check_timing.resolve()
 
 	assert_int(state.players[0].rage).is_equal(2)
-	# NOTE: the script declares no caused_by_opponent gate, so
-	# it would ALSO fire for self/rules-caused discards, contradicting the card
-	# text ("by your opponent's effect"). Reported as a suspected bug; the
-	# negative case is intentionally not asserted here.
+
+
+func test_ebp01_066_gains_no_rage_when_discarded_by_your_own_effect_or_a_rule() -> void:
+	# 相手の効果でこれを手札から捨てた時 — "discarded from your hand by your
+	# opponent's effect" only.
+	for own_effect: bool in [true, false]:
+		var card := Real.instance("EBP01-066")
+		var state := States.make_state({"p0": {"hand": [card]}})
+		var s := _session(state)
+		var handler: EffectHandler = s["effect_handler"]
+		if own_effect:
+			await handler.check_timing.run_effect(0, {"id": "OWN-FX", "name": "Own Effect"},
+					handler.discard_hand_to.bind(0, 0))
+		else:
+			state.players[0].hand.clear()
+			state.players[0].discard_pile.append(card)
+			handler.dispatcher.trigger_discard_from_hand(0, card)
+		await handler.check_timing.resolve()
+
+		assert_int(state.players[0].discard_pile.size()).is_equal(1)
+		assert_int(state.players[0].rage).override_failure_message(
+				"own effect" if own_effect else "a rule").is_equal(0)
 
 
 func test_ebp01_066_opponent_discard_raises_rage_through_gain_rage() -> void:

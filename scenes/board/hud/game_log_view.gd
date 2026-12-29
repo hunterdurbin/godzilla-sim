@@ -10,7 +10,9 @@ extends Control
 ##   levels and deeper rows show a depth badge.
 ## - Turn banners ("Turn 5 · You"), phase dividers only once their phase has
 ##   an entry, chat at depth 0 (rows 9, 13).
-## - `viewer_seat` reads "You" (row 10); replays leave it at GameLog.NO_VIEWER.
+## - `viewer_seat` reads "You" (row 10); a Head-to-head replay leaves it at
+##   GameLog.NO_VIEWER, an All Together replay sets the watched seat
+##   (hunterdurbin/godzilla-sim-issue-tracker#346).
 ## - Cards that moved hidden → hidden show as a count (row 16); a replay sets
 ##   `names_hidden` and shows them as dimmed hidden chips (row 18).
 ## - Card chips preview on hover and on pad focus; no click action (row 15).
@@ -142,7 +144,7 @@ func _add_row(layout_row: GameLogLayout.Row) -> void:
 		match str(token.get("type", "")):
 			"turn_start":
 				var seat := int(token.get("player_id", 0))
-				# Replays: seat 0 takes the "mine" accent.
+				# NO_VIEWER (a Head-to-head replay): seat 0 takes the "mine" accent.
 				var mine := GameLog.is_viewer(seat, viewer_seat if viewer_seat != GameLog.NO_VIEWER else 0)
 				row.setup_banner(GameLog.turn_banner_text(token, viewer_seat), mine, font_size)
 			"phase_start":

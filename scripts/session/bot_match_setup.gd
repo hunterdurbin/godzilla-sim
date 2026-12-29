@@ -1,0 +1,89 @@
+class_name BotMatchSetup
+extends RefCounted
+
+## What a bot game needs before its match is built (ADR 0014,
+## hunterdurbin/godzilla-sim-issue-tracker#275): the RNG seed and, on a
+## rematch, each bot seat's random deck. MatchHost owns one and calls
+## seed_match() then (on a rematch) repick_decks() before it reads the
+## SessionConfig and builds the match, in that order: a set seed then draws
+## the same decks and the same match.
+##
+## The seed lives on `NetworkManager.bot_seed` (the replay recorder and the
+## bug report read it there); the deck pick on DecklistManager's per-seat
+## selection, as the menus leave them.
+
+## Picks a deck name from the player's random-deck pool, "" for none.
+## Signature: () -> String.
+var _pick_deck: Callable
+## Selects deck `name` for `seat` (DecklistManager's selection).
+## Signature: (seat: int, name: String) -> bool.
+var _select_deck: Callable
+## The first match's bot seed was set (by the player or a save), not drawn:
+## every rematch keeps it; a drawn one is drawn afresh.
+var _seed_was_explicit: bool = false
+
+
+## `pick_deck` / `select_deck` default to GameSettings' weighted pool and
+## DecklistManager's selection; a test passes its own.
+func _init(pick_deck: Callable = Callable(), select_deck: Callable = Callable()) -> void:
+	_pick_deck = pick_deck if pick_deck.is_valid() else GameSettings.pick_weighted_random_deck
+	_select_deck = select_deck if select_deck.is_valid() else DecklistManager.select_deck_for_player
+
+
+## The player's saved bot settings (the menu's gear: difficulty, action speed,
+## playstyle, seed) onto the session's bot (NetworkManager.bot_config and
+## bot_seed), before a bot game's board opens: Solo v Bot and a local All
+## Together table (whose seats keep their own difficulty but take the speed
+## and playstyle from here: GameSession.setup_bots).
+static func apply_saved_settings() -> void:
+	NetworkManager.set_bot_difficulty(GameSettings.bot_difficulty)
+	if GameSettings.bot_speed_value > 0:
+		NetworkManager.bot_config.action_delay = GameSettings.bot_speed_value * 0.1
+	NetworkManager.bot_config.forced_playstyle = GameSettings.bot_playstyle_value - 1
+	var seed_text := GameSettings.bot_seed_text.strip_edges()
+	NetworkManager.bot_seed = seed_text.to_int() if seed_text.is_valid_int() else -1
+
+
+## Seed the RNG for the match about to be built at `table`. A save's seed
+## (`saved_seed` > 0) is reused; at a bot table it is the bot's seed. A bot
+## table seeds from NetworkManager.bot_seed, drawn (randi) when unset. A seed
+## the player or a save set is kept for every rematch; a drawn one is drawn
+## afresh. Returns the bot seed for the caller to announce, or -1 at a table
+## with no bot.
+func seed_match(table: TableView, saved_seed: int, rematch: bool) -> int:
+	if saved_seed > 0:
+		NetworkManager.bot_seed = saved_seed
+	if not table.has_kind(TableView.SeatKind.BOT):
+		if saved_seed > 0:
+			seed(saved_seed)
+		return -1
+	if not rematch or saved_seed > 0:
+		_seed_was_explicit = NetworkManager.bot_seed >= 0
+	elif not _seed_was_explicit:
+		NetworkManager.bot_seed = -1
+	var bot_seed := NetworkManager.bot_seed
+	if bot_seed < 0:
+		bot_seed = randi()
+	NetworkManager.bot_seed = bot_seed
+	seed(bot_seed)
+	return bot_seed
+
+
+## A bot game's rematch: each BOT seat of `table` gets a deck drawn again
+## from the player's random-deck pool, when it is on and set to re-pick on
+## rematch (call after seed_match, so a set seed draws the same decks). An
+## empty pick keeps the seat's deck. Head-to-head only: an All Together
+## table's bots keep the decks picked for them seat by seat
+## (hunterdurbin/godzilla-sim-issue-tracker#234; its setup never draws from
+## the pool).
+func repick_decks(table: TableView) -> void:
+	if not GameSettings.bot_random_deck_enabled or not GameSettings.bot_random_deck_on_rematch:
+		return
+	if not table.is_head_to_head():
+		return
+	for seat in range(table.seat_count()):
+		if table.kind(seat) != TableView.SeatKind.BOT:
+			continue
+		var picked: String = _pick_deck.call()
+		if not picked.is_empty():
+			_select_deck.call(seat, picked)

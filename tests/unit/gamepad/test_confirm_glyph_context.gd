@@ -8,34 +8,34 @@ extends GdUnitTestSuite
 ## the glyph's action per mode.
 
 
-func _make_controller() -> SelectionController:
-	var sel := SelectionController.new()
-	sel.confirm_glyph = auto_free(ControllerGlyph.new())
+func _make_offers() -> ActionOffers:
+	var offers := ActionOffers.new()
+	offers.confirm_glyph = auto_free(ControllerGlyph.new())
 	# Never added to the tree — _emit_ctx only touches the glyph + signal.
-	return auto_free(sel)
+	return auto_free(offers)
 
 
 func test_selection_modes_advertise_end_main() -> void:
-	var sel := _make_controller()
+	var offers := _make_offers()
 	for mode: String in [
-			"none", "hand_select", "hand_discard", "card_to_zone",
+			"none", "hand_select", "hand_discard", "hand_card_selection", "card_to_zone",
 			"zone_target", "zones_target", "strategy_target", "choice"]:
-		sel._emit_ctx(mode)
-		assert_str(String(sel.confirm_glyph.action)) \
+		offers._emit_ctx(mode)
+		assert_str(String(offers.confirm_glyph.action)) \
 			.override_failure_message("mode %s must advertise pad_end_main" % mode) \
 			.is_equal("pad_end_main")
 
 
 func test_confirm_mode_advertises_pad_confirm() -> void:
-	var sel := _make_controller()
-	sel._emit_ctx("confirm")
-	assert_str(String(sel.confirm_glyph.action)).is_equal("pad_confirm")
+	var offers := _make_offers()
+	offers._emit_ctx("confirm")
+	assert_str(String(offers.confirm_glyph.action)).is_equal("pad_confirm")
 	# Leaving the pass confirmation flips it back.
-	sel._emit_ctx("none")
-	assert_str(String(sel.confirm_glyph.action)).is_equal("pad_end_main")
+	offers._emit_ctx("none")
+	assert_str(String(offers.confirm_glyph.action)).is_equal("pad_end_main")
 
 
 func test_missing_glyph_is_tolerated() -> void:
-	var sel: SelectionController = auto_free(SelectionController.new())
-	sel._emit_ctx("zones_target") # must not crash without a bound glyph
-	assert_bool(sel.confirm_glyph == null).is_true()
+	var offers: ActionOffers = auto_free(ActionOffers.new())
+	offers._emit_ctx("zones_target") # must not crash without a bound glyph
+	assert_bool(offers.confirm_glyph == null).is_true()

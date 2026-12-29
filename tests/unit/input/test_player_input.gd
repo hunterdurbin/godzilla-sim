@@ -108,7 +108,7 @@ func test_signal_input_synchronous_resolve_during_emit() -> void:
 	# A handler that answers during the request emit must not deadlock the await.
 	var input := SignalPlayerInput.new()
 	input.choice_requested.connect(func(_pid: int, _options: Array[String], _prompt: String) -> void:
-		input.resolve_choice(1))
+		input.resolve_choice(0, 1))
 	assert_int(await input.choose_option(0, ["a", "b"], "p")).is_equal(1)
 	assert_array(input.pending_kinds()).is_empty()
 
@@ -116,7 +116,7 @@ func test_signal_input_synchronous_resolve_during_emit() -> void:
 func test_signal_input_deferred_resolve() -> void:
 	var input := SignalPlayerInput.new()
 	input.zone_target_requested.connect(func(_pid: int, _tpid: int, _zones: Array[int], _prompt: String, _skip: bool, _max_rank: int) -> void:
-		input.resolve_zone_target.call_deferred(7))
+		input.resolve_zone_target.call_deferred(0, 7))
 	assert_int(await input.select_zone(0, 1, [3, 7], "p", false)).is_equal(7)
 
 
@@ -126,7 +126,7 @@ func test_signal_input_zones_target_round_trip() -> void:
 	input.zones_target_requested.connect(func(_pid: int, _tpid: int, zones: Array[int], count: int, up_to: bool, _prompt: String, _constraints: Dictionary) -> void:
 		seen.append([zones, count, up_to])
 		var picks: Array[int] = [7, 3]
-		input.resolve_zones_target.call_deferred(picks))
+		input.resolve_zones_target.call_deferred(0, picks))
 	assert_array(await input.select_zones(0, 1, [3, 5, 7], 2, false, "p")).contains_exactly([7, 3])
 	assert_int(seen.size()).is_equal(1)
 	assert_int(int(seen[0][1])).is_equal(2)
@@ -141,18 +141,78 @@ func test_signal_input_zones_target_falls_back_when_unconnected() -> void:
 func test_signal_input_confirmation_round_trip() -> void:
 	var input := SignalPlayerInput.new()
 	var seen: Array = []
-	input.confirmation_requested.connect(func(prompt: String, setting: String) -> void:
-		seen.append([prompt, setting])
-		input.resolve_confirmation())
+	input.confirmation_requested.connect(func(pid: int, prompt: String, setting: String) -> void:
+		seen.append([pid, prompt, setting])
+		input.resolve_confirmation(0))
 	await input.confirm_step(0, "Draw 2 card(s)", "auto_draw")
 	assert_int(seen.size()).is_equal(1)
-	assert_str(str(seen[0][1])).is_equal("auto_draw")
+	assert_int(int(seen[0][0])).is_equal(0)
+	assert_str(str(seen[0][2])).is_equal("auto_draw")
 
 
 func test_signal_input_unsolicited_resolve_ignored() -> void:
 	var input := SignalPlayerInput.new()
-	input.resolve_choice(3)  # Nothing pending — must not crash or leave state behind.
+	input.resolve_choice(0, 3)  # Nothing pending — must not crash or leave state behind.
 	assert_array(input.pending_kinds()).is_empty()
+
+
+func test_signal_input_drops_another_seats_late_answer() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#336: seat 1's late reveal answer
+	# (e.g. a bot's, after its delay) while seat 0's reveal is pending leaves
+	# seat 0's pending; only seat 0's own answer resolves it.
+	var input := SignalPlayerInput.new()
+	input.cards_revealed_requested.connect(_leave_reveal_open)
+	var engine := WaitingEngine.new(input)
+	@warning_ignore("redundant_await", "return_value_discarded")
+	engine.run() # seat 0's reveal opens and waits
+	input.resolve_cards_revealed(1)
+	await get_tree().process_frame
+	assert_bool(engine.finished).is_false()
+	assert_array(input.pending_kinds()).contains_exactly(["cards_revealed"])
+	assert_int(input.pending_seat("cards_revealed")).is_equal(0)
+	input.resolve_cards_revealed(0)
+	assert_bool(engine.finished).is_true()
+	assert_array(input.pending_kinds()).is_empty()
+
+
+func test_signal_input_settles_with_the_seat_asked() -> void:
+	var input := SignalPlayerInput.new()
+	var settled: Array = []
+	input.decision_settled.connect(func(kind: String, seat: int) -> void: settled.append([kind, seat]))
+	input.choice_requested.connect(func(pid: int, _options: Array[String], _prompt: String) -> void:
+		input.resolve_choice.call_deferred(pid, 1))
+	assert_int(await input.choose_option(2, ["a", "b"], "p")).is_equal(1)
+	assert_array(settled).contains_exactly([["choice", 2]])
+
+
+func test_signal_input_confirmation_is_the_asked_seats() -> void:
+	# confirm_step asks the turn player, and confirmation_requested carries it.
+	var input := SignalPlayerInput.new()
+	var asked: Array[int] = []
+	var pending_after_wrong_seat: Array = []
+	var settled: Array = []
+	input.decision_settled.connect(func(kind: String, seat: int) -> void: settled.append([kind, seat]))
+	input.confirmation_requested.connect(func(pid: int, _prompt: String, _setting: String) -> void:
+		asked.append(pid)
+		input.resolve_confirmation(0) # not the asked seat: dropped
+		pending_after_wrong_seat.append(input.pending_seat("confirmation"))
+		input.resolve_confirmation.call_deferred(pid))
+	await input.confirm_step(1, "Draw", "auto_draw")
+	assert_array(asked).contains_exactly([1])
+	assert_array(pending_after_wrong_seat).contains_exactly([1]) # still seat 1's, unresolved
+	assert_array(settled).contains_exactly([["confirmation", 1]])
+	assert_array(input.pending_kinds()).is_empty()
+
+
+func test_teardown_during_a_pending_choice_settles_nothing() -> void:
+	var input := SignalPlayerInput.new()
+	var settled: Array = []
+	input.decision_settled.connect(func(kind: String, seat: int) -> void: settled.append([kind, seat]))
+	input.choice_requested.connect(func(_pid: int, _options: Array[String], _prompt: String) -> void:
+		input.teardown.call_deferred())
+	var answer: int = await input.choose_option(0, ["a", "b"], "p")
+	assert_int(answer).is_equal(0) # the PlayerInput default
+	assert_array(settled).is_empty()
 
 
 func test_signal_input_hand_discard_round_trip() -> void:
@@ -170,7 +230,7 @@ func test_signal_input_arrange_round_trip() -> void:
 	input.deck_arrange_requested.connect(func(_pid: int, _cards: Array[Dictionary], _prompt: String) -> void:
 		var keep: Array[Dictionary] = [b]
 		var discard: Array[Dictionary] = [a]
-		input.resolve_deck_arrange(keep, discard))
+		input.resolve_deck_arrange(0, keep, discard))
 	var cards: Array[Dictionary] = [a, b]
 	var result: Dictionary = await input.arrange_deck(0, cards, "p")
 	assert_str(str(result["keep"][0].get("id"))).is_equal("B")

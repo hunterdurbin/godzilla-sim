@@ -37,8 +37,11 @@ extends RefCounted
 ##     reserves its eid when the resolution starts but is emitted only just
 ##     before its first child entry — or, when the resolution emitted none,
 ##     when it ends, marked `declined` (a prompt inside it was skipped:
-##     a refused "may", note_declined) or `no_effect` (row 4). The log
-##     stays append-only and every client sees the final token.
+##     a refused "may", note_declined) or `no_effect` (row 4; also when an
+##     optional pick from hidden cards took none,
+##     CardMover._note_pick_declined). An Evolve that is not allowed marks its
+##     card's entry `blocked` (note_blocked).
+##     The log stays append-only and every client sees the final token.
 ##   - rule actions take the scope of the resolution that just finished
 ##     (row 5): CheckTiming reopens it with push / pop around them.
 ##   - an entry whose operation logs lines under it opens their scope on
@@ -79,6 +82,7 @@ const KEY_FROM := "from"
 const KEY_RESULT := "result"
 const RESULT_DECLINED := "declined"
 const RESULT_NO_EFFECT := "no_effect"
+const RESULT_BLOCKED := "blocked"
 
 ## Token types that open a player action's scope (hunterdurbin/godzilla-sim-issue-tracker#123 row 1: play battle /
 ## strategy / monster, Gain Rage, invade, counter, pass).
@@ -413,9 +417,28 @@ func close_resolution(eid: int, drop_if_empty: bool = false) -> void:
 
 func note_declined() -> void:
 	## A player declined an optional prompt ("may": No, skip, none chosen)
-	## inside the innermost resolution. The prompt primitives call it.
+	## inside the innermost resolution. The prompt primitives call it, but not
+	## for a pick from hidden cards (CardMover._note_pick_declined;
+	## hunterdurbin/godzilla-sim-issue-tracker#436).
 	if not _frames.is_empty() and not _frames[-1].resolution_entry.is_empty():
 		_frames[-1].declined = true
+
+
+func note_blocked(entry: Dictionary) -> void:
+	## An Evolve is not allowed. `entry` is the unstamped
+	## GameLog.ability_resolved token of the card that can't evolve. When the
+	## innermost resolution is that card's own and has logged nothing yet, its
+	## entry is emitted now as `blocked`; else (an effect told the card to
+	## evolve) `entry` is, inside the open scope.
+	if not _frames.is_empty() and not _frames[-1].flushed:
+		var own := _frames[-1].resolution_entry
+		if own.get("type") == entry["type"] and own.get("card_id") == entry["card_id"]:
+			own[KEY_RESULT] = RESULT_BLOCKED
+			_flush()
+			return
+	entry[KEY_RESULT] = RESULT_BLOCKED
+	if emit_entry.is_valid():
+		emit_entry.call(entry)
 
 
 # --- Reopened scopes (rule actions) -----------------------------------------

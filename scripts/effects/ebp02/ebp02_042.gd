@@ -18,12 +18,26 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_threat", "weakens_opponent"]
 
 
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## Only once we pay its cost: a matching card from our hand to discard.
+	return owner.hand.any(_is_discard_cost) \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
+func bot_wants_hand_card(owner: PlayerState, opponent: PlayerState, _card: Dictionary, prompt: String, effect_handler: EffectHandler = null) -> bool:
+	# Keep the card while the Rage reduction it pays for would take nothing.
+	return prompt != "STR_EFF_EBP02_042_PROMPT" or opponent_rage_reducible_now(owner, opponent, effect_handler)
+
+
+static func _is_discard_cost(card: Dictionary) -> bool:
+	return CardUtils.has_any_trait(card, [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MEGALON])
+
+
 func on_enter(ctx: EffectContext) -> void:
 	var selected := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,
-		func(card: Dictionary) -> bool:
-			return CardUtils.has_any_trait(card, [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MEGALON]),
-		tr("STR_EFF_EBP02_042_PROMPT"),
+		_is_discard_cost,
+		"STR_EFF_EBP02_042_PROMPT",
 		true)
 
 	if not selected.is_empty():

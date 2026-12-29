@@ -7,8 +7,15 @@ extends CardEffect
 ##
 ## Tested: Yes
 ## Known issues: None
-## Edge cases: None
-## Rules: None
+## Edge cases: No legal zone, or no Chibi Godzilla battle card in the discard
+##   pile: this card is still destroyed, nothing is played. A monster card
+##   named "Chibi Godzilla" does not count.
+## Rules: Q333 "Q: Is this effect mandatory? A: Yes." Q280 "Q: Must it be
+##   played into the same zone it was previously in? A: No. You may play it in
+##   a different zone." A zone the opponent blocks is not offered: Q269
+##   (EBP02-055) "Q: If there is a mandatory effect to “play” a card and another
+##   effect that says it “cannot be played,” what happens? A: It cannot be
+##   played. In general, “cannot” takes priority."
 ## Interactions: None
 ## Implementation notes: None
 
@@ -30,23 +37,13 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var selected := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
-			return card.get("name", "") == "Chibi Godzilla",
-		tr("STR_EFF_EBP02_T04_DISCARD_PROMPT"),
+			return CardUtils.is_battle(card) and card.get("name", "") == "Chibi Godzilla" \
+				and ctx.effect_handler.can_card_be_played(ctx.owner.player_id, card),
+		"STR_EFF_EBP02_T04_DISCARD_PROMPT",
 		false)
 
 	if selected.is_empty():
 		return
 
-	# Let the player choose any zone to play the Chibi Godzilla
-	var valid_zones: Array[int] = []
-	for i in range(8):
-		if i != ctx.owner.monster_zone - 1:
-			valid_zones.append(i)
-	var target_zone: int = await ctx.effect_handler.select_zone_target(
-		ctx.owner.player_id, ctx.owner.player_id, valid_zones,
-		tr("STR_EFF_EBP02_T04_PROMPT"), false, CardUtils.base_id(selected))
-	if target_zone < 0:
-		return
-
-	# The engine overloads an occupied zone (11.5) and fires <Enter>.
-	await ctx.effect_handler.play_from_discard(ctx.owner.player_id, selected, target_zone)
+	# The player picks a legal zone; an occupied one is overloaded (11.5).
+	await ctx.effect_handler.play_from_discard(ctx.owner.player_id, selected)

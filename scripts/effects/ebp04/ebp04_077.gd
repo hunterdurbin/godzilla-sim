@@ -22,7 +22,7 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.owner.player_id, 3,
 		func(c: Dictionary) -> bool:
 			return CardUtils.is_battle(c) and CardUtils.has_trait(c, CardEnums.CardTrait.MECHAGODZILLA),
-		tr("STR_EFF_EBP04_077_FROM_DECK"))
+		"STR_EFF_EBP04_077_FROM_DECK")
 	if chosen_mech.is_empty():
 		return
 
@@ -36,28 +36,23 @@ func on_enter(ctx: EffectContext) -> void:
 		card_name == "Multi-purpose Fighting System-3"
 		or card_name == "Godzilla Against Mechagodzilla"
 	)
-	# Honor the chosen card's own play restrictions: can_be_played (e.g. EBP01-073
-	# needs 8+ monsters in discard), any required-zone restriction, and zone
-	# legality (5.11.1.1: not while the monster is in zone 8). Playing over an
-	# existing battle card in zone 8 is allowed — play_battle_card_from_hand
-	# handles overload by destroying the previous stack.
-	var required_zones: Array[int] = ctx.effect_handler.get_card_required_play_zones(
-		ctx.owner.player_id, chosen_mech)
-	var zone8_allowed: bool = required_zones.is_empty() or 7 in required_zones
+	# Honor the chosen card's own play condition (e.g. EBP01-073 needs 8+
+	# monsters in discard, Q215) and zone legality (5.11.1.1: not while the monster is
+	# in zone 8). Playing over an existing battle card in zone 8 is allowed —
+	# play_battle_card_from_hand handles overload by destroying the previous stack.
 	var can_place_in_zone8: bool = (
 		is_eligible_card
-		and ctx.effect_handler.can_card_be_played(ctx.owner.player_id, chosen_mech)
-		and zone8_allowed
 		and 7 in ctx.effect_handler.legal_play_zones(ctx.owner.player_id, chosen_mech)
 	)
 
 	if can_place_in_zone8:
 		var options: Array[String] = [
-			tr("STR_EFF_EBP04_077_PLACE_8"),
-			tr("STR_EFF_EBP04_077_PLACE_HAND"),
+			"STR_EFF_EBP04_077_PLACE_8",
+			"STR_EFF_EBP04_077_PLACE_HAND",
 		]
 		var place_chosen: int = await ctx.effect_handler.select_choice(
 			ctx.owner.player_id, options,
-			tr("STR_EFF_EBP04_077_PROMPT_FMT") % card_name)
+			PromptText.of("STR_EFF_EBP04_077_PROMPT_FMT", [PromptText.card(chosen_mech)]), [], -1, [],
+			[CardUtils.base_id(chosen_mech)])
 		if place_chosen == 0:
 			ctx.effect_handler.play_battle_card_from_hand(ctx.owner.player_id, chosen_mech, 7)

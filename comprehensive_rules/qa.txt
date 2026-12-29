@@ -1,4 +1,4 @@
-# Official Godzilla Card Game Q&A (EN), 644 rulings, fetched 2026-11-13
+# Official Godzilla Card Game Q&A (EN), 816 rulings, fetched 2026-12-23
 # Source: https://en.godzilla-cardgame.com/manage/rule-qa/list?per_page=1000 — refresh recipe in comprehensive_rules/README.md
 
 Q1 (2025/06/13) Preparing for battle
@@ -685,7 +685,7 @@ Q171 (2025/09/03) [EBP01-021 : Rodan(1968)] [EBP01-070 : Baragon(1968)] Q&A abou
 Q: If an effect requires looking at or revealing the top X cards of the deck but there are not enough cards, do you reshuffle the discard pile into a new deck?
 A: No. Look at as many cards as you can from your deck and the ability is resolved.
 
-Q172 (2025/09/03) [EBP01-002 : Godzilla(1954)] [EBP01-003 : Godzilla(1954)] [EBP01-015 : Godzilla(Fest Godzilla)] [EBP01-070 : Baragon(1968)] [EBP01-072 : Gigan(2022)] [EBP01-021 : Rodan(1968)] [EBP01-001 : Godzilla(1954)] Q&A about cards
+Q172 (2025/09/03) [EBP01-001 : Godzilla(1954)] [EBP01-002 : Godzilla(1954)] [EBP01-003 : Godzilla(1954)] [EBP01-015 : Godzilla(Fest Godzilla)] [EBP01-070 : Baragon(1968)] [EBP01-072 : Gigan(2022)] [EBP01-021 : Rodan(1968)] Q&A about cards
 Q: If an effect requires discarding the top X cards of the deck but there are not enough cards, do you reshuffle the discard pile into a new deck?
 A: No. Discard as many cards as you can from your deck and the ability is resolved.
 
@@ -741,7 +741,7 @@ Q185 (2025/06/13) [EBP01-044 : Mothra(egg)(1992)] [EBP01-048 : Biollante Rose Fo
 Q: When is “at the start of the Main Phase”?
 A: This timing is after the Start Phase ends and before taking actions in the Main Phase.
 
-Q186 (2025/06/13) [EBP01-006 : Godzilla(1974)] [EBP01-010 : Godzilla(2023)] [EBP01-026 : Jet Jaguar(2023)] [EBP01-001 : Godzilla(1954)] Q&A about cards
+Q186 (2025/06/13) [EBP01-001 : Godzilla(1954)] [EBP01-006 : Godzilla(1974)] [EBP01-010 : Godzilla(2023)] [EBP01-026 : Jet Jaguar(2023)] Q&A about cards
 Q: When is “at the start of the Counter Phase”?
 A: This timing is after all Main Phase actions are completed and before battle begins in the Counter Phase.
 
@@ -753,7 +753,7 @@ Q188 (2025/06/13) [EBP01-002 : Godzilla(1954)] [EBP01-004 : Godzilla(1954)] [EBP
 Q: Which resolves first: effects that trigger “at the start of the End Phase,” or the monster’s advancement and hand refill?
 A: All “at the start of the End Phase” abilities resolve first.
 
-Q189 (2025/06/13) [EBP01-002 : Godzilla(1954)] [EBP01-003 : Godzilla(1954)] [EBP01-004 : Godzilla(1954)] [EBP01-008 : Godzilla(2004)] [EBP01-011 : Godzilla(Fest Godzilla)] [EBP01-012 : Godzilla(Fest Godzilla)] [EBP01-015 : Godzilla(Fest Godzilla)] [EBP01-030 : Godzilla Landing] [EBP01-034 : Godzilla(1989)] [EBP01-058 : Biollante Plant Beast Form] [EBP01-071 : Giant Condor] [EBP01-072 : Gigan(2022)] [ESD02-003 : Godzilla(1992)] [EBP01-001 : Godzilla(1954)] Q&A about cards
+Q189 (2025/06/13) [EBP01-001 : Godzilla(1954)] [EBP01-002 : Godzilla(1954)] [EBP01-003 : Godzilla(1954)] [EBP01-004 : Godzilla(1954)] [EBP01-008 : Godzilla(2004)] [EBP01-011 : Godzilla(Fest Godzilla)] [EBP01-012 : Godzilla(Fest Godzilla)] [EBP01-015 : Godzilla(Fest Godzilla)] [EBP01-030 : Godzilla Landing] [EBP01-034 : Godzilla(1989)] [EBP01-058 : Biollante Plant Beast Form] [EBP01-071 : Giant Condor] [EBP01-072 : Gigan(2022)] [ESD02-003 : Godzilla(1992)] Q&A about cards
 Q: Is this effect mandatory?
 A: Yes.
 
@@ -790,7 +790,7 @@ Q: If there is only one valid Evolution target in the discard pile, what happens
 A: Play that card in any adjacent zone.
 
 Q198 (2025/06/13) [ESD02-007 : Mothra(larva)(1992)] [ESD02-008 : Battra(larva)] Q&A about cards
-Q: Can you only evolve into the cards specified in parentheses in the text?
+Q: Can you only evolve into the cards specified in (  ) ?
 A: No. That explanation is intended to simplify starter deck play. As long as the conditions are met, you may evolve into other valid cards.
 
 Q199 (2025/06/13) [EBP01-002 : Godzilla(1954)] [EBP01-004 : Godzilla(1954)] [EBP01-009 : Godzilla(2023)] [EBP01-041 : Godzilla(2000)] [EBP01-042 : Godzilla(2000)] Q&A about cards
@@ -873,7 +873,7 @@ Q218 (2025/06/13) [EBP01-077 : Oxygen Destroyer] Q&A about cards
 Q: What happens if the opponent’s monster is in zone 5 or earlier?
 A: Nothing happens.
 
-Q219 (2025/06/13) [EBP01-080 : Godzilla and its son on Monster Island] Q&A about cards
+Q219 (2025/06/13) [EBP01-080 : Godzilla and Little Godzilla on Birth Island] [EBP01-080 : Godzilla and its son on Monster Island] Q&A about cards
 Q: If the opponent has 2 strategy cards in play, can you reduce the rank by 4?
 A: No, you may not. It only checks whether the condition is met or not.
 
@@ -897,7 +897,7 @@ Q224 (2025/06/13) [EBP01-011 : Godzilla(Fest Godzilla)] Q&A about cards
 Q: If a monster retreats and becomes in the same column, does the effect trigger?
 A: No, it will not.
 
-Q225 (2025/06/13) [EBP01-027 : Hedorah(1971)] [EBP01-033 : Final Showdown] [EBP01-058 : Biollante Plant Beast Form] [EBP01-075 : Godzilla, King of the Monsters] [EBP01-080 : Godzilla and its son on Monster Island] Q&A about cards
+Q225 (2025/06/13) [EBP01-027 : Hedorah(1971)] [EBP01-033 : Final Showdown] [EBP01-058 : Biollante Plant Beast Form] [EBP01-075 : Godzilla, King of the Monsters] [EBP01-080 : Godzilla and Little Godzilla on Birth Island] [EBP01-080 : Godzilla and its son on Monster Island] Q&A about cards
 Q: While this card is in play, do all cards have their rank reduced?
 A: No. Only this card in your hand has its rank reduced.
 
@@ -905,15 +905,15 @@ Q226 (2025/06/13) [EBP01-046 : MBT-MB92] Q&A about cards
 Q: Can you include any number of cards with the same name, even if they have different card numbers?
 A: No.
 
-Q227 (2025/06/13) [EBP01-052 : Megaguirus] [EBP01-075 : Godzilla, King of the Monsters] [EBP01-080 : Godzilla and its son on Monster Island] Q&A about cards
+Q227 (2025/06/13) [EBP01-052 : Megaguirus] [EBP01-075 : Godzilla, King of the Monsters] [EBP01-080 : Godzilla and Little Godzilla on Birth Island] [EBP01-080 : Godzilla and its son on Monster Island] Q&A about cards
 Q: If your monster moves due to an opponent’s effect or counter into a zone with a card that “cannot be destroyed,” is it destroyed?
 A: Yes, they will be destroyed.
 
-Q228 (2025/06/13) [EBP01-052 : Megaguirus] [EBP01-075 : Godzilla, King of the Monsters] [EBP01-080 : Godzilla and its son on Monster Island] Q&A about cards
+Q228 (2025/06/13) [EBP01-052 : Megaguirus] [EBP01-075 : Godzilla, King of the Monsters] [EBP01-080 : Godzilla and Little Godzilla on Birth Island] [EBP01-080 : Godzilla and its son on Monster Island] Q&A about cards
 Q: Can you choose a card that “cannot be destroyed” as a target for a destroy effect?
 A: Yes, you may choose.
 
-Q229 (2025/06/13) [EBP01-052 : Megaguirus] [EBP01-075 : Godzilla, King of the Monsters] [EBP01-080 : Godzilla and its son on Monster Island] Q&A about cards
+Q229 (2025/06/13) [EBP01-052 : Megaguirus] [EBP01-075 : Godzilla, King of the Monsters] [EBP01-080 : Godzilla and Little Godzilla on Birth Island] [EBP01-080 : Godzilla and its son on Monster Island] Q&A about cards
 Q: If a card is not destroyed due to a condition when a “destroy all” effect resolves, and later that condition is no longer met, is the card then destroyed afterward?
 A: No, it is not destroyed.
 
@@ -1131,11 +1131,11 @@ A: Both are placed into the discard pile.
 
 Q283 (2025/09/03) [EBP02-080 : Joint Struggle] Q&A about cards
 Q: What happens if a revealed monster card and battle card share exactly the same traits?
-A: Both are placed into the discard pile. For example, if “King of the Monsters Godzilla” (BP01-075) and “Godzilla (1954)” (BP01-001) are revealed, both are discarded.
+A: Both are placed into the discard pile. For example, if “King of the Monsters Godzilla” (EBP01-075) and “Godzilla (1954)” (EBP01-001) are revealed, both are discarded.
 
 Q284 (2025/09/03) [EBP02-080 : Joint Struggle] Q&A about cards
 Q: Do you only add them to your hand if the two revealed cards each have completely different traits?
-A: No. If either card has at least one trait that the other does not have, both are added to your hand. For example, if “Gigan (1972)” (BP02-064) and “Gigan (2022)” (BP01-072) are revealed, since “Gigan (2022)” has the 《Fes Godzilla》 trait that the other does not, both are added to your hand.
+A: No. If either card has at least one trait that the other does not have, both are added to your hand. For example, if “Gigan (1972)” (EBP02-064) and “Gigan (2022)” (EBP01-072) are revealed, since “Gigan (2022)” has the 《Fes Godzilla》 trait that the other does not, both are added to your hand.
 
 Q285 (2025/09/03) [EBP02-T01 : Conductorless Train Bombers] [EBP02-T02 : Tentacles] [EBP02-T03 : Crystals] [EBP02-T04 : Chibi Godzilla 2nd Form] Q&A about cards
 Q: When counting battle cards in a zone, are token battle cards included?
@@ -1414,8 +1414,8 @@ Q: If multiple copies of this card each “counter” the opponent’s monster, 
 A: The opponent chooses the order in which to resolve the 【Enter】 abilities of those monsters, regardless of rank. For example, if two monsters appear as Rank II and Rank III and both have 【Enter】 abilities, the opponent may resolve them in either order (II → III or III → II).
 
 Q354 (2025/12/12) [EBP02-070 : Godzilla vs. SpaceGodzilla] Q&A about cards
-Q: If this card is in your strategy area and the opponent has “Destoroyah Flying Form (BP01-54)” in their zone, and it becomes the start of the opponent’s Main Phase, both this card’s effect (“At the start of the Main Phase, your opponent may discard cards until they have 5 cards in hand. If they discard 1 or more cards, destroy this.”) and the opponent’s 【Evolution】 trigger at the same time. In what order are these resolved?
-A: The opponent’s 【Evolution】 resolves first. In general, when multiple effects are pending, effects belonging to the turn player are resolved first. Since it is currently your opponent’s turn, their effects take priority over yours. For example, if their 【Evolution】 causes “Destoroyah Perfect Form (BP01-60)” to appear, its 【Enter】 ability will also resolve before your pending effect. As a result, the portion of its ability that places and activates a strategy card cannot be carried out.
+Q: If this card is in your strategy area and the opponent has “Destoroyah Flying Form (EBP01-54)” in their zone, and it becomes the start of the opponent’s Main Phase, both this card’s effect (“At the start of the Main Phase, your opponent may discard cards until they have 5 cards in hand. If they discard 1 or more cards, destroy this.”) and the opponent’s 【Evolution】 trigger at the same time. In what order are these resolved?
+A: The opponent’s 【Evolution】 resolves first. In general, when multiple effects are pending, effects belonging to the turn player are resolved first. Since it is currently your opponent’s turn, their effects take priority over yours. For example, if their 【Evolution】 causes “Destoroyah Perfect Form (EBP01-60)” to appear, its 【Enter】 ability will also resolve before your pending effect. As a result, the portion of its ability that places and activates a strategy card cannot be carried out.
 
 Q355 (2025/10/08) [EBP02-070 : Godzilla vs. SpaceGodzilla] Q&A about cards
 Q: If you have two copies of this card in your strategy area and it is the start of your opponent’s Main Phase, and the opponent has 6 cards in hand, can discarding 1 card destroy both?
@@ -1513,11 +1513,11 @@ Q378 (2025/11/13) [FC01-005 : ] Q&A about cards
 Q: What is the 【Your Turn】 icon?
 A: This icon indicates that the ability is active only during your turn.
 
-Q379 (2025/11/13) [EPR-004 : ] Q&A about cards
+Q379 (2025/11/13) [EPR-004 : Heat Ray] Q&A about cards
 Q: What does “same column” mean?
 A: “Same column” refers to zones aligned vertically. For example, your Zones 3 and 8 correspond to your opponent’s Zones 8 and 3.
 
-Q380 (2025/11/13) [EPR-004 : ] Q&A about cards
+Q380 (2025/11/13) [EPR-004 : Heat Ray] Q&A about cards
 Q: What does “Destroy” mean?
 A: “Destroy” means sending a battle card in a zone to the discard pile. For example, if an effect says “Destroy 1 of your opponent’s Rank 4 or lower battle cards,” you choose one such card and place it into the discard pile.
 
@@ -2073,9 +2073,9 @@ Q518 (2026/02/04) [EBP04-030 : Modified Gigan] Q&A about cards
 Q: Does this also prevent the standard End Phase action of drawing up to 5 cards?
 A: Yes, it does.
 
-Q519 (2026/02/04) Q&A about cards
-Q: If “cannot draw” is in effect, how do you resolve effects like “draw 2, then discard 2”?
-A: Since you cannot draw, only the discard portion is carried out.
+Q519 (2026/02/04) [EBP04-030 : Modified Gigan] Q&A about cards
+Q: If you resolve an effect such as “draw 2 cards, then discard 2 cards” while “cannot draw cards” is in effect, what happens?
+A: Since you cannot draw, you only perform the discard part.
 
 Q520 (2026/02/04) [EBP04-031 : Monster X] [EBP04-032 : Monster X] [EBP04-033 : Kaizer Ghidorah] [EBP04-034 : Kaizer Ghidorah] [EBP04-035 : Kaizer Ghidorah] Q&A about cards
 Q: What color is this card?
@@ -2576,3 +2576,691 @@ A: It is after the counter phase has ended, and before executing the monster's a
 Q644 (2026/06/17) [EPR-016 : KIJU Type 0 -G BREAKER-] Q&A about cards
 Q: Which happens first: "At the beginning of the end phase" effects, or the monster card's advance and replenishing the hand?
 A: The "At the beginning of the end phase" effects are completely resolved first.
+
+Q645 (2026/12/01) [ESD03-001 : Godzilla(2026)] Q&A about cards
+Q: The opponent has a battle card in Zone 8, and this card is in Zone 7. If I discard a card with the footstep 2 icon to invade, how much Rage do I gain?
+A: 1. [When Invading] activates once for each zone the card actually moves forward as a result of the invade action. In this case, because it only moves forward 1 zone during the invade, the ability activates only once, increasing Rage by 1.
+
+Q646 (2026/12/01) [ESD03-002 : Godzilla(2026)] [ESD03-008 : Humanity's Crime and Punishment.] Q&A about cards
+Q: Are your own battle cards also destroyed?
+A: Yes, they will be destroyed.
+
+Q647 (2026/12/01) [ESD03-003 : Godzilla(2026)] [ESD03-006 : Godzilla(2023)] [ESD03-007 : Godzilla(2026)] [ESD04-001 : Destoroyah Larva form] [ESD04-004 : Destoroyah Perfect Form] [ESD05-003 : Dorat] Q&A about cards
+Q: What is the 【Dominate】 icon?
+A: This icon indicates an ability that becomes active when your monster card is in the same zone as or beyond the zone of your opponent's monster card. For example, if your opponent's monster card is in Zone 6, 【Dominate】 is active if your monster card is in Zone 6, 7, or 8.
+
+Q648 (2026/12/01) [ESD03-006 : Godzilla(2023)] Q&A about cards
+Q: Can I play this card even if my opponent's monster card is rank II or higher or has 0 rage?
+A: Yes, you can play it.
+
+Q649 (2026/12/01) [ESD03-007 : Godzilla(2026)] Q&A about cards
+Q: If my monster card invaded 2 zones this turn and 【Dominate】 is active, is the rank of this card in my hand reduced by 2?
+A: No, it is not.
+
+Q650 (2026/12/01) Q&A about cards
+Q: With 【Dominate】, does the effect multiply (2x, 3x, etc.) the further ahead my monster card is compared to my opponent's monster card?
+A: No, it does not. Basically, it only checks whether your monster card is in the same zone as, or a zone further ahead than, your opponent's monster card. For example, with an ability like "【Dominate】 This card gains +3000 counter power," even if your opponent's monster card is in zone 1 and your monster card is in zone 8, the counter power gained is still +3000.
+
+Q651 (2026/12/01) [ESD03-008 : Humanity's Crime and Punishment.] Q&A about cards
+Q: Can I use this card even if my monster card is rank II or lower, either player has no battle cards in their zones, or my 【Rage】 is 2 or less?
+A: Yes, you can.
+
+Q652 (2026/12/01) [ESD03-008 : Humanity's Crime and Punishment.] Q&A about cards
+Q: Even if my monster card is rank II or lower, can I activate the effect that makes my opponent discard from their hand as long as my 【Rage】 is 3 or more?
+A: Yes, you can.
+
+Q653 (2026/12/01) [ESD03-008 : Humanity's Crime and Punishment.] Q&A about cards
+Q: When resolving this effect to "keep 1 card and destroy all others," I chose a battle card that has battle cards stacked underneath it from 【Evolution】 or similar effects. Are the "battle cards underneath" also destroyed and placed in the discard pile?
+A: No, they are not. Basically, cards stacked together because of 【Evolution】 or similar effects are treated collectively as "1 card." Therefore, the "Battle Cards underneath it" remain as they are.
+
+Q654 (2026/12/01) [EBP01-002 : Godzilla(1954)] [EBP01-009 : Godzilla(2023)] [SD01-005 : ] Q&A about cards
+Q: Can you play monster cards via 【Burst】 any number of times in the same turn?
+A: No, you may not. As with a normal play, you can use 【Burst】 only once in each of your turns. Once you play a monster via 【Burst】, you cannot use 【Burst】 or play a monster normally for the rest of that turn.
+
+Q655 (2026/12/01) [EBP01-002 : Godzilla(1954)] [EBP01-009 : Godzilla(2023)] [SD01-005 : ] Q&A about cards
+Q: When a monster card is played via 【Burst】, will you also gain 1 Rage?
+A: Yes, you will.
+
+Q656 (2026/12/01) [EBP01-002 : Godzilla(1954)] [EBP01-009 : Godzilla(2023)] Q&A about cards
+Q: Your opponent has a battle card in their Zone 8, and this card is in Zone 7. If you invade by discarding a card with an Invade value of 2, can you destroy your opponent's battle card with the 【When Invading】 ability right after advancing 1 zone, then advance 1 more zone and achieve a Victory through Invasion?
+A: No, you may not. Resolve all advancement from invading first, then resolve the 【When Invading】 ability. At the time this card advances, the effect has not resolved yet, so the battle card has not been destroyed, and this card will remain in Zone 8.
+
+Q657 (2026/12/01) [EBP01-003 : Godzilla(1954)] Q&A about cards
+Q: I played this card from my hand and my 【Rage】 increased by 1. Does that 【Rage】 also activate this card's effect?
+A: Yes, it activates.
+
+Q658 (2026/12/01) [EBP01-075 : Godzilla, King of the Monsters] Q&A about cards
+Q: Is there an upper limit to 【Rage】?
+A: No, there is not.
+
+Q659 (2026/12/01) [ESD04-001 : Destoroyah Larva form] Q&A about cards
+Q: When an effect that reads "... If you do, ..." activates, can I choose to place more cards from my hand on the bottom of my deck than the specified number?
+A: No, you cannot.
+
+Q660 (2026/12/01) [ESD04-001 : Destoroyah Larva form] Q&A about cards
+Q: For abilities that say “by placing a card from your hand on the bottom of your deck” or “by reducing 【Rage】,” are those actions mandatory?
+A: No, it is not mandatory. For effects that say “by doing X, do Y,” you may choose not to do X. If you do not, Y does not occur.
+
+Q661 (2026/12/01) [ESD04-002 : Destoroyah Aggregate Form] Q&A about cards
+Q: When this card invades 2 zones, and an effect activates twice, can I evolve a Rank 4 battle card into Rank 6 with the first activation, and then evolve that Rank 6 card further with the second activation?
+A: Yes, you can.
+
+Q662 (2026/12/01) [ESD04-003 : Destoroyah Flying Form] Q&A about cards
+Q: What happens if there is no mentioned card in the discard pile when a card is played or invades?
+A: The card is still played or invades, but nothing happens from the ability that activates as a result.
+
+Q663 (2026/12/01) [ESD04-004 : Destoroyah Perfect Form] [ESD04-005 : Godzilla(1995)] Q&A about cards
+Q: Can I place a strategy card even if there are no valid target cards?
+A: Yes, you can.
+
+Q664 (2026/12/01) [EBP01-077 : Oxygen Destroyer] Q&A about cards
+Q: If a version of the same card without the (   ), can I put 2 or more copies of it in my deck?
+A: No, you cannot.
+
+Q665 (2026/12/01) [ESD03-004 : Godzilla(2026)] [ESD05-001 : King Ghidorah(1991)] Q&A about cards
+Q: Which resolves first: the monster card's retreat from being countered, or the 【Enter】 effect of the new card played from the monster deck?
+A: The retreat from being countered resolves first. After the monster card moves zones, the new monster card is played.
+
+Q666 (2026/12/01) [ESD05-002 : King Ghidorah(1991)] Q&A about cards
+Q: Specifically, how can I choose and destroy cards for an effect that says, "Choose any number of cards in your opponent's zones whose total rank is less than or equal to the rank of the discarded card, and destroy them"?
+A: You choose battle cards to destroy so that their total rank is equal to or less than the rank of the card discarded from your deck, and then destroy them. For example, if the card discarded from your deck is rank 7, any combination is valid as long as the total is 7 or less—so you can choose options such as "destroy one rank 6 card," or "destroy one rank 3 card and one rank 4 card (2 cards total)," or "destroy five rank 1 cards and one rank 2 card (6 cards total)."
+
+Q667 (2026/12/01) [ESD05-002 : King Ghidorah(1991)] Q&A about cards
+Q: Can you choose not to destroy?
+A: Yes. Since it specifies “any number,” you may choose freely.
+
+Q668 (2026/12/01) [ESD05-005 : Engineered Future] Q&A about cards
+Q: If there are four cards with the lowest rank, can I choose which one to destroy?
+A: Yes, you can choose.
+
+Q669 (2026/12/01) [ESD05-005 : Engineered Future] Q&A about cards
+Q: For example, in a situation where there are two rank 2 battle cards, along with one rank 3 card and one rank 4 card, can I choose which ones to destroy?
+A: No, you cannot choose in that situation. The two rank 2 cards and one rank 3 card (3 cards total) must be destroyed.
+
+Q670 (2026/12/01) [ESD05-005 : Engineered Future] Q&A about cards
+Q: What happens when there are only one or two battle cards?
+A: Those cards are simply destroyed.
+
+Q671 (2026/12/01) [ESD05-005 : Engineered Future] Q&A about cards
+Q: Does 【Revenge】 activate when a card is destroyed by this effect?
+A: Yes, it activates.
+
+Q672 (2026/12/01) [ESD05-005 : Engineered Future] Q&A about cards
+Q: Which is performed first: 【Revenge】 activated by destruction from this effect, or playing a battle card when 3 cards are destroyed by this effect?
+A: Playing a battle card via this card happens first.
+
+Q673 (2026/12/01) [EBP02-045 : King Ghidorah(1964)] Q&A about cards
+Q: For this card's ability, if your opponent's monster card is rank II or higher and has multiple cards stacked underneath it, can you include the ranks of the cards underneath in the total?
+A: No, you cannot. Only the topmost monster card is considered 'your opponent's current monster card.'
+
+Q674 (2026/12/01) [ESD03-001 : Godzilla(2026)] [EBP01-002 : Godzilla(1954)] [EBP01-009 : Godzilla(2023)] [ESD04-002 : Destoroyah Aggregate Form] [ESD04-003 : Destoroyah Flying Form] Q&A about cards
+Q: Your opponent has a battle card in their Zone 8. Can your monster card in Zone 8 with a 【When Invading】 ability “discard a card to invade, not advance, but activate only the ability”?
+A: No, you may not.
+
+Q675 (2026/12/01) [EBP01-049 : Destoroyah Aggregate Form] [EBP01-054 : Destoroyah Flying Form] [EBP02-030 : Baby Godzilla] Q&A about cards
+Q: When cards are stacked by 【Evolution】, is their Counter Power and so on added together?
+A: No, they do not. Only the top-most card is present in the zone as a battle card.
+
+Q676 (2026/12/01) [ESD03-001 : Godzilla(2026)] [ESD04-002 : Destoroyah Aggregate Form] [ESD04-003 : Destoroyah Flying Form] Q&A about cards
+Q: What is the 【When Invading】 icon?
+A: This icon indicates an ability that triggers after this monster card advances as a result of invading.
+
+Q677 (2026/12/01) [ESD03-001 : Godzilla(2026)] [ESD04-002 : Destoroyah Aggregate Form] [ESD04-003 : Destoroyah Flying Form] Q&A about cards
+Q: Which resolves first: the 【When Invading】 effect, or the monster card’s advancement from invading?
+A: The monster card’s advancement resolves first.
+
+Q678 (2026/12/01) [ESD03-001 : Godzilla(2026)] [ESD04-002 : Destoroyah Aggregate Form] [ESD04-003 : Destoroyah Flying Form] Q&A about cards
+Q: If I discard a card with an Invade value of 2 and advance 2 zones, do I resolve the 【When Invading】 effect once after moving the first zone, before advancing to the second?
+A: No, it does not. Resolve all advancement first, then resolve the 【When Invading】 ability.
+
+Q679 (2026/12/01) [ESD03-001 : Godzilla(2026)] [ESD04-002 : Destoroyah Aggregate Form] [ESD04-003 : Destoroyah Flying Form] Q&A about cards
+Q: Does 【When Invading】 also trigger from advancement during the End Phase or from card effects?
+A: No, it does not. The monster card must advance as a result of invading.
+
+Q680 (2026/12/01) [ESD03-002 : Godzilla(2026)] [ESD03-003 : Godzilla(2026)] [ESD03-008 : Humanity's Crime and Punishment.] [ESD04-005 : Godzilla(1995)] [ESD05-002 : King Ghidorah(1991)] [PR-014 : ] Q&A about cards
+Q: What does “Destroy” mean?
+A: “Destroy” means sending a battle card in a zone to the discard pile. For example, if an effect says “Destroy 1 of your opponent’s Rank 4 or lower battle cards,” you choose one such card and place it into the discard pile.
+
+Q681 (2026/12/01) [ESD03-002 : Godzilla(2026)] [ESD04-005 : Godzilla(1995)] Q&A about cards
+Q: Is this effect mandatory?
+A: Yes.
+
+Q682 (2026/12/01) [ESD03-002 : Godzilla(2026)] [ESD03-003 : Godzilla(2026)] [ESD03-004 : Godzilla(2026)] [ESD03-006 : Godzilla(2023)] [ESD04-003 : Destoroyah Flying Form] [ESD04-004 : Destoroyah Perfect Form] [ESD05-001 : King Ghidorah(1991)] [ESD05-002 : King Ghidorah(1991)] [ESD05-003 : Dorat] Q&A about cards
+Q: What is the 【Enter】 icon?
+A: This icon indicates an ability that triggers when this card is placed in a zone.
+
+Q683 (2026/12/01) [ESD03-002 : Godzilla(2026)] [ESD03-003 : Godzilla(2026)] [ESD03-004 : Godzilla(2026)] [SD01-005 : ] [ESD04-003 : Destoroyah Flying Form] [ESD04-004 : Destoroyah Perfect Form] [ESD05-001 : King Ghidorah(1991)] [ESD05-002 : King Ghidorah(1991)] Q&A about cards
+Q: Do a monster card’s 【Enter】 abilities trigger when it appears after being countered?
+A: Yes, they do.
+
+Q684 (2026/12/01) [ESD03-003 : Godzilla(2026)] [ESD03-004 : Godzilla(2026)] Q&A about cards
+Q: If an effect requires looking at or revealing the top X cards of the deck but there are not enough cards, do you reshuffle the discard pile into a new deck?
+A: No. Look at as many cards as you can from your deck and the ability is resolved.
+
+Q685 (2026/12/01) [ESD03-003 : Godzilla(2026)] [ESD04-005 : Godzilla(1995)] [ESD04-006 : Godzilla vs. Destoroyah] Q&A about cards
+Q: What is the 【Opponent’s Turn】 icon?
+A: This icon indicates that the ability is active only during your opponent’s turn.
+
+Q686 (2026/12/01) [ESD03-003 : Godzilla(2026)] [ESD04-005 : Godzilla(1995)] Q&A about cards
+Q: When is “at the start of the Counter Phase”?
+A: This timing is after all Main Phase actions are completed and before battle begins in the Counter Phase.
+
+Q687 (2026/12/01) [ESD03-003 : Godzilla(2026)] [ESD04-005 : Godzilla(1995)] [ESD04-006 : Godzilla vs. Destoroyah] Q&A about cards
+Q: If values such as number of battle cards, Counter Power, or Threat Level change at the start of the Counter Phase, how is the battle resolved?
+A: It is determined using the value after all increases and decreases are applied.
+
+Q688 (2026/12/01) [ESD03-003 : Godzilla(2026)] [PR-014 : ] Q&A about cards
+Q: What does “same column” mean?
+A: “Same column” refers to zones aligned vertically. For example, your Zones 3 and 8 correspond to your opponent’s Zones 8 and 3 as the same column.
+
+Q689 (2026/12/01) [ESD03-005 : Godzilla(2026)] [ESD03-007 : Godzilla(2026)] Q&A about cards
+Q: What is the 【Awakening】 icon?
+A: This icon indicates an ability that becomes active when your monster card is in or beyond a specified zone. For example, with 【Awakening 6】, it is active if your monster is in Zone 6, 7, or 8.
+
+Q690 (2026/12/01) [ESD03-005 : Godzilla(2026)] Q&A about cards
+Q: For effects that check quantities (e.g., “if there are X or more”), do they scale multiple times if you have 2× or 3× the amount?
+A: No, it does not. For example, “if 【Rage】 is 2 or more” only checks whether it is 2 or more.
+
+Q691 (2026/12/01) [ESD03-005 : Godzilla(2026)] [ESD04-004 : Destoroyah Perfect Form] [ESD05-004 : Godzillasaurus] Q&A about cards
+Q: If multiple referenced cards exist, does the effect apply multiple times (e.g., double or triple)?
+A: No, it does not. It only checks whether the condition is met or not.
+
+Q692 (2026/12/01) [ESD03-005 : Godzilla(2026)] Q&A about cards
+Q: Which resolves first: effects that trigger “at the start of the End Phase,” or the monster’s advancement and hand refill?
+A: All “at the start of the End Phase” abilities resolve first.
+
+Q693 (2026/12/01) [ESD03-005 : Godzilla(2026)] [ESD04-001 : Destoroyah Larva form] Q&A about cards
+Q: When is “at the start of the End Phase”?
+A: This timing is after the Counter Phase ends and before monster advancement in the End Phase.
+
+Q694 (2026/12/01) [ESD03-005 : Godzilla(2026)] Q&A about cards
+Q: If a monster card in zone 8 will advance due to a card's ability, do I achieve a Victory through Invasion?
+A: No, you do not. Victory through Invasion will only occur as a result of manual advancing. In such a situation, the monster card will remain in zone 8.
+
+Q695 (2026/12/01) [ESD03-006 : Godzilla(2023)] [ESD04-004 : Destoroyah Perfect Form] Q&A about cards
+Q: Can Rage become a negative value when reduced?
+A: No, it does not. If 【Rage】 is 0, reducing it has no effect.
+
+Q696 (2026/12/01) [ESD03-008 : Humanity's Crime and Punishment.] Q&A about cards
+Q: When an effect makes the opponent discard cards, who chooses which cards are discarded?
+A: The opponent chooses.
+
+Q697 (2026/12/01) [ESD04-002 : Destoroyah Aggregate Form] Q&A about cards
+Q: When searching the deck for the target of Evolution, what happens when there are no suitable targets left?
+A: Nothing will happen. Shuffle the deck and continue the game.
+
+Q698 (2026/12/01) [ESD04-002 : Destoroyah Aggregate Form] [EBP01-049 : Destoroyah Aggregate Form] [EBP01-054 : Destoroyah Flying Form] [EBP01-059 : Fire Rodan] [EBP02-030 : Baby Godzilla] Q&A about cards
+Q: When playing a battle card via a card effect, can it be played regardless of the zone where the opponent’s monster is?
+A: Yes, you may play it. For example, when playing a card via a strategy card, as long as the conditions written on that strategy card (such as traits or card name) are met, you may play it regardless of the zone of the monster card.
+
+Q699 (2026/12/01) Q&A about cards
+Q: Which resolves first: the 【When Invading】 effect, or the monster card’s advancement from invading?
+A: The monster card’s advancement resolves first.
+
+Q700 (2026/12/01) [ESD04-004 : Destoroyah Perfect Form] Q&A about cards
+Q: In abilities like "By discarding a card from your hand" or "By reducing 【Rage】," is it mandatory to discard a card or reduce 【Rage】?
+A: No, it is not mandatory. For effects phrased as "By doing [X], do [Y]" (Optional replacement effects), you can choose not to do [X]. In that case, [Y] is not executed.
+
+Q701 (2026/12/01) [ESD04-004 : Destoroyah Perfect Form] Q&A about cards
+Q: When resolving an effect that says “by doing X, do Y,” can you choose to discard more cards or reduce more Rage than specified?
+A: No, you may not.
+
+Q702 (2026/12/01) [ESD04-004 : Destoroyah Perfect Form] [EBP01-062 : Godzilla vs. Destoroyah] Q&A about cards
+Q: Do multiple abilities that increase the total Counter Power stack?
+A: Yes.
+
+Q703 (2026/12/01) [EBP01-049 : Destoroyah Aggregate Form] [EBP02-030 : Baby Godzilla] Q&A about cards
+Q: Can you only evolve into the cards specified in (  ) ?
+A: No. That explanation is intended to simplify starter deck play. As long as the conditions are met, you may evolve into other valid cards.
+
+Q704 (2026/12/01) [ESD05-001 : King Ghidorah(1991)] [ESD05-002 : King Ghidorah(1991)] [ESD05-003 : Dorat] Q&A about cards
+Q: For an effect that says, "Send the top X cards of your deck to the discard pile," if there are not enough cards in your deck, do you shuffle your discard pile to form a new deck?
+A: No, you do not. Send all remaining cards in your deck to the discard pile and resolve the effect.
+
+Q705 (2026/12/01) [ESD05-003 : Dorat] Q&A about cards
+Q: Does this trigger when a monster card appears?
+A: No. It refers specifically to when this card is played.
+
+Q706 (2026/12/01) [ESD05-005 : Engineered Future] Q&A about cards
+Q: When counting the number of battle cards in a zone, do cards underneath stacked cards also count?
+A: No, they are not included. Cards stacked underneath are not considered to be in the zone.
+
+Q707 (2026/12/01) [SD01-012 : ] [ESC01-004 : Godzilla(2023)] [EBP03-041 : Godzilla(2023)] [SD01-011 : ] [EBP04-002 : Godzilla(2004)] [EBP04-005 : Godzilla(2004)] [ESD05-005 : Engineered Future] [EBP01-007 : Godzilla(1975)] Q&A about cards
+Q: You used a destroy effect on a battle card with an ability such as “When this card is 【Destroy】ed, place it on the bottom of your deck instead.” Is the 【Destroy】 itself considered to have been performed?
+A: No, the 【Destroy】 is not performed. Therefore, for example, effects of cards with conditions such as “if you 【Destroy】,” “when you 【Destroy】,” or “whenever it is 【Destroy】ed” do not activate afterward either.
+
+Q708 (2026/12/01) [EBP05-002 : Godzilla(2026)] Q&A about cards
+Q: If this card invades from Zone 6, does this ability activate?
+A: No, it does not.
+
+Q709 (2026/12/01) [EBP05-005 : Godzilla(2026)] [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: What is the 【Overlord】 icon?
+A: This icon indicates an ability meaning “This card can only be put in your monster deck” and “Once this card is played, you cannot play monster cards from then on.”
+
+Q710 (2026/12/01) [EBP05-005 : Godzilla(2026)] [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: While a card with 【Overlord】 is in a zone, are you also unable to play monster cards by effects?
+A: No. You cannot play them even by an effect.
+
+Q711 (2026/12/01) [EBP05-005 : Godzilla(2026)] [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: While a card with 【Overlord】 is in a zone, can you discard a monster card to gain 【Rage】?
+A: Yes, you may.
+
+Q712 (2026/12/01) [EBP05-005 : Godzilla(2026)] Q&A about cards
+Q: While “【Rage】 cannot be reduced below 3” is in effect, if an effect would “set 【Rage】 to 0,” “reduce it by 2 from 4,” or “reduce it by half,” does it become 0, or 2 or less?
+A: No. In every case, it is only reduced to 3.
+
+Q713 (2026/12/01) [EBP05-012 : Destoroyah Perfect Form] Q&A about cards
+Q: Can this card be “moved” in a way that is not advancing?
+A: Yes, you may. Effects that say “move” rather than “advance” can move it.
+
+Q714 (2026/12/01) [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: For an ability that says “by doing X, do Y,” is placing cards under this card mandatory?
+A: No, it is not mandatory. For effects that say “by doing X, do Y,” you may choose not to do X. If you do not, Y does not occur.
+
+Q715 (2026/12/01) [EBP05-020 : King Ghidorah(1965)] Q&A about cards
+Q: If it is your opponent's effect, are cards in your discard pile also not placed on the top or bottom of your deck?
+A: No, they are not placed there either.
+
+Q716 (2026/12/01) [EBP05-021 : King Ghidorah(1972)] Q&A about cards
+Q: Can the card you discarded to gain 【Rage】 itself be placed under this card?
+A: Yes, you may.
+
+Q717 (2026/12/01) [EBP05-023 : Mothra(larva)(1964)] [EBP05-065 : M Space Hunter Nebula Aliens' Trap] Q&A about cards
+Q: Do these effects stack?
+A: Yes.
+
+Q718 (2026/12/01) [EBP05-026 : Rodan(1964)] [EBP05-029 : Godzilla(1964)] Q&A about cards
+Q: Are battle cards that “cannot engage” still in the zone?
+A: Yes, they are.
+
+Q719 (2026/12/01) [EBP05-031 : Baby Godzilla] Q&A about cards
+Q: Can you place cards on top of it at any time, and as many as you like?
+A: No, you may not. You can place only 1 card, and only during your Main Phase, the same as a normal play.
+
+Q720 (2026/12/01) [EBP05-044 : Godzilla Tower] Q&A about cards
+Q: What exactly does “closest” mean?
+A: For example, if this card is in Zone 8 and your opponent has battle cards in their Zones 8 and 3, the battle card in your opponent's Zone 8 is the “closest” battle card.
+
+Q721 (2026/12/01) [EBP05-044 : Godzilla Tower] Q&A about cards
+Q: If the Counter Power of the closest opponent's battle card has been increased or decreased by an effect, is that included?
+A: Yes, it is included. For example, if its original Counter Power is 2000 and it has +3000 from an ability, its Counter Power is “5000,” so this card gains “+5000” Counter Power.
+
+Q722 (2026/12/01) [EBP05-046 : King Ghidorah(2026)] Q&A about cards
+Q: Does this ability activate from effects such as “look at your deck and add a card to your hand”?
+A: No, it does not.
+
+Q723 (2026/12/01) [EBP05-050 : Godzilla(2026)] Q&A about cards
+Q: Do you also count “Heat Ray” cards that are outside the strategy zones?
+A: No, you do not.
+
+Q724 (2026/12/01) [EBP05-053 : Pulse of Destruction] Q&A about cards
+Q: What happens to the revealed monster deck card?
+A: After this effect resolves, it returns to its original hidden state (face down).
+
+Q725 (2026/12/01) [EBP05-053 : Pulse of Destruction] Q&A about cards
+Q: If you are already at Rank IV and have no monster deck card to reveal, can you draw a card?
+A: No, you may not.
+
+Q726 (2026/12/01) [EBP05-054 : Gaze of Godzilla] Q&A about cards
+Q: Is it only your opponent who draws?
+A: Yes. Your hand becomes 0 cards.
+
+Q727 (2026/12/01) [EBP05-055 : Final Battle] Q&A about cards
+Q: Specifically, how is the destruction performed?
+A: For example, if your monster card is in Zone 8, you can destroy all battle cards in your opponent's zones. If it is in Zone 6, you destroy the battle cards in your opponent's Zones 1–6.
+
+Q728 (2026/12/01) [EBP05-058 : Crystal Prison] Q&A about cards
+Q: When this card leaves the strategy zone and the battle cards are played again, can you switch the top and bottom order of the stacked cards?
+A: No, you may not.
+
+Q729 (2026/12/01) [EBP05-060 : Bonds of Kinship] Q&A about cards
+Q: When a card “loses its abilities,” does it also lose its printed Rank, Threat Level, Counter Power, 【Rage】, and so on?
+A: No. The card's original values and its 【Rage】 are not lost.
+
+Q730 (2026/12/01) [EBP05-062 : Gravity Beam] Q&A about cards
+Q: Is “reduce 【Rage】 by half” included in “reduce 【Rage】”?
+A: Yes, it is included.
+
+Q731 (2026/12/01) [EBP05-063 : Destruction Beam] Q&A about cards
+Q: If there are multiple cards tied for the lowest rank, can you choose which one to destroy?
+A: Yes, you may.
+
+Q732 (2026/12/01) [EBP05-002 : Godzilla(2026)] Q&A about cards
+Q: This card invaded 2 zones from Zone 4. Since it meets the condition “if it invaded 2 zones and advanced to Zone 6,” does the effect activate twice?
+A: No, it does not.
+
+Q733 (2026/12/01) [EBP05-013 : Ghidorah] Q&A about cards
+Q: You discarded a monster card from your hand to increase 【Rage】 and resolved this card's effect, then played a copy of this card from your hand. With the 【Rage】 gained from that play, can you resolve this effect again?
+A: Yes, you may. Although the newly played monster card is the same card, under the rules it is treated as a card whose ability has not yet activated.
+
+Q734 (2026/12/01) [EBP05-003 : Godzilla(2026)] Q&A about cards
+Q: None of the revealed cards had an Invade value of 2. Can you still destroy your battle cards in this case?
+A: Yes. Since the condition is “if you do” reveal, you can destroy the battle cards even if you could not add a card to your hand.
+
+Q735 (2026/12/01) [EBP05-007 : Godzilla(1993)] Q&A about cards
+Q: This card invaded 2 zones from an even-numbered zone. Since it “invaded 2 zones and advanced to an even-numbered zone,” does the effect activate twice?
+A: No, it does not.
+
+Q736 (2026/12/01) [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: Can you choose the battle cards to play from among cards including those this card itself sent to the discard pile?
+A: Yes, you may.
+
+Q737 (2026/12/01) [EBP05-021 : King Ghidorah(1972)] Q&A about cards
+Q: If 【Rage】 increases by more than 1, does it activate the same number of times?
+A: Yes, it does.
+
+Q738 (2026/12/01) [EBP05-031 : Baby Godzilla] Q&A about cards
+Q: If a card is played on top of this card, is this card destroyed?
+A: No, it is not. It stays stacked underneath the played card.
+
+Q739 (2026/12/01) [EBP05-060 : Bonds of Kinship] Q&A about cards
+Q: After “loses its abilities” is applied, can the card be referenced as a card with 【Dominate】 or other abilities?
+A: No, it cannot.
+
+Q740 (2026/12/01) [EBP05-044 : Godzilla Tower] Q&A about cards
+Q: Can this card be moved by “swap zones”?
+A: No, it cannot. “Swapping the zones” of 2 battle cards also counts as movement, so it cannot be swapped either.
+
+Q741 (2026/12/01) [EBP05-041 : MOTHER] Q&A about cards
+Q: When this card is in Zone 8, do green battle cards in your opponent's Zone 8 also gain Counter Power?
+A: Yes, they do.
+
+Q742 (2026/12/01) [EBP05-001 : Godzilla(2026)] [EBP05-005 : Godzilla(2026)] [EBP05-028 : Godzilla & Rodan(1965)] [EBP05-030 : Godzilla(2023)] [EBP05-036 : Mechagodzilla(1993)] [EBP05-042 : KIDS] [EBP05-050 : Godzilla(2026)] [EBP05-055 : Final Battle] Q&A about cards
+Q: What is the 【Dominate】 icon?
+A: This icon indicates an ability that becomes active when your monster card is in the same zone as or beyond the zone of your opponent's monster card. For example, if your opponent's monster is in Zone 6, 【Dominate】 is active if your monster is in Zone 6, 7, or 8.
+
+Q743 (2026/12/01) [EBP05-001 : Godzilla(2026)] Q&A about cards
+Q: If you invade while this card is in play, then later play another monster via 【Burst】, when it returns to this card at the start of the End Phase, does this ability activate?
+A: No, it will not.
+
+Q744 (2026/12/01) [EBP05-001 : Godzilla(2026)] Q&A about cards
+Q: For abilities that say “by placing a card from your hand on the bottom of your deck” or “by reducing 【Rage】,” are those actions mandatory?
+A: No, it is not mandatory. For effects that say “by doing X, do Y,” you may choose not to do X. If you do not, Y does not occur.
+
+Q745 (2026/12/01) [EBP05-043 : Ghidorah] [EBP05-001 : Godzilla(2026)] Q&A about cards
+Q: When resolving an effect that says “by doing X, do Y,” can you choose to discard more cards or reduce more Rage than specified?
+A: No, you may not.
+
+Q746 (2026/12/01) [EBP05-001 : Godzilla(2026)] Q&A about cards
+Q: Which resolves first: effects that trigger “at the start of the End Phase,” or the monster’s advancement and hand refill?
+A: All “at the start of the End Phase” abilities resolve first.
+
+Q747 (2026/12/01) [EBP05-001 : Godzilla(2026)] [EBP05-036 : Mechagodzilla(1993)] [EBP05-058 : Crystal Prison] Q&A about cards
+Q: When is “at the start of the End Phase”?
+A: This timing is after the Counter Phase ends and before monster advancement in the End Phase.
+
+Q748 (2026/12/01) [EBP05-001 : Godzilla(2026)] Q&A about cards
+Q: If a monster card in zone 8 will advance due to a card's ability, do I achieve a Victory through Invasion?
+A: No, you do not. Victory through Invasion will only occur as a result of manual advancing. In such a situation, the monster card will remain in zone 8.
+
+Q749 (2026/12/01) [EBP05-002 : Godzilla(2026)] [EBP05-015 : King Ghidorah(2026)] [EBP05-017 : King Ghidorah(2026)] [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: What is the 【When Invading】 icon?
+A: This icon indicates an ability that triggers after this monster card advances as a result of invading.
+
+Q750 (2026/12/01) [EBP05-002 : Godzilla(2026)] [EBP05-015 : King Ghidorah(2026)] [EBP05-017 : King Ghidorah(2026)] [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: Which resolves first: the 【When Invading】 effect, or the monster card’s advancement from invading?
+A: The monster card’s advancement resolves first.
+
+Q751 (2026/12/01) [EBP05-002 : Godzilla(2026)] [EBP05-015 : King Ghidorah(2026)] [EBP05-017 : King Ghidorah(2026)] [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: If I discard a card with an Invade value of 2 and advance 2 zones, do I resolve the 【When Invading】 effect once after moving the first zone, before advancing to the second?
+A: No, it does not. Resolve all advancement first, then resolve the 【When Invading】 ability.
+
+Q752 (2026/12/01) [EBP05-002 : Godzilla(2026)] [EBP05-003 : Godzilla(2026)] [EBP05-024 : Anguirus(1972)] Q&A about cards
+Q: If an effect requires looking at or revealing the top X cards of the deck but there are not enough cards, do you reshuffle the discard pile into a new deck?
+A: No. Look at as many cards as you can from your deck and the ability is resolved.
+
+Q753 (2026/12/01) [EBP05-002 : Godzilla(2026)] [EBP05-015 : King Ghidorah(2026)] [EBP05-017 : King Ghidorah(2026)] [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: Does 【When Invading】 also trigger from advancement during the End Phase or from card effects?
+A: No, it does not. The monster card must advance as a result of invading.
+
+Q754 (2026/12/01) [EBP05-002 : Godzilla(2026)] Q&A about cards
+Q: Your opponent has a battle card in their Zone 8. Can your monster card in Zone 8 with a 【When Invading】 ability “discard a card to invade, not advance, but activate only the ability”?
+A: No, you may not.
+
+Q755 (2026/12/01) [EBP05-003 : Godzilla(2026)] [EBP05-004 : Godzilla(2026)] [EBP05-008 : Godzilla(1994)] [EBP05-009 : Godzilla(1995)] [EBP05-010 : Godzilla(1995)] [EBP05-011 : Destoroyah Aggregate Form] [EBP05-014 : King Ghidorah(2026)] [EBP05-016 : King Ghidorah(2026)] [EBP05-018 : King Ghidorah(2026)] [EBP05-027 : Godzilla(2026)] [EBP05-032 : Rodan(1993)] [EBP05-035 : Super X3] [EBP05-039 : Godzilla Jr.] Q&A about cards
+Q: What is the 【Enter】 icon?
+A: This icon indicates an ability that triggers when this card is placed in a zone.
+
+Q756 (2026/12/01) [EBP05-003 : Godzilla(2026)] [EBP05-004 : Godzilla(2026)] [EBP05-008 : Godzilla(1994)] [EBP05-009 : Godzilla(1995)] [EBP05-010 : Godzilla(1995)] [EBP05-011 : Destoroyah Aggregate Form] [EBP05-014 : King Ghidorah(2026)] [EBP05-016 : King Ghidorah(2026)] [EBP05-018 : King Ghidorah(2026)] Q&A about cards
+Q: Do a monster card’s 【Enter】 abilities trigger when it appears after being countered?
+A: Yes, they do.
+
+Q757 (2026/12/01) [EBP05-003 : Godzilla(2026)] [EBP05-005 : Godzilla(2026)] [EBP05-015 : King Ghidorah(2026)] [EBP05-019 : King Ghidorah(2026)] [EBP05-036 : Mechagodzilla(1993)] [EBP05-053 : Pulse of Destruction] [EBP05-055 : Final Battle] [EBP05-056 : Uranium Heat Beam] [EBP05-057 : Operation Freezing Maser!] [EBP05-063 : Destruction Beam] [EBP05-066 : Heat Ray] Q&A about cards
+Q: What does “Destroy” mean?
+A: “Destroy” means sending a battle card in a zone to the discard pile. For example, if an effect says “Destroy 1 of your opponent’s Rank 4 or lower battle cards,” you choose one such card and place it into the discard pile.
+
+Q758 (2026/12/01) [EBP05-003 : Godzilla(2026)] [EBP05-004 : Godzilla(2026)] [EBP05-008 : Godzilla(1994)] [EBP05-009 : Godzilla(1995)] [EBP05-010 : Godzilla(1995)] [EBP05-011 : Destoroyah Aggregate Form] [EBP05-014 : King Ghidorah(2026)] [EBP05-016 : King Ghidorah(2026)] [EBP05-018 : King Ghidorah(2026)] Q&A about cards
+Q: Which resolves first: the monster card's retreat from being countered, or the 【Enter】 effect of the new card played from the monster deck?
+A: The retreat from being countered resolves first. After the monster card moves zones, the new monster card is played.
+
+Q759 (2026/12/01) [EBP05-003 : Godzilla(2026)] [EBP05-028 : Godzilla & Rodan(1965)] [EBP05-040 : Destoroyah Perfect Form] [EBP05-041 : MOTHER] [EBP05-049 : Mecha-King Ghidorah] Q&A about cards
+Q: What is the 【Awakening】 icon?
+A: This icon indicates an ability that becomes active when your monster card is in or beyond a specified zone. For example, with 【Awakening 6】, it is active if your monster is in Zone 6, 7, or 8.
+
+Q760 (2026/12/01) [EBP05-004 : Godzilla(2026)] Q&A about cards
+Q: Is this effect mandatory?
+A: Yes.
+
+Q761 (2026/12/01) [EBP05-004 : Godzilla(2026)] [EBP05-067 : Operation Yahata] Q&A about cards
+Q: When a monster card advances through multiple zones, are the battle cards in those zones all destroyed?
+A: Yes, they will be destroyed.
+
+Q762 (2026/12/01) [EBP05-004 : Godzilla(2026)] [EBP05-067 : Operation Yahata] Q&A about cards
+Q: If an effect says “advance to zone X,” and that zone is behind the current zone, does the monster card retreat?
+A: No, it does not. For example, if a monster in Zone 8 is instructed to “advance to Zone 6,” nothing happens.
+
+Q763 (2026/12/01) [EBP05-004 : Godzilla(2026)] [EBP05-067 : Operation Yahata] Q&A about cards
+Q: If an effect says “advance to zone X,” and that zone is the same as the current zone, is the monster considered to have advanced?
+A: No, it does not.
+
+Q764 (2026/12/01) [EBP05-005 : Godzilla(2026)] Q&A about cards
+Q: Are your own battle cards also destroyed?
+A: Yes, they will be destroyed.
+
+Q765 (2026/12/01) [EBP05-005 : Godzilla(2026)] [EBP05-045 : Gigan(1972)] [EBP05-052 : Cocoon Threads Across the Sky] [EBP05-053 : Pulse of Destruction] [EBP05-059 : Relentless Menace] [EBP05-060 : Bonds of Kinship] [EBP05-065 : M Space Hunter Nebula Aliens' Trap] Q&A about cards
+Q: What is the 【Opponent’s Turn】 icon?
+A: This icon indicates that the ability is active only during your opponent’s turn.
+
+Q766 (2026/12/01) [EBP05-005 : Godzilla(2026)] [EBP05-006 : Godzilla(2023)] [EBP05-025 : Godzilla(1972)] [EBP05-035 : Super X3] Q&A about cards
+Q: When is “at the start of the Counter Phase”?
+A: This timing is after all Main Phase actions are completed and before battle begins in the Counter Phase.
+
+Q767 (2026/12/01) [EBP05-005 : Godzilla(2026)] [EBP05-006 : Godzilla(2023)] Q&A about cards
+Q: If values such as number of battle cards, Counter Power, or Threat Level change at the start of the Counter Phase, how is the battle resolved?
+A: It is determined using the value after all increases and decreases are applied.
+
+Q768 (2026/12/01) [EBP05-006 : Godzilla(2023)] Q&A about cards
+Q: What is the 【Burst】 icon?
+A: This icon indicates that the card has the 【Burst】 ability. 【Burst】 allows you to temporarily play that monster card from your hand. For example, with 【Burst II】, if your current monster is Rank II during the Main Phase, you may play it from your hand ignoring its rank. A monster played with Burst is placed in the discard pile at the start of the End Phase, and the original monster returns.
+
+Q769 (2026/12/01) [EBP05-006 : Godzilla(2023)] Q&A about cards
+Q: If a monster card is played via 【Burst】 and then returns to the original monster during the End Phase, does the returned monster’s 【Enter】 ability activate again?
+A: No, it does not.
+
+Q770 (2026/12/01) [EBP05-006 : Godzilla(2023)] Q&A about cards
+Q: Can a card with 【Burst】 be played normally instead of using Burst?
+A: Yes. If you do, it is not returned during the End Phase.
+
+Q771 (2026/12/01) [EBP05-006 : Godzilla(2023)] Q&A about cards
+Q: During the Main Phase, can you play a 【Burst】 monster with the same rank as your current monster using Burst instead of playing it normally?
+A: No, you may not.
+
+Q772 (2026/12/01) [EBP05-006 : Godzilla(2023)] Q&A about cards
+Q: What is the 【Enter】 icon?
+A: This icon indicates an ability that triggers when this card is placed in a zone.
+
+Q773 (2026/12/01) [EBP05-006 : Godzilla(2023)] Q&A about cards
+Q: Can you play monster cards via 【Burst】 any number of times in the same turn?
+A: No, you may not. As with a normal play, you can use 【Burst】 only once in each of your turns. Once you play a monster via 【Burst】, you cannot use 【Burst】 or play a monster normally for the rest of that turn.
+
+Q774 (2026/12/01) [EBP05-006 : Godzilla(2023)] Q&A about cards
+Q: When a monster card is played via 【Burst】, will you also gain 1 Rage?
+A: Yes, you will.
+
+Q775 (2026/12/01) [EBP05-006 : Godzilla(2023)] [EBP05-047 : Godzilla(1991)] [EBP05-053 : Pulse of Destruction] Q&A about cards
+Q: For effects that check quantities (e.g., “if there are X or more”), do they scale multiple times if you have 2× or 3× the amount?
+A: No, it does not. For example, “if 【Rage】 is 2 or more” only checks whether it is 2 or more.
+
+Q776 (2026/12/01) [EBP05-007 : Godzilla(1993)] [EBP05-044 : Godzilla Tower] [EBP05-058 : Crystal Prison] [EBP05-064 : Operation Narukami] Q&A about cards
+Q: What is the 【Your Turn】 icon?
+A: This icon indicates that the ability is active only during your turn.
+
+Q777 (2026/12/01) [EBP05-007 : Godzilla(1993)] Q&A about cards
+Q: For an effect like “draw X cards, then discard Y cards,” can you choose the cards to discard from your entire hand, including the cards you just drew?
+A: Yes, you may.
+
+Q778 (2026/12/01) [EBP05-007 : Godzilla(1993)] Q&A about cards
+Q: There are not enough cards in the deck to draw. What happens in this situation?
+A: After drawing all remaining cards in the deck, form a new deck, then draw the required number of cards. For example, if a deck has 1 card left but an effect requires the player to draw 2 cards, that player will draw the remaining card, then form a new deck, and draw another card.
+
+Q779 (2026/12/01) [EBP05-007 : Godzilla(1993)] Q&A about cards
+Q: Do abilities such as "When this card advances" and "When this card reaches" activate during the End Phase or movement due to an ability?
+A: Yes, they do.
+
+Q780 (2026/12/01) [EBP05-008 : Godzilla(1994)] [EBP05-016 : King Ghidorah(2026)] [EBP05-019 : King Ghidorah(2026)] [EBP05-038 : Fire Rodan] [EBP05-051 : Investigate the Anomaly!] [EBP05-058 : Crystal Prison] [EBP05-061 : King Ghidorah Emerges] Q&A about cards
+Q: When playing a battle card via a card effect, can it be played regardless of the zone where the opponent’s monster is?
+A: Yes, you may play it. For example, when playing a card via a strategy card, as long as the conditions written on that strategy card (such as traits or card name) are met, you may play it regardless of the zone of the monster card.
+
+Q781 (2026/12/01) [EBP05-009 : Godzilla(1995)] [EBP05-022 : RESTRICTED ZONE GINZA, TOKYO] [EBP05-060 : Bonds of Kinship] [EBP05-064 : Operation Narukami] Q&A about cards
+Q: Do multiple abilities that increase the total Counter Power stack?
+A: Yes.
+
+Q782 (2026/12/01) [EBP05-009 : Godzilla(1995)] Q&A about cards
+Q: If battle cards in a zone have 0 Counter Power, does the “total Counter Power” still increase?
+A: Yes, it increases.
+
+Q783 (2026/12/01) [EBP05-009 : Godzilla(1995)] Q&A about cards
+Q: If there are no battle cards in a zone, can this effect’s Counter Power still counter the opponent’s monster?
+A: Yes, you may.
+
+Q784 (2026/12/01) [EBP05-009 : Godzilla(1995)] [EBP05-017 : King Ghidorah(2026)] [EBP05-032 : Rodan(1993)] [EBP05-035 : Super X3] Q&A about cards
+Q: Can Rage become a negative value when reduced?
+A: No, it does not. If 【Rage】 is 0, reducing it has no effect.
+
+Q785 (2026/12/01) [EBP05-010 : Godzilla(1995)] Q&A about cards
+Q: When counting the number of battle cards in a zone, do cards underneath stacked cards also count?
+A: No, they are not included. Cards stacked underneath are not considered to be in the zone.
+
+Q786 (2026/12/01) [EBP05-013 : Ghidorah] [EBP05-019 : King Ghidorah(2026)] [EBP05-025 : Godzilla(1972)] [EBP05-051 : Investigate the Anomaly!] Q&A about cards
+Q: An ability requires me to discard the top X cards of my deck, but there are not enough cards to fulfill this condition. In this situation, is a new deck formed from the discard pile?
+A: No. Discard as many cards as you can from your deck and the ability is resolved.
+
+Q787 (2026/12/01) [EBP05-015 : King Ghidorah(2026)] [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: Your opponent has a battle card in their Zone 8, and this card is in Zone 7. If you invade by discarding a card with an Invade value of 2, can you destroy your opponent's battle card with the 【When Invading】 ability right after advancing 1 zone, then advance 1 more zone and achieve a Victory through Invasion?
+A: No, you may not. Resolve all advancement from invading first, then resolve the 【When Invading】 ability. At the time this card advances, the effect has not resolved yet, so the battle card has not been destroyed, and this card will remain in Zone 8.
+
+Q788 (2026/12/01) [EBP05-018 : King Ghidorah(2026)] Q&A about cards
+Q: When an effect makes the opponent discard cards, who chooses which cards are discarded?
+A: The opponent chooses.
+
+Q789 (2026/12/01) [EBP05-019 : King Ghidorah(2026)] Q&A about cards
+Q: When resolving an effect that says “by doing X, do Y,” can you perform it with fewer than the specified amount?
+A: No, you may not. For example, if an effect says “discard all cards from your hand,” you cannot choose to keep 1 card. Similarly, if it says “stack 2 monster cards under this,” you cannot choose to stack only 1.
+
+Q790 (2026/12/01) [EBP05-022 : RESTRICTED ZONE GINZA, TOKYO] [EBP05-025 : Godzilla(1972)] [EBP05-032 : Rodan(1993)] [EBP05-037 : Destoroyah Flying Form] [EBP05-038 : Fire Rodan] [EBP05-039 : Godzilla Jr.] [EBP05-045 : Gigan(1972)] [EBP05-048 : ？] [EBP05-060 : Bonds of Kinship] Q&A about cards
+Q: If multiple referenced cards exist, does the effect apply multiple times (e.g., double or triple)?
+A: No, it does not. It only checks whether the condition is met or not.
+
+Q791 (2026/12/01) [EBP05-027 : Godzilla(2026)] [EBP05-064 : Operation Narukami] Q&A about cards
+Q: For the condition "If your monster card invaded this turn," if it invaded 2 zones, is the effect also doubled?
+A: No, it is not.
+
+Q792 (2026/12/01) [EBP05-030 : Godzilla(2023)] Q&A about cards
+Q: You used a destroy effect on a battle card with an ability such as “When this card is 【Destroy】ed, place it on the bottom of your deck instead.” Is the 【Destroy】 itself considered to have been performed?
+A: No, the 【Destroy】 is not performed. Therefore, for example, effects of cards with conditions such as “if you 【Destroy】,” “when you 【Destroy】,” or “whenever it is 【Destroy】ed” do not activate afterward either.
+
+Q793 (2026/12/01) [EBP05-033 : Little Godzilla] Q&A about cards
+Q: What is the 【Evolution】 icon?
+A: This icon indicates that the card has the 【Evolution】 ability. 【Evolution】 allows the card to become a stronger battle card over time. For example, with 【Evolution 5 (Mothra)】, at the start of your Main Phase, if this card is in a zone, you may play a Rank 5 or lower “Mothra” battle card from your deck on top of it.
+
+Q794 (2026/12/01) [EBP05-033 : Little Godzilla] Q&A about cards
+Q: When cards are stacked by 【Evolution】, is their Counter Power and so on added together?
+A: No, they do not. Only the top-most card is present in the zone as a battle card.
+
+Q795 (2026/12/01) [EBP05-033 : Little Godzilla] Q&A about cards
+Q: Can you choose not to evolve at the start of the Main Phase?
+A: Yes, you may.
+
+Q796 (2026/12/01) [EBP05-033 : Little Godzilla] Q&A about cards
+Q: When searching the deck for the target of Evolution, what happens when there are no suitable targets left?
+A: Nothing will happen. Shuffle the deck and continue the game.
+
+Q797 (2026/12/01) [EBP05-033 : Little Godzilla] Q&A about cards
+Q: At the start of the Main Phase, if multiple battle cards with 【Evolution】 are resolved and one evolves into a card with an 【Enter】 ability, in what order are that 【Enter】 effect and the other Evolution (B) resolved?
+A: You may resolve them in any order you choose. For example, if the evolved card has a “draw 1 card” 【Enter】 ability, you may resolve that first, or resolve Evolution B first.
+
+Q798 (2026/12/01) [EBP05-033 : Little Godzilla] [EBP05-034 : Destoroyah Aggregate Form] Q&A about cards
+Q: If a valid card exists in the deck when searching, can you choose not to find it?
+A: Yes, you may.
+
+Q799 (2026/12/01) [EBP05-034 : Destoroyah Aggregate Form] Q&A about cards
+Q: If an effect searches the deck and there are no valid targets remaining, what happens?
+A: Nothing will happen. Shuffle the deck and continue the game.
+
+Q800 (2026/12/01) [EBP05-034 : Destoroyah Aggregate Form] Q&A about cards
+Q: Does “same card” mean cards with the same card name?
+A: No. “Same card” refers to cards with the same card number. Cards with identical card numbers count as the same card regardless of their name variations.
+
+Q801 (2026/12/01) [EBP05-038 : Fire Rodan] [EBP05-059 : Relentless Menace] Q&A about cards
+Q: If this card is discarded by an opponent’s effect, who activates its effect?
+A: You do.
+
+Q802 (2026/12/01) [EBP05-039 : Godzilla Jr.] Q&A about cards
+Q: When destroying a strategy card, can you also destroy those outside the strategy area?
+A: No, you may not.
+
+Q803 (2026/12/01) [EBP05-040 : Destoroyah Perfect Form] Q&A about cards
+Q: If your monster moves due to an opponent’s effect or counter into a zone with a card that “cannot be destroyed,” is it destroyed?
+A: Yes, they will be destroyed.
+
+Q804 (2026/12/01) [EBP05-040 : Destoroyah Perfect Form] Q&A about cards
+Q: Can you choose a card that “cannot be destroyed” as a target for a destroy effect?
+A: Yes, you may choose.
+
+Q805 (2026/12/01) [EBP05-041 : MOTHER] Q&A about cards
+Q: What exactly are “all adjacent zones”?
+A: For example, if this card is in Zone 8, it refers to both Zones 3 and 7. If it is in Zone 1, it refers only to Zone 2.
+
+Q806 (2026/12/01) [EBP05-042 : KIDS] [EBP05-043 : Ghidorah] Q&A about cards
+Q: What is 【Revenge】?
+A: This is an ability that triggers when the card is destroyed by a card effect or by a monster’s movement. It can activate during either player’s turn, but it must be destroyed by an effect or movement. It does not activate if destroyed by replacing a battle card.
+
+Q807 (2026/12/01) [EBP05-042 : KIDS] [EBP05-043 : Ghidorah] Q&A about cards
+Q: If a card with 【Revenge】 is stacked underneath another card, and the top card is destroyed by an effect or by a monster’s movement, does the 【Revenge】 of the card underneath activate?
+A: No, it does not.
+
+Q808 (2026/12/01) [EBP05-042 : KIDS] [EBP05-043 : Ghidorah] Q&A about cards
+Q: If a monster advances multiple zones due to a card effect or invading, which resolves first: 【Revenge】 triggered by destroyed cards, or the monster’s advancement?
+A: The monster’s remaining advancement is resolved first. After all advancement is complete, resolve 【Revenge】.
+
+Q809 (2026/12/01) [EBP05-042 : KIDS] [EBP05-043 : Ghidorah] Q&A about cards
+Q: If a monster advances by invading and destroys a battle card with 【Revenge】, and the monster has a 【When Invading】 ability, which resolves first: 【Revenge】 or 【When Invading】?
+A: If both are your cards, you may resolve them in any order you choose.
+
+Q810 (2026/12/01) [EBP05-042 : KIDS] [EBP05-043 : Ghidorah] Q&A about cards
+Q: If multiple battle cards with 【Revenge】 are destroyed at the same time due to a card effect or invading, in what order are those 【Revenge】 effects resolved?
+A: If both 【Revenge】 abilities belong to the same player, that player chooses the order in which to resolve them.
+
+Q811 (2026/12/01) [EBP05-042 : KIDS] [EBP05-043 : Ghidorah] Q&A about cards
+Q: If a monster is countered and moves, destroying a battle card with 【Revenge】, and the newly appeared monster has an 【Enter】 ability, which resolves first: 【Revenge】 or 【Enter】?
+A: If both the monster and the battle card with 【Revenge】 belong to the same player, that player chooses the order in which to resolve them.
+
+Q812 (2026/12/01) [EBP05-042 : KIDS] [EBP05-043 : Ghidorah] Q&A about cards
+Q: If a battle card is played into a zone containing a card with 【Revenge】 and the original card is destroyed, does 【Revenge】 activate?
+A: No, it does not activate. The appearance of that battle card is caused by a card effect, but the destruction of the original battle card is not caused by that effect. It is destroyed as part of rule-based processing due to overlapping battle cards.
+
+Q813 (2026/12/01) [EBP05-044 : Godzilla Tower] [EBP05-056 : Uranium Heat Beam] [EBP05-066 : Heat Ray] Q&A about cards
+Q: What does “same column” mean?
+A: “Same column” refers to zones aligned vertically. For example, your Zones 3 and 8 correspond to your opponent’s Zones 8 and 3 as the same column.
+
+Q814 (2026/12/01) [EBP05-052 : Cocoon Threads Across the Sky] Q&A about cards
+Q: When counting battle cards, are cards that “cannot battle” still included?
+A: Yes, they are included. Even if they cannot battle, they are still considered to be in the zone.
+
+Q815 (2026/12/01) [EBP05-057 : Operation Freezing Maser!] Q&A about cards
+Q: What are “adjacent zones”?
+A: “Adjacent zones” are zones connected horizontally or vertically. For example, Zone 7 is adjacent to Zones 4, 6, and 8.
+
+Q816 (2026/12/01) Q&A about cards
+Q: What is the 【Overlord】 icon?
+A: This icon indicates an ability meaning “This card can only be put in your monster deck” and “Once this card is played, you cannot play monster cards from then on.”

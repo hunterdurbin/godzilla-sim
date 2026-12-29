@@ -15,3 +15,6 @@
 
 # Python bytecode (scripts/tools/ checks import gd_ratchet.py)
 __pycache__/
+
+# Per-worktree user dir of agent runs (tests/agent_user_dir.sh)
+/override.cfg

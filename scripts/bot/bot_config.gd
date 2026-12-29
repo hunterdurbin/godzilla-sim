@@ -382,6 +382,27 @@ static func kaiju() -> BotConfig:
 	return c
 
 
+## The difficulty a bot plays at a table: KAIJU plays Head-to-head only, so
+## at an All Together table it plays HARD
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 20).
+static func difficulty_at_table(difficulty: Difficulty, all_together: bool) -> Difficulty:
+	if all_together and difficulty == Difficulty.KAIJU:
+		return Difficulty.HARD
+	return difficulty
+
+
+## A new preset for `difficulty` at a table (difficulty_at_table), keeping
+## `tuning`'s action delay and playstyle override: the menu's speed and
+## playstyle apply whatever the seat's difficulty. A new config, not an
+## edit: `tuning` may be shared (NetworkManager.bot_config).
+static func preset_at_table(difficulty: Difficulty, all_together: bool,
+		tuning: BotConfig) -> BotConfig:
+	var config := from_difficulty(difficulty_at_table(difficulty, all_together))
+	config.action_delay = tuning.action_delay
+	config.forced_playstyle = tuning.forced_playstyle
+	return config
+
+
 static func from_difficulty(difficulty: Difficulty) -> BotConfig:
 	match difficulty:
 		Difficulty.EASY:

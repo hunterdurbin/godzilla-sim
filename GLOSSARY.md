@@ -229,7 +229,7 @@ The card whose ability an ability resolution entry resolves, or the card a playe
 _Avoid_: Origin card, effect card
 
 **Ability resolution entry**:
-The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6").
+The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6"). A card an effect tells to evolve gets one only when it can't: "✦ A · Evolution (blocked)", inside the effect's.
 _Avoid_: Trigger line, effect header
 
 ## Board presentation
@@ -242,9 +242,25 @@ _Avoid_: Card move, transfer, animation
 A card flight that stops in the middle of the board before it lands, so the players can follow a card being played; a card shows once per play.
 _Avoid_: Spotlight, preview
 
+**Quiet board**:
+The board when no card flight or other board effect is still playing. A bot waits for it before each answer; a person's action never does. A step a player set to automatic waits only for the card flights.
+_Avoid_: Idle, settled
+
 **Rage card**:
 The game aid that shows an invading monster's rage as a stack of cards in its player's rage area, one card per point of rage (3.4.2, 6.2).
 _Avoid_: Rage counter, rage token
+
+**MatchView**:
+The match as one screen shows it: each seat's player and the numbers drawn on its board (counter power, threat level, the cost and power modifiers, the badges), whose turn it is, the turn number and phase, and what the turn player can play now. The host's screen reads it from the game it runs; another player's screen from the last state the host sent it. Either way the board asks the same questions.
+_Avoid_: Client cache, snapshot (for the whole view), board state
+
+**Total breakdown**:
+One seat's counter power or threat total shown as its shares on the board, in board order, each with the total so far, ending at the total itself. It shows how the total adds up; why one card's number is what it is belongs to that card's own modifiers.
+_Avoid_: Tooltip, accumulator, total popup
+
+**Share**:
+One board location's part of a seat's total in a Total breakdown: a battle card's counter power if it engages (0 if it does not), an "add to your total" bonus, the monster's threat level, the rage. A seat's total is the sum of its shares.
+_Avoid_: Contribution (engaging is what adds counter power to the total), term, addend
 
 ## Learning
 
@@ -315,6 +331,10 @@ _Avoid_: Kill point, score
 Winning an All Together match by reaching 10 counter points (撃退勝利). It is not a victory through countering: at an All Together table a monster that cannot rank up only retreats, and nobody loses for it.
 _Avoid_: Counter victory, victory through countering (for this)
 
+**Spectator**:
+Someone watching a match at a table without a seat. A spectator takes no game action and answers no engine choice, and watches the board from one seated player's side, which they can switch.
+_Avoid_: Observer, viewer, audience, spectating player
+
 ## Online play
 
 **Rematch**:
@@ -323,7 +343,57 @@ both have asked for one after the match is over. A player may change deck for
 it when asking.
 _Avoid_: Replay (a recorded match), restart
 
+**Match reset**:
+Returning the board to a fresh state for the next match of a **Rematch**,
+on every screen playing it: GameSession's `match_reset` signal, after
+which every module (the end panel, the hands, the log, the open ask, …)
+resets its own state. It is not discarding the match: tearing down the
+finished match's engine (`discard_match`) is a separate step the host takes
+before it starts the next one.
+_Avoid_: Clearing the board, new game (for the reset)
+
+**MatchHost**:
+The part of the host that runs a match from start to rematch. It builds the
+match, flips for the first player, and sends each event addressed to a seat
+(the action prompt, an advance confirmation, a cancelled play, the first-player
+choice) to the screen that plays that seat: over the network for a remote
+player, to the host's own board for a seat played there, and to nobody for a
+bot or a lesson's scripted seat. When the match ends it sends the result,
+keeps the replay and reports the match before the board hears of it. The
+host's board only shows what it hands to the seats played there (ADR 0014).
+_Avoid_: Host board (for the flow), game driver, match runner
+
+**Remote prompt**:
+What the host is waiting for a remote seat to answer: an engine choice, that
+seat's game action, or an advance confirmation. At most one is open at a time.
+It stays open until the seat gives a legal answer, and is sent again when that
+player reconnects.
+_Avoid_: Pending interaction, remote request
+
+**Prompt text**:
+What the engine writes for a player to read: a prompt, a choice's options, a
+reveal's title, a phase step's button. It names the string and the values in
+it, a card by its number, in no language; the screen that shows it puts it
+into its own player's language.
+_Avoid_: Message, translated prompt
+
 **Declining a rematch**:
 Leaving the room once the match is over. There is no other way to refuse: a
 player who declines does not return to that room, so no rematch follows.
 _Avoid_: Rejecting, cancelling a rematch request
+
+## Releases
+
+**Unstable build**:
+A build published for trying out what is new. It may contain modes that are
+not ready and known faults that don't stop play.
+_Avoid_: Beta, nightly, test build, pre-release
+
+**Stable release**:
+A build meant for every player. What it offers is ready.
+_Avoid_: Full release, production build, live build
+
+**Release-critical**:
+Said of a ticket that must be finished before a build goes out: before any
+build, or only before the next stable release.
+_Avoid_: Release blocker (a blocker is a ticket another ticket waits for), showstopper, must-have

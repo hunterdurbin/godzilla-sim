@@ -7,6 +7,14 @@ const SETTINGS_PATH := "user://settings.cfg"
 const LEGACY_DEFAULT_FORMAT_KEY := "default_game_mode"  # [gameplay] → default_format
 const LEGACY_RECONNECT_FORMAT_KEY := "game_mode"  # [reconnect] → format
 
+## The file `_save` writes and `_load` reads. Test-only: a unit test points
+## its own instance at a scratch file; the game never changes it, and
+## tests/settings_guard_seed.gd reads SETTINGS_PATH directly.
+var settings_path: String = SETTINGS_PATH
+## While true, every save is skipped with a log line
+## (scripts/settings/README.md § Memory-only runs).
+var saves_disabled: bool = false
+
 var _custom_base_path: String = ""
 
 
@@ -48,9 +56,14 @@ var color_overlay_mode: int = 3  # 0=none, 1=self only, 2=opponent only, 3=both
 var custom_card_art_enabled: bool = false
 var custom_card_back_mode: int = 0  # 0=disabled, 1=myself only, 2=both players
 var custom_rage_marker_enabled: bool = false
-var turn_outline_mode: int = 0  # 0=own turn, 1=opponent's turn, 2=both, 3=none
+## When a turn indicator (the playmat outline, the turn toast) shows: on
+## a turn of a seat played at this screen, on another seat's turn, on
+## both, or never (TurnTrackerModule.indicator_applies). The value is the
+## Options dropdown index.
+enum IndicatorMode { OWN_TURN, OPPONENT_TURN, BOTH, NONE }
+var turn_outline_mode: int = IndicatorMode.OWN_TURN
 var turn_outline_effect: int = 0  # 0-2=breath slow/med/fast, 3-5=radial slow/med/fast, 6=solid
-var turn_alert_mode: int = 0  # same values as turn_outline_mode
+var turn_alert_mode: int = IndicatorMode.OWN_TURN
 var turn_indicator_color: Color = Color(1.0, 0.9, 0.3)
 
 ## Card-flight animation speed (hunterdurbin/godzilla-sim-issue-tracker#239
@@ -58,9 +71,17 @@ var turn_indicator_color: Color = Color(1.0, 0.9, 0.3)
 enum AnimationSpeed { OFF, FAST, NORMAL }
 var animation_speed: int = AnimationSpeed.NORMAL
 
+## The order a Total breakdown (GLOSSARY) shows its Shares after the
+## monster (and the rage): battle zones then strategy zones, or strategy
+## zones first (hunterdurbin/godzilla-sim-issue-tracker#238). This screen's
+## display only, never synced; the value is the Options dropdown index;
+## TotalBreakdownBadges reads it.
+enum TotalBreakdownOrder { BATTLE_FIRST, STRATEGY_FIRST }
+var total_breakdown_order: int = TotalBreakdownOrder.BATTLE_FIRST
+
 # Audio settings
-var sound_volume: int = 1  # 0=OFF, 1=25%, 2=50%, 3=75%, 4=100%
-var music_volume: int = 0  # 0=OFF, 1=25%, 2=50%, 3=75%, 4=100%
+var sound_volume: int = 1  # index into VolumeLevels
+var music_volume: int = 0  # index into VolumeLevels
 
 # Advanced settings
 var use_mobile_layout: bool = false
@@ -207,7 +228,10 @@ func has_valid_reconnect_session() -> bool:
 
 
 func _save() -> void:
-	_to_config().save(SETTINGS_PATH)
+	if saves_disabled:
+		print("GameSettings: save skipped (saves_disabled): %s keeps its values" % settings_path)
+		return
+	_to_config().save(settings_path)
 
 
 ## Every persisted setting as a ConfigFile (what `_save` writes).
@@ -239,6 +263,7 @@ func _to_config() -> ConfigFile:
 	config.set_value("visual", "turn_alert_mode", turn_alert_mode)
 	config.set_value("visual", "turn_indicator_color", turn_indicator_color)
 	config.set_value("visual", "animation_speed", animation_speed)
+	config.set_value("visual", "total_breakdown_order", total_breakdown_order)
 	config.set_value("audio", "sound_volume", sound_volume)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("bot", "difficulty", bot_difficulty)
@@ -268,7 +293,7 @@ func _to_config() -> ConfigFile:
 
 func _load() -> void:
 	var config := ConfigFile.new()
-	if config.load(SETTINGS_PATH) != OK:
+	if config.load(settings_path) != OK:
 		return
 	_apply_config(config)
 
@@ -303,12 +328,14 @@ func _apply_config(config: ConfigFile) -> void:
 	custom_card_art_enabled = config.get_value("visual", "custom_card_art_enabled", false)
 	custom_card_back_mode = config.get_value("visual", "custom_card_back_mode", 0)
 	custom_rage_marker_enabled = config.get_value("visual", "custom_rage_marker_enabled", false)
-	turn_outline_mode = config.get_value("visual", "turn_outline_mode", 0)
+	turn_outline_mode = config.get_value("visual", "turn_outline_mode", IndicatorMode.OWN_TURN)
 	turn_outline_effect = config.get_value("visual", "turn_outline_effect", 0)
-	turn_alert_mode = config.get_value("visual", "turn_alert_mode", 0)
+	turn_alert_mode = config.get_value("visual", "turn_alert_mode", IndicatorMode.OWN_TURN)
 	turn_indicator_color = config.get_value("visual", "turn_indicator_color", Color(1.0, 0.9, 0.3))
 	animation_speed = clampi(int(config.get_value("visual", "animation_speed", AnimationSpeed.NORMAL)),
 			AnimationSpeed.OFF, AnimationSpeed.NORMAL)
+	total_breakdown_order = clampi(int(config.get_value("visual", "total_breakdown_order",
+			TotalBreakdownOrder.BATTLE_FIRST)), TotalBreakdownOrder.BATTLE_FIRST, TotalBreakdownOrder.STRATEGY_FIRST)
 	# Migrate old bool sound_enabled to new int sound_volume
 	var _old_sound: Variant = config.get_value("audio", "sound_enabled", "") if config.has_section_key("audio", "sound_enabled") else ""
 	if _old_sound is bool:

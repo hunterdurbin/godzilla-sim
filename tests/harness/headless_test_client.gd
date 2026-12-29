@@ -24,8 +24,46 @@ const DEFAULT_CODE_FILE := "/tmp/godzilla_test_room_code.txt"
 const HANDSHAKE_TIMEOUT_S := 30.0
 const PLAY_TIMEOUT_S := 600.0
 const MAX_TURNS := 100
+## The marker of a --malicious client's forged host -> client RPCs.
+const FORGED := "STR_FORGED_BY_PEER"
+## A --malicious client sends a set of extra messages only while it has sent
+## at most this many frames in the last second, its own play included; the
+## first set of each kind always goes out (_may_send_extras). The server closes
+## a connection above ServerConnectionManager.KICK_FRAMES_PER_S (300). The
+## largest set is under 30 frames and the first sets of every kind under 80
+## together, so extras end near 200 at the most.
+const EXTRAS_MAX_FRAMES_PER_S := 100
 
-var peer: GameServerPeer
+
+## The game's own peer, counting the frames it sends as the server counts them:
+## one per packet, so a broadcast counts once per copy.
+class CountingPeer extends GameServerPeer:
+	var peak_frames_per_s := 0
+	var _sent_ms: Array[int] = [] # when each frame of the last second was sent
+
+	func send_control(msg: Dictionary) -> void:
+		_count_frame()
+		super(msg)
+
+	func frames_last_second() -> int:
+		var now := Time.get_ticks_msec()
+		while not _sent_ms.is_empty() and now - _sent_ms[0] >= 1000:
+			_sent_ms.pop_front()
+		return _sent_ms.size()
+
+	func close_description() -> String:
+		return "code %d '%s'" % [_ws.get_close_code(), _ws.get_close_reason()]
+
+	func _put_packet_script(p_buffer: PackedByteArray) -> Error:
+		_count_frame()
+		return super(p_buffer)
+
+	func _count_frame() -> void:
+		_sent_ms.append(Time.get_ticks_msec())
+		peak_frames_per_s = maxi(peak_frames_per_s, frames_last_second())
+
+
+var peer: CountingPeer
 var board: Node
 var session_node: GameSession
 var sync_node: MultiplayerSync
@@ -37,6 +75,9 @@ var got_state := false
 var got_action_context := false
 var answered_first_player := false
 var match_over := false
+## Set once this client has passed and is quitting: a late error or
+## reconnect then cannot turn the PASS into exit 1 (see _fail).
+var _finished := false
 var actions_submitted := 0
 var conceded := false
 
@@ -45,7 +86,12 @@ var conceded := false
 # --drop-forever: drop and never return (claim-win drill — the opponent waits
 # out the grace period and claims; pass --grace=N to the server).
 # --malicious: interleave invalid/forged RPCs with normal play; the server
-# must reject them all and the game must still complete cleanly.
+# must reject them all and the game must still complete cleanly. It also
+# broadcasts forged host -> client RPCs, which the server's relay hands the
+# opponent under this client's peer id: the opponent must refuse them
+# (MultiplayerSync._from_authority) and fails if one gets through
+# (hunterdurbin/godzilla-sim-issue-tracker#204). The extras are paced
+# (EXTRAS_MAX_FRAMES_PER_S), so not every action and prompt gets its set.
 # --rematch[=N]: after each match ends, request a rematch until N rematches
 # have been played (bare --rematch = 1, i.e. two full games; both clients must
 # pass the same flag).
@@ -63,6 +109,15 @@ var _did_drop := false
 var _reconnecting := false
 var _my_room := ""
 var _my_token := ""
+## Set when this client asks for a rematch: an execute rematch without one is
+## a forgery that got past the sender guard.
+var _rematch_asked := false
+
+
+## The saved decks a room without a format takes (GameRoom.set_deck).
+static func legal_decklists() -> Array:
+	return DecklistManager.get_all_decklists().filter(func(deck_name: String) -> bool:
+		return DeckCheck.check("", DecklistManager.load_decklist(deck_name)).is_legal())
 
 
 func _ready() -> void:
@@ -94,11 +149,7 @@ func _ready() -> void:
 	_build_client_chain()
 	await get_tree().process_frame
 
-	peer = GameServerPeer.new()
-	peer.control_received.connect(_on_control)
-	var version: String = ProjectSettings.get_setting("application/config/version", "unknown")
-	var pname := "Creator" if is_creator else "Joiner"
-	var err := peer.connect_to_server("ws://127.0.0.1:%d/" % server_port, pname, version)
+	var err := _connect_peer("Creator" if is_creator else "Joiner")
 	if err != OK:
 		_fail("connect error %d" % err)
 		return
@@ -123,13 +174,28 @@ func _ready() -> void:
 	_run_watchdog()
 
 
+func _connect_peer(player_name: String) -> Error:
+	peer = CountingPeer.new()
+	peer.control_received.connect(_on_control)
+	peer.peer_disconnected.connect(_on_connection_closed)
+	var version: String = ProjectSettings.get_setting("application/config/version", "unknown")
+	return peer.connect_to_server("ws://127.0.0.1:%d/" % server_port, player_name, version)
+
+
+## The peer emits this only for a close this client did not ask for: a drop
+## drill closes and releases its peer, which is then never polled again.
+func _on_connection_closed(_id: int) -> void:
+	_fail("connection closed, not by this client: %s (sent %d frames in the last second, peak %d)" % [
+		peer.close_description(), peer.frames_last_second(), peer.peak_frames_per_s])
+
+
 func _build_client_chain() -> void:
 	board = Node.new()
 	board.set_script(STUB_BOARD)
 	board.name = "GameBoard"
 	session_node = GAME_SESSION.new()
 	session_node.name = "GameSession"
-	session_node.client_players = [PlayerState.new(0), PlayerState.new(1)]
+	session_node.client_match.seat_blanks(2)
 	sync_node = MULTIPLAYER_SYNC.new()
 	sync_node.name = "MultiplayerSync"
 	session_node.add_child(sync_node)
@@ -155,7 +221,7 @@ func _on_control(msg: Dictionary) -> void:
 			f.close()
 		"SEATED":
 			my_pid = int(msg.get("player_id", -1))
-			board.local_player_id = my_pid
+			session_node.bind_seated_table(my_pid)
 			_my_room = str(msg.get("room", ""))
 			_my_token = str(msg.get("token", ""))
 			print("[TestClient %s] Seated as player %d (token=%s...)" % [_tag(), my_pid, _my_token.left(8)])
@@ -165,9 +231,9 @@ func _on_control(msg: Dictionary) -> void:
 				sync_node.reset_client_stream()
 				sync_node._rpc_request_resync.rpc_id.call_deferred(1)
 				return
-			var decks := DecklistManager.get_all_decklists()
+			var decks := legal_decklists()
 			if decks.is_empty():
-				_fail("no decklists available")
+				_fail("no legal decklists available")
 				return
 			var deck_name: String = decks[rng.randi() % decks.size()] if play_mode else decks[0]
 			var data := DecklistManager.load_decklist(deck_name)
@@ -191,6 +257,14 @@ func _on_control(msg: Dictionary) -> void:
 
 func _on_prompt(kind: String, args: Array) -> void:
 	print("[TestClient %s] Prompt: %s %s" % [_tag(), kind, str(args).left(120)])
+	if kind == "choice" and str(args[1]) == FORGED:
+		_fail("took a forged choice prompt from the opponent")
+		return
+	if malicious and kind not in ["first_player_choice", "first_player_waiting", "cards_revealed_shown"] \
+			and _may_send_extras(kind):
+		# No answer to this prompt: refused, the prompt still open for the real one.
+		sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PASS, "")
+		_send_malformed_answers(kind, args)
 	match kind:
 		"first_player_choice":
 			answered_first_player = true
@@ -201,7 +275,7 @@ func _on_prompt(kind: String, args: Array) -> void:
 			sync_node._rpc_confirmation_resolved.rpc_id(1)
 		"hand_discard":
 			var count := int(args[0])
-			var hand: Array = session_node.client_players[my_pid].hand
+			var hand: Array = session_node.match.player(my_pid).hand
 			var indices: Array[int] = []
 			var pool := range(hand.size())
 			pool.shuffle()
@@ -219,13 +293,13 @@ func _on_prompt(kind: String, args: Array) -> void:
 			var matching: Array[Dictionary] = args[0]
 			var allow_skip: bool = args[3]
 			if matching.is_empty() or (allow_skip and rng.randf() < 0.2):
-				sync_node._rpc_deck_search_resolved.rpc_id(1, "")
+				sync_node._rpc_deck_search_resolved.rpc_id(1, "{}")
 			else:
-				sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify(matching[rng.randi() % matching.size()]))
+				sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify({"id": matching[rng.randi() % matching.size()]["id"]}))
 		"deck_arrange":
 			# Keep everything in the given order, discard nothing.
-			var cards: Array[Dictionary] = args[0]
-			sync_node._rpc_deck_arrange_resolved.rpc_id(1, JSON.stringify(cards), "[]")
+			var ids := StateCodec.cards_to_ids(args[0])
+			sync_node._rpc_deck_arrange_resolved.rpc_id(1, JSON.stringify(ids), "[]")
 		"card_select":
 			var matching: Array[Dictionary] = args[0]
 			var min_count: int = args[3]
@@ -280,6 +354,41 @@ func _on_prompt(kind: String, args: Array) -> void:
 			push_warning("[TestClient %s] Unhandled prompt '%s' (args=%s)" % [_tag(), kind, args])
 
 
+## Answers to the prompt just shown that name nothing it offers: the server
+## refuses each, and the prompt stays open for the real one.
+func _send_malformed_answers(kind: String, args: Array) -> void:
+	match kind:
+		"hand_discard":
+			for json: String in ["", "not json", "{}", "[[]]", "[0.5]", "[\"0\"]", "[null]", "[1e999]"]:
+				sync_node._rpc_hand_discard_resolved.rpc_id(1, json)
+		"zones_target":
+			for json: String in ["", "not json", "{}", "[[]]", "[0.5]", "[\"0\"]", "[null]", "[1e999]"]:
+				sync_node._rpc_zones_target_resolved.rpc_id(1, json)
+		"deck_search":
+			for json: String in ["", "not json", "[]", "5", "{\"id\":[]}", "{\"declined\":\"true\"}"]:
+				sync_node._rpc_deck_search_resolved.rpc_id(1, json)
+		"card_select":
+			for json: String in ["", "not json", "{}", "[5]", "[{}]", "[\"NOT-OFFERED\"]"]:
+				sync_node._rpc_card_select_resolved.rpc_id(1, json)
+		"deck_arrange":
+			var ids := JSON.stringify(StateCodec.cards_to_ids(args[0]))
+			for json: String in ["not json", "{}", JSON.stringify(args[0])]:
+				sync_node._rpc_deck_arrange_resolved.rpc_id(1, json, "[]")
+			sync_node._rpc_deck_arrange_resolved.rpc_id(1, ids, ids)
+		"hand_card_selection":
+			sync_node._rpc_hand_card_selection_resolved.rpc_id(1, 99)
+		"zone_target":
+			sync_node._rpc_zone_target_resolved.rpc_id(1, 99)
+		"strategy_target":
+			sync_node._rpc_strategy_target_resolved.rpc_id(1, 99)
+			sync_node._rpc_strategy_target_resolved.rpc_id(1, -1)
+		"monster_rankup":
+			sync_node._rpc_monster_rankup_resolved.rpc_id(1, 99)
+			sync_node._rpc_monster_rankup_resolved.rpc_id(1, -1)
+		"choice":
+			sync_node._rpc_choice_resolved.rpc_id(1, 99)
+
+
 # --- Random legal action play ---
 
 func _on_action_context(actions: Array, playable: Dictionary) -> void:
@@ -298,13 +407,13 @@ func _on_action_context(actions: Array, playable: Dictionary) -> void:
 		return
 
 	# Past the turn cap, the creator concedes to exercise the game-end path.
-	if session_node.client_turn_number > MAX_TURNS and is_creator and not conceded:
+	if session_node.match.turn_number() > MAX_TURNS and is_creator and not conceded:
 		conceded = true
-		print("[TestClient %s] Turn cap reached (turn %d) — conceding" % [_tag(), session_node.client_turn_number])
+		print("[TestClient %s] Turn cap reached (turn %d) — conceding" % [_tag(), session_node.match.turn_number()])
 		sync_node._rpc_concede.rpc_id(1)
 		return
 
-	if malicious:
+	if malicious and _may_send_extras("action"):
 		_send_garbage()
 
 	var action := int(actions[rng.randi() % actions.size()])
@@ -314,7 +423,7 @@ func _on_action_context(actions: Array, playable: Dictionary) -> void:
 		params = {}
 	actions_submitted += 1
 	print("[TestClient %s] Action #%d turn %d: %s %s" % [
-		_tag(), actions_submitted, session_node.client_turn_number,
+		_tag(), actions_submitted, session_node.match.turn_number(),
 		CardEnums.ActionType.keys()[action], str(params)])
 	sync_node._rpc_submit_action.rpc_id(1, action, JSON.stringify(params) if not params.is_empty() else "")
 
@@ -326,7 +435,7 @@ func _params_for(action: int, playable: Dictionary) -> Dictionary:
 			if cards.is_empty():
 				return {}
 			var hand_index := int(cards[rng.randi() % cards.size()])
-			var hand: Array = session_node.client_players[my_pid].hand
+			var hand: Array = session_node.match.player(my_pid).hand
 			if hand_index >= hand.size():
 				return {}
 			var card_id: String = hand[hand_index].get("id", "")
@@ -337,7 +446,7 @@ func _params_for(action: int, playable: Dictionary) -> Dictionary:
 		CardEnums.ActionType.PLAY_STRATEGY:
 			# A random free strategy zone (10.5.2.1.3): the host validates it.
 			var params := _hand_index_params(playable, "strategy_cards")
-			var free := (session_node.client_players[my_pid] as PlayerState).get_empty_strategy_zone_indices()
+			var free := (session_node.match.player(my_pid) as PlayerState).get_empty_strategy_zone_indices()
 			if not params.is_empty() and not free.is_empty():
 				params["strategy_index"] = free[rng.randi() % free.size()]
 			return params
@@ -358,12 +467,19 @@ func _hand_index_params(playable: Dictionary, key: String) -> Dictionary:
 
 
 func _on_match_ended(winner_id: int, reason_key: String) -> void:
+	if reason_key == FORGED:
+		_fail("took a forged game end from the opponent")
+		return
+	if NetworkManager.format == FORGED:
+		_fail("took a forged NetworkManager format from the opponent")
+		return
 	matches_completed += 1
 	print("[TestClient %s] Match %d ended: winner=%d reason=%s (after %d actions)" % [
 		_tag(), matches_completed, winner_id, reason_key, actions_submitted])
 	if do_rematch and matches_completed <= rematch_target:
 		print("[TestClient %s] Requesting rematch %d/%d" % [_tag(), matches_completed, rematch_target])
 		await get_tree().create_timer(1.0).timeout
+		_rematch_asked = true
 		sync_node._rpc_rematch_requested.rpc()
 		return
 	match_over = true
@@ -371,8 +487,12 @@ func _on_match_ended(winner_id: int, reason_key: String) -> void:
 
 ## Server told us to reset for the rematch — mirror the real client's reset.
 func _on_rematch_executed() -> void:
+	if not _rematch_asked:
+		_fail("took a forged execute rematch from the opponent")
+		return
+	_rematch_asked = false
 	print("[TestClient %s] Rematch executing — resetting client state" % _tag())
-	session_node.client_players = [PlayerState.new(0), PlayerState.new(1)]
+	session_node.client_match.reset()
 	sync_node.reset_for_rematch()
 
 
@@ -386,23 +506,59 @@ func _claim_win_after(grace_s: float) -> void:
 	sync_node._rpc_claim_win.rpc_id(1)
 
 
+## Whether the set of extra messages for [param kind] (a prompt kind, or
+## "action") goes out now: always the first time that kind comes up in this
+## run, later only within EXTRAS_MAX_FRAMES_PER_S. Counts the set as sent.
+func _may_send_extras(kind: String) -> bool:
+	var sets: Array = _extra_sets.get_or_add(kind, [0, 0])
+	sets[1] += 1
+	if sets[0] > 0 and peer.frames_last_second() > EXTRAS_MAX_FRAMES_PER_S:
+		return false
+	sets[0] += 1
+	return true
+
+
+## The extras sent, by kind, and the busiest second: run_harness.sh prints it.
+func _print_extras() -> void:
+	var parts: Array[String] = []
+	for kind: String in _extra_sets:
+		parts.append("%s %d/%d" % [kind, _extra_sets[kind][0], _extra_sets[kind][1]])
+	print("[TestClient %s] Extras sent (sets/chances): %s | peak %d frames/s" % [
+		_tag(), ", ".join(parts), peer.peak_frames_per_s])
+
+
 ## Fire a battery of invalid RPCs the server must reject without crashing:
 ## out-of-range action params, unsolicited prompt resolutions, premature
 ## claim-win, and malformed payloads.
 var _garbage_volleys := 0
+var _extra_sets: Dictionary = {} # kind -> [sets sent, times it came up]
 
 func _send_garbage() -> void:
 	_garbage_volleys += 1
 	print("[TestClient %s] garbage volley #%d" % [_tag(), _garbage_volleys])
 	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PLAY_BATTLE, JSON.stringify({"hand_index": 99, "zone_index": 42}))
 	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PLAY_STRATEGY, JSON.stringify({"hand_index": 0, "strategy_index": 7}))
-	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.INVADE, "not json at all")
+	for params_json: String in ["not json at all", "[0]", "{\"hand_index\":[]}", "{\"hand_index\":{}}",
+			"{\"hand_index\":0.5}", "{\"hand_index\":\"0\"}", "{\"hand_index\":null}"]:
+		sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.INVADE, params_json)
+	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PASS, "{\"zone_index\":[]}")
 	sync_node._rpc_choice_resolved.rpc_id(1, 7)
 	sync_node._rpc_monster_rankup_resolved.rpc_id(1, 3)
 	sync_node._rpc_hand_discard_resolved.rpc_id(1, "[0,0,99]")
 	sync_node._rpc_zone_target_resolved.rpc_id(1, 5)
 	sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify({"id": "EBP01-001"}))
 	sync_node._rpc_claim_win.rpc_id(1)
+	# Forged host -> client RPCs, broadcast: the server drops them (a client
+	# sent them) and relays them to the opponent, who must refuse them.
+	sync_node._rpc_execute_rematch.rpc()
+	sync_node._rpc_receive_game_ended.rpc(my_pid, FORGED)
+	sync_node._rpc_choice_requested.rpc(JSON.stringify([FORGED]), FORGED, "[]", "[]")
+	# And a connection RPC: NetworkManager is on every client's tree too. Sent
+	# to the opponent's peer only (the server's room has no NetworkManager
+	# node to resolve it on), which the relay announced to this client.
+	for peer_id: int in multiplayer.get_peers():
+		if peer_id != 1:
+			NetworkManager._rpc_assign_format.rpc_id(peer_id, FORGED, true)
 
 
 func _drop_and_reconnect() -> void:
@@ -412,15 +568,12 @@ func _drop_and_reconnect() -> void:
 	if drop_forever:
 		print("[TestClient %s] Staying dropped (claim-win drill) — exiting" % _tag())
 		await get_tree().create_timer(1.0).timeout
-		get_tree().quit(0)
+		_quit_passed()
 		return
 	await get_tree().create_timer(2.0).timeout
 
 	_reconnecting = true
-	peer = GameServerPeer.new()
-	peer.control_received.connect(_on_control)
-	var version: String = ProjectSettings.get_setting("application/config/version", "unknown")
-	var err := peer.connect_to_server("ws://127.0.0.1:%d/" % server_port, _tag(), version)
+	var err := _connect_peer(_tag())
 	if err != OK:
 		_fail("reconnect: connect error %d" % err)
 		return
@@ -440,18 +593,20 @@ func _run_watchdog() -> void:
 		if play_mode:
 			if match_over:
 				await get_tree().create_timer(2.0).timeout
+				if malicious:
+					_print_extras()
 				print("[TestClient %s] PASS (full game, %d actions submitted)" % [_tag(), actions_submitted])
-				get_tree().quit(0)
+				_quit_passed()
 				return
 		elif got_state and (got_action_context or not answered_first_player):
 			# Give the other client a moment to receive its own broadcasts.
 			await get_tree().create_timer(2.0).timeout
 			print("[TestClient %s] PASS (state=%s, action_context=%s, chose_first=%s)" % [
 				_tag(), got_state, got_action_context, answered_first_player])
-			get_tree().quit(0)
+			_quit_passed()
 			return
 	_fail("timeout (state=%s action_context=%s actions=%d turn=%d match_over=%s)" % [
-		got_state, got_action_context, actions_submitted, session_node.client_turn_number, match_over])
+		got_state, got_action_context, actions_submitted, session_node.match.turn_number(), match_over])
 
 
 func _wait_for_code_file() -> String:
@@ -472,6 +627,14 @@ func _tag() -> String:
 	return "creator" if is_creator else "joiner"
 
 
+func _quit_passed() -> void:
+	_finished = true
+	AppQuit.quit(get_tree(), 0)
+
+
 func _fail(why: String) -> void:
+	if _finished:
+		return
+	_finished = true
 	push_error("[TestClient %s] FAIL: %s" % [_tag(), why])
-	get_tree().quit(1)
+	AppQuit.quit(get_tree(), 1)

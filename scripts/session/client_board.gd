@@ -22,7 +22,8 @@ extends RefCounted
 
 # --- PlayerInput prompts ---
 
-func show_choice(_options: Array[String], _prompt: String, _card_ids: Array[String], _source_refs: Array[Dictionary]) -> void:
+func show_choice(_options: Array[String], _prompt: String, _card_ids: Array[String], _source_refs: Array[Dictionary],
+		_named_ids: Array[String]) -> void:
 	pass
 
 
@@ -78,7 +79,7 @@ func show_monster_rankup(_monsters: Array[Dictionary], _valid_indices: Array[int
 	pass
 
 
-## `setting` is the auto-skip settings key; the board may answer at once.
+## `setting` is the auto-skip settings key; the board may answer it itself.
 func show_confirmation(_prompt: String, _setting: String) -> void:
 	pass
 
@@ -171,9 +172,9 @@ func rematch_requested() -> void:
 	pass
 
 
-## The opponent asks for a rematch with a changed deck:
-## {deck_name, monster, main}.
-func rematch_with_deck(_payload: Dictionary) -> void:
+## The opponent asks for a rematch with a changed deck (which deck, only the
+## host hears: HostBoard.rematch_with_deck).
+func rematch_with_deck() -> void:
 	pass
 
 
@@ -192,6 +193,11 @@ func game_ended(_winner_id: int, _reason_key: String) -> void:
 
 ## The host's gzip-compressed replay JSON.
 func replay_received(_compressed: PackedByteArray) -> void:
+	pass
+
+
+## The host has sent every replay it held for this client.
+func replays_sent() -> void:
 	pass
 
 

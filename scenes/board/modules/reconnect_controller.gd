@@ -6,21 +6,26 @@ extends Node
 ## once the peer returns.
 ##
 ## Three flavors:
-## - LAN: disconnect ends the game immediately.
+## - LAN: disconnect ends the game immediately, for good
+##   (EndGameController.end_by_disconnect).
 ## - Relay (legacy): host shows claim-win countdown; client retries the relay.
 ## - Dedicated server (Mode.ONLINE): symmetric. Your own drop runs the
 ##   reconnect loop (token re-seat + resync); your opponent's drop arrives as
 ##   a PEER_PRESENT message with the server's grace window, and claim-win is
 ##   an RPC the server validates.
 ##
-## setup() is called from game_board._ready (multiplayer only). The board's
-## _process delegates the per-frame timer update via process_tick() and uses
-## is_overlay_active() to skip drag handling while the overlay blocks input.
+## Public as `GameBoard.reconnect`: setup() once per multiplayer board and
+## catch_up() at the end of its _ready;
+## process_tick() each frame; is_overlay_active() while the overlay blocks
+## the board's input.
 
 const CLAIM_WIN_SECONDS: float = 10.0
 
 var _board: Node
 var _session: GameSession
+var _table: TableView
+## The resync, name and claim-win sends.
+var _sync: MultiplayerSync
 
 # Dedicated server: when the opponent's grace period ends (survivor side).
 var _grace_deadline_ms: int = 0
@@ -29,6 +34,10 @@ var waiting_for_reconnect: bool = false
 var attempting: bool = false # Guard for client reconnect loop
 var cumulative_seconds: float = 0.0 # Cumulative across all disconnects
 var _current_start_ms: int = 0
+## Host: the opponent dropped and their board is not ready again yet.
+var _opponent_away: bool = false
+## A drop or a return changes nothing here any more (stand_down).
+var _standing_down: bool = false
 
 # Overlay nodes (built in code)
 var overlay: ColorRect = null
@@ -41,21 +50,71 @@ var _menu_btn: Button = null
 func _ready() -> void:
 	_board = get_parent()
 	_session = _board.get_node_or_null("GameSession")
+	_table = BoardModule.find_table(self)
+	_sync = BoardModule.find_multiplayer_sync(self)
+	_session.match_reset.connect(_on_match_reset)
 
 
-## Build the overlay and listen for peer disconnect/reconnect. Multiplayer only.
+## The next match starts: its disconnect clock from zero, and the reconnect
+## session saved again with a fresh timestamp.
+func _on_match_reset() -> void:
+	cumulative_seconds = 0.0
+	if _table.has_remote_seats():
+		save_session()
+
+
+## Save the reconnect session for app-restart recovery (online only): when
+## the board opens (setup) and on every rematch.
+func save_session() -> void:
+	NetworkManager.save_reconnect_session()
+
+
+## Build the overlay, listen for peer disconnect/reconnect and keep the
+## reconnect session. Multiplayer only.
 func setup() -> void:
 	_build_overlay()
+	_listen_for_the_opponent()
+	_keep_session()
+
+
+## The reconnect session lasts as long as the match: an app closed on the end
+## panel is offered no Reconnect
+## (hunterdurbin/godzilla-sim-issue-tracker#419).
+func _keep_session() -> void:
+	save_session()
+	_board.end_game.end_shown.connect(GameSettings.clear_reconnect_session)
+
+
+func _listen_for_the_opponent() -> void:
 	NetworkManager.player_disconnected.connect(_on_opponent_disconnected)
-	NetworkManager.player_reconnected.connect(_on_opponent_reconnected)
+	NetworkManager.client_board_ready.connect(_on_client_board_ready)
 	if NetworkManager.mode == NetworkManager.Mode.ONLINE:
 		NetworkManager.server_peer_present.connect(_on_peer_present)
 
 
+## The board is ready: a player who left while it loaded is a drop like any
+## other, but its signal came before setup() listened.
+func catch_up() -> void:
+	if NetworkManager.other_player_is_gone():
+		_on_opponent_disconnected(0)
+
+
+## The overlay is up and blocking the board while a dropped peer may
+## return.
 func is_overlay_active() -> bool:
 	return waiting_for_reconnect and overlay and overlay.visible
 
 
+## This screen's player is leaving for the menu, or the opponent dropped out
+## of a LAN match for good: the overlay goes, and a peer that drops or
+## returns from here on is ignored.
+func stand_down() -> void:
+	_standing_down = true
+	hide_overlay()
+
+
+## Stops waiting for the dropped peer and takes the overlay down: the match
+## ended, or this screen's player is leaving.
 func hide_overlay() -> void:
 	waiting_for_reconnect = false
 	attempting = false
@@ -97,7 +156,7 @@ func _build_overlay() -> void:
 	overlay = ColorRect.new()
 	overlay.color = Color(0, 0, 0, 0.75)
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	overlay.z_index = 200
+	overlay.z_index = BoardZ.RECONNECT
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.visible = false
 
@@ -133,7 +192,7 @@ func _build_overlay() -> void:
 	_menu_btn.custom_minimum_size = Vector2(200, 45)
 	_menu_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_menu_btn.add_theme_font_size_override("font_size", 20)
-	_menu_btn.pressed.connect(_board._on_main_menu_pressed)
+	_menu_btn.pressed.connect(_board.system_menu.on_main_menu_pressed)
 	vbox.add_child(_menu_btn)
 
 	overlay.add_child(vbox)
@@ -142,19 +201,29 @@ func _build_overlay() -> void:
 		return _claim_btn if _claim_btn.visible else _menu_btn)
 
 
+## Locks the action buttons; after a normal game end, also hides Rematch and
+## its deck select (no one left to rematch). True when the game was over.
+func _lock_board() -> bool:
+	_board.action_offers.disable_action_buttons()
+	if not _board.end_game_panel.visible:
+		return false
+	_board.end_game.withdraw_rematch()
+	return true
+
+
 func _on_opponent_disconnected(_peer_id: int) -> void:
-	_board._disable_all_buttons()
-	# If the game was already over (normal end), just hide the rematch button
-	if _board.end_game_panel.visible:
-		_board.btn_rematch.visible = false
-		_board._rematch_deck_select.visible = false
+	if _standing_down:
 		return
+	_opponent_away = true
+	if _lock_board():
+		return # The game was already over (normal end)
 
 	# Dedicated server: player_disconnected here means OUR link to the server
 	# dropped (the opponent's drop arrives as PEER_PRESENT instead) — run the
 	# token reconnect loop.
 	if NetworkManager.mode == NetworkManager.Mode.ONLINE:
-		_board._on_log_message(GameLog.connection_lost_reconnecting())
+		_board.auto_steps.drop() # the resync asks the open step again
+		_board.log_chat.append_message(GameLog.connection_lost_reconnecting())
 		waiting_for_reconnect = true
 		_current_start_ms = Time.get_ticks_msec()
 		_grace_deadline_ms = 0
@@ -176,7 +245,9 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 
 	# Online HOST side: show overlay and wait for reconnect
 	if NetworkManager.is_host():
-		_board._on_log_message(GameLog.opponent_disconnected_waiting())
+		if waiting_for_reconnect:
+			return # someone who never had a board left again: still waiting
+		_board.log_chat.append_message(GameLog.opponent_disconnected_waiting())
 		waiting_for_reconnect = true
 		_current_start_ms = Time.get_ticks_msec()
 		_label.text = tr("STR_GB_OPPONENT_DISCONNECTED_WAIT")
@@ -186,7 +257,8 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 		return
 
 	# Online CLIENT side: attempt to reconnect to the host via relay
-	_board._on_log_message(GameLog.connection_lost_reconnecting())
+	_board.auto_steps.drop() # the resync asks the open step again
+	_board.log_chat.append_message(GameLog.connection_lost_reconnecting())
 	waiting_for_reconnect = true
 	_current_start_ms = Time.get_ticks_msec()
 	_label.text = tr("STR_GB_CONNECTION_LOST_RECONNECTING")
@@ -199,13 +271,8 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 
 
 func _handle_final_disconnect() -> void:
-	_board._game_ended_by_disconnect = true
-	_board.end_game_panel.visible = true
-	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
-	if win_label:
-		win_label.text = tr("STR_GB_OPPONENT_DISCONNECTED")
-	_board.btn_rematch.visible = false
-	_board._upload_stats(_board.local_player_id, "Opponent disconnected", true)
+	stand_down()
+	_board.end_game.end_by_disconnect()
 
 
 func _attempt_client_reconnect() -> void:
@@ -221,20 +288,20 @@ func _attempt_client_reconnect() -> void:
 			attempting = false
 			overlay.visible = false
 			# Reset delta state so next broadcast is treated as full state
-			_board._sync.reset_client_stream()
-			_board._action_pending = false
-			_board._on_log_message(GameLog.reconnected())
+			_sync.reset_client_stream()
+			_board.clear_action_pending()
+			_board.log_chat.append_message(GameLog.reconnected())
 			# Wait a frame for the connection to stabilize before sending RPCs
 			await get_tree().process_frame
 			if not is_inside_tree():
 				return
+			# The host begins, or goes on, once it hears the board is ready.
+			NetworkManager.announce_board_ready()
 			# Re-send player name and request full state resync from host.
 			# The host already tried to resync during the relay handshake,
 			# but those RPCs may have arrived before the connection was fully ready.
-			RpcLogger.log_send("send_player_name", GameSettings.player_name.length())
-			_board._sync._rpc_send_player_name.rpc_id(NetworkManager.host_peer_id, GameSettings.player_name)
-			RpcLogger.log_send("request_resync", 0)
-			_board._sync._rpc_request_resync.rpc_id(NetworkManager.host_peer_id)
+			_sync.send_to_host(_sync._rpc_send_player_name, [GameSettings.player_name])
+			_sync.send_to_host(_sync._rpc_request_resync)
 			return
 		# Failed — wait 2s and retry
 		_label.text = tr("STR_GB_CONNECTION_LOST_RETRYING")
@@ -254,14 +321,13 @@ func _attempt_server_reconnect() -> void:
 			waiting_for_reconnect = false
 			attempting = false
 			overlay.visible = false
-			_board._sync.reset_client_stream()
-			_board._action_pending = false
-			_board._on_log_message(GameLog.reconnected())
+			_sync.reset_client_stream()
+			_board.clear_action_pending()
+			_board.log_chat.append_message(GameLog.reconnected())
 			await get_tree().process_frame
 			if not is_inside_tree():
 				return
-			RpcLogger.log_send("request_resync", 0)
-			_board._sync._rpc_request_resync.rpc_id(NetworkManager.host_peer_id)
+			_sync.send_to_host(_sync._rpc_request_resync)
 			return
 		if not waiting_for_reconnect or not is_inside_tree():
 			break
@@ -272,7 +338,7 @@ func _attempt_server_reconnect() -> void:
 
 ## Dedicated server: the opponent dropped or returned (our own link is fine).
 func _on_peer_present(player_id: int, connected: bool, grace_s: float) -> void:
-	if player_id == _board.local_player_id:
+	if _standing_down or player_id == _table.viewer():
 		return
 	if connected:
 		if not waiting_for_reconnect:
@@ -281,14 +347,11 @@ func _on_peer_present(player_id: int, connected: bool, grace_s: float) -> void:
 		waiting_for_reconnect = false
 		_grace_deadline_ms = 0
 		overlay.visible = false
-		_board._on_log_message(GameLog.opponent_reconnected())
+		_board.log_chat.append_message(GameLog.opponent_reconnected())
 		return
-	_board._disable_all_buttons()
-	if _board.end_game_panel.visible:
-		_board.btn_rematch.visible = false
-		_board._rematch_deck_select.visible = false
+	if _lock_board():
 		return
-	_board._on_log_message(GameLog.opponent_disconnected_waiting())
+	_board.log_chat.append_message(GameLog.opponent_disconnected_waiting())
 	waiting_for_reconnect = true
 	_current_start_ms = Time.get_ticks_msec()
 	_grace_deadline_ms = Time.get_ticks_msec() + int(grace_s * 1000.0)
@@ -299,43 +362,41 @@ func _on_peer_present(player_id: int, connected: bool, grace_s: float) -> void:
 	overlay.visible = true
 
 
-func _on_opponent_reconnected(_peer_id: int) -> void:
-	if not waiting_for_reconnect:
+## A player-hosted match's host: the client's board can take messages. After
+## a drop that is the opponent's return; their connection alone is not (they
+## may be in the lobby or loading), so until then the overlay and Claim Win
+## stay (hunterdurbin/godzilla-sim-issue-tracker#397).
+func _on_client_board_ready() -> void:
+	if not _opponent_away:
+		return
+	_opponent_away = false
+	_on_opponent_reconnected()
+
+
+## Relay host: the opponent is back. After game over
+## (a claimed win, which cleared waiting_for_reconnect), their own resync
+## request re-sends them the result
+## (MultiplayerSync.resync_client), and Rematch is offered again
+## (EndGameController.reoffer_rematch), now that someone is there to accept
+## it (hunterdurbin/godzilla-sim-issue-tracker#297).
+func _on_opponent_reconnected() -> void:
+	if _standing_down:
+		return
+	var was_waiting := waiting_for_reconnect
+	if was_waiting:
+		cumulative_seconds += (Time.get_ticks_msec() - _current_start_ms) / 1000.0
+		waiting_for_reconnect = false
+		overlay.visible = false
+
+	if _session.is_match_over():
+		_board.log_chat.append_message(GameLog.opponent_reconnected())
+		_board.end_game.reoffer_rematch()
+		return
+	if not was_waiting:
 		return
 
-	# Accumulate elapsed wait time
-	cumulative_seconds += (Time.get_ticks_msec() - _current_start_ms) / 1000.0
-	waiting_for_reconnect = false
-	overlay.visible = false
-
-	if not _board.end_game_panel.visible:
-		# Game is still in progress — resync the client after a brief delay
-		# to let the connection stabilize before sending large state RPCs
-		_board._on_log_message(GameLog.opponent_reconnected())
-		await get_tree().create_timer(0.2).timeout
-		if not is_inside_tree():
-			return
-		_board._sync.resync_client(_get_client_peer_id())
-	else:
-		# Game ended while they were gone (win was claimed) — re-send result
-		await get_tree().create_timer(0.2).timeout
-		if not is_inside_tree():
-			return
-		RpcLogger.log_send("receive_game_ended", 4 + len("STR_LOG_REASON_OPPONENT_DISCONNECTED"))
-		_board._sync._rpc_receive_game_ended.rpc(_board.local_player_id, "STR_LOG_REASON_OPPONENT_DISCONNECTED")
-		# Show rematch button now that opponent is back
-		_board.btn_rematch.visible = true
-		_board.btn_rematch.disabled = false
-		_board.btn_rematch.text = tr("STR_GB_REMATCH")
-		_board._game_ended_by_disconnect = false
-		_board._populate_rematch_deck_select()
-
-
-func _get_client_peer_id() -> int:
-	for peer_id in NetworkManager.peer_player_map:
-		if peer_id != 1 and NetworkManager.peer_player_map[peer_id] != _board.local_player_id:
-			return peer_id
-	return -1
+	# Still in progress: the returning client asks for the state itself.
+	_board.log_chat.append_message(GameLog.opponent_reconnected())
 
 
 func _on_claim_win() -> void:
@@ -345,18 +406,16 @@ func _on_claim_win() -> void:
 		waiting_for_reconnect = false
 		_grace_deadline_ms = 0
 		overlay.visible = false
-		RpcLogger.log_send("claim_win", 0)
-		_board._sync._rpc_claim_win.rpc_id(NetworkManager.host_peer_id)
+		_sync.send_to_host(_sync._rpc_claim_win)
 		return
+	# Relay host: the engine ends the match with this screen's player as the
+	# winner (MatchHost.claim_win), so the game-over path shows the end panel
+	# ("You Win! Opponent disconnected", no Rematch while the opponent is
+	# away), saves the replay and uploads the stats as a disconnect; once
+	# the opponent is back (_on_opponent_reconnected) their resync re-sends
+	# them the result, Rematch comes back, and a rematch is
+	# negotiated as after any other end.
 	waiting_for_reconnect = false
 	overlay.visible = false
-	# End the game with local player as winner
-	_board._game_ended_by_disconnect = true
-	_board.end_game_panel.visible = true
-	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
-	if win_label:
-		win_label.text = tr("STR_GB_YOU_WIN_OPP_DISC")
-	_board.btn_rematch.visible = false
-	_board._disable_all_buttons()
-	_board._upload_stats(_board.local_player_id, "Opponent disconnected", true)
-	_board._on_log_message(GameLog.claimed_win_disconnect())
+	_board.log_chat.append_message(GameLog.claimed_win_disconnect())
+	_session.match_host.claim_win(_table.viewer())

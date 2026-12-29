@@ -14,6 +14,11 @@ extends RefCounted
 ## Decision methods take only the data needed to decide — state mutation
 ## (discarding the chosen cards, moving the monster, ...) stays with the
 ## caller.
+##
+## Every `prompt`, `title` and option text is a prompt text (PromptText): a
+## `STR_` key, with its values packed, never a finished sentence. The screen
+## that shows it puts it into its player's language
+## (hunterdurbin/godzilla-sim-issue-tracker#403).
 
 ## The end phase's hand refill (7.5.4), as `step_reached`'s `step`.
 const STEP_END_REFILL := &"end_refill"
@@ -22,6 +27,11 @@ const STEP_END_REFILL := &"end_refill"
 ## Drop any pending decision state at match teardown. Base is stateless.
 func teardown() -> void:
 	pass
+
+
+## Whether the engine is waiting for an answer. The base answers at once.
+func has_open_decision() -> bool:
+	return false
 
 
 ## Choose one of `options` (parallel `prompt` text). Returns the 0-based index.

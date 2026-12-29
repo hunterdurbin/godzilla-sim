@@ -10,8 +10,13 @@ extends RefCounted
 ## Game phases use the same latched high-water mark as KaijuEvaluator:
 ## once either monster has reached a zone threshold (or a turn threshold
 ## passes), the game stays in that phase even when monsters retreat.
+##
+## Head-to-head only: every metric assumes one opponent, so All Together
+## replays, and any with other than 2 seats, are skipped (is_supported).
+## N-seat metrics come with hunterdurbin/godzilla-sim-issue-tracker#237.
 
-const SCHEMA_VERSION: int = 1
+## 2: All Together and non-2-seat replays are left out of the report.
+const SCHEMA_VERSION: int = 2
 
 ## Metric key → BotConfig knob paths an agent should consider adjusting when
 ## the winner-minus-loser delta on that metric is large.
@@ -34,9 +39,21 @@ const PHASE_METRICS: Array[String] = [
 ]
 
 
+## Whether a replay file's dictionary is one these metrics read: a
+## Head-to-head game naming 2 players (a file naming no table is Head-to-head;
+## an older All Together file may name none, but lists every player).
+static func is_supported(replay: Dictionary) -> bool:
+	var seats := ReplayData.seats_of(replay)
+	return seats["table"] == GameState.Table.HEAD_TO_HEAD \
+			and (seats["player_names"] as Array).size() == 2
+
+
 ## One game → {file, seed, mode, bot_difficulty, winner_id, total_turns,
 ## per_turn: [...], phases: {early/mid/late: {p0: {...means}, p1: {...}}}}.
+## {} for a replay that is not supported (is_supported).
 static func analyze_game(replay: Dictionary, id_to_card: Callable) -> Dictionary:
+	if not is_supported(replay):
+		return {}
 	var snapshots: Array = replay.get("snapshots", [])
 	var turns: Dictionary = {} # turn_number -> {first, last, tokens: []}
 	var turn_order: Array[int] = []

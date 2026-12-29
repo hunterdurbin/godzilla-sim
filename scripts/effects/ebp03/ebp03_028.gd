@@ -58,7 +58,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 
 	var selected: Array[Dictionary] = await ctx.effect_handler.select_cards_from_pool(
 		ctx.owner.player_id, monsters, ctx.owner.discard_pile.duplicate(),
-		tr("STR_EFF_EBP03_028_SELECT"), 3)
+		"STR_EFF_EBP03_028_SELECT", 3)
 
 	if selected.is_empty():
 		return

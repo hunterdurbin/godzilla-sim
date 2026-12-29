@@ -10,8 +10,10 @@ hunterdurbin/godzilla-sim-issue-tracker#211 row 13), opponent_pool for "your
 opponent", previous_player / next_player for a seat by position.
 
 Flags, in every scripts/effects/**/*.gd file (comments stripped), a `1 - x`
-whose x is a player id (a name ending in `pid`, `_id` or `player`, or
-`.player_id`) and that does not continue an arithmetic expression. A line
+whose x is a player id and that does not continue an arithmetic
+expression. A player id is a name (its last dotted part) that is `id`, ends
+in `_id`, is a one-letter prefix and `id` (`lid`, `oid`, `pid`), or ends in
+`pid` or `player`; `valid`, `width` or `grid` are not. A line
 that is documented Head-to-head-only code carries the marker comment
 `# Head-to-head only` and is skipped. Built-in pattern self-test.
 
@@ -26,7 +28,9 @@ from gd_ratchet import EFFECTS_DIR, ROOT, strip_comment
 MARKER = "# Head-to-head only"
 # `1 - x`, not after an operand or operator (so `size - 1 - i` is not one).
 SEAT_RE = re.compile(r"(?<![\w.)\]+\-*/%])\s*\b1\s*-\s*([A-Za-z_][\w.]*)")
-PLAYER_RE = re.compile(r"(pid|_id|player)$")
+# A player id: `id`, `*_id`, a one-letter prefix + `id` (`lid`, `oid`), or
+# `*pid` / `*player`; matched against the name's end (`a.b.player_id`).
+PLAYER_RE = re.compile(r"((?:^|[._])[A-Za-z]?id|pid|player)$")
 
 
 def is_seat_arithmetic(code):
@@ -63,6 +67,12 @@ def self_test():
         "\tvar o := players[1-pid]": True,
         "\tx(1 - ctx.owner.player_id)": True,
         "\tf(a, 1 - destroyed_player_id)": True,
+        "\tvar oid: int = 1 - lid": True,
+        "\tvar other := 1 - id": True,
+        "\tvar other := 1 - self.oid": True,
+        "\tvar r := 1 - valid": False,
+        "\tvar r := 1 - width": False,
+        "\tvar r := 1 - grid": False,
         "\tindices.append(hand_size - 1 - i)": False,
         "\tvar n := count + 1 - player_id": False,
         "\tvar r := 1 - ratio": False,

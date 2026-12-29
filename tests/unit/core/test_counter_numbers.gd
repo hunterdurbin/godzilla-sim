@@ -147,39 +147,43 @@ func test_projected_cp_counts_toward_prevention() -> void:
 	assert_bool(numbers["lands"]).is_false()
 
 
-# --- Board labels and badges (ModifierBreakdown.counter_labels) ---
+# --- Board labels and badges (ModifierBreakdown.board_totals) ---
 
 
-func test_label_mods_show_each_players_coming_counter() -> void:
-	# P1's main phase; P0 holds EBP01-028. P1's CP label drops the restricted
-	# 6000 already; P0's labels are unaffected.
+func test_board_totals_show_each_players_coming_counter() -> void:
+	# P1's main phase; P0 holds EBP01-028. P1's CP total drops the restricted
+	# 6000 already; P0's totals are unaffected.
 	var state := _restricted_state()
 	var q := _queries(state)
-	var mods := ModifierBreakdown.counter_labels(q, state.players)
-	assert_int(mods["cp"][1]).is_equal(-6000)
-	assert_int(mods["cp"][0]).is_equal(0)
-	assert_int(mods["threat"][0]).is_equal(0)
-	# Badges come from the same view, so they add up to the label (the
-	# restricted card's printed CP is the only term outside them).
-	var badge_sum: int = int(mods["monster_cp"][1])
-	for v in mods["zone_cp"][1]:
-		badge_sum += int(v)
-	for v in mods["strategy_cp"][1]:
-		badge_sum += int(v)
-	assert_int(badge_sum - 6000).is_equal(mods["cp"][1])
-	# The cheap single-number form agrees with the full labels.
-	for pid in 2:
-		assert_int(ModifierBreakdown.threat_label_mod(q, pid)).is_equal(mods["threat"][pid])
+	var totals := ModifierBreakdown.board_totals(q, state.players.size())
+	assert_int(TotalBreakdown.sum(totals["cp"][1])).is_equal(state.players[1].get_total_counter_power() - 6000)
+	assert_int(TotalBreakdown.sum(totals["cp"][0])).is_equal(state.players[0].get_total_counter_power())
+	assert_int(TotalBreakdown.sum(totals["threat"][0])).is_equal(state.players[0].get_threat_level())
+	# The restricted card keeps its counter power: its Share adds 0.
+	assert_bool(TotalBreakdown.non_engaging_zones(totals["cp"][1]).has(true)).is_true()
 
 
-func test_threat_label_mod_reads_the_opponents_counter() -> void:
-	# EBP01-042-style threat modifiers are turn-gated; the label shows the
-	# threat the opponent's counter will face. A plain state: zero both ways.
-	var state := _restricted_state()
+func test_board_totals_cover_every_seat_of_an_all_together_table() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#233: one entry per seat; each
+	# threat the next player's counter faces, each CP total the seat's own
+	# (counter_numbers against the next player).
+	var state := States.make_table(4, {"p2": {"zone_cards": {2: Cards.battle(2, 6000)}}})
 	var q := _queries(state)
-	assert_int(ModifierBreakdown.threat_label_mod(null, 0)).is_equal(0)
-	assert_int(ModifierBreakdown.threat_label_mod(q, 0)).is_equal(
-			int(RulesEngine.counter_numbers(q, state.players[1], state.players[0])["effect_threat"]))
+	var totals := ModifierBreakdown.board_totals(q, state.players.size())
+	for key in ["cp", "threat"]:
+		assert_int((totals[key] as Array).size()).is_equal(4)
+	for pid in 4:
+		var next := state.next_player(pid)
+		var ours := RulesEngine.counter_numbers(q, state.players[pid], state.players[next])
+		assert_int(TotalBreakdown.sum(totals["cp"][pid])).is_equal(int(ours["total_cp"]))
+		var faced := RulesEngine.counter_numbers(q, state.players[next], state.players[pid])
+		assert_int(TotalBreakdown.sum(totals["threat"][pid])).is_equal(int(faced["threat"]))
+
+
+func test_board_totals_without_queries_are_empty() -> void:
+	var totals := ModifierBreakdown.board_totals(null, 2)
+	assert_array(totals["cp"]).is_equal([[], []])
+	assert_array(totals["threat"]).is_equal([[], []])
 
 
 # --- Shin threat surplus ---

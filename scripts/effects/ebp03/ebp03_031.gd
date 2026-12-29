@@ -25,7 +25,7 @@ func on_enter(ctx: EffectContext) -> void:
 	var options: Array[Dictionary] = [top_card]
 	var chosen := await ctx.effect_handler.select_from_cards(
 		ctx.owner.player_id, options, options,
-		tr("STR_EFF_DECK_TOP_OR_SKIP"))
+		"STR_EFF_DECK_TOP_OR_SKIP")
 
 	if not chosen.is_empty():
 		# Skip the auto-reveal — the player already saw the card in the prompt above.

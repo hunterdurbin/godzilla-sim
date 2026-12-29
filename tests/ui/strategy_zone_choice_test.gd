@@ -12,9 +12,10 @@ extends Node
 ## Each path must put the card in the slot picked and show its intents.
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/StrategyZoneChoiceTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> StrategyZoneChoiceTest
 ## Done = STRATEGY_ZONE_CHOICE_PASS (exit 0).
 
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 const STRATEGY_ID := "ESD01-013" # rank 4, continuous: stays in its zone
 
 ## Records every intent the router asks about, and allows it.
@@ -41,12 +42,12 @@ class RecordingPolicy extends IntentPolicy:
 
 
 var _board: Node
-var _sel: SelectionController
+var _offers: ActionOffers
 var _nav: GamepadBoardNav
 var _tm: TurnManager
 var _ed: BoardEditor
 var _policy := RecordingPolicy.new()
-var _mobile_before: bool
+var _settings: Dictionary = {} # SettingsOverride snapshot
 
 
 func _tick(frames: int) -> void:
@@ -76,7 +77,7 @@ func _fail(msg: String) -> void:
 
 ## Free the board (TurnManager teardown runs in its exit) before quitting.
 func _finish(code: int) -> void:
-	GameSettings.use_mobile_layout = _mobile_before
+	SettingsOverride.restore(_settings)
 	_ed = null
 	_tm = null
 	if is_instance_valid(_board):
@@ -87,9 +88,9 @@ func _finish(code: int) -> void:
 
 func _until_awaiting_action() -> bool:
 	for _i in range(120):
-		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board._action_pending:
+		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board.action_pending:
 			return true
-		if _board._awaiting_confirmation:
+		if _board.awaiting_confirmation:
 			_board.btn_confirm.pressed.emit()
 		await _tick(5)
 	return false
@@ -159,7 +160,7 @@ func _expect_trace(from: int, expected: Array[String], what: String) -> bool:
 
 func _ready() -> void:
 	GamepadInput._map = GlyphDB.default_map()
-	_mobile_before = GameSettings.use_mobile_layout
+	_settings = SettingsOverride.enter_memory_only()
 	GameSettings.use_mobile_layout = false
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#239 row 6):
 	# the driver acts as soon as the board offers, not after the queue.
@@ -168,8 +169,8 @@ func _ready() -> void:
 	_board = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(_board)
 	await _tick(30)
-	_tm = _board.turn_manager
-	_sel = _board.get_node("SelectionController")
+	_tm = _board.session.turn_manager
+	_offers = _board.get_node("ActionOffers")
 	_nav = _board.get_node("GamepadBoardNav")
 	_ed = BoardEditor.new(_tm)
 	if not await _until_awaiting_action():
@@ -192,7 +193,7 @@ func _ready() -> void:
 	await _tick(2)
 	_board.hand_for(0).card_selected.emit(card, _board.hand_for(0).managed_cards.find(card))
 	await _tick(2)
-	if not _sel.waiting_for_zone_select:
+	if not _board.asks.is_open(StrategySlotStage.KIND):
 		_fail("picking the strategy card with two free slots did not ask for a slot")
 		return
 	if not (own_board.strategy_slots[0] as Slot).is_highlighted \
@@ -282,14 +283,14 @@ func _ready() -> void:
 		_fail("joypad press did not enter gamepad mode")
 		return
 	mark = _policy.trace.size()
-	_nav._enter_element("hand_%d" % _board.hand_for(0).managed_cards.find(card))
+	_nav.place_cursor("hand_%d" % _board.hand_for(0).managed_cards.find(card))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
-	if not _sel.waiting_for_zone_select:
+	if not _board.asks.is_open(StrategySlotStage.KIND):
 		_fail("A on the strategy card did not ask for a slot")
 		return
-	_nav._enter_element("bot_strategy_1")
+	_nav.place_cursor("bot_strategy_1")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(2)

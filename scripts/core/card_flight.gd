@@ -84,7 +84,7 @@ const CAUSE_DESTROY := "destroy"
 const CAUSE_STRATEGY_CLEAR := "strategy_clear"  # the 7.2.3 start-phase discard, one group
 const CAUSE_BURST_DISCARD := "burst_discard"  # 12.5.2.1: the Burst card, from the monster stack
 # Rage cards (GLOSSARY), all from RageMover
-# (hunterdurbin/godzilla-sim-issue-tracker#247; `fly_rage_cards`):
+# (hunterdurbin/godzilla-sim-issue-tracker#247; ChangeFinish `Change.rage`):
 const CAUSE_RAGE_INCREASE := "rage_increase"  # supply → rage stack: a Rage increase (Gain Rage, a monster play, an effect)
 const CAUSE_RAGE_DECREASE := "rage_decrease"  # rage stack → supply: an effect's decrease
 const CAUSE_RAGE_RESET := "rage_reset"  # rage stack → supply: the start-phase reset (7.2.4)
@@ -191,33 +191,6 @@ static func emit_deck_shuffle(events: GameEvents, player_id: int) -> void:
 ## (each its own) with no bus.
 static func new_group(events: GameEvents) -> int:
 	return events.next_flight_group() if events else -1
-
-
-## Emit the draw of `cards` by seat `player_id`: deck → hand, one group.
-## Every draw primitive calls it (the start-phase draw, the end-phase
-## refill, CardMover.draw_cards).
-static func emit_draw(events: GameEvents, player_id: int, cards: Array) -> void:
-	emit(events, cards, LogPlace.location(player_id, LogPlace.AREA_DECK),
-			LogPlace.location(player_id, LogPlace.AREA_HAND), CAUSE_DRAW)
-
-
-## Emit `amount` rage cards of seat `player_id` as one group: onto its
-## rage stack from its supply for CAUSE_RAGE_INCREASE, off the stack back
-## to the supply for a decrease or the reset. RageMover (the one Rage
-## writer) calls it for every change; nothing flies for `amount` <= 0.
-static func fly_rage_cards(events: GameEvents, player_id: int, amount: int, cause: String) -> void:
-	if not RAGE_ONTO_STACK.has(cause):
-		push_error("[CardFlight] '%s' is not a rage cause" % cause)
-		return
-	var cards: Array = []
-	for i in range(amount):
-		cards.append(RAGE_CARD_ID)
-	var stack := LogPlace.location(player_id, LogPlace.AREA_RAGE)
-	var supply := LogPlace.location(player_id, LogPlace.AREA_RAGE_SUPPLY)
-	if RAGE_ONTO_STACK[cause]:
-		emit(events, cards, supply, stack, cause)
-	else:
-		emit(events, cards, stack, supply, cause)
 
 
 ## The flight as `viewer` (a seat; -1 for none) receives it: a card that

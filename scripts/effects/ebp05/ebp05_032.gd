@@ -8,9 +8,13 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Only the top card of each zone is a battle card in the zone.
-## Rules: None
+## Rules: Q784 "Q: Can Rage become a negative value when reduced? A: No, it
+##   does not. If 【Rage】 is 0, reducing it has no effect." Q790 "Q: If
+##   multiple referenced cards exist, does the effect apply multiple times
+##   (e.g., double or triple)? A: No, it does not. It only checks whether the
+##   condition is met or not."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

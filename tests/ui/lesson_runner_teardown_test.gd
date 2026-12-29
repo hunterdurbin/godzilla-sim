@@ -8,7 +8,7 @@ extends Node
 ##
 ## Run (no "Leaked instance" line may appear; the run prints
 ## "LESSON RUNNER TEARDOWN: PASS" and quits):
-##   godot --headless --verbose --path . res://tests/ui/LessonRunnerTeardownTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> LessonRunnerTeardownTest
 
 const FIXTURE := "res://tests/fixtures/lessons/every_step_kind.json"
 
@@ -17,7 +17,7 @@ func _ready() -> void:
 	for mode: String in ["exit", "exit_held", "restart", "complete"]:
 		await _run(mode)
 	print("LESSON RUNNER TEARDOWN: PASS")
-	get_tree().quit()
+	AppQuit.quit(get_tree())
 
 
 func _run(mode: String) -> void:

@@ -343,8 +343,8 @@ func test_ebp05_026_board_shows_it_left_out_of_the_counter_total() -> void:
 	# out, the packed breakdown (what clients receive) flags its zone.
 	var state := _engage_state("EBP05-026", {4: Cards.battle(2, 3000, "OTHER")})
 	var handler: EffectHandler = States.make_session(state)["effect_handler"]
-	var labels := ModifierBreakdown.counter_labels(handler.queries, state.players)
-	assert_int(state.players[0].get_total_counter_power() + int(labels["cp"][0])).is_equal(3000)
+	var totals := ModifierBreakdown.board_totals(handler.queries, state.players.size())
+	assert_int(TotalBreakdown.sum(totals["cp"][0])).is_equal(3000)
 	var packed: Dictionary = ModifierBreakdown.build_board(handler, state)
 	var flags := ModifierBreakdown.non_engaging_zones(packed["zone_cp"][0])
 	assert_array(flags).is_equal([false, false, true, false, false, false, false, false])
@@ -355,12 +355,12 @@ func test_ebp05_026_board_shows_it_left_out_of_the_counter_total() -> void:
 
 
 func test_ebp05_026_counted_zone_cp_is_zero_for_the_bots() -> void:
-	# The bots' per-zone counter value (get_counted_zone_cps) agrees with
+	# The bots' per-zone counter value (TotalBreakdown.zone_cps) agrees with
 	# counter_numbers: the non-engaging Rodan adds 0, the partner its CP.
 	var state := _engage_state("EBP05-026", {4: Cards.battle(2, 3000, "OTHER")})
 	var q: EffectQueries = States.make_rules(state).queries
-	var counted: Array[int] = q.in_counter_view(0, func() -> Array[int]: return q.get_counted_zone_cps(0))
+	var counted: Array[int] = q.in_counter_view(0, func() -> Array[int]: return TotalBreakdown.zone_cps(q.totals.cp(0)))
 	assert_array(counted).is_equal([0, 0, 0, 0, 3000, 0, 0, 0])
 	state.players[0].zones[5] = [_mothra()]
-	counted = q.in_counter_view(0, func() -> Array[int]: return q.get_counted_zone_cps(0))
+	counted = q.in_counter_view(0, func() -> Array[int]: return TotalBreakdown.zone_cps(q.totals.cp(0)))
 	assert_array(counted).is_equal([0, 0, 7000, 0, 3000, 2000, 0, 0])

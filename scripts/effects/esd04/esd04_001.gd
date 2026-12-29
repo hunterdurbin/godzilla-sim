@@ -9,7 +9,13 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Dominate is checked when the end phase begins (no prompt
 ##   otherwise), not at resolution (12.10.1, 10.6.7).
-## Rules: None
+## Rules: Q659 "Q: When an effect that reads "... If you do, ..." activates,
+##   can I choose to place more cards from my hand on the bottom of my deck
+##   than the specified number? A: No, you cannot." Q660 "Q: For abilities
+##   that say “by placing a card from your hand on the bottom of your deck” or
+##   “by reducing 【Rage】,” are those actions mandatory? A: No, it is not
+##   mandatory. For effects that say “by doing X, do Y,” you may choose not to
+##   do X. If you do not, Y does not occur."
 ## Interactions: None
 ## Implementation notes: <Dominate> = "dominate" in ON_PHASE_START_ABILITIES
 ##   (ADR 0004).
@@ -33,7 +39,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var card := await ctx.effect_handler.take_hand_card(
 		ctx.owner.player_id,
 		CardUtils.is_battle,
-		tr("STR_EFF_ESD04_001_PROMPT"),
+		"STR_EFF_ESD04_001_PROMPT",
 		true)
 	if card.is_empty():
 		return

@@ -10,7 +10,8 @@ discard entry point by hand skips the pile, the log line, the event or the
 batch.
 
 Flags a reference (call or Callable) under scripts/ or scenes/ to:
-  trigger_hand_cards_discarded_batch  - outside card_mover.gd
+  trigger_hand_cards_discarded_batch  - outside change_finish.gd (the HAND_DISCARD
+                                        report of discard_from_hand's settle)
   trigger_discard_from_hand           - anywhere (a test seam for one card's hook)
   trigger_hand_card_discarded         - anywhere (a test seam for the watchers)
 trigger_dispatcher.gd defines them and may use them. Tests (tests/) may call
@@ -28,7 +29,8 @@ SCAN_DIRS = ("scripts", "scenes")
 DISPATCHER = "scripts/effects/trigger_dispatcher.gd"
 # Method -> files (besides the dispatcher) that may reference it.
 ALLOWED = {
-    "trigger_hand_cards_discarded_batch": {"scripts/effects/card_mover.gd"},
+    # ChangeFinish runs it as the HAND_DISCARD report (ADR 0013).
+    "trigger_hand_cards_discarded_batch": {"scripts/effects/change_finish.gd"},
     "trigger_discard_from_hand": set(),
     "trigger_hand_card_discarded": set(),
 }
@@ -59,7 +61,8 @@ def self_test():
         ("scripts/core/actions/invasion_resolver.gd", "\tdispatcher.trigger_hand_cards_discarded_batch(pid, [card], c)"): True,
         ("scripts/effects/card_mover.gd", "\tdispatcher.trigger_discard_from_hand(pid, card)"): True,
         ("scripts/effects/card_mover.gd", "\tcheck_timing.run_effect(0, c, dispatcher.trigger_hand_card_discarded.bind(0, c))"): True,
-        ("scripts/effects/card_mover.gd", "\tdispatcher.trigger_hand_cards_discarded_batch(pid, cards, cause)"): False,
+        ("scripts/effects/card_mover.gd", "\tdispatcher.trigger_hand_cards_discarded_batch(pid, cards, cause)"): True,
+        ("scripts/effects/change_finish.gd", "\tdispatcher.trigger_hand_cards_discarded_batch(pid, cards, c, -1)"): False,
         (DISPATCHER, "\tcheck_timing.submit(_collect_hand_card_discarded_entries(pid, c))"): False,
         (DISPATCHER, "func trigger_discard_from_hand(player_id: int, card_data: Dictionary) -> void:"): False,
         ("scripts/effects/card_mover.gd", "\tmover.discard_from_hand(pid, [card], cause)"): False,
@@ -92,7 +95,7 @@ def main():
               " discard watcher in one batch.")
     if found or stale:
         return 1
-    print("hand discard watchers: OK (only scripts/effects/card_mover.gd)")
+    print("hand discard watchers: OK (only through CardMover.discard_from_hand's settle)")
     return 0
 
 

@@ -9,7 +9,7 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Only the top card of each adjacent zone. In your zone 8 it
 ##   also boosts a green battle card in your opponent's zone 8: the text
-##   says "All green battle cards", not "your" (maintainer, #193). At an
+##   says "All green battle cards", not "your" (Q741). At an
 ##   All Together table that is every opponent's zone 8: geometry is
 ##   pairwise (hunterdurbin/godzilla-sim-issue-tracker#211 row 9) and the
 ##   continuous effect applies to every opponent (row 13).
@@ -17,8 +17,13 @@ extends CardEffect
 ##   which beats the older ruling Q128 (ADR 0010): "Q: Are the opponent's zones considered as adjacent zones? A: No, they
 ##   are not. However, zone 8 is adjacent to the opponent's side, so a
 ##   Monster Card in zone 8 can reach the opponent's zones by advancing."
+##   Official Q&A: Q741 "Q: When this card is in Zone 8, do green battle cards
+##   in your opponent's Zone 8 also gain Counter Power? A: Yes, they do." Q805
+##   "Q: What exactly are “all adjacent zones”? A: For example, if this card
+##   is in Zone 8, it refers to both Zones 3 and 7. If it is in Zone 1, it
+##   refers only to Zone 2."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

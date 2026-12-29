@@ -116,6 +116,8 @@ func _decide_invade(player: PlayerState, opponent: PlayerState, payoff_only: boo
 			and not player.has_strategy_in_play_matching(CardUtils.is_base) \
 			and has_invasion_payoff(player, opponent):
 		inv_idx = _find_payoff_invade_card(player, exclude, monsters_in_hand)
+		if inv_idx >= 0 and not _payoff_fires_with(player, opponent, inv_idx):
+			inv_idx = -1
 		if inv_idx >= 0 and combo_max > 0 \
 				and mz + int(player.hand[inv_idx].get("invasion_icon", 0)) > combo_max:
 			inv_idx = -1
@@ -143,6 +145,14 @@ func has_invasion_payoff(player: PlayerState, opponent: PlayerState) -> bool:
 			and effect.bot_can_fulfill_on_when_invading(player, opponent, _bot.effect_handler)
 
 
+func _payoff_fires_with(player: PlayerState, opponent: PlayerState, inv_idx: int) -> bool:
+	## Whether has_invasion_payoff's payoff still fires when hand card
+	## `inv_idx` is the cost: the hint was asked before a cost was picked.
+	var effect := _bot.effect_handler.get_effect(player.current_monster)
+	return effect.bot_wants_invasion(player, opponent) \
+			or effect.bot_can_fulfill_with_invasion_cost(player, opponent, player.hand[inv_idx])
+
+
 func _find_payoff_invade_card(player: PlayerState, exclude: Array, monsters_in_hand: int) -> int:
 	## The cost for a payoff invasion: the biggest-icon cost the invading
 	## monster prefers (its effect may need it, e.g. EBP05-015), else the
@@ -153,7 +163,7 @@ func _find_payoff_invade_card(player: PlayerState, exclude: Array, monsters_in_h
 	var prefers := invasion_cost_preference(player)
 	var preferred: int = -1
 	for i in range(player.hand.size()):
-		if i in exclude or not prefers.is_valid() or not prefers.call(i):
+		if i in exclude or _is_cancelled_cost(i) or not prefers.is_valid() or not prefers.call(i):
 			continue
 		var icon: int = player.hand[i].get("invasion_icon", 0)
 		if icon <= 0 or (block1 and icon == 1):
@@ -166,7 +176,7 @@ func _find_payoff_invade_card(player: PlayerState, exclude: Array, monsters_in_h
 	if block1:
 		return -1
 	for i in range(player.hand.size()):
-		if i in exclude or player.hand[i].get("invasion_icon", 0) != 1:
+		if i in exclude or _is_cancelled_cost(i) or player.hand[i].get("invasion_icon", 0) != 1:
 			continue
 		if preferred >= 0 and not prefers.call(i):
 			continue
@@ -217,7 +227,7 @@ func _find_best_invade_card(player: PlayerState, exclude: Array = []) -> int:
 	var best_idx: int = -1
 	var best_icon: int = 0
 	for i in range(player.hand.size()):
-		if i in exclude:
+		if i in exclude or _is_cancelled_cost(i):
 			continue
 		var icon: int = player.hand[i].get("invasion_icon", 0)
 		# Invade 1 cards are unusable while the opponent blocks them as cost
@@ -229,6 +239,11 @@ func _find_best_invade_card(player: PlayerState, exclude: Array = []) -> int:
 			best_idx = i
 	# Same icon, but this cost fires the invading monster's effect (EBP05-015).
 	return _swap_to_preferred_cost(player, best_idx, exclude)
+
+
+func _is_cancelled_cost(hand_idx: int) -> bool:
+	## An invasion with this cost was cancelled this main phase.
+	return _bot.is_play_cancelled(CardEnums.ActionType.INVADE, {"hand_index": hand_idx})
 
 
 func _is_invade1_cost_blocked(player: PlayerState) -> bool:
@@ -260,7 +275,7 @@ func find_invade_card_with_steps(player: PlayerState, steps: int, exclude: Array
 	var block1 := _bot._is_invade1_cost_blocked(player)
 	var first: int = -1
 	for i in range(player.hand.size()):
-		if i in exclude:
+		if i in exclude or _is_cancelled_cost(i):
 			continue
 		var icon: int = player.hand[i].get("invasion_icon", 0)
 		# Skip Invade 1 cards when the opponent blocks them as invasion cost — they
@@ -287,7 +302,8 @@ func _swap_to_preferred_cost(player: PlayerState, picked: int, exclude: Array) -
 	var monsters := _bot._count_monster_cards_in_hand(player)
 	var picked_blocked := _invasion_blocked_by_rage(player, picked, monsters)
 	for i in range(picked + 1, player.hand.size()):
-		if i in exclude or player.hand[i].get("invasion_icon", 0) != icon or not prefers.call(i):
+		if i in exclude or _is_cancelled_cost(i) \
+				or player.hand[i].get("invasion_icon", 0) != icon or not prefers.call(i):
 			continue
 		if picked_blocked or not _invasion_blocked_by_rage(player, i, monsters):
 			return i

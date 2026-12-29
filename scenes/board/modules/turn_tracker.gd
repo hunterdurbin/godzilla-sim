@@ -14,6 +14,15 @@ extends Node
 ##
 ## Node references are captured once at _ready — the mobile layout may later
 ## reparent the TurnTracker container, which doesn't invalidate them.
+##
+## All Together (`build_table`; hunterdurbin/godzilla-sim-issue-tracker#233)
+## swaps the two-seat columns for one column of the turn seat's phases, and
+## adds `standings`: a row per seat in seat order (clockwise: the turn
+## order) with its counter points
+## (AT-3.2, AT-5.4.3) and, in a counter phase, the counter opponent marked
+## (AT-5.4.1). The module also greys out the isolated players' boards
+## (PlayerBoard.set_isolated, AT-5.4.2; hunterdurbin/godzilla-sim-issue-tracker#211
+## row 16). Head-to-head never builds them: the scene's tracker as it is.
 
 const PHASE_TRANSITION_DELAY: float = 0.0
 
@@ -23,14 +32,27 @@ const SETTING_KEYS: Array[String] = [
 	"confirm_main_phase_pass",
 ]
 
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+
+# All Together (build_table; hunterdurbin/godzilla-sim-issue-tracker#233).
+## A wired label of the All Together column: it toggles the acting seat's
+## setting (`_label_seat`).
+const TABLE_SEAT := -2
+const ACTIVE_COLOR := Color(1.0, 0.9, 0.3, 1.0)
+const INACTIVE_PHASE_COLOR := Color(0.4, 0.4, 0.5, 1.0)
+const INACTIVE_SUB_COLOR := Color(0.35, 0.35, 0.4, 1.0)
+const NAME_COLOR := StandingsPanel.NAME_COLOR
+const DIM_NAME_COLOR := StandingsPanel.DIM_NAME_COLOR
+
 var _board: Node
 var _session: GameSession
+var _table: TableView
 
 var current_sub_phase: int = 0
 
 # Per-player auto settings (initialized from GameSettings, toggled
-# independently). Read by the board's confirmation flow via a forwarding
-# property.
+# independently). Read by the confirmation flow as
+# `GameBoard.turn_tracker.player_settings[seat]`.
 var player_settings: Array[Dictionary] = []
 var _setting_labels: Dictionary = {} # setting_name -> Array[Label]
 var _wired_labels: Array[Label] = [] # every clickable label, wiring order
@@ -54,15 +76,27 @@ var _turn_label: Label
 var _tracker_root: Control
 var _collapsed: bool = false
 
+# All Together (build_table): the standings panel AllTogetherLayout places
+# under the log (null at Head-to-head; StandingsPanel, shared with the replay
+# viewer), and the turn seat's phase column (header, phases, sub-phases as
+# `_phases[0]`'s).
+var standings: StandingsPanel = null
+var _table_header: Label = null
+var _table_phases: Array[Label] = []
+## Per phase, its sub-phase labels.
+var _table_subs: Array[Array] = []
+
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node == null:
 		push_error("[TurnTracker] No GameSession sibling — tracker will not bind.")
 		return
 	_session = session_node
 	_session.session_started.connect(_bind_session)
+	_session.match_reset.connect(_on_match_reset)
 
 	var t := _board.get_node("VBoxContainer/BoardArea/RightSpacer/TurnTracker")
 	_tracker_root = t
@@ -89,24 +123,23 @@ func _bind_session() -> void:
 	var tm: TurnManager = _session.turn_manager
 	if tm == null:
 		return # Client peer: tracker updates arrive via the state broadcast
-	_connect_once(tm.phase_started, _on_phase_started)
-	_connect_once(tm.sub_phase_changed, _on_sub_phase_changed)
-	_connect_once(tm.turn_started, _on_turn_started)
-
-
-func _connect_once(sig: Signal, callback: Callable) -> void:
-	if not sig.is_connected(callback):
-		sig.connect(callback)
+	BoardModule.connect_once(tm.phase_started, _on_phase_started)
+	BoardModule.connect_once(tm.sub_phase_changed, _on_sub_phase_changed)
+	BoardModule.connect_once(tm.turn_started, _on_turn_started)
+	BoardModule.connect_once(tm.phase_ended, _on_phase_ended)
+	BoardModule.connect_once(tm.events.counter_opponent_chosen, _on_counter_opponent_chosen)
+	BoardModule.connect_once(tm.events.counter_points_scored, _on_counter_points_scored)
+	BoardModule.connect_once(tm.game_ended, _on_game_ended)
 
 
 func _on_phase_started(phase: CardEnums.GamePhase) -> void:
 	current_sub_phase = 0
-	update_turn_tracker(_session.game_state.current_player_id, phase, 0)
+	queue_phase(_session.game_state.current_player_id, phase, 0)
 
 
 func _on_sub_phase_changed(sub_index: int) -> void:
 	current_sub_phase = sub_index
-	update_turn_tracker(
+	queue_phase(
 		_session.game_state.current_player_id,
 		_session.game_state.current_phase,
 		sub_index)
@@ -116,20 +149,50 @@ func _on_turn_started(_player_id: int) -> void:
 	current_sub_phase = 0
 
 
+## The counter phase ended (its isolation with it, AT-5.4.2), the counter
+## opponent was just chosen or someone scored: the standings and the
+## greyed-out boards follow.
+func _on_phase_ended(_phase: CardEnums.GamePhase) -> void:
+	refresh_table()
+
+
+func _on_counter_opponent_chosen(_turn_player_id: int, _opponent_id: int) -> void:
+	refresh_table()
+
+
+func _on_counter_points_scored(_player_id: int, _points: int, _total: int) -> void:
+	refresh_table()
+
+
+## The match ended, a counter-point victory in mid counter phase too: the
+## game over clears the counter opponent (TurnManager._on_game_over), so
+## nobody stays greyed out.
+func _on_game_ended(_winner_id: int, _reason_key: String) -> void:
+	refresh_table()
+
+
 ## Collapse the phase list to just the turn chip (the TurnLabel line) while
 ## a prompt panel occupies the right edge. No-op on mobile, where the whole
 ## tracker column is hidden by the mobile layout.
 func set_collapsed(on: bool) -> void:
-	if _board._is_mobile_layout:
+	if _board.mobile.is_mobile_layout:
 		on = false
 	if on == _collapsed:
 		return
 	_collapsed = on
 	if _tracker_root:
-		# All Together hides the two-seat tracker for good
-		# (AllTogetherLayout; its own: hunterdurbin/godzilla-sim-issue-tracker#233).
-		_tracker_root.visible = not on and not _board.all_together_layout.active
+		_tracker_root.visible = not on
 	_refresh_turn_label()
+
+
+## True while the phase list is collapsed to the turn chip.
+func is_collapsed() -> bool:
+	return _collapsed
+
+
+## The TurnLabel line as shown ("" before it resolves).
+func turn_label_text() -> String:
+	return _turn_label.text if _turn_label != null else ""
 
 
 ## Update the TurnLabel line: plain turn number normally, a compact
@@ -137,20 +200,20 @@ func set_collapsed(on: bool) -> void:
 func _refresh_turn_label(phase_hint: int = -1) -> void:
 	if _turn_label == null:
 		return
-	var gs: GameState = _session.turn_manager.game_state if _session.turn_manager else null
-	var turn_num: int = gs.turn_number if gs else _session.client_turn_number
+	var turn_num: int = _session.match.turn_number()
 	if _collapsed:
 		var phase_idx: int = phase_hint
 		if phase_idx < 0:
-			phase_idx = _tracker_last_phase if _tracker_last_phase >= 0 else (int(gs.current_phase) if gs else 0)
+			phase_idx = _tracker_last_phase if _tracker_last_phase >= 0 else int(_session.match.phase())
 		var phase_name := CardEnums.phase_to_string(phase_idx as CardEnums.GamePhase)
 		_turn_label.text = tr("STR_GB_TURN_CHIP_FMT").replace("{N}", str(turn_num)).replace("{PHASE}", phase_name)
 	else:
 		_turn_label.text = tr("STR_GB_TURN_FMT").replace("{N}", str(turn_num))
 
 
-## Reset queue + indicator state for a rematch.
-func reset_for_rematch() -> void:
+## A rematch (the session's match_reset): the queue and the indicator start
+## afresh.
+func _on_match_reset() -> void:
 	current_sub_phase = 0
 	_tracker_queue.clear()
 	_tracker_draining = false
@@ -159,7 +222,18 @@ func reset_for_rematch() -> void:
 	apply_turn_tracker(0, CardEnums.GamePhase.START, 0)
 
 
-func update_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: int = 0) -> void:
+## Write each seat's name into its header (the names changed: a hosted
+## match prepared, a remote player's name landed, a client got the host's).
+## The next apply adds the first-player marker back.
+func show_player_names() -> void:
+	for i in range(headers.size()):
+		headers[i].text = GameLog.player_name(i)
+	refresh_table()
+
+
+## Queue a tracker move to `player_id`'s `phase` / `sub_phase` (a host's
+## phase signals; a client's applied state, GameBoardClientPort).
+func queue_phase(player_id: int, phase: CardEnums.GamePhase, sub_phase: int = 0) -> void:
 	var phase_int := int(phase)
 	# Collapse: if last queued entry has same player+phase, just update its sub_phase
 	if _tracker_queue.size() > 0:
@@ -183,64 +257,90 @@ func _drain_tracker_queue() -> void:
 		_tracker_last_phase = entry.phase
 		_tracker_last_player = entry.player_id
 		if phase_changed:
-			await get_tree().create_timer(PHASE_TRANSITION_DELAY).timeout
+			await _timeout_after(PHASE_TRANSITION_DELAY)
 		apply_turn_tracker(entry.player_id, entry.phase as CardEnums.GamePhase, entry.sub_phase)
 		if player_changed:
 			_maybe_show_turn_toast(entry.player_id, first_apply)
 	_tracker_draining = false
 
 
+## A fresh timer's timeout, `seconds` from now. Made here, not inline in an
+## `await`: a coroutine holds what its await expression made, so the two
+## would hold each other and a quit before the timeout leaks both.
+func _timeout_after(seconds: float) -> Signal:
+	return get_tree().create_timer(seconds).timeout
+
+
 func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: int = 0) -> void:
-	var active_color := Color(1.0, 0.9, 0.3, 1.0) # Gold for active phase/sub
-	var inactive_color := Color(0.4, 0.4, 0.5, 1.0) # Dim for inactive phases
-	var inactive_sub_color := Color(0.35, 0.35, 0.4, 1.0) # Dimmer for inactive sub-phases
-	var active_header_color := Color(1.0, 1.0, 1.0, 1.0) # White for active player
-	var inactive_header_color := Color(0.6, 0.6, 0.7, 1.0) # Dim for inactive player
 	# Update turn number label (chip form while collapsed)
-	var gs: GameState = _session.turn_manager.game_state if _session.turn_manager else null
-	var turn_num: int = gs.turn_number if gs else _session.client_turn_number
 	_refresh_turn_label(int(phase))
 	var phase_idx := int(phase)
-	for pid in range(2):
-		var first_marker := "* " if pid == _board._first_player_id else "  "
+	if standings != null:
+		_apply_table_phases(player_id, phase_idx, sub_phase)
+	else:
+		_apply_head_to_head_phases(player_id, phase_idx, sub_phase)
+
+	# Update compact mobile phase indicator
+	if _board.mobile.is_mobile_layout:
+		var phase_name := CardEnums.phase_to_string(phase)
+		var pname := GameLog.player_name(player_id)
+		_board.mobile.set_phase_text(tr("STR_GB_TURN_HEADER_FMT").replace("{N}", str(_session.match.turn_number())).replace("{PLAYER}", pname).replace("{PHASE}", phase_name))
+
+	# Active-turn playmat glow. Boards are looked up by seat regardless of
+	# visual position, so glow-by-pid survives the local-player reordering.
+	var glow_on := indicator_applies(player_id, GameSettings.turn_outline_mode)
+	for seat in range(_board.player_boards.size()):
+		_board.player_boards[seat].set_active_glow(glow_on and player_id == seat)
+	refresh_table()
+
+
+## The two Head-to-head columns: each seat's name (the first player's
+## marked), its phases with their stops, the turn seat's phase and
+## sub-phase now lit.
+func _apply_head_to_head_phases(player_id: int, phase_idx: int, sub_phase: int) -> void:
+	for pid in range(headers.size()):
+		var first_marker := "* " if pid == _session.first_player_id else "  "
 		headers[pid].text = first_marker + GameLog.player_name(pid)
 		headers[pid].add_theme_color_override(
-			"font_color", active_header_color if pid == player_id else inactive_header_color)
+			"font_color", NAME_COLOR if pid == player_id else DIM_NAME_COLOR)
 		for i in range(4):
 			var is_active_phase := pid == player_id and i == phase_idx
 			var label: Label = _phases[pid][i]
-			label.add_theme_color_override("font_color", active_color if is_active_phase else inactive_color)
-			var show_stop: bool = (not _board.is_multiplayer_game or pid == _board.local_player_id) and not is_setting_auto("auto_phase_advance", pid)
+			label.add_theme_color_override("font_color", ACTIVE_COLOR if is_active_phase else INACTIVE_PHASE_COLOR)
+			var show_stop: bool = not _table.is_remote(pid) and not is_setting_auto("auto_phase_advance", pid)
 			var auto_indicator := "● " if show_stop else "  "
 			label.text = ("► " if is_active_phase else "  ") + auto_indicator + CardEnums.phase_to_string(i as CardEnums.GamePhase)
 			var subs: Array = _subs[pid][i]
 			for si in range(subs.size()):
 				var sub_label: Label = subs[si]
 				var is_active_sub := is_active_phase and si == sub_phase
-				sub_label.add_theme_color_override("font_color", active_color if is_active_sub else inactive_sub_color)
-
-	# Update compact mobile phase indicator
-	if _board._mobile_phase_label:
-		var phase_name := CardEnums.phase_to_string(phase)
-		var pname := GameLog.player_name(player_id)
-		_board._mobile_phase_label.text = tr("STR_GB_TURN_HEADER_FMT").replace("{N}", str(turn_num)).replace("{PLAYER}", pname).replace("{PHASE}", phase_name)
-
-	# Active-turn playmat glow. Boards are looked up by seat regardless of
-	# visual position, so glow-by-pid survives the local-player reordering.
-	var glow_on := _indicator_applies(GameSettings.turn_outline_mode, player_id)
-	for seat in range(_board.player_boards.size()):
-		_board.player_boards[seat].set_active_glow(glow_on and player_id == seat)
+				sub_label.add_theme_color_override("font_color", ACTIVE_COLOR if is_active_sub else INACTIVE_SUB_COLOR)
 
 
-## Whether a turn indicator configured with `mode` (0=own turn, 1=opponent's
-## turn, 2=both, 3=none) should show for `pid`'s turn. In hotseat the local
-## player id is 0, so "own turn" means Player 1's turn there.
-func _indicator_applies(mode: int, pid: int) -> bool:
+## Whether a turn indicator configured with `mode` (a
+## GameSettings.IndicatorMode) shows for `pid`'s turn. "Own turn" is a seat
+## a person plays at this screen (TableView.is_played_here), so in hotseat
+## every seat's turn is one's own and "opponent's turn only" shows nothing
+## there; a bot's, a lesson script's or a remote seat's turn is the
+## opponent's (hunterdurbin/godzilla-sim-issue-tracker#284).
+func indicator_applies(pid: int, mode: int) -> bool:
 	match mode:
-		0: return pid == _board.local_player_id
-		1: return pid != _board.local_player_id
-		2: return true
-		_: return false
+		GameSettings.IndicatorMode.OWN_TURN:
+			return _table.is_played_here(pid)
+		GameSettings.IndicatorMode.OPPONENT_TURN:
+			return not _table.is_played_here(pid)
+		GameSettings.IndicatorMode.BOTH:
+			return true
+		_:
+			return false
+
+
+## The turn toast's text for `pid`'s turn: "YOUR TURN" for a seat a person
+## plays here (every seat in hotseat), else "OPPONENT'S TURN".
+func turn_toast_text(pid: int) -> String:
+	if _table.is_played_here(pid):
+		return tr("STR_GB_YOUR_TURN")
+	return tr("STR_GB_OPPONENT_TURN")
 
 
 ## Brief center-screen announcement on a real turn change. `first_apply` is
@@ -251,17 +351,14 @@ func _maybe_show_turn_toast(pid: int, first_apply: bool) -> void:
 	if first_apply:
 		var was_suppressed := suppress_first_toast
 		suppress_first_toast = false
-		var gs: GameState = _session.turn_manager.game_state if _session.turn_manager else null
-		var turn_num: int = gs.turn_number if gs else _session.client_turn_number
-		if was_suppressed or turn_num > 1:
+		if was_suppressed or _session.match.turn_number() > 1:
 			return
-	if not _indicator_applies(GameSettings.turn_alert_mode, pid):
+	if not indicator_applies(pid, GameSettings.turn_alert_mode):
 		return
 	var toast: Node = _board.get_node_or_null("TurnToast")
 	if toast == null:
 		return
-	var text: String = tr("STR_GB_YOUR_TURN") if pid == _board.local_player_id else tr("STR_GB_OPPONENT_TURN")
-	toast.show_turn_toast(text)
+	toast.show_turn_toast(turn_toast_text(pid))
 
 
 # --- Per-player auto setting toggles (live on the tracker labels) ---
@@ -277,20 +374,11 @@ func setup_settings_toggles() -> void:
 			d[key] = GameSettings.get(key)
 		player_settings.append(d)
 
-	# Sub-phase label → setting mappings: [phase_idx, sub_idx, setting_name]
-	var mappings: Array[Array] = [
-		[0, 1, "auto_draw"], # Start > Draw Cards
-		[0, 2, "auto_discard_strategies"], # Start > Discard Strategies
-		[0, 3, "auto_reset_rage"], # Start > Reset Rage
-		[1, 1, "confirm_main_phase_pass"], # Main > Player Actions
-		[2, 1, "auto_counter_check"], # Counter > Counter Check
-		[3, 1, "auto_advance"], # End > Advance
-		[3, 2, "auto_draw"], # End > Refill Hand
-	]
+	var mappings: Array[Array] = _setting_mappings()
 
 	for pid in range(2):
 		# In multiplayer, only make the local player's labels clickable
-		if _board.is_multiplayer_game and pid != _board.local_player_id:
+		if _table.is_remote(pid):
 			continue
 		for m in mappings:
 			_wire_setting_label(_subs[pid][m[0]][m[1]], m[2], pid)
@@ -301,14 +389,27 @@ func setup_settings_toggles() -> void:
 
 
 ## Default auto settings for every seat up to `seats` (an All Together table;
-## setup_settings_toggles made the two Head-to-head seats'). Their tracker
-## labels are hunterdurbin/godzilla-sim-issue-tracker#233.
+## setup_settings_toggles made the two Head-to-head seats'). The All
+## Together column's labels toggle the acting seat's (`build_table`).
 func ensure_seat_settings(seats: int) -> void:
 	for _seat in range(player_settings.size(), seats):
 		var d := {}
 		for key in SETTING_KEYS:
 			d[key] = GameSettings.get(key)
 		player_settings.append(d)
+
+
+## Sub-phase label → setting mappings: [phase_idx, sub_idx, setting_name].
+static func _setting_mappings() -> Array[Array]:
+	return [
+		[0, 1, "auto_draw"], # Start > Draw Cards
+		[0, 2, "auto_discard_strategies"], # Start > Discard Strategies
+		[0, 3, "auto_reset_rage"], # Start > Reset Rage
+		[1, 1, "confirm_main_phase_pass"], # Main > Player Actions
+		[2, 1, "auto_counter_check"], # Counter > Counter Check
+		[3, 1, "auto_advance"], # End > Advance
+		[3, 2, "auto_draw"], # End > Refill Hand
+	]
 
 
 func _wire_setting_label(label: Label, setting: String, pid: int) -> void:
@@ -348,7 +449,9 @@ func toggle_label(label: Label) -> void:
 	if not label.has_meta("setting"):
 		return
 	var setting: String = label.get_meta("setting")
-	var pid: int = label.get_meta("player_id")
+	var pid := _label_seat(label)
+	if pid < 0 or pid >= player_settings.size():
+		return
 	player_settings[pid][setting] = not player_settings[pid][setting]
 	_update_all_setting_indicators()
 	# Re-apply turn tracker so phase label indicators refresh immediately
@@ -358,7 +461,7 @@ func toggle_label(label: Label) -> void:
 
 func is_setting_auto(setting: String, pid: int) -> bool:
 	# For most settings, true = auto. For confirm_main_phase_pass, true = manual.
-	if player_settings.is_empty():
+	if pid < 0 or pid >= player_settings.size():
 		return setting != "confirm_main_phase_pass"
 	var value: bool = player_settings[pid].get(setting, false)
 	if setting == "confirm_main_phase_pass":
@@ -369,8 +472,8 @@ func is_setting_auto(setting: String, pid: int) -> bool:
 func _update_all_setting_indicators() -> void:
 	for setting in _setting_labels:
 		for label in _setting_labels[setting]:
-			var pid: int = label.get_meta("player_id")
-			if label in _phases[0] or label in _phases[1]:
+			var pid := _label_seat(label)
+			if label in _phases[0] or label in _phases[1] or label in _table_phases:
 				continue # Phase labels are updated in apply_turn_tracker
 			var base: String = label.get_meta("base_text")
 			# `base` is captured from .tscn (raw STR_* key). The auto branch can
@@ -386,3 +489,133 @@ func _update_all_setting_indicators() -> void:
 			else:
 				label.text = base
 				label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_INHERIT
+
+
+## The seat whose auto setting a wired label toggles: its own seat, or for
+## the All Together column's labels (`TABLE_SEAT`) the seat the pad drives
+## now (TableView.acting_seat: yours, the turn seat's in hotseat).
+func _label_seat(label: Label) -> int:
+	var pid: int = label.get_meta("player_id")
+	return _table.acting_seat() if pid == TABLE_SEAT else pid
+
+
+# --- All Together: the N-seat tracker (hunterdurbin/godzilla-sim-issue-tracker#233) ---
+
+
+
+## An All Together table of `seats` (GameBoard, once the host match is
+## prepared, after AllTogetherLayout.build and ensure_seat_settings): the
+## two-seat columns hide; the turn seat's phase column takes their place,
+## its labels the scene's Player 1 ones duplicated (same fonts), clickable
+## for the acting seat's auto settings; `standings` lists every seat. Built
+## once: a rematch keeps them.
+func build_table(seats: int) -> void:
+	if standings != null:
+		return
+	var old_root := _tracker_root
+	var column := VBoxContainer.new()
+	column.name = "TableTracker"
+	column.custom_minimum_size = old_root.custom_minimum_size
+	column.size_flags_horizontal = old_root.size_flags_horizontal
+	# From the top of the right spacer, not centred: under the taller
+	# opponents' row the centred column would run into the action buttons.
+	column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	# Tighter than the two-seat columns: the right spacer is shorter under
+	# the opponents' row.
+	column.add_theme_constant_override("separation", 0)
+	old_root.add_sibling(column)
+	old_root.visible = false
+	_tracker_root = column
+	column.visible = not _collapsed
+	_table_header = _fresh_copy(headers[0])
+	column.add_child(_table_header)
+	_table_phases.clear()
+	_table_subs.clear()
+	for i in range(_phases[0].size()):
+		var phase_label := _fresh_copy(_phases[0][i])
+		column.add_child(phase_label)
+		_table_phases.append(phase_label)
+		var subs: Array[Label] = []
+		for sub: Label in _subs[0][i]:
+			var sub_label := _fresh_copy(sub)
+			sub_label.text = sub.get_meta("base_text", sub.text)
+			column.add_child(sub_label)
+			subs.append(sub_label)
+		_table_subs.append(subs)
+	if _table.acting_seat() >= 0:
+		var mappings: Array[Array] = _setting_mappings()
+		for m in mappings:
+			_wire_setting_label(_table_subs[m[0]][m[1]], m[2], TABLE_SEAT)
+		for label in _table_phases:
+			_wire_setting_label(label, "auto_phase_advance", TABLE_SEAT)
+	_build_standings(seats)
+	_update_all_setting_indicators()
+	refresh_table()
+
+
+## A copy of the scene's tracker label `label` (fonts, colours, text) with
+## none of its setting wiring: no metadata, not clickable, translated again.
+static func _fresh_copy(label: Label) -> Label:
+	var copy := label.duplicate(0) as Label
+	for key in copy.get_meta_list():
+		copy.remove_meta(key)
+	copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	copy.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	copy.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_INHERIT
+	return copy
+
+
+## The All Together phase column (`build_table`): the turn seat's name over
+## its phases, the phase and sub-phase now lit, and the acting seat's stops.
+func _apply_table_phases(player_id: int, phase_idx: int, sub_phase: int) -> void:
+	_table_header.text = GameLog.player_name(player_id)
+	_table_header.add_theme_color_override("font_color", NAME_COLOR)
+	var stops_seat := _table.acting_seat()
+	for i in range(_table_phases.size()):
+		var is_active_phase := i == phase_idx
+		var label := _table_phases[i]
+		label.add_theme_color_override("font_color", ACTIVE_COLOR if is_active_phase else INACTIVE_PHASE_COLOR)
+		var show_stop: bool = stops_seat >= 0 and not is_setting_auto("auto_phase_advance", stops_seat)
+		label.text = ("► " if is_active_phase else "  ") + ("● " if show_stop else "  ") \
+				+ CardEnums.phase_to_string(i as CardEnums.GamePhase)
+		var subs: Array[Label] = []
+		subs.assign(_table_subs[i])
+		for si in range(subs.size()):
+			subs[si].add_theme_color_override("font_color",
+					ACTIVE_COLOR if is_active_phase and si == sub_phase else INACTIVE_SUB_COLOR)
+
+
+func _build_standings(seats: int) -> void:
+	standings = StandingsPanel.new()
+	standings.build(seats)
+	_board.add_child(standings)
+
+
+## The standings and the greyed-out boards as the match stands (MatchView):
+## each seat's turn marker (► the turn seat, * the first player), counter
+## points out of the 10 that win (AT-3.2.1), the counter opponent's "VS"
+## in a counter phase, and every isolated seat dimmed with its board greyed
+## out (PlayerBoard.set_isolated). No-op at Head-to-head.
+func refresh_table() -> void:
+	if standings == null or _session == null:
+		return
+	var view: MatchView = _session.match
+	var turn_seat := view.current_seat()
+	var counter_opponent := view.counter_opponent()
+	var entries: Array[Dictionary] = []
+	for seat in range(standings.rows.size()):
+		var player := view.player(seat)
+		var isolated := view.is_isolated(seat)
+		entries.append({
+			"seat": seat,
+			"name": GameLog.player_name(seat),
+			"points": player.counter_points if player != null else 0,
+			"turn": seat == turn_seat,
+			"first": seat == _session.first_player_id,
+			"counter_opponent": seat == counter_opponent and seat != turn_seat,
+			"isolated": isolated,
+		})
+		var pboard := _board.board_for(seat) as PlayerBoardScript
+		if pboard != null:
+			pboard.set_isolated(isolated)
+	standings.show_standings(entries)

@@ -10,9 +10,13 @@ extends Node
 const DECKLIST_DIR := "user://decklists/"
 const DECK_EXTENSION := ".deck"
 
-## Per-player deck selections. Index 0 = player 0, index 1 = player 1.
-## Each entry is either null or {"deck_name": String, "monster_deck": Array, "main_entries": Array}
-var _player_decks: Array = [null, null]
+## Seats a selection can be made for: the largest table the product seats
+## (All Together, hunterdurbin/godzilla-sim-issue-tracker#211 row 4).
+const SEATS := 4
+
+## Per-seat deck selections, index = seat. Each entry is either null or
+## {"deck_name": String, "monster_deck": Array, "main_entries": Array}.
+var _player_decks: Array = _empty_selections()
 
 const LINE_DELIMITER_MONSTER_DECK := '[monster deck]'
 const LINE_DELIMITER_MAIN_DECK := '[main deck]'
@@ -98,6 +102,11 @@ func set_player_deck_from_entries(player_id: int, deck_name: String, monster_ent
 	}
 
 
+## Leave a seat with no deck selected.
+func clear_player_deck(player_id: int) -> void:
+	_player_decks[player_id] = null
+
+
 func has_player_deck(player_id: int) -> bool:
 	return _player_decks[player_id] != null
 
@@ -106,6 +115,59 @@ func get_player_deck_name(player_id: int) -> String:
 	if _player_decks[player_id] == null:
 		return ""
 	return _player_decks[player_id]["deck_name"]
+
+
+## The deck name of each of a table's `seat_count` seats, in seat order
+## ("" for a seat with no selection): what a save records
+## (hunterdurbin/godzilla-sim-issue-tracker#268).
+func get_player_deck_names(seat_count: int) -> Array[String]:
+	var names: Array[String] = []
+	for seat in range(seat_count):
+		names.append(get_player_deck_name(seat) if seat < SEATS else "")
+	return names
+
+
+## A seat's selected deck as plain data a save can keep and
+## set_player_deck_from_entries replays: {"deck_name", "monster_entries",
+## "main_entries"} (entries are {"card_number", "quantity"}), {} for a seat
+## with no selection (hunterdurbin/godzilla-sim-issue-tracker#342).
+func get_player_deck_entries(player_id: int) -> Dictionary:
+	if player_id < 0 or player_id >= SEATS or _player_decks[player_id] == null:
+		return {}
+	var counts: Dictionary = {}
+	for card: Dictionary in _player_decks[player_id]["monster_deck"]:
+		counts[card["id"]] = int(counts.get(card["id"], 0)) + 1
+	var monster_entries: Array = []
+	for card_number: String in counts:
+		monster_entries.append({"card_number": card_number, "quantity": counts[card_number]})
+	var main_entries: Array = []
+	for entry: Dictionary in _player_decks[player_id]["main_entries"]:
+		main_entries.append({"card_number": str(entry["card_number"]), "quantity": int(entry["quantity"])})
+	return {
+		"deck_name": _player_decks[player_id]["deck_name"],
+		"monster_entries": monster_entries,
+		"main_entries": main_entries,
+	}
+
+
+## Whether a seat's selection holds the same cards as the deck of its name on
+## disk (false when there is none). A loaded save's picks may not
+## (hunterdurbin/godzilla-sim-issue-tracker#356).
+func selection_matches_disk(player_id: int) -> bool:
+	var picked := get_player_deck_entries(player_id)
+	if picked.is_empty():
+		return false
+	var data := load_decklist(picked["deck_name"])
+	if data.is_empty():
+		return false
+	# The disk monsters go through the build a selection did (unknown cards
+	# dropped), so both sides count the same cards.
+	var disk_monsters: Array = []
+	for card: Dictionary in _build_monster_deck(data["monster"]):
+		disk_monsters.append({"card_number": card["id"], "quantity": 1})
+	return same_deck_contents(
+			{"monster": picked["monster_entries"], "main": picked["main_entries"]},
+			{"monster": disk_monsters, "main": data["main"]})
 
 
 func get_player_monster_deck(player_id: int) -> Array[Dictionary]:
@@ -132,14 +194,20 @@ func build_main_deck_for_player(deck_id: int) -> Array[Dictionary]:
 
 
 func clear_selections() -> void:
-	_player_decks = [null, null]
+	_player_decks = _empty_selections()
+
+
+static func _empty_selections() -> Array:
+	var out: Array = []
+	out.resize(SEATS)
+	return out
 
 
 func validate_decklist(deck_name: String) -> Array[String]:
 	## Returns an array of error strings. Empty array = valid deck.
 	var data := load_decklist(deck_name)
 	if data.is_empty():
-		return ["Could not load decklist."]
+		return [Loc.t("STR_PUBLIC_DECK_LOAD_FAILED")]
 	return DeckValidator.validate(data["monster"], data["main"])
 
 
@@ -152,60 +220,6 @@ func is_decklist_valid_for_format(deck_name: String, format_id: String) -> bool:
 	if data.is_empty():
 		return false
 	return FormatValidator.validate(format_id, data["monster"], data["main"]).is_empty()
-
-
-func get_decklist_warnings(deck_name: String) -> Array[String]:
-	## Returns an array of warning strings (e.g. no valid rank-up path).
-	var data := load_decklist(deck_name)
-	if data.is_empty():
-		return []
-	return DeckValidator.warnings(data["monster"], data["main"])
-
-
-func get_decklist_preview(deck_name: String) -> String:
-	var data := load_decklist(deck_name)
-	if data.is_empty():
-		return "Could not load decklist."
-
-	var text := ""
-	text += "[b]Monster Deck[/b]\n"
-	for entry in data["monster"]:
-		var template: Dictionary = CardData.CARD_TEMPLATES.get(entry["card_number"], {})
-		var card_name: String = template.get("name", entry["card_number"])
-		text += "  %dx %s [%s]\n" % [entry["quantity"], card_name, entry["card_number"]]
-
-	text += "\n[b]Main Deck[/b]\n"
-	var total := 0
-	for entry in data["main"]:
-		var template: Dictionary = CardData.CARD_TEMPLATES.get(entry["card_number"], {})
-		var card_name: String = template.get("name", entry["card_number"])
-		var card_type_str := ""
-		match template.get("card_type", -1):
-			CardEnums.CardType.MONSTER:
-				card_type_str = "Monster"
-			CardEnums.CardType.BATTLE:
-				card_type_str = "Battle"
-			CardEnums.CardType.STRATEGY:
-				card_type_str = "Strategy"
-		text += "  %dx %s [%s] %s\n" % [entry["quantity"], card_name, entry["card_number"], card_type_str]
-		total += entry["quantity"]
-	text += "\nTotal: %d cards" % total
-
-	# Append validation errors if any
-	var errors := validate_decklist(deck_name)
-	if not errors.is_empty():
-		text += "\n\n[color=red][b]Invalid Deck[/b][/color]\n"
-		for err in errors:
-			text += "[color=red]- %s[/color]\n" % err
-
-	# Append warnings if any
-	var warnings := get_decklist_warnings(deck_name)
-	if not warnings.is_empty():
-		text += "\n\n[color=yellow][b]Warnings[/b][/color]\n"
-		for warn in warnings:
-			text += "[color=yellow]- %s[/color]\n" % warn
-
-	return text
 
 
 func save_decklist(deck_name: String, monster_entries: Array, main_entries: Array, folder: String = "") -> bool:
@@ -259,7 +273,7 @@ func delete_decklist(deck_name: String) -> bool:
 	var folder := get_deck_folder(deck_name)
 	DirAccess.remove_absolute(path)
 	_cleanup_empty_folder_chain(folder)
-	for i in range(2):
+	for i in range(SEATS):
 		if _player_decks[i] != null and _player_decks[i]["deck_name"] == deck_name:
 			_player_decks[i] = null
 	# Drop any bot-deck weight entry so the random-pool list stays in sync

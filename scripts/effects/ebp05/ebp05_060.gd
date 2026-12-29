@@ -18,8 +18,13 @@ extends CardEffect
 ##   existing — automatic and continuous abilities and keywords (<Overlord>,
 ##   <Dominate>, <Revenge>); <Step N>, stats and traits stay. The engine
 ##   applies it (EffectQueries.has_abilities, ADR 0002).
+##   Official Q&A: Q729 "Q: When a card “loses its abilities,” does it also
+##   lose its printed Rank, Threat Level, Counter Power, 【Rage】, and so on? A:
+##   No. The card's original values and its 【Rage】 are not lost." Q739 "Q:
+##   After “loses its abilities” is applied, can the card be referenced as a
+##   card with 【Dominate】 or other abilities? A: No, it cannot."
 ## Interactions: EBP05-005 / EBP05-019 (<Overlord> Godzilla monsters).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

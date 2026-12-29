@@ -49,12 +49,15 @@ func on_enter(ctx: EffectContext) -> void:
 	# Build options
 	var options: Array[String] = []
 	var option_ids: Array[String] = []
+	var facts: Array[Dictionary] = []
 	if has_low_rank_monster:
-		options.append(tr("STR_EFF_EBP03_077_CHOICE_A"))
+		options.append("STR_EFF_EBP03_077_CHOICE_A")
 		option_ids.append("low_rank")
+		facts.append({"returns_monster": true})
 	if has_five_under and has_any_monster:
-		options.append(tr("STR_EFF_EBP03_077_CHOICE_B"))
+		options.append("STR_EFF_EBP03_077_CHOICE_B")
 		option_ids.append("any_monster")
+		facts.append({"returns_monster": true, "any_rank": true})
 
 	if options.size() == 1:
 		# Only one valid option
@@ -65,7 +68,7 @@ func on_enter(ctx: EffectContext) -> void:
 		return
 
 	var chosen_idx := await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, options, tr("STR_EFF_CHOOSE_EFFECT"))
+		ctx.owner.player_id, options, "STR_EFF_CHOOSE_EFFECT", [], -1, facts)
 	var chosen_id: String = option_ids[chosen_idx] if chosen_idx >= 0 and chosen_idx < option_ids.size() else ""
 
 	if chosen_id == "low_rank":
@@ -78,7 +81,7 @@ func _return_low_rank_monster(ctx: EffectContext) -> void:
 	var selected := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
 		func(card): return CardUtils.is_monster(card) and CardUtils.rank_at_most(card, 2),
-		tr("STR_EFF_EBP03_077_PROMPT_A"),
+		"STR_EFF_EBP03_077_PROMPT_A",
 		false  # mandatory: no optional wording
 	)
 	if not selected.is_empty():
@@ -89,7 +92,7 @@ func _return_any_monster(ctx: EffectContext) -> void:
 	var selected := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
 		func(card): return CardUtils.is_monster(card),
-		tr("STR_EFF_EBP03_077_PROMPT_B"),
+		"STR_EFF_EBP03_077_PROMPT_B",
 		false  # mandatory: no optional wording
 	)
 	if not selected.is_empty():

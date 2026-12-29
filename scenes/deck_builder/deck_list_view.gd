@@ -8,6 +8,9 @@ signal deck_activated(deck_name: String)  ## Double-click / Enter — used by bu
 
 const STATE_PATH := "user://deck_list_state.cfg"
 const ROW_INDENT := 18
+## The selection key of the `from_save_deck` entry. Not the deck's name: a
+## deck on disk may hold that name with other cards. No deck name holds "/".
+const FROM_SAVE_KEY := "/from-save"
 
 ## When true, render as a picker button that opens the full list in a modal.
 ## When false, render the full inline list with search + folders.
@@ -26,6 +29,20 @@ const ROW_INDENT := 18
 @export var header_text: String = ""
 ## Optional persist key — when set, last-selected deck is remembered across scenes.
 @export var persist_key: String = ""
+
+## The name of a deck that is not on disk as saved (a loaded save's, since
+## deleted, renamed or edited), offered as the first entry, marked
+## "(from save)", selected as FROM_SAVE_KEY and never remembered as the last
+## pick (hunterdurbin/godzilla-sim-issue-tracker#350,
+## hunterdurbin/godzilla-sim-issue-tracker#356). "" = none.
+var from_save_deck: String = "":
+	set(value):
+		from_save_deck = value
+		if is_node_ready():
+			_rebuild()
+			_update_picker_button()
+## The picker button's translation key while nothing is selected.
+var empty_text_key: String = "STR_DLV_PICKER_EMPTY"
 
 var current_selection: String = "":
 	get:
@@ -109,8 +126,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if GamepadHelper.is_swallowed_cancel(event):
 		return  # a twin of the press that already closed something above
 	GamepadHelper.swallow_cancel_twins()
-	_active_overlay.queue_free()
-	_active_overlay = null
+	_close_expanded_overlay()
+
+
+## The expanded list hangs off the tree root: it goes with this view.
+func _exit_tree() -> void:
+	_close_expanded_overlay()
 
 
 func _build_ui() -> void:
@@ -332,7 +353,8 @@ func select_deck(deck_name: String) -> void:
 		row.set_selected(n == deck_name)
 	_update_move_button()
 	_update_picker_button()
-	if not persist_key.is_empty() and not deck_name.is_empty():
+	if not persist_key.is_empty() and not deck_name.is_empty() \
+			and deck_name != FROM_SAVE_KEY:
 		_save_last_selected(deck_name)
 
 
@@ -395,6 +417,10 @@ func pad_focus_targets() -> Array[Control]:
 
 func set_disabled(value: bool) -> void:
 	## Disables interaction (used by lobbies during host/connect transitions).
+	## Disabling closes the expanded list, and with it a row's menu or folder
+	## picker, so nothing can be picked while disabled.
+	if value:
+		_close_expanded_overlay()
 	if _picker_button != null:
 		_picker_button.disabled = value
 	if _search_edit != null:
@@ -445,6 +471,10 @@ func _rebuild() -> void:
 	_folder_headers.clear()
 
 	var any_visible := false
+	if not from_save_deck.is_empty() \
+			and (_search_text.is_empty() or FuzzyMatch.score(_search_text, from_save_deck) >= 0):
+		_add_from_save_row()
+		any_visible = true
 	# Skip the root header entirely when there are no subfolders to group against —
 	# a flat list shouldn't display an "Uncategorized" header.
 	var has_subfolders := _folder_order.size() > 1
@@ -575,6 +605,22 @@ func _add_deck_row(entry: Dictionary) -> void:
 		row.set_selected(true)
 
 
+## The entry for `from_save_deck`: no file, so no thumbnail, folder or ⋯ menu.
+func _add_from_save_row() -> void:
+	var row := DeckRow.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.set_data(from_save_deck, "", null)
+	row.deck_name = FROM_SAVE_KEY # what picking it selects; the label stays
+	row.set_note(tr("STR_DLV_FROM_SAVE"))
+	row.selected.connect(_on_row_selected)
+	row.activated.connect(_on_row_activated)
+	_list_vbox.add_child(row)
+	row.set_compact_mode(_compact_rows)
+	_row_buttons[FROM_SAVE_KEY] = row
+	if _selected_deck == FROM_SAVE_KEY:
+		row.set_selected(true)
+
+
 func _on_folder_toggled(pressed: bool, folder: String) -> void:
 	_collapsed_folders[folder] = not pressed
 	_save_state()
@@ -637,21 +683,27 @@ func _update_picker_button() -> void:
 	if _picker_button == null:
 		return
 	if _selected_deck.is_empty():
-		_picker_label.text = tr("STR_DLV_PICKER_EMPTY")
+		_picker_label.text = tr(empty_text_key)
 		_picker_folder_label.text = ""
 		_picker_folder_label.visible = false
 		_picker_thumb.visible = false
 		_picker_thumb.texture = null
 		_picker_placeholder.text = "?"
 		return
-	_picker_label.text = _selected_deck
-	var folder := DecklistManager.get_deck_folder(_selected_deck)
-	if folder.is_empty():
+	# A from-save deck has no file, so no folder or thumbnail: the line under
+	# its name marks it instead (never trimmed away, however long the name).
+	var from_save := _selected_deck == FROM_SAVE_KEY
+	var deck_name := from_save_deck if from_save else _selected_deck
+	_picker_label.text = deck_name
+	var folder := "" if from_save else DecklistManager.get_deck_folder(deck_name)
+	if from_save:
+		_picker_folder_label.text = tr("STR_DLV_FROM_SAVE")
+	elif folder.is_empty():
 		_picker_folder_label.text = tr("STR_DLV_ROOT")
 	else:
 		_picker_folder_label.text = folder
 	_picker_folder_label.visible = true
-	var thumb_id := DecklistManager.get_decklist_thumbnail_card_id(_selected_deck)
+	var thumb_id := "" if from_save else DecklistManager.get_decklist_thumbnail_card_id(deck_name)
 	var tex := DeckRow.resolve_thumbnail_texture(thumb_id, _texture_cache)
 	if tex != null:
 		_picker_thumb.texture = tex
@@ -660,7 +712,16 @@ func _update_picker_button() -> void:
 	else:
 		_picker_thumb.texture = null
 		_picker_thumb.visible = false
-		_picker_placeholder.text = _selected_deck.substr(0, 1).to_upper()
+		_picker_placeholder.text = deck_name.substr(0, 1).to_upper()
+
+
+## Close the expanded list if it is open. Its focus context goes as it leaves
+## the tree (register_modal).
+func _close_expanded_overlay() -> void:
+	if _active_overlay == null:
+		return
+	_active_overlay.queue_free()
+	_active_overlay = null
 
 
 func _open_expanded_overlay() -> void:
@@ -734,6 +795,7 @@ func _open_expanded_overlay() -> void:
 	inner.show_row_actions = true
 	inner.show_format_filter = true
 	inner.persist_key = persist_key
+	inner.from_save_deck = from_save_deck
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inner.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# The ✕ joins the inner list's focus mesh as its top band — set before
@@ -801,7 +863,7 @@ func _apply_filter() -> void:
 
 
 func _on_move_pressed() -> void:
-	if _selected_deck.is_empty():
+	if _selected_deck.is_empty() or _selected_deck == FROM_SAVE_KEY:
 		return
 	SfxManager.play("ui_click")
 	_open_folder_picker(_selected_deck)

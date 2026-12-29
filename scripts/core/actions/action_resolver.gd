@@ -33,6 +33,8 @@ var enter_zone: EnterZone:
 	get: return ah.effect_handler.enter_zone
 var rage_mover: RageMover:
 	get: return ah.effect_handler.rage_mover
+var change_finish: ChangeFinish:
+	get: return ah.effect_handler.change_finish
 var queries: EffectQueries:
 	get: return ah.effect_handler.queries
 var rules_engine: RulesEngine:

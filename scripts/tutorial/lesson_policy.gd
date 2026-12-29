@@ -17,7 +17,7 @@ extends IntentPolicy
 ## not resolved: the runner passes the step on GameEvents.
 ##
 ## Never refused, since none is a game action (GLOSSARY): CANCEL (backing
-## out of a staged action), CONFIRM_STEP (a lesson never asks one),
+## out of a staged action), CONFIRM_ADVANCE (a lesson never asks one),
 ## CHOOSE_FIRST_PLAYER (a lesson resumes its snapshot), CONCEDE (hidden in a
 ## lesson) and acknowledging a reveal (`cards_revealed`: reading cards).
 
@@ -30,7 +30,7 @@ func _init(runner: LessonRunner) -> void:
 
 func allows(intent: BoardIntent) -> bool:
 	match intent.kind:
-		BoardIntent.Kind.CANCEL, BoardIntent.Kind.CONFIRM_STEP, \
+		BoardIntent.Kind.CANCEL, BoardIntent.Kind.CONFIRM_ADVANCE, \
 				BoardIntent.Kind.CHOOSE_FIRST_PLAYER, BoardIntent.Kind.CONCEDE:
 			return true
 	if intent.seat != Lesson.HUMAN_SEAT:
@@ -128,10 +128,7 @@ func _answer_entry(intent: BoardIntent) -> Dictionary:
 		&"hand_discard":
 			return {"choice": "choose_hand_discards", "cards": _bases(intent.value)}
 		&"deck_search":
-			var found: Dictionary = intent.value if intent.value is Dictionary else {}
-			if found.is_empty():
-				return {"choice": "search_cards", "skip": true}
-			return {"choice": "search_cards", "card": CardUtils.base_id(found)}
+			return LessonPlayerInput.search_answer_entry(intent.value if intent.value is Dictionary else {})
 		&"card_select":
 			return {"choice": "select_cards", "cards": _bases(intent.value)}
 		&"deck_arrange":

@@ -1,0 +1,28 @@
+# Coverage deck: EBP03-067 Monster X in hand when EBP01-042 Godzilla(2000)
+# offers its discard — with 2+ colors among the bot's battle cards, the bot
+# discards Monster X, which plays itself, even while the Rage reduction would
+# take nothing (hunterdurbin/godzilla-sim-issue-tracker#391).
+# cov_godzilla_2000_rank3.deck with Monster X and white battle cards for the
+# second color.
+# Opponent: one that is often at 0 Rage, e.g. ESD02 Starter.
+[monster deck]
+1 ESD02-001
+1 ESD02-002
+1 EBP01-042
+1 ESD02-004
+
+[main deck]
+3 ESD02-001
+3 EBP01-042
+3 ESD02-003
+4 ESD02-005
+3 ESD02-004
+4 EBP03-067
+4 EBP01-071
+4 ESD02-008
+4 ESD02-009
+4 ESD02-010
+4 ESD02-011
+4 ESD02-012
+2 ESD02-013
+4 ESD02-014

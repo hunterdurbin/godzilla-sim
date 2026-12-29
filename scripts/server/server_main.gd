@@ -6,13 +6,14 @@ extends Node
 ##
 ##   C->S HELLO {version, name}        -> S->C WELCOME {peer_id} | ERROR
 ##   C->S CREATE {public, mode}        -> S->C ROOM_CREATED {room} + SEATED
-##   C->S JOIN {room}                  -> S->C SEATED {room, player_id, token}
-##   C->S DECK {deck_name, monster, main}
-##   (both decks in)                   -> S->C START {player_id, mode, opponent_name}
+##   C->S JOIN {room}                  -> S->C SEATED {room, player_id, token, mode}
+##   C->S DECK {deck_name, monster, main} (none of them: the sender has no legal deck)
+##   (both decks legal)                -> S->C START {player_id, mode, opponent_name}
 ##   C->S BOARD_READY {}               -> (both ready) match begins
 ##   C->S BUSY {} / READY {}           -> lobby-bot away/back (gates match start)
 ##   S->C PEER_PRESENT {player_id, connected}
-##   S->C LOBBY {opponent_*, you_deck_ready}
+##   S->C LOBBY {opponent_connected, opponent_name, you_deck, opponent_deck}
+##                                        (decks: DeckCheck.State, GameRoom)
 ##
 ## A plain HTTP listener on port+1 serves "/" (status text, polled by the
 ## Discord bot) and "/rooms?mode=X" (public room list JSON) — same contract
@@ -59,13 +60,18 @@ func _ready() -> void:
 	conn_mgr.binary_received.connect(_on_binary)
 	conn_mgr.connection_closed.connect(_on_connection_closed)
 	if conn_mgr.listen(port) != OK:
-		get_tree().quit(1)
+		AppQuit.quit(get_tree(), 1)
 		return
-	if _http.listen(port + 1) != OK:
+	var http_ok := _http.listen(port + 1) == OK
+	if not http_ok:
 		push_error("[Server] HTTP listener failed on port %d" % (port + 1))
 	else:
 		print("[Server] HTTP status/rooms endpoint on port %d" % (port + 1))
 	print("[Server] Godzilla TCG dedicated server v%s ready" % GAME_VERSION)
+	# Stable marker, both listeners bound: the harness waits for this exact
+	# line (harness_server_ready in tests/harness/lib.sh). Keep it as is.
+	if http_ok:
+		print("[Server] READY")
 
 
 func _on_control(conn_id: int, msg: Dictionary) -> void:
@@ -77,7 +83,7 @@ func _on_control(conn_id: int, msg: Dictionary) -> void:
 			conn_mgr.send_control(conn_id, {"type": "ERROR", "code": "version", "server_version": GAME_VERSION})
 			conn_mgr.close_connection(conn_id, 4001, "Version mismatch")
 			return
-		_conn_hello[conn_id] = {"name": ChatFilter.filter(str(msg.get("name", "Player"))), "version": version}
+		_conn_hello[conn_id] = {"name": ChatFilter.sanitize_name(str(msg.get("name", "Player")), "Player"), "version": version}
 		conn_mgr.send_control(conn_id, {"type": "WELCOME", "peer_id": conn_id})
 		return
 
@@ -114,6 +120,7 @@ func _on_control(conn_id: int, msg: Dictionary) -> void:
 				"room": room.code,
 				"player_id": seat["player_id"],
 				"token": seat["token"],
+				"mode": room.format,
 			})
 		"DECK":
 			var room := _room_for(conn_id)
@@ -146,6 +153,7 @@ func _seat(conn_id: int, room: GameRoom) -> void:
 		"room": room.code,
 		"player_id": seat["player_id"],
 		"token": seat["token"],
+		"mode": room.format,
 	})
 
 

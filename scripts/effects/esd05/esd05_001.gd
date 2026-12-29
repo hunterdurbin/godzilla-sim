@@ -7,7 +7,10 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Mills only what the deck holds when it is shorter.
-## Rules: None
+## Rules: Q704 "Q: For an effect that says, "Send the top X cards of your deck
+##   to the discard pile," if there are not enough cards in your deck, do you
+##   shuffle your discard pile to form a new deck? A: No, you do not. Send all
+##   remaining cards in your deck to the discard pile and resolve the effect."
 ## Interactions: None
 ## Implementation notes: "The zone this card is in" for a monster card =
 ##   owner.monster_zone (1-based), read when the Enter resolves.

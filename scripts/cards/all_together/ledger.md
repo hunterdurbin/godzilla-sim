@@ -5,7 +5,8 @@ Together table "your opponent" can mean three things, so every card with an
 effect script gets an **opponent scope** here
 (`docs/adr/0011-all-together-opponent-scope-per-card.md`). This file is the
 source. `opponent_scope.gd` next to it and the summary below are generated
-from the rows. Neither is wired into the engine yet, and no ban is enforced.
+from the rows. The engine reads the scopes (`EffectModule.resolve_opponent`,
+`scripts/effects/README.md`); no ban is enforced yet.
 
 Edit a row, then run
 `python3 scripts/tools/check_all_together_ledger.py --write`.
@@ -27,7 +28,9 @@ generated parts are stale.
     its own opponent (AT-6.2.2).
   - `PICK_ANY`: target picks. Each card picked may belong to any opponent in
     the pool (row 6; AT-6.2.3, JA 「1枚ずつ合計3枚」).
-  - `EACH`: every opponent in the pool (row 6; AT-6.2.1).
+  - `EACH`: every opponent, with no choice. A sweep of each player's cards
+    covers every player on anyone's turn (row 6; AT-6.2); a card that says
+    "your opponent" reads the pool.
   - `NONE`: no opponent anywhere in the card's text.
 - **Status**: `works` (the scope and rows 6–18 settle the card), `ruled`
   (needs the proposed All Together ruling in the last column), `banned`
@@ -65,13 +68,19 @@ counter opponent in your counter phase (row 6).
    card that says "your opponent" names one opponent, so its sweep covers that
    opponent's cards only.
 3. "Both players", "each player", "all battle cards in each player's zones":
-   an unselective sweep, `EACH`.
+   an unselective sweep, `EACH`. It chooses no opponent, so the pool does not
+   bound it: every player on anyone's turn, less the isolated players in a
+   counter phase (row 6, AT-5.4.2). § Cards that affect each player.
 4. Continuous abilities, opponent watchers ("when … by your opponent's
    effect", "whenever your opponent …", "when any monster card invades") and
    【Opponent's Turn】 abilities are not scoped per card: they apply to every
    opponent (row 13). A card whose only opponent references are of this kind
    is `EACH`. A card that also has a resolving effect takes that effect's
    scope, and its hook parts still apply to every opponent.
+   "Every opponent" says on whose turns the ability works. When it then
+   resolves on "your opponent's" cards, that is the turn player alone, the
+   pool on an opponent's turn (AT-6.1.1), and in your counter phase the
+   counter opponent (AT-6.1.2).
 5. Counter power is read in your counter phase, where the pool holds only the
    counter opponent, so "+X counter power if this card is in the same column as
    your opponent's monster card" and the like are `works`. Threat level can be
@@ -81,15 +90,52 @@ counter opponent in your counter phase (row 6).
    abilities), the row takes the scope of the first or main effect and is
    `ruled`, the ruling giving each part its scope.
 
-Two scripts find the opponent without `ctx.opponent`, so a pool-aware port
-must change them by hand: `ebp03_013.gd` computes `1 - owner` for its loss
-(EBP03-013, `ruled`), and `ebp03_029.gd` loops `range(2)` over both players
-for its `EACH` modes (EBP03-029).
+The Japanese card text was not fetched for this draft. The cards in the next
+section were checked against it since. Other rows whose ruling turns on
+English wording need the Japanese checked before the ruling is approved.
 
-The Japanese card text was not fetched for this draft: the official card site
-answers browsers only (`comprehensive_rules/README.md`). The rows whose ruling
-turns on English wording, chiefly EBP05-054 and ESD03-008, need the Japanese
-checked before the ruling is approved.
+## Cards that affect each player
+
+Checked for hunterdurbin/godzilla-sim-issue-tracker#433: every card text that
+says "each player", "all players" or "both players", in Japanese
+「各プレイヤー」. No card says 「すべてのプレイヤー」 or 「お互い」, and none
+sweeps cards without naming whose they are. Such an effect chooses no opponent
+(AT-6.2), so its script asks `EffectContext.swept_opponents` (or
+`you_and_opponents`) for the players it covers.
+
+| Card | Japanese text | Verdict |
+|---|---|---|
+| EBP01-004 | 「各プレイヤーの交戦カードをすべて【破壊】する」 | Every player, on anyone's turn: `swept_opponents` (EC-6) |
+| EBP01-033 | 「各プレイヤーの交戦カードをすべて【破壊】する」 | Every player (AT-6.2.1): `swept_opponents` |
+| EBP03-029 | 「各プレイヤーの交戦カードをすべて【破壊】する」 / 「各プレイヤーは自分の手札を２枚になるよう捨てる」 / 「各プレイヤーの怪獣カードの【怒り】を２減らす」 | Every player, in all three modes: `you_and_opponents`. 【When Invading】, so on your own turn only |
+| EBP05-005 | 「あなたの撃退フェイズ開始時、…各プレイヤーの《ゴジラ》を持たない交戦カードをすべて【破壊】し」 | You and the counter opponent, as it resolves only in your counter phase (AT-5.4.2): `ctx.opponent` is that player |
+| ESD03-002 | 「各プレイヤーの等級３以下の交戦カードをすべて【破壊】する」 | Every player, on anyone's turn: `swept_opponents` |
+| EBP05-054 | 「各プレイヤーは自分の手札をすべて山札に戻してシャッフルする。その後、相手は手札が３枚になるよう引く」 | `ruled`, unchanged until approved (hunterdurbin/godzilla-sim-issue-tracker#216, hunterdurbin/godzilla-sim-issue-tracker#225): the return affects each player, the draw is "your opponent" |
+| ESD03-008 | 「各プレイヤーは自分のエリアにいる交戦カードを1枚選び、それら以外の交戦カードをすべて【破壊】する」 / 「相手は自分の手札を２枚になるよう捨てる」 | `ruled`, unchanged until approved (hunterdurbin/godzilla-sim-issue-tracker#216, hunterdurbin/godzilla-sim-issue-tracker#225): the destroy affects each player, the discard is "your opponent" |
+
+## EACH scripts that read `ctx.opponent`
+
+Checked for hunterdurbin/godzilla-sim-issue-tracker#421. `ctx.opponent` is
+the pool's one player on an opponent's turn and in your counter phase, and
+the opponent an event or a hook names; on your own turn it is only the
+previous player, so an `EACH` script may read it where one of these reasons
+holds. Reads through `is_in_opponent_monster_column` and
+`ctx.get_opponent_column_zones_with_cards` count too.
+
+| Reason it is right | Cards |
+|---|---|
+| Resolves only on an opponent's turn: the turn player | EBP01-006, EBP02-029, EBP02-070, EBP03-028, EBP04-001, EBP04-009, EBP04-075, EBP05-053, EFC01-006, ESD03-003 |
+| Read when your monster is countered: the turn player | EBP02-027, EBP04-031, EBP04-032 |
+| Counter power, counted in your counter phase: the counter opponent (a projection before that phase: hunterdurbin/godzilla-sim-issue-tracker#321) | EBP01-056, EBP01-071, EBP02-015, EBP02-016, EBP02-060, EBP02-067, EBP02-068, EBP03-040, EBP03-053, EBP03-056, EBP04-054, EBP04-065, EBP04-069, EBP04-070, EBP04-071, EBP05-044, ESC01-001, ESD02-012 |
+| Resolves only in your counter phase: the counter opponent, the others being isolated (AT-5.4.2) | EBP05-005 |
+| The engine names the opponent the event or hook is about | EBP02-068, EBP04-002, EBP04-005, EBP04-028, EBP04-056, EBP05-041, EBP05-045 |
+| "By your opponent's effect": the engine names the opponent whose effect it was | EBP01-059, EBP04-052, EBP05-038 |
+
+Open: these `ruled` rows still read the previous player on your own turn.
+Their ruling waits for approval (hunterdurbin/godzilla-sim-issue-tracker#216,
+hunterdurbin/godzilla-sim-issue-tracker#225): EBP01-080, EBP02-045,
+EBP02-051, EBP02-060 (its 【Revenge】), EBP03-053 (its protection), EBP04-023,
+EBP05-054, ESD02-006, ESD03-008.
 
 ## Summary
 

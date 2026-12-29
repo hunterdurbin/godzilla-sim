@@ -6,7 +6,7 @@ extends Node
 ## hand-card picks, Cancel / Esc, the controller cursor, a synthetic mouse
 ## click placing a battle card (#180), zone / strategy slot clicks on
 ## prompts, the multi-pick prompts and their Confirm, the choice panel, the
-## step confirmation, the pass confirmation, the F4 editor's click
+## advance confirmation, the pass confirmation, the F4 editor's click
 ## intercept — then compares the recorded BoardIntents (staging and commit)
 ## with a golden trace. Every game action the board takes, and every staging
 ## step toward one, must show up here: a path that bypasses the router
@@ -23,7 +23,7 @@ extends Node
 ## slot. Later router tickets (R8) extend the golden with their paths.
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/BoardIntentTraceTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> BoardIntentTraceTest
 ## Done = BOARD_INTENT_TRACE_PASS (exit 0).
 
 ## Records every intent the router asks about, and allows it — except a
@@ -83,13 +83,14 @@ class RecordingPolicy extends IntentPolicy:
 		return str(value)
 
 
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 var _board: Node
-var _sel: SelectionController
+var _offers: ActionOffers
 var _nav: GamepadBoardNav
 var _tm: TurnManager
 var _ed: BoardEditor
 var _policy := RecordingPolicy.new()
-var _mobile_before: bool
+var _settings: Dictionary = {} # SettingsOverride snapshot
 
 
 func _tick(frames: int) -> void:
@@ -141,7 +142,7 @@ func _fail(msg: String) -> void:
 
 ## Free the board (TurnManager teardown runs in its exit) before quitting.
 func _finish(code: int) -> void:
-	GameSettings.use_mobile_layout = _mobile_before
+	SettingsOverride.restore(_settings)
 	_ed = null
 	_tm = null
 	if is_instance_valid(_board):
@@ -152,12 +153,17 @@ func _finish(code: int) -> void:
 
 func _until_awaiting_action() -> bool:
 	for _i in range(120):
-		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board._action_pending:
+		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board.action_pending:
 			return true
-		if _board._awaiting_confirmation:
+		if _board.awaiting_confirmation:
 			_board.btn_confirm.pressed.emit()
 		await _tick(5)
 	return false
+
+
+## The board's open ask (the play stages are its asks).
+func _asks() -> BoardAsks:
+	return _board.asks
 
 
 ## The staged card's visual index in player 0's hand fan.
@@ -178,7 +184,7 @@ func _stage(base_id: String) -> String:
 
 func _ready() -> void:
 	GamepadInput._map = GlyphDB.default_map()
-	_mobile_before = GameSettings.use_mobile_layout
+	_settings = SettingsOverride.enter_memory_only()
 	GameSettings.use_mobile_layout = false
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#239 row 6):
 	# the driver acts as soon as the board offers, not after the queue.
@@ -187,8 +193,8 @@ func _ready() -> void:
 	_board = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(_board)
 	await _tick(30)
-	_tm = _board.turn_manager
-	_sel = _board.get_node("SelectionController")
+	_tm = _board.session.turn_manager
+	_offers = _board.get_node("ActionOffers")
 	_nav = _board.get_node("GamepadBoardNav")
 	_ed = BoardEditor.new(_tm)
 	var router: BoardInputRouter = _board.get_node_or_null("BoardInputRouter")
@@ -201,7 +207,7 @@ func _ready() -> void:
 	if _tm.game_state.current_player_id != 0:
 		_fail("player 0 does not act first")
 		return
-	_board._player_settings[0]["confirm_main_phase_pass"] = false
+	_board.turn_tracker.player_settings[0]["confirm_main_phase_pass"] = false
 	# Opponent's monster in zone 5: a rank-2 battle card is playable.
 	_ed.set_monster_zone(1, 5)
 	router.policy = _policy
@@ -213,7 +219,7 @@ func _ready() -> void:
 	_board.btn_gain_rage.pressed.emit()
 	await _tick(2)
 	golden.append("BEGIN_ACTION seat=0 action=GAIN_RAGE source=action_button")
-	if not _sel.waiting_for_card_select:
+	if not _asks().is_open(CardPickStage.KIND):
 		_fail("Gain Rage did not open card selection")
 		return
 	_board.hand_for(0).card_selected.emit(
@@ -229,12 +235,12 @@ func _ready() -> void:
 	_board.btn_play_battle.pressed.emit()
 	await _tick(2)
 	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=action_button")
-	if not _sel.waiting_for_card_select:
+	if not _asks().is_open(CardPickStage.KIND):
 		_fail("Play Battle did not open card selection")
 		return
 	await _tap(&"ui_cancel")
 	golden.append("CANCEL seat=0 source=cancel_key")
-	if _sel.waiting_for_card_select or _board.btn_play_battle.disabled:
+	if _asks().is_open(CardPickStage.KIND) or _board.btn_play_battle.disabled:
 		_fail("Esc did not back out of the card selection")
 		return
 	_board.btn_play_battle.pressed.emit()
@@ -243,7 +249,7 @@ func _ready() -> void:
 	_board.btn_cancel.pressed.emit()
 	await _tick(2)
 	golden.append("CANCEL seat=0 source=cancel_button")
-	if _sel.waiting_for_card_select or _board.btn_play_battle.disabled:
+	if _asks().is_open(CardPickStage.KIND) or _board.btn_play_battle.disabled:
 		_fail("Cancel did not back out of the card selection")
 		return
 
@@ -258,7 +264,7 @@ func _ready() -> void:
 		(other_buttons[action_name] as Button).pressed.emit()
 		await _tick(2)
 		golden.append("BEGIN_ACTION seat=0 action=%s source=action_button" % action_name)
-		if _sel.waiting_for_card_select:
+		if _asks().is_open(CardPickStage.KIND):
 			_board.btn_cancel.pressed.emit()
 			await _tick(2)
 			golden.append("CANCEL seat=0 source=cancel_button")
@@ -271,7 +277,7 @@ func _ready() -> void:
 	if not GamepadHelper.is_using_gamepad():
 		_fail("joypad press did not enter gamepad mode")
 		return
-	_nav._enter_element("hand_%d" % _hand_visual(battle_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(battle_id))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
@@ -279,11 +285,11 @@ func _ready() -> void:
 	# no button pressed (source=pad), then the card's pick.
 	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=pad")
 	golden.append("PICK_HAND_CARD seat=0 action=PLAY_BATTLE card=ESD01-008 source=hand_card")
-	if not _sel.waiting_for_zone_select or _sel._zone_select_valid.is_empty():
+	if not _asks().is_open(ZoneSlotStage.KIND) or _asks().view.offered.is_empty():
 		_fail("A on the battle card did not open zone selection")
 		return
-	var zone: int = _sel._zone_select_valid[0]
-	_nav._enter_element("bot_z%d" % (zone + 1))
+	var zone: int = _asks().view.offered[0]
+	_nav.place_cursor("bot_z%d" % (zone + 1))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=pad" % zone)
@@ -304,14 +310,14 @@ func _ready() -> void:
 		_board.hand_for(0).managed_cards[_hand_visual(click_id)], _hand_visual(click_id))
 	await _tick(2)
 	golden.append("PICK_HAND_CARD seat=0 action=PLAY_BATTLE card=ESD01-008 source=hand_card")
-	if not _sel.waiting_for_zone_select or _sel._zone_select_valid.is_empty():
+	if not _asks().is_open(ZoneSlotStage.KIND) or _asks().view.offered.is_empty():
 		_fail("picking the battle card did not open zone selection")
 		return
-	var click_zone: int = _sel._zone_select_valid[-1]
+	var click_zone: int = _asks().view.offered[-1]
 	var click_slot: Slot = _board.board_for(0).zone_slots[click_zone]
 	await _click(click_slot.global_position + click_slot.size / 2.0)
 	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=zone_click" % click_zone)
-	if _sel.waiting_for_zone_select:
+	if _asks().is_open(ZoneSlotStage.KIND):
 		_fail("a click on a valid zone did not place the battle card")
 		return
 	if not await _until_awaiting_action():
@@ -344,7 +350,7 @@ func _ready() -> void:
 	await _tick(2)
 	editor.toggle()
 	await _tick(2)
-	if zone_answer[0] != -2 or not _sel._zone_target_selecting:
+	if zone_answer[0] != -2 or not _board.asks.is_open(&"zone_target"):
 		_fail("a click the F4 editor consumed answered the zone prompt")
 		return
 	(opp_board.zone_slots[2] as Slot).slot_clicked.emit(3, 1)
@@ -412,10 +418,10 @@ func _ready() -> void:
 		choice_answer[0] = await _tm.player_input.choose_option(0, options, "trace: choose")
 	choice_ask.call()
 	await _tick(3)
-	if _sel._choice_buttons.size() != 2:
+	if _board.choice_panel.buttons.size() != 2:
 		_fail("choice panel did not show two buttons")
 		return
-	_sel._choice_buttons[1].pressed.emit()
+	_board.choice_panel.buttons[1].pressed.emit()
 	await _tick(2)
 	golden.append("ANSWER seat=0 prompt=choice value=1 source=choice_button")
 	if choice_answer[0] != 1:
@@ -464,7 +470,7 @@ func _ready() -> void:
 	if not await _trace_overlays(golden):
 		return
 
-	# --- Step confirmation (the Confirm button) ---
+	# --- Advance confirmation (the Confirm button) ---
 	var confirmed: Array[bool] = [false]
 	var confirm_ask := func() -> void:
 		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
@@ -472,38 +478,38 @@ func _ready() -> void:
 		confirmed[0] = true
 	confirm_ask.call()
 	await _tick(3)
-	if not _board._awaiting_confirmation:
-		_fail("step confirmation not shown")
+	if not _board.awaiting_confirmation:
+		_fail("advance confirmation not shown")
 		return
 	_board.btn_confirm.pressed.emit()
 	await _tick(2)
-	golden.append("CONFIRM_STEP seat=0 source=confirm_button")
+	golden.append("CONFIRM_ADVANCE seat=0 source=confirm_button")
 	if not confirmed[0]:
-		_fail("step confirmation not answered")
+		_fail("advance confirmation not answered")
 		return
 
 	# --- Pass confirmation: End Main, Esc backs out; pad A on End Main,
 	# then Confirm passes ---
-	_sel._update_action_buttons(_tm.rules_engine.get_valid_actions(_tm.game_state))
-	_board._player_settings[0]["confirm_main_phase_pass"] = true
+	_board.action_offers.update_action_buttons(_tm.rules_engine.get_valid_actions(_tm.game_state))
+	_board.turn_tracker.player_settings[0]["confirm_main_phase_pass"] = true
 	await _tick(2)
 	_board.btn_end_main.pressed.emit()
 	await _tick(2)
 	golden.append("BEGIN_END_MAIN seat=0 source=end_main_button")
-	if not _sel._confirming_pass:
+	if not _asks().is_open(EndMainConfirmStage.KIND):
 		_fail("End Main did not ask for the pass confirmation")
 		return
 	# B on the pad is the same ladder as Esc.
 	await _press_joy(JOY_BUTTON_B)
 	golden.append("CANCEL seat=0 source=cancel_key")
-	if _sel._confirming_pass:
+	if _asks().is_open(EndMainConfirmStage.KIND):
 		_fail("B did not back out of the pass confirmation")
 		return
-	_nav._enter_element("ap_end_main")
+	_nav.place_cursor("ap_end_main")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("BEGIN_END_MAIN seat=0 source=end_main_button")
-	if not _sel._confirming_pass:
+	if not _asks().is_open(EndMainConfirmStage.KIND):
 		_fail("pad A on End Main did not ask for the pass confirmation")
 		return
 	# The End Main / Confirm binding presses Confirm while it shows.
@@ -543,7 +549,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 
 	# --- LT on a hovered monster card: Gain Rage with it ---
 	var rage_id: String = await _stage("ESD01-004")
-	_nav._enter_element("hand_%d" % _hand_visual(rage_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(rage_id))
 	await _tick(1)
 	await _tap(&"pad_play_card_rage")
 	golden.append("BEGIN_ACTION seat=0 action=GAIN_RAGE source=pad")
@@ -558,10 +564,10 @@ func _trace_pad(golden: Array[String]) -> bool:
 	# opens (no BEGIN_ACTION, no CANCEL) ---
 	await _stage("ESD01-004")
 	var unrage_id: String = await _stage("ESD01-008")
-	_nav._enter_element("hand_%d" % _hand_visual(unrage_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(unrage_id))
 	await _tick(1)
 	await _tap(&"pad_play_card_rage")
-	if _sel.has_staged_step() or _board.btn_gain_rage.disabled:
+	if _asks().is_open() or _board.btn_gain_rage.disabled:
 		_fail("LT on a card Gain Rage would not offer opened its card selection")
 		return false
 
@@ -572,23 +578,23 @@ func _trace_pad(golden: Array[String]) -> bool:
 	p0.has_invaded_this_turn = true
 	await _tap(&"pad_play_card_invasion")
 	p0.has_invaded_this_turn = invaded_before
-	if _sel.waiting_for_card_select:
+	if _asks().is_open(CardPickStage.KIND):
 		_fail("RT with invading used up opened a card selection")
 		return false
 
 	# --- A on an action button, then A on Cancel ---
-	_nav._enter_element("ap_play_battle")
+	_nav.place_cursor("ap_play_battle")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=action_button")
-	if not _sel.waiting_for_card_select:
+	if not _asks().is_open(CardPickStage.KIND):
 		_fail("pad A on Play Battle did not open card selection")
 		return false
-	_nav._enter_element("ap_cancel")
+	_nav.place_cursor("ap_cancel")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("CANCEL seat=0 source=cancel_button")
-	if _sel.waiting_for_card_select:
+	if _asks().is_open(CardPickStage.KIND):
 		_fail("pad A on Cancel did not back out of the card selection")
 		return false
 
@@ -600,10 +606,10 @@ func _trace_pad(golden: Array[String]) -> bool:
 		zone_answer[0] = await _tm.player_input.select_zone(0, 1, valid_zones, "trace: pad zone", false)
 	zone_ask.call()
 	await _tick(3)
-	_nav._enter_element("%s_z2" % top)
+	_nav.place_cursor("%s_z2" % top)
 	await _tick(1)
 	await _tap(&"pad_confirm")
-	_nav._enter_element("%s_z3" % top)
+	_nav.place_cursor("%s_z3" % top)
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("PICK_ZONE seat=0 zone=2 board=1 prompt=zone_target source=zone_slot")
@@ -622,7 +628,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 	zones_ask.call()
 	await _tick(3)
 	for zone_num: int in [1, 4]:
-		_nav._enter_element("%s_z%d" % [top, zone_num])
+		_nav.place_cursor("%s_z%d" % [top, zone_num])
 		await _tick(1)
 		await _tap(&"pad_confirm")
 	golden.append("TOGGLE_PICK seat=0 zone=0 board=1 prompt=zones_target source=zone_slot")
@@ -641,7 +647,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 		strat_answer[0] = await _tm.player_input.select_strategy(0, 1, strat_valid, "trace: pad strategy")
 	strat_ask.call()
 	await _tick(3)
-	_nav._enter_element("%s_strategy_1" % top)
+	_nav.place_cursor("%s_strategy_1" % top)
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("PICK_STRATEGY seat=0 board=1 strategy=1 prompt=strategy_target source=strategy_slot")
@@ -658,7 +664,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 		choice_answer[0] = await _tm.player_input.choose_option(0, options, "trace: pad choose")
 	choice_ask.call()
 	await _tick(3)
-	_nav._enter_element("choice_1")
+	_nav.place_cursor("choice_1")
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("ANSWER seat=0 prompt=choice value=1 source=choice_button")
@@ -674,7 +680,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 		twin_answer[0] = await _tm.player_input.choose_option(0, options, "trace: pad twin")
 	twin_ask.call()
 	await _tick(3)
-	_nav._enter_element("choice_0")
+	_nav.place_cursor("choice_0")
 	await _tick(1)
 	var twin := BoardIntent.answer(0, &"choice", &"ui_accept")
 	twin.value = 0
@@ -696,7 +702,7 @@ func _trace_pad(golden: Array[String]) -> bool:
 		pick_answer[0] = await _tm.player_input.select_hand_card(0, pick_valid, "trace: pad pick", false)
 	pick_ask.call()
 	await _tick(3)
-	_nav._enter_element("hand_%d" % _hand_visual(pick_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(pick_id))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-009 prompt=hand_card_selection source=hand_card")
@@ -845,7 +851,7 @@ func _trace_drags(golden: Array[String]) -> bool:
 	_policy.refuse_kind = -1
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-008 source=drag")
 	var refused_card: Control = _hand_card(battle_id)
-	if refused_card == null or _sel._drag_card != null:
+	if refused_card == null or _board.play_drag.current != null:
 		_fail("a refused drag pickup started a play drag")
 		return false
 	var any_zone: Slot = own_board.zone_slots[0]
@@ -857,10 +863,10 @@ func _trace_drags(golden: Array[String]) -> bool:
 	# --- Battle card onto a zone ---
 	from = await _drag_press(battle_id)
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-008 source=drag")
-	if _sel._drag_card == null or _sel._drag_valid_zones.is_empty():
+	if _board.play_drag.current == null or _board.play_drag.current.zones.is_empty():
 		_fail("dragging the battle card found no zone to drop on")
 		return false
-	var zone: int = _sel._drag_valid_zones[_sel._drag_valid_zones.size() - 1]
+	var zone: int = _board.play_drag.current.zones[_board.play_drag.current.zones.size() - 1]
 	await _drag_drop(from, own_board.zone_slots[zone])
 	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=drag" % zone)
 	if not await _until_awaiting_action() or _hand_logical(battle_id) >= 0:
@@ -872,7 +878,7 @@ func _trace_drags(golden: Array[String]) -> bool:
 	var monster_id: String = await _stage("ESD01-001")
 	from = await _drag_press(monster_id)
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-001 source=drag")
-	if _sel._drag_action != CardEnums.ActionType.PLAY_MONSTER:
+	if _board.play_drag.current.action != CardEnums.ActionType.PLAY_MONSTER:
 		_fail("dragging the monster card offered no monster play")
 		return false
 	await _drag_drop(from, own_board.zone_slots[me.monster_zone - 1])

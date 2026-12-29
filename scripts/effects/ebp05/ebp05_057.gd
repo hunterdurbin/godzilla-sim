@@ -10,11 +10,14 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Either mode may be chosen even when it would destroy nothing.
 ##   The zone mode offers all 8 opponent zones; ranks are current field
-##   ranks. The Destoroyah destroy is mandatory when one can be destroyed.
+##   ranks. The Destoroyah destroy is mandatory when one is in play.
 ## Rules: 5.12.1.2 (the zone mode fixes its targets before destroying).
+##   Official Q&A: Q815 "Q: What are “adjacent zones”? A: “Adjacent zones” are
+##   zones connected horizontally or vertically. For example, Zone 7 is
+##   adjacent to Zones 4, 6, and 8."
 ## Interactions: EBP05-035 places this card under itself from the hand;
 ##   Destoroyah battle cards.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 const MAX_RANK := 4
@@ -43,7 +46,7 @@ func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionar
 	# zone pick (get_bot_zone_target's) would destroy at most one card (a
 	# Destoroyah battle card is rank 6+, out of the zone mode's reach); else
 	# the zone mode.
-	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_057_CHOICE"):
+	if options.size() != 2 or prompt != "STR_EFF_EBP05_057_CHOICE":
 		return -1
 	if not opponent.has_battle_card_matching(func(card: Dictionary) -> bool:
 			return CardUtils.has_trait(card, CardEnums.CardTrait.DESTOROYAH)):
@@ -57,7 +60,7 @@ func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionar
 func get_bot_zone_target(owner: PlayerState, opponent: PlayerState, _card: Dictionary, target_player_id: int, valid_zones: Array[int], prompt: String) -> int:
 	# The zone mode's pick: where it destroys the most cards, an empty zone
 	# included (the mode choice counted the same).
-	if target_player_id == owner.player_id or prompt != tr("STR_EFF_EBP05_057_ZONE_PROMPT"):
+	if target_player_id == owner.player_id or prompt != "STR_EFF_EBP05_057_ZONE_PROMPT":
 		return -1
 	var best: int = -1
 	var best_hits: int = -1
@@ -83,15 +86,15 @@ static func bot_zone_mode_hits(opponent: PlayerState, zone_idx: int) -> int:
 
 func on_enter(ctx: EffectContext) -> void:
 	var handler := ctx.effect_handler
-	var options: Array[String] = [tr("STR_EFF_EBP05_057_ZONE"), tr("STR_EFF_EBP05_057_DESTOROYAH")]
-	var mode: int = await handler.select_choice(ctx.owner.player_id, options, tr("STR_EFF_EBP05_057_CHOICE"))
+	var options: Array[String] = ["STR_EFF_EBP05_057_ZONE", "STR_EFF_EBP05_057_DESTOROYAH"]
+	var mode: int = await handler.select_choice(ctx.owner.player_id, options, "STR_EFF_EBP05_057_CHOICE")
 	if mode == 1:
 		await handler.destroy_zone_target(
 			ctx.owner.player_id, ctx.opponent,
 			func(card: Dictionary) -> bool: return CardUtils.has_trait(card, CardEnums.CardTrait.DESTOROYAH),
-			tr("STR_EFF_EBP05_057_DESTOROYAH_PROMPT"))
+			"STR_EFF_EBP05_057_DESTOROYAH_PROMPT")
 		return
 	var all_zones: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7]
 	await handler.destroy_zone_and_adjacent(
-		ctx.owner.player_id, ctx.opponent, all_zones, tr("STR_EFF_EBP05_057_ZONE_PROMPT"),
+		ctx.owner.player_id, ctx.opponent, all_zones, "STR_EFF_EBP05_057_ZONE_PROMPT",
 		CardEnums.Whose.OPPONENTS, MAX_RANK)

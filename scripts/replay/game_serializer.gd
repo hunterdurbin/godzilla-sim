@@ -102,6 +102,11 @@ static func serialize_player_state(ps: PlayerState) -> Dictionary:
 		"cards_destroyed_this_turn": cards_to_ids(ps.cards_destroyed_this_turn),
 		"abilities_activated": ps.abilities_activated.duplicate(),
 	}
+	# All Together counter points (AT-5.4.3); a Head-to-head seat never
+	# scores any, so its save stays as before
+	# (hunterdurbin/godzilla-sim-issue-tracker#268).
+	if ps.counter_points != 0:
+		data["counter_points"] = ps.counter_points
 	data.merge(per_copy_state_to_dict(ps))
 	return data
 
@@ -146,6 +151,9 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 	ps.has_invaded_this_turn = data.get("has_invaded_this_turn", false)
 	ps.has_played_monster_this_turn = data.get("has_played_monster_this_turn", false)
 	ps.invasion_zones_crossed = data.get("invasion_zones_crossed", 0)
+	# All Together counter points (AT-5.4.3); absent in saves before
+	# hunterdurbin/godzilla-sim-issue-tracker#268.
+	ps.counter_points = int(data.get("counter_points", 0))
 
 	# Reconstruct card dictionaries from IDs
 	ps.current_monster = id_to_card(data.get("current_monster", ""))
@@ -229,8 +237,23 @@ static func load_mode(mode_str: String, fallback: NetworkManager.Mode) -> Networ
 	return fallback
 
 
-static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0) -> Dictionary:
-	return {
+## A save of `gs`: every seat and, at an All Together table, the table, the
+## counter opponent (hunterdurbin/godzilla-sim-issue-tracker#268), which
+## MatchFactory.setup_from_save restores, and the table's per-seat bot
+## difficulties and format from `config` (the match's SessionConfig), which
+## local_table_from_save rebuilds, and each seat's `deck_picks`, which
+## LocalTableSetup.apply_save replays, and `human_seat` (the screen's seat,
+## TableView.viewer(); hunterdurbin/godzilla-sim-issue-tracker#346, Q292),
+## which human_seat_of_save reads. A Head-to-head save carries none of them:
+## it is the save written before them, read as Head-to-head. `deck_names`
+## holds one per seat. `sub_phase_done` (true) is there only for a match at
+## the pause after a phase's work (GameState.sub_phase_done), which the load
+## goes on from; an older build ignores it and runs the sub-phase again.
+static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0, config: SessionConfig = null, human_seat: int = -1) -> Dictionary:
+	var players: Array = []
+	for player in gs.players:
+		players.append(serialize_player_state(player))
+	var data: Dictionary = {
 		"version": 1,
 		"game_version": ProjectSettings.get_setting("application/config/version", ""),
 		"timestamp": Time.get_datetime_string_from_system(false, true).replace("T", " "),
@@ -245,11 +268,117 @@ static func serialize_game_state(gs: GameState, first_player_id: int, mode: Stri
 		"deck_names": Array(deck_names),
 		"game_seed": game_seed,
 		"label": "",
-		"players": [
-			serialize_player_state(gs.players[0]),
-			serialize_player_state(gs.players[1]),
-		],
+		"players": players,
 	}
+	# Only at a pause after a phase's work, so any other save stays as before.
+	if gs.sub_phase_done:
+		data["sub_phase_done"] = true
+	if gs.is_all_together():
+		data["table"] = int(gs.table)
+		# Set from the counter-opponent choice to the counter phase's end
+		# (AT-5.4.1, 5.4.2): a save in between resumes against it, unasked
+		# (hunterdurbin/godzilla-sim-issue-tracker#272).
+		data["counter_opponent_id"] = gs.counter_opponent_id
+		# Each seat's deck pick, as plain entries so a deck edited or deleted
+		# since still replays (hunterdurbin/godzilla-sim-issue-tracker#342).
+		var deck_picks: Array = []
+		for seat in range(gs.seat_count()):
+			deck_picks.append(DecklistManager.get_player_deck_entries(seat))
+		data["deck_picks"] = deck_picks
+		if config != null:
+			data["bot_difficulties"] = Array(config.bot_difficulties)
+			data["format"] = config.format
+		if human_seat >= 0 and human_seat < gs.seat_count():
+			data["human_seat"] = human_seat
+	return data
+
+
+## True when `data` (a save) was taken at an All Together table: it names
+## one. A save that names none is Head-to-head.
+static func is_all_together_save(data: Dictionary) -> bool:
+	return int(data.get("table", GameState.Table.HEAD_TO_HEAD)) == GameState.Table.ALL_TOGETHER
+
+
+## The local All Together table an All Together save was taken at, for
+## NetworkManager.local_table (as the setup screen leaves it,
+## all_together_setup.gd): one seat per saved player, each with its saved
+## bot difficulty (LocalTableSetup.NO_BOT, the session's bot config, where
+## the save names none), the human's seat (human_seat_of_save) no bot's, and
+## the saved format. Null for a Head-to-head save.
+static func local_table_from_save(data: Dictionary) -> LocalTableSetup:
+	if not is_all_together_save(data):
+		return null
+	var setup := LocalTableSetup.new()
+	setup.format = str(data.get("format", ""))
+	var saved: Array = data.get("bot_difficulties", [])
+	var difficulties: Array[int] = []
+	for seat in range((data.get("players", []) as Array).size()):
+		difficulties.append(int(saved[seat]) if seat < saved.size() else LocalTableSetup.NO_BOT)
+	var human := human_seat_of_save(data)
+	if human < difficulties.size():
+		difficulties[human] = LocalTableSetup.NO_BOT
+	setup.difficulties = difficulties
+	return setup
+
+
+## The seat the human sits in when an All Together save loads: its
+## `human_seat` (hunterdurbin/godzilla-sim-issue-tracker#346, Q292), else
+## the first seat no bot played (`bot_difficulties`, LocalTableSetup.NO_BOT),
+## else LocalTableSetup.HUMAN_SEAT, as every save before the key seated it.
+## HUMAN_SEAT for a Head-to-head save.
+static func human_seat_of_save(data: Dictionary) -> int:
+	if not is_all_together_save(data):
+		return LocalTableSetup.HUMAN_SEAT
+	var seats := (data.get("players", []) as Array).size()
+	var key := int(data.get("human_seat", -1))
+	if key >= 0 and key < seats:
+		return key
+	var saved: Array = data.get("bot_difficulties", [])
+	for seat in range(mini(seats, saved.size())):
+		if int(saved[seat]) == LocalTableSetup.NO_BOT:
+			return seat
+	return LocalTableSetup.HUMAN_SEAT
+
+
+## The per-seat deck picks an All Together save carries
+## (hunterdurbin/godzilla-sim-issue-tracker#342), one per saved seat in seat
+## order: {"deck_name", "monster_entries", "main_entries"} (entries rebuilt as
+## {"card_number": String, "quantity": int}), {} for a seat with no pick or a
+## malformed one. [] for a Head-to-head save or one written before them. Pure:
+## LocalTableSetup.apply_save puts them back into DecklistManager.
+## Note: an All Together save from before deck_picks, loaded and saved again,
+## records whatever the menu selections are at that moment.
+static func deck_picks_from_save(data: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not is_all_together_save(data) or not data.get("deck_picks") is Array:
+		return out
+	for pick: Variant in data["deck_picks"]:
+		out.append(_clean_deck_pick(pick))
+	return out
+
+
+static func _clean_deck_pick(pick: Variant) -> Dictionary:
+	if not pick is Dictionary or not (pick as Dictionary).get("deck_name") is String:
+		return {}
+	var monster: Variant = _clean_entries((pick as Dictionary).get("monster_entries"))
+	var main: Variant = _clean_entries((pick as Dictionary).get("main_entries"))
+	if monster == null or main == null:
+		return {}
+	return {"deck_name": pick["deck_name"], "monster_entries": monster, "main_entries": main}
+
+
+## `entries` as [{"card_number": String, "quantity": int}], null when it is not
+## a list of well-formed entries.
+static func _clean_entries(entries: Variant) -> Variant:
+	if not entries is Array:
+		return null
+	var out: Array = []
+	for entry: Variant in entries:
+		if not entry is Dictionary or not entry.get("card_number") is String \
+				or not (entry.get("quantity") is float or entry.get("quantity") is int):
+			return null
+		out.append({"card_number": str(entry["card_number"]), "quantity": int(entry["quantity"])})
+	return out
 
 
 # -- Versioned directory helpers --
@@ -337,17 +466,44 @@ static func _load_save_metadata(path: String) -> Dictionary:
 	var data := load_save_file(path)
 	if data.is_empty():
 		return {}
-	var pn: Array = data.get("player_names", ["?", "?"])
-	var dn: Array = data.get("deck_names", ["", ""])
+	return save_metadata(data)
+
+
+## A save list row's metadata of `data` (a save): every seat's player and
+## deck name (at least two, "?" and "" where the save names none), the table
+## (Head-to-head where the save names none) and its seat count.
+static func save_metadata(data: Dictionary) -> Dictionary:
+	var seats := maxi(2, (data.get("players", []) as Array).size())
+	var pn: Array = data.get("player_names", [])
+	var dn: Array = data.get("deck_names", [])
+	var names: Array = []
+	var decks: Array = []
+	for seat in range(seats):
+		names.append(str(pn[seat]) if seat < pn.size() else "?")
+		decks.append(str(dn[seat]) if seat < dn.size() else "")
 	return {
 		"timestamp": data.get("timestamp", ""),
-		"player_names": [str(pn[0]) if pn.size() > 0 else "?", str(pn[1]) if pn.size() > 1 else "?"],
-		"turn_number": data.get("turn_number", 0),
+		"player_names": names,
+		"turn_number": int(data.get("turn_number", 0)),
 		"mode": data.get("mode", ""),
-		"deck_names": [str(dn[0]) if dn.size() > 0 else "", str(dn[1]) if dn.size() > 1 else ""],
+		"deck_names": decks,
 		"game_version": data.get("game_version", ""),
 		"label": data.get("label", ""),
+		"table": int(data.get("table", GameState.Table.HEAD_TO_HEAD)),
+		"seat_count": seats,
+		"human_seat": human_seat_of_save(data),
 	}
+
+
+## Every seat's `values` (names or deck names) for a list row, " vs "
+## between them; "" when every one is empty.
+static func seats_line(values: Array) -> String:
+	var parts := PackedStringArray()
+	var any := false
+	for value in values:
+		parts.append(str(value))
+		any = any or not str(value).is_empty()
+	return " vs ".join(parts) if any else ""
 
 
 static func list_saves() -> Array[Dictionary]:

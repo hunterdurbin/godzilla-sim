@@ -144,19 +144,21 @@ jobs:
           path: build/macos/*.zip
 
   # TODO: For Google Play publishing, this job needs:
-  #   1. Generate a release keystore: keytool -genkeypair -v -keystore release.keystore -alias release -keyalg RSA -keysize 2048 -validity 10000
-  #   2. Base64-encode it and store as GitHub secret ANDROID_KEYSTORE_BASE64
-  #   3. Add secrets ANDROID_KEYSTORE_USER (alias) and ANDROID_KEYSTORE_PASS (password)
-  #   4. Decode keystore in CI and set env vars:
-  #        GODOT_ANDROID_KEYSTORE_RELEASE_PATH, GODOT_ANDROID_KEYSTORE_RELEASE_USER, GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
-  #   5. Switch export_format to 1 (AAB) in export_presets.cfg for Play Store uploads
-  #   6. Update package/unique_name in export_presets.cfg from "com.example.godzilla_tcg_sim"
+  #   1. A release export, signed through GODOT_ANDROID_KEYSTORE_RELEASE_PATH, _USER and _PASSWORD
+  #   2. Switch export_format to 1 (AAB) in export_presets.cfg for Play Store uploads
+  #   3. Update package/unique_name in export_presets.cfg from "com.example.godzilla_tcg_sim"
+  #   Never replace the ANDROID_KEYSTORE_* secrets with a new key: installed apps could not update.
   export-android:
     name: Android Export
     runs-on: ubuntu-latest
     needs: unit-tests
     container:
       image: barichello/godot-ci:4.6
+    # Installed apps accept only updates signed with this certificate's key
+    # (docs/agents/releasing.md § Android signing key).
+    env:
+      ANDROID_CERT_SHA256: 04bc6bd740c66eee094d8ee912cd2248f3d52b9ced18e360591cb2a05137bde3
+      GODOT_ANDROID_KEYSTORE_DEBUG_USER: godzilla-sim
     steps:
       - uses: actions/checkout@v4
 
@@ -179,8 +181,21 @@ jobs:
       - name: Disable editor plugins for export (godotengine/godot#99284 workaround)
         run: sed -i 's|^enabled=PackedStringArray(.*)$|enabled=PackedStringArray()|' project.godot
 
+      # Godot's debug export signs with the key these GODOT_ANDROID_KEYSTORE_DEBUG_*
+      # variables name. A missing or wrong key stops the release here.
+      - name: Restore the signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          KEYSTORE="$RUNNER_TEMP/android-signing.keystore"
+          bash scripts/tools/android_signing.sh restore "$KEYSTORE"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+
+      # No --verbose here: Godot would print the password.
       - name: Export Android
         env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           PRESET: ${{ contains(github.ref_name, 'unstable') && 'Android Unstable' || 'Android' }}
           SUFFIX: ${{ contains(github.ref_name, 'unstable') && '_unstable' || '' }}
         run: |
@@ -188,6 +203,7 @@ jobs:
           godot --headless --export-debug "$PRESET" "$OUTPUT"
           ls -la build/android/
           test -f "$OUTPUT" || { echo "ERROR: $OUTPUT not produced"; exit 1; }
+          bash scripts/tools/android_signing.sh check-apk "$OUTPUT"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -234,7 +250,8 @@ jobs:
 
   build-server-image:
     name: Server Docker Image
-    needs: [export-server]
+    # export-android too: nothing is published when the Android signature is wrong.
+    needs: [export-server, export-android]
     runs-on: ubuntu-latest
     permissions:
       contents: read

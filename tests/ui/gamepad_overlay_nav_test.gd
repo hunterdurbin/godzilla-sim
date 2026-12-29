@@ -27,7 +27,7 @@ extends Node
 ##     reorder within Keep, Confirm resolves keep+discard.
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/GamepadOverlayNavTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> GamepadOverlayNavTest
 
 func _tick(frames: int) -> void:
 	for i in range(frames):
@@ -61,6 +61,9 @@ func _is_grid_card(node: Control) -> bool:
 
 
 func _ready() -> void:
+	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
+	# ignores settings.cfg (no flights play).
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	# Hermetic bindings: a connected controller loads the USER'S persisted
 	# rebinds (user://settings.cfg) — the walk assumes the default map.
 	# In-memory only; never touches the saved config.
@@ -89,7 +92,7 @@ func _ready() -> void:
 	var viewer: Node = board.discard_view_overlay
 	viewer.show_cards([dicts[0], dicts[1], dicts[2]], "test discard")
 	await _tick(2)
-	assert(not nav._is_active(), "board cursor still active under the viewer")
+	assert(not nav.snapshot().active, "board cursor still active under the viewer")
 	assert(GamepadHelper.is_top_context(viewer), "viewer did not take the focus context")
 	assert(_is_grid_card(_focus_owner(board)), "first grid card not focused: %s" % str(_focus_owner(board)))
 
@@ -101,7 +104,7 @@ func _ready() -> void:
 	await _press_button(JOY_BUTTON_A)
 	await _tick(2)
 	assert(not viewer.visible, "A on Close did not close the viewer")
-	assert(nav._is_active(), "board cursor did not resume after the viewer closed")
+	assert(nav.snapshot().active, "board cursor did not resume after the viewer closed")
 	_assert_no_focus(board, "after viewer close")
 
 	# --- Cards revealed (zone stack viewer): the only mode showing BOTH View
@@ -128,7 +131,7 @@ func _ready() -> void:
 	await _tick(2)
 	assert(not reveal.visible, "A on Close did not close the reveal")
 	assert(reveal_done[0], "closing the reveal did not resolve the effect")
-	assert(nav._is_active(), "board cursor did not resume after the reveal closed")
+	assert(nav.snapshot().active, "board cursor did not resume after the reveal closed")
 	_assert_no_focus(board, "after reveal close")
 
 	# --- Deck search: chrome toggle keeps focus, zoom swallows dpad, B skips,
@@ -176,15 +179,15 @@ func _ready() -> void:
 	search._on_view_board()
 	await _tick(2)
 	assert(not search.visible, "View Board did not hide the overlay")
-	assert(board._minimize_chip.visible, "minimize chip not shown")
-	assert(nav._is_active(), "board cursor did not resume while minimized")
+	assert(board.look.minimize_chip.visible, "minimize chip not shown")
+	assert(nav.snapshot().active, "board cursor did not resume while minimized")
 	assert(GamepadHelper.is_top_context(board), "board not top context while minimized")
 
 	# B restores the minimized overlay and re-focuses the grid.
 	await _press_button(JOY_BUTTON_B)
 	await _tick(3)
 	assert(search.visible, "B did not restore the minimized overlay")
-	assert(not board._minimize_chip.visible, "chip still visible after restore")
+	assert(not board.look.minimize_chip.visible, "chip still visible after restore")
 	assert(_is_grid_card(_focus_owner(board)), "restore did not re-focus the grid")
 
 	# B again skips (allow_skip) and resolves with {}.
@@ -193,7 +196,7 @@ func _ready() -> void:
 	assert(not search.visible, "B did not skip the deck search")
 	assert(search_result[0] != null and (search_result[0] as Dictionary).is_empty(),
 		"skip did not resolve with an empty pick")
-	assert(nav._is_active(), "board cursor did not resume after skip")
+	assert(nav.snapshot().active, "board cursor did not resume after skip")
 	_assert_no_focus(board, "after deck search skip")
 
 	# --- Card select: A picks, cross-link reaches the selection, A unpicks,
@@ -332,7 +335,7 @@ func _ready() -> void:
 	assert(not arrange.visible, "Confirm did not close the deck arrange")
 	assert((arrange_result[0] as Array).size() == 2 and (arrange_result[1] as Array).size() == 1,
 		"arrange did not resolve keep=2 / discard=1: %s / %s" % [str(arrange_result[0]), str(arrange_result[1])])
-	assert(nav._is_active(), "board cursor did not resume after the arrange")
+	assert(nav.snapshot().active, "board cursor did not resume after the arrange")
 	_assert_no_focus(board, "after deck arrange confirm")
 
 	print("GAMEPAD_OVERLAY_NAV_TEST_PASS")

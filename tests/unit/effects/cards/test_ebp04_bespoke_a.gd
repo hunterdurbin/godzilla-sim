@@ -1056,23 +1056,23 @@ func test_ebp04_026_invading_plays_3_crystals_and_boosts_cp_at_awakening_6() -> 
 	var handler: EffectHandler = s["effect_handler"]
 
 	# No crystals yet: no CP bonus even at Awakening 6.
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 	handler.dispatcher.trigger_when_invading(0, 5, 6)
 	await handler.check_timing.resolve()
 
 	var p0 := state.players[0]
 	assert_int(p0.count_zone_tokens_by_id("EBP02-T03")).is_equal(3)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(10000)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(10000)
 
 	# Below Awakening 6 the bonus turns off.
 	p0.monster_zone = 5
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 	# Back at 6 but only 2 crystals: off again.
 	p0.monster_zone = 6
 	p0.clear_zone(0)
-	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	assert_int((TotalBreakdown.sum(handler.totals.cp(0)) - handler.game_state.players[0].get_total_counter_power())).is_equal(0)
 
 
 # --- EBP04-027: cannot advance/invade; main start → discard Step 2 to counter it ---
@@ -1685,12 +1685,14 @@ func test_ebp04_045_play_cost_discards_non_blue_battle() -> void:
 	assert_str(str(state.players[0].discard_pile[0].get("id"))).is_equal("RED-COST")
 
 
-func test_ebp04_045_skipping_cost_falls_back_to_base_rank_fit() -> void:
-	# Opponent at zone 1: base rank 3 doesn't fit → play fails when skipping.
+func test_ebp04_045_skipping_the_discard_reports_the_cost_declined() -> void:
+	# The hook reports only paid / declined; whether a declined play still
+	# goes ahead is the engine's call (tests/unit/core/test_play_cost_decline.gd,
+	# hunterdurbin/godzilla-sim-issue-tracker#333).
 	var card := Real.instance("EBP04-045")
 	var state := States.make_state({
 		"p0": {"hand": [Cards.battle(2, 2000, "RED-COST")]},
-		"p1": {"monster_zone": 1},
+		"p1": {"monster_zone": 3},
 	})
 	var input := ScriptedPlayerInput.new()
 	input.answers = {"select_hand_card": [-1]}
@@ -1698,18 +1700,6 @@ func test_ebp04_045_skipping_cost_falls_back_to_base_rank_fit() -> void:
 	var handler: EffectHandler = s["effect_handler"]
 	assert_bool(await handler.mover.apply_play_cost(0, card, 2)).is_false()
 	assert_int(state.players[0].hand.size()).is_equal(1)
-
-	# Opponent at zone 3: base rank already fits → skipping is fine.
-	var card2 := Real.instance("EBP04-045", 1)
-	var state2 := States.make_state({
-		"p0": {"hand": [Cards.battle(2, 2000, "RED-COST")]},
-		"p1": {"monster_zone": 3},
-	})
-	var input2 := ScriptedPlayerInput.new()
-	input2.answers = {"select_hand_card": [-1]}
-	var s2 := States.make_session(state2, input2)
-	var handler2: EffectHandler = s2["effect_handler"]
-	assert_bool(await handler2.mover.apply_play_cost(0, card2, 2)).is_true()
 
 
 # --- EBP04-046: discarded by opp effect → may play; Awk6 +3000 CP ---

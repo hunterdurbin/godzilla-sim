@@ -4,6 +4,9 @@ extends RefCounted
 ## AI bot that controls Player 2 in Solo v Bot mode.
 ## Connects to the same signals as game_board.gd and calls resolve methods directly.
 
+## A Quiet-board wait hit the ceiling; `message` is the warning it logged.
+signal quiet_board_ceiling_hit(message: String)
+
 const _TriggerMap = preload("res://scripts/effects/trigger_map.gd")
 
 const _TRIGGER_FULFILL_MAP: Dictionary = {
@@ -18,12 +21,17 @@ const _TRIGGER_FULFILL_MAP: Dictionary = {
 	"on_monster_advance": &"bot_can_fulfill_on_monster_advance",
 	"on_phase_start": &"bot_can_fulfill_on_phase_start",
 	"on_monster_played": &"bot_can_fulfill_on_monster_played",
+	"on_invasion_observed": &"bot_can_fulfill_on_invasion_observed",
 	"get_counter_power_modifier": &"bot_can_fulfill_counter_power",
 	"get_field_cp_modifiers": &"bot_can_fulfill_field_cp",
 	"get_total_cp_modifier": &"bot_can_fulfill_total_cp",
 	"get_threat_level_modifier": &"bot_can_fulfill_threat_level",
 	"on_counter_success": &"bot_can_fulfill_counter_success",
 }
+
+## About 3 s: a bot waits no longer than this for a Quiet board
+## (hunterdurbin/godzilla-sim-issue-tracker#256 Q136).
+const QUIET_BOARD_CEILING_SEC: float = 3.0
 
 enum Playstyle {INVASION, COUNTER, BALANCED}
 
@@ -48,12 +56,25 @@ var action_handler: ActionHandler
 var effect_handler: EffectHandler
 var player_input: SignalPlayerInput
 var scene_tree: SceneTree
+## The board's Quiet-board gate (GameSession.presentation_gate), awaited
+## before every answer (_wait_for_quiet_board); null where no board plays.
+var presentation_gate: PresentationGate = null
+## The longest one Quiet-board wait lasts before the bot acts anyway (Q136).
+var quiet_board_ceiling: float = QUIET_BOARD_CEILING_SEC
+## How many waits hit that ceiling (each also warns): for verify scenarios.
+var quiet_board_ceiling_hits: int = 0
 var _selections: RefCounted = null
 var _invasion: RefCounted = null
 var _zones: RefCounted = null
 
 # Split-out decision helpers (see scripts/bot/README.md)
 var _scoring: RefCounted = null
+
+# Plays the engine cancelled this main phase, and the card play last
+# submitted: {action, card_id, zone}
+# (hunterdurbin/godzilla-sim-issue-tracker#334).
+var _cancelled := preload("res://scripts/bot/bot_cancelled_plays.gd").new()
+var _submitted: Dictionary = {}
 
 # KAIJU turn-plan search (scripts/bot/kaiju/), lazily created when
 # config.use_planner. Holds a weakref back to this bot.
@@ -101,15 +122,11 @@ func adapt_config_to_table() -> void:
 	## Setup step, once `game_state` (the table) is wired and before
 	## analyze_deck: KAIJU plays Head-to-head only, so at an All Together
 	## table the bot swaps in the HARD preset, keeping its action delay and
-	## playstyle override (hunterdurbin/godzilla-sim-issue-tracker#211 row 20).
-	## A new config, not an edit: the KAIJU one may be shared
-	## (NetworkManager.bot_config). Head-to-head: no change.
+	## playstyle override (hunterdurbin/godzilla-sim-issue-tracker#211 row 20;
+	## BotConfig.preset_at_table). Head-to-head: no change.
 	if not config.use_planner or not game_state.is_all_together():
 		return
-	var fallback := BotConfig.hard()
-	fallback.action_delay = config.action_delay
-	fallback.forced_playstyle = config.forced_playstyle
-	config = fallback
+	config = BotConfig.preset_at_table(BotConfig.Difficulty.KAIJU, true, config)
 	print("[Bot] p%d: KAIJU plays Head-to-head only; HARD at this All Together table" % (bot_player_id + 1))
 
 
@@ -259,12 +276,71 @@ func _scan_playstyle_scores(all_cards: Array[Dictionary]) -> Dictionary:
 	return {"invasion": invasion_score, "counter": counter_score}
 
 
+## The pause before every answer (a turn action, a prompt answer, a draw or
+## next-turn confirmation): a Quiet board first, then the bot's own
+## `action_delay` (hunterdurbin/godzilla-sim-issue-tracker#256 Q133). Only
+## with a scene tree (KAIJU rollouts have none); only a board's gate makes it
+## wait for a Quiet board.
 func _delay() -> void:
-	if scene_tree:
-		if config.action_delay > 0:
-			await scene_tree.create_timer(config.action_delay).timeout
-		else:
-			await Engine.get_main_loop().process_frame
+	if not scene_tree:
+		return
+	var match_ended: bool = await _wait_for_quiet_board()
+	if match_ended:
+		# Skip the pause: once the game is over every late resolve_*() is a
+		# no-op and submit_action refuses (TurnManager.teardown, is_game_over),
+		# so the answer that follows is dropped anyway, and no timer is left
+		# pending to leak at exit.
+		return
+	if config.action_delay > 0:
+		await _timeout_after(config.action_delay)
+	else:
+		await Engine.get_main_loop().process_frame
+
+
+## A fresh timer's timeout, `seconds` from now. Made here, not inline in an
+## `await`: a coroutine holds what its await expression made, so it and the
+## timer would hold each other, and a quit before the timeout leaks both.
+func _timeout_after(seconds: float) -> Signal:
+	return scene_tree.create_timer(seconds).timeout
+
+
+## Wait until `presentation_gate` is quiet, woken by its changes
+## (PresentationGate.wait_change) and at most `quiet_board_ceiling` seconds
+## in all, then act anyway with a warning (Q136). No gate, or a quiet one: no
+## wait. Returns whether the match ended (or was torn down) meanwhile.
+func _wait_for_quiet_board() -> bool:
+	if presentation_gate == null or not presentation_gate.is_busy():
+		return false
+	var deadline_ms := Time.get_ticks_msec() + int(quiet_board_ceiling * 1000.0)
+	while presentation_gate.is_busy():
+		var left := float(deadline_ms - Time.get_ticks_msec()) / 1000.0
+		if left <= 0.0:
+			_hit_quiet_board_ceiling()
+			break
+		# Teardown can free the gate mid-await; after waking, the loop
+		# re-checks the match, not the gate.
+		await presentation_gate.wait_change(scene_tree, left)
+		# Woken inside the code that changed the gate: look again a frame on,
+		# so a source that starts straight after (the next flight group)
+		# keeps the bot waiting.
+		await scene_tree.process_frame
+		if _match_ended_or_torn_down():
+			return true
+	return _match_ended_or_torn_down()
+
+
+func _hit_quiet_board_ceiling() -> void:
+	quiet_board_ceiling_hits += 1
+	var message := "[Bot] p%d: the board is still busy after %.1f s; acting anyway" % [
+			bot_player_id + 1, quiet_board_ceiling]
+	push_warning(message)
+	quiet_board_ceiling_hit.emit(message)
+
+
+## Whether the game is over: it ended, or its TurnManager was torn down
+## (teardown sets is_game_over too).
+func _match_ended_or_torn_down() -> bool:
+	return turn_manager != null and turn_manager.is_game_over
 
 
 func is_bot_turn() -> bool:
@@ -290,9 +366,79 @@ func _on_awaiting_action(valid_actions: Array) -> void:
 		action_params = await _planner.decide_action(valid_actions)
 	else:
 		action_params = _decide_main_action(valid_actions)
+	action_params = _refuse_cancelled(action_params)
 	var action: CardEnums.ActionType = action_params[0]
 	var params: Dictionary = action_params[1]
+	_remember_submitted(action, params)
 	turn_manager.submit_action(action, params)
+
+
+# --- Cancelled plays ---
+
+## Note the card play about to be submitted, so a play_cancelled during it
+## names it. Connects to the engine's bus on the first prompt.
+func _remember_submitted(action: CardEnums.ActionType, params: Dictionary) -> void:
+	_submitted = {}
+	if turn_manager.events == null:
+		return
+	if not turn_manager.events.play_cancelled.is_connected(_on_play_cancelled):
+		turn_manager.events.play_cancelled.connect(_on_play_cancelled)
+	var card := _hand_card(params)
+	if not card.is_empty():
+		_submitted = {"action": action, "card_id": CardUtils.base_id(card),
+				"zone": params.get("zone_index", -1)}
+
+
+func _on_play_cancelled(player_id: int) -> void:
+	if player_id != bot_player_id or _submitted.is_empty():
+		return
+	var turn := game_state.turn_number
+	var action: CardEnums.ActionType = _submitted["action"]
+	var card_id: String = _submitted["card_id"]
+	if _cancelled.has_any_zone(turn, action, card_id):
+		push_warning("[Bot] p%d: %s %s cancelled again this main phase" % [
+				bot_player_id + 1, CardEnums.ActionType.keys()[action], card_id])
+	_cancelled.add(turn, action, card_id, _submitted["zone"])
+	_submitted = {}
+	# The plan was searched with the cancelled play succeeding.
+	if _planner != null:
+		(_planner as KaijuPlanner).drop_plan()
+
+
+## Whether this play of `card` was cancelled this main phase. `zone` is the
+## battle zone, -1 for an action without one.
+func is_card_play_cancelled(action: CardEnums.ActionType, card: Dictionary, zone: int = -1) -> bool:
+	return _cancelled.has(game_state.turn_number, action, CardUtils.base_id(card), zone)
+
+
+## is_card_play_cancelled for a submit_action's `params`, against the live hand.
+func is_play_cancelled(action: CardEnums.ActionType, params: Dictionary) -> bool:
+	var card := _hand_card(params)
+	return not card.is_empty() and is_card_play_cancelled(action, card, params.get("zone_index", -1))
+
+
+## `zones` less those where playing battle card `card` was cancelled.
+func open_zones(card: Dictionary, zones: Array[int]) -> Array[int]:
+	return zones.filter(func(zone: int) -> bool:
+		return not is_card_play_cancelled(CardEnums.ActionType.PLAY_BATTLE, card, zone))
+
+
+## The last guard: the choosers leave cancelled plays out, and one that gets
+## through anyway (a path that does not filter) becomes a PASS.
+func _refuse_cancelled(action_params: Array) -> Array:
+	var action: CardEnums.ActionType = action_params[0]
+	if not is_play_cancelled(action, action_params[1]):
+		return action_params
+	push_warning("[Bot] p%d: chose a cancelled play again (%s %s); passing instead" % [
+			bot_player_id + 1, CardEnums.ActionType.keys()[action],
+			CardUtils.base_id(_hand_card(action_params[1]))])
+	return [CardEnums.ActionType.PASS, {}]
+
+
+func _hand_card(params: Dictionary) -> Dictionary:
+	var hand: Array[Dictionary] = game_state.players[bot_player_id].hand
+	var at: int = params.get("hand_index", -1)
+	return hand[at] if at >= 0 and at < hand.size() else {}
 
 
 func _prime_scripted_decisions(decisions: Array) -> void:
@@ -373,12 +519,15 @@ func _decide_main_action(valid_actions: Array) -> Array:
 	if CardEnums.ActionType.PLAY_MONSTER in valid_actions:
 		if not combo_monster_rules.get("skip_all", false):
 			var force_idx: int = combo_monster_rules.get("force_play_idx", -1)
-			if force_idx >= 0:
+			if force_idx >= 0 \
+					and not is_play_cancelled(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": force_idx}):
 				return [CardEnums.ActionType.PLAY_MONSTER, {"hand_index": force_idx}]
 			var playable := rules_engine.get_playable_monsters(player)
 			var exclude_idx: int = combo_monster_rules.get("exclude_idx", -1)
 			if exclude_idx >= 0:
 				playable = playable.filter(func(idx: int) -> bool: return idx != exclude_idx)
+			playable = playable.filter(func(idx: int) -> bool:
+				return not is_play_cancelled(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": idx}))
 			if not playable.is_empty():
 				return [CardEnums.ActionType.PLAY_MONSTER, {"hand_index": playable[0]}]
 
@@ -394,7 +543,7 @@ func _decide_main_action(valid_actions: Array) -> Array:
 	#       This overrides normal card scoring to enforce correct play order.
 	if not _active_combo_plan.is_empty():
 		var combo_exec := _get_combo_execution_action(valid_actions, player, opponent)
-		if not combo_exec.is_empty():
+		if not combo_exec.is_empty() and not is_play_cancelled(combo_exec[0], combo_exec[1]):
 			combo_stats["executed"] += 1
 			_combo_log_state("EXEC_%s" % CardEnums.ActionType.keys()[combo_exec[0]])
 			return combo_exec
@@ -544,6 +693,8 @@ func _decide_best_card_play(valid_actions: Array, player: PlayerState, opponent:
 		var playable := rules_engine.get_playable_strategy_cards(player)
 		for hand_idx in playable:
 			var card: Dictionary = player.hand[hand_idx]
+			if is_card_play_cancelled(CardEnums.ActionType.PLAY_STRATEGY, card):
+				continue
 			var score := _score_card(card, player, opponent, near_winning, z8_blocked)
 			score = _get_combo_adjusted_score(hand_idx, score)
 			if score > best_score:
@@ -568,7 +719,8 @@ func _decide_best_card_play(valid_actions: Array, player: PlayerState, opponent:
 		var entries: Array[Dictionary] = []
 		for hand_idx in battle_playable:
 			var b_card: Dictionary = player.hand[hand_idx]
-			var valid_zones := rules_engine.get_valid_zones_for_card(b_card, player, opponent)
+			var valid_zones := open_zones(b_card,
+					rules_engine.get_valid_zones_for_card(b_card, player, opponent))
 			if valid_zones.is_empty():
 				continue
 			var b_score := _score_card(b_card, player, opponent, near_winning, z8_blocked)
@@ -985,11 +1137,11 @@ func invasion_cost_preference(player: PlayerState) -> Callable:
 	return _invasion.invasion_cost_preference(player)
 
 
-func _on_confirmation_requested(_prompt: String, _setting: String) -> void:
-	if not is_bot_turn():
+func _on_confirmation_requested(player_id: int, _prompt: String, _setting: String) -> void:
+	if player_id != bot_player_id:
 		return
 	await _delay()
-	player_input.resolve_confirmation()
+	player_input.resolve_confirmation(bot_player_id)
 
 
 # --- Monster rank-up ---
@@ -1001,10 +1153,10 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array[Dictionary], v
 	_combo_log_state("RANKUP")
 	var scripted: Variant = _pop_scripted("rankup")
 	if scripted is int and scripted in valid_indices:
-		player_input.resolve_monster_rankup(scripted)
+		player_input.resolve_monster_rankup(bot_player_id, scripted)
 		return
 	var best := _score_rankup_candidates(monsters, valid_indices)
-	player_input.resolve_monster_rankup(best)
+	player_input.resolve_monster_rankup(bot_player_id, best)
 
 
 func _score_rankup_candidates(monsters: Array[Dictionary], valid_indices: Array[int]) -> int:
@@ -1055,25 +1207,27 @@ func _on_choice_requested(player_id: int, options: Array[String], _prompt: Strin
 	await _delay()
 	var scripted: Variant = _pop_scripted("choice")
 	if scripted is int and scripted >= 0 and scripted < options.size():
-		player_input.resolve_choice(scripted)
+		player_input.resolve_choice(bot_player_id, scripted)
 		return
-	var pick: int
-	match config.choice_pick_mode:
-		0:
-			pick = 0
-		1:
-			pick = randi() % options.size()
-		_:
-			pick = _score_choice_options(options, _prompt)
-	player_input.resolve_choice(pick)
+	# Asked whether to search its deck, every bot answers alike, with no draw.
+	var pick: int = _scoring.deck_search_answer()
+	if pick < 0:
+		match config.choice_pick_mode:
+			0:
+				pick = 0
+			1:
+				pick = randi() % options.size()
+			_:
+				pick = _score_choice_options(options, _prompt)
+	player_input.resolve_choice(bot_player_id, pick)
 
 
 func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 	return _scoring._score_choice_options(options, prompt)
 
 
-func _pick_zone_choice(options: Array[String], opponent: PlayerState) -> int:
-	return _zones._pick_zone_choice(options, opponent)
+func _pick_evolve_choice(facts: Array[Dictionary], opponent: PlayerState) -> int:
+	return _zones._pick_evolve_choice(facts, opponent)
 
 
 func _on_hand_discard_requested(player_id: int, discard_count: int) -> void:
@@ -1131,21 +1285,24 @@ func _on_deck_search_requested(player_id: int, matching_cards: Array[Dictionary]
 	var scripted: Variant = _pop_scripted("deck_search")
 	if scripted is String:
 		if scripted.is_empty() and allow_skip:
-			player_input.resolve_deck_search({})
+			player_input.resolve_deck_search(bot_player_id, {})
 			return
 		var found := _find_card_by_id(matching_cards, scripted)
 		if not found.is_empty():
-			player_input.resolve_deck_search(found)
+			player_input.resolve_deck_search(bot_player_id, found)
 			return
 
-	var selected: Dictionary
-	# Evolution search: only evolve if a candidate has >= CP, prefer highest rank
-	if "evolve" in prompt.to_lower():
-		selected = _pick_evolution_card(matching_cards)
-	else:
-		# Default: pick best matching card by CP/threat then lowest rank
-		selected = _pick_best_card(matching_cards)
-	player_input.resolve_deck_search(selected)
+	player_input.resolve_deck_search(bot_player_id, pick_searched_card(matching_cards, prompt))
+
+
+## The card the bot takes from a deck search headed `prompt` (a prompt text),
+## {} for none. An Evolve's: only one with at least the counter power, the
+## highest rank first; any other's: the best by counter power or threat, then
+## the lowest rank.
+func pick_searched_card(matching_cards: Array[Dictionary], prompt: String) -> Dictionary:
+	if PromptText.key_of(prompt) == "STR_EFF_SEARCH_EVOLVE_FMT":
+		return _pick_evolution_card(matching_cards)
+	return _pick_best_card(matching_cards)
 
 
 ## Find a card by exact instance id, falling back to another copy of the same
@@ -1170,10 +1327,10 @@ func _on_deck_arrange_requested(player_id: int, cards: Array[Dictionary], _promp
 	if scripted is Dictionary:
 		var arranged := _scripted_deck_arrange(cards, scripted)
 		if not arranged.is_empty():
-			player_input.resolve_deck_arrange(arranged["keep"], arranged["discard"])
+			player_input.resolve_deck_arrange(bot_player_id, arranged["keep"], arranged["discard"])
 			return
 	var plan := _plan_deck_arrange(cards)
-	player_input.resolve_deck_arrange(plan["keep"], plan["discard"])
+	player_input.resolve_deck_arrange(bot_player_id, plan["keep"], plan["discard"])
 
 
 ## Rebuild a recorded keep/discard arrangement against the live card list.
@@ -1262,28 +1419,31 @@ func _on_card_select_requested(player_id: int, matching_cards: Array[Dictionary]
 			picks.append(found)
 			pool.erase(found)
 		if picks.size() == scripted.size():
-			player_input.resolve_card_select(picks)
+			player_input.resolve_card_select(bot_player_id, picks)
 			return
 	# Pick best N matching cards sorted by CP/threat then lowest rank
 	var sorted := _sort_cards_by_value(matching_cards)
 	var selected: Array[Dictionary] = []
 	for i in range(mini(min_count, sorted.size())):
 		selected.append(sorted[i])
-	player_input.resolve_card_select(selected)
+	player_input.resolve_card_select(bot_player_id, selected)
 
 
 # --- Hand card selection ---
 
-func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int], _prompt: String, allow_skip: bool) -> void:
+func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int], prompt: String, allow_skip: bool) -> void:
 	if player_id != bot_player_id:
 		return
 	await _delay()
 	if valid_indices.is_empty():
-		player_input.resolve_hand_card_selection(-1)
+		player_input.resolve_hand_card_selection(bot_player_id, -1)
 		return
 	var scripted: Variant = _pop_scripted("hand_card")
 	if scripted is int and (scripted in valid_indices or (scripted == -1 and allow_skip)):
-		player_input.resolve_hand_card_selection(scripted)
+		player_input.resolve_hand_card_selection(bot_player_id, scripted)
+		return
+	if declines_hand_card(prompt, allow_skip):
+		player_input.resolve_hand_card_selection(bot_player_id, pick_triggering_discard(valid_indices))
 		return
 	var player := game_state.players[bot_player_id]
 	# Protect combo pieces: recompute reserved indices fresh (hand may have changed
@@ -1308,7 +1468,23 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int]
 		if val > best_val:
 			best_val = val
 			best_idx = idx
-	player_input.resolve_hand_card_selection(best_idx)
+	player_input.resolve_hand_card_selection(bot_player_id, best_idx)
+
+
+func declines_hand_card(prompt: String, allow_skip: bool) -> bool:
+	## Whether the bot won't pay a hand-card prompt for what it buys: an
+	## optional one its own resolving ability does not want paid now
+	## (CardEffect.bot_wants_hand_card). pick_triggering_discard then answers.
+	if not allow_skip:
+		return false
+	var card: Dictionary = _own_resolving_card()
+	var effect := effect_handler.get_effect(card) if not card.is_empty() else null
+	return effect != null and not effect.bot_wants_hand_card(
+			game_state.players[bot_player_id], primary_opponent(), card, prompt, effect_handler)
+
+
+func pick_triggering_discard(valid_indices: Array[int]) -> int:
+	return _selections.pick_triggering_discard(valid_indices)
 
 
 func _is_last_two_step_card(player: PlayerState, hand_idx: int) -> bool:
@@ -1320,15 +1496,18 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 		return
 	await _delay()
 	if valid_zones.is_empty() and allow_skip:
-		player_input.resolve_zone_target(-1)
+		player_input.resolve_zone_target(bot_player_id, -1)
 	elif not valid_zones.is_empty():
 		var scripted: Variant = _pop_scripted("zone")
 		if scripted is int and (scripted in valid_zones or (scripted == -1 and allow_skip)):
-			player_input.resolve_zone_target(scripted)
+			player_input.resolve_zone_target(bot_player_id, scripted)
 			return
-		player_input.resolve_zone_target(pick_zone_target(target_player_id, valid_zones, prompt, max_rank))
+		if skips_protected_only(target_player_id, valid_zones, allow_skip):
+			player_input.resolve_zone_target(bot_player_id, -1)
+			return
+		player_input.resolve_zone_target(bot_player_id, pick_zone_target(target_player_id, valid_zones, prompt, max_rank))
 	else:
-		player_input.resolve_zone_target(-1)
+		player_input.resolve_zone_target(bot_player_id, -1)
 
 
 func _own_resolving_card() -> Dictionary:
@@ -1356,6 +1535,18 @@ func pick_zone_target(target_player_id: int, valid_zones: Array[int], prompt: St
 	return _pick_own_zone_target(valid_zones, player)
 
 
+func destroyable_zones(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
+	return _zones.destroyable_zones(target_player_id, valid_zones)
+
+
+func prefer_destroyable(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
+	return _zones.prefer_destroyable(target_player_id, valid_zones)
+
+
+func skips_protected_only(target_player_id: int, valid_zones: Array[int], allow_skip: bool) -> bool:
+	return _zones.skips_protected_only(target_player_id, valid_zones, allow_skip)
+
+
 func _resolving_destroy_whose(prompt: String) -> CardEnums.Whose:
 	## Whose battle cards the bot's resolving ability destroys around the
 	## zone it asks for (CardEffect.get_bot_destroy_whose); OPPONENTS when
@@ -1374,14 +1565,17 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 			and ZoneSelectConstraints.is_valid(constraints, scripted):
 		var scripted_zones: Array[int] = []
 		scripted_zones.assign(scripted)
-		player_input.resolve_zones_target(scripted_zones)
+		player_input.resolve_zones_target(bot_player_id, scripted_zones)
 		return
 	# Greedy: repeatedly take the best zone from the shrinking pool. Always
 	# picks the max even in up-to mode — fine while every caller destroys
 	# opponent zones; revisit if the primitive ever targets the bot's own board.
 	var player := game_state.players[bot_player_id]
 	var opponent := _target_board_owner(target_player_id)
-	var pool := valid_zones.duplicate()
+	# In up-to mode, the bot never picks a card the open destroy cannot
+	# destroy (destroyable_zones). In exact mode it may have to, but the
+	# pickers below take those cards last (prefer_destroyable).
+	var pool := (destroyable_zones(target_player_id, valid_zones) if up_to else valid_zones).duplicate()
 	var picks: Array[int] = []
 	while picks.size() < count and not pool.is_empty():
 		# Constraints (rank budget): only offer zones that still fit.
@@ -1398,7 +1592,7 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 			break
 		picks.append(zone)
 		pool.erase(zone)
-	player_input.resolve_zones_target(picks)
+	player_input.resolve_zones_target(bot_player_id, picks)
 
 
 ## True if `values` are unique valid zones honoring the count contract
@@ -1430,9 +1624,9 @@ func _on_strategy_target_requested(player_id: int, _target_player_id: int, valid
 		return
 	var scripted: Variant = _pop_scripted("strategy")
 	if scripted is int and scripted in valid_indices:
-		player_input.resolve_strategy_target(scripted)
+		player_input.resolve_strategy_target(bot_player_id, scripted)
 		return
-	player_input.resolve_strategy_target(valid_indices[0])
+	player_input.resolve_strategy_target(bot_player_id, valid_indices[0])
 
 
 # --- Opponents (All Together) ---
@@ -1481,7 +1675,7 @@ func _on_opponent_choice_requested(player_id: int, candidates: Array[int], _prom
 	await _delay()
 	if candidates.is_empty():
 		return
-	player_input.resolve_opponent_choice(pick_opponent(candidates, kind))
+	player_input.resolve_opponent_choice(bot_player_id, pick_opponent(candidates, kind))
 
 
 func pick_opponent(candidates: Array[int], kind: PlayerInput.OpponentChoice) -> int:
@@ -1504,7 +1698,9 @@ func pick_target_board(candidates: Array[int]) -> int:
 	## the previous player's zone-8 card when it blocks a near invasion
 	## victory first, then the highest counted CP of the zone the pick would
 	## take, then the candidate closest to winning. The card filter of the
-	## pick is not known here, so every battle card counts.
+	## pick is not known here, so every battle card counts — but during a
+	## destroy's target prompt, only those the destroy can destroy
+	## (destroyable_zones; Q804).
 	var player := game_state.players[bot_player_id]
 	var q: EffectQueries = effect_handler.queries
 	var ordered: Array[int] = candidates.duplicate()
@@ -1515,14 +1711,14 @@ func pick_target_board(candidates: Array[int]) -> int:
 	var best_score := Vector2i(-1, -1)
 	for pid in ordered:
 		var opponent: PlayerState = game_state.players[pid]
-		var zones := opponent.get_battle_card_zone_indices()
+		var zones := destroyable_zones(pid, opponent.get_battle_card_zone_indices())
 		if zones.is_empty():
 			continue
 		var zone := _pick_opponent_zone_target(zones, player, opponent)
 		var blocks: int = 1 if zone == 7 and player.monster_zone >= 6 \
 				and opponent == invasion_defender() else 0
 		var counted: Array[int] = q.in_counter_view(pid,
-				func() -> Array[int]: return q.get_counted_zone_cps(pid))
+				func() -> Array[int]: return TotalBreakdown.zone_cps(q.totals.cp(pid)))
 		var score := Vector2i(blocks, counted[zone])
 		if score > best_score:
 			best_score = score
@@ -1536,4 +1732,4 @@ func _on_cards_revealed_requested(player_id: int, _cards: Array[Dictionary], _ti
 	if player_id != bot_player_id:
 		return
 	await _delay()
-	player_input.resolve_cards_revealed()
+	player_input.resolve_cards_revealed(bot_player_id)

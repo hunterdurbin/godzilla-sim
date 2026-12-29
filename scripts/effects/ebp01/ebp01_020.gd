@@ -31,8 +31,8 @@ func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zo
 	# "you may" — ask the player
 	var choice: int = await ctx.effect_handler.select_choice(
 		ctx.owner.player_id,
-		[tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
-		tr("STR_EFF_EBP01_020_PROMPT")
+		["STR_EFF_BTN_YES", "STR_EFF_BTN_NO"],
+		"STR_EFF_EBP01_020_PROMPT"
 	)
 	if choice != 0:
 		return
@@ -47,7 +47,7 @@ func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zo
 				return false
 			var effect := ctx.effect_handler.get_effect(card)
 			return effect != null and effect.get_burst_rank() >= 0,
-		tr("STR_EFF_EBP01_020_SEARCH")
+		"STR_EFF_EBP01_020_SEARCH"
 	)
 	if not selected.is_empty():
 		ctx.effect_handler.reveal([selected])

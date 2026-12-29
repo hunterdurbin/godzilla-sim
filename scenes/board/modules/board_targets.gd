@@ -105,7 +105,7 @@ func resolve_id(id: String) -> Dictionary:
 		return {"kind": "strategy", "control": board.strategy_slots[idx], "idx": idx, "pid": pid}
 	match rest:
 		"rage":
-			return {"kind": "rage", "control": board.rage_display, "idx": 0, "pid": pid}
+			return {"kind": "rage", "control": board.rage_place(), "idx": 0, "pid": pid}
 		"deck":
 			return {"kind": "deck", "control": board.deck_display(), "idx": 0, "pid": pid}
 		"monster_deck":
@@ -115,6 +115,12 @@ func resolve_id(id: String) -> Dictionary:
 		"cp":
 			var cp: Control = board.get_node_or_null("LayoutContainer/CPDisplay")
 			return {"kind": "cp", "control": cp, "idx": 0, "pid": pid} if cp else {}
+		# The totals themselves: the pad cursor on one opens its breakdown
+		# (TotalBreakdownBadges).
+		"cp_total":
+			return {"kind": "total", "control": board.cp_label, "idx": 0, "pid": pid} if board.cp_label else {}
+		"threat_total":
+			return {"kind": "total", "control": board.threat_label, "idx": 0, "pid": pid} if board.threat_label else {}
 	return {}
 
 
@@ -132,21 +138,22 @@ func ui_button(id: String) -> Control:
 		"ap_sort_hand": return _board.sort_hand_button
 		"ap_opp_hand_toggle": return _board.opponent_hand_toggle_button
 		"ap_opp_sort_hand": return _board.opponent_sort_hand_button
-		"ap_fab_main": return _mobile().fab_main_button() if _board._is_mobile_layout else null
+		"ap_fab_main": return _board.mobile.fab.main_button()
 		"sys_bug_report": return _board.btn_bug_report
 		"sys_concede": return _board.btn_concede
-		"sys_restart": return _board.btn_restart_lesson
+		"sys_restart": return _board.system_menu.restart_lesson_button
 		"sys_main_menu": return _board.btn_main_menu
 		"sys_sound": return _board.btn_sound_toggle
 		"sys_music": return _board.btn_music_toggle
 		"sys_export_log": return _board.btn_export_log
-		"sys_save": return _board._sys_menu._save_game_button
-		# Runtime-built mobile chrome (MobileLayout owns the buttons).
-		"sys_menu": return _mobile().menu_button() if _board._is_mobile_layout else null
-		"sys_cp": return _mobile().cp_toggle_button() if _board._is_mobile_layout else null
-		"sys_log": return _mobile().log_toggle_button() if _board._is_mobile_layout else null
-		"sys_turns": return _mobile().tracker_toggle_button() if _board._is_mobile_layout else null
-		"sys_view": return _mobile().view_toggle_button() if _board._is_mobile_layout else null
+		"sys_save": return _board.system_menu.save_game_button
+		"sys_bot_cards": return _board.hand.bot_cards_button
+		# Runtime-built mobile chrome (MobileLayout and its trays own the buttons; null on desktop).
+		"sys_menu": return _board.mobile.menu_button()
+		"sys_cp": return _board.mobile.trays.cp_toggle_button()
+		"sys_log": return _board.mobile.trays.log_toggle_button()
+		"sys_turns": return _board.mobile.trays.tracker_toggle_button()
+		"sys_view": return _board.mobile.view_toggle_button()
 	return null
 
 
@@ -155,7 +162,7 @@ func ui_button(id: String) -> Control:
 ## table `bot` is your board and `top<k>` the k-th opponent board of the row,
 ## left to right (`side_of_seat`; hunterdurbin/godzilla-sim-issue-tracker#232).
 func board_for_side(side: String) -> Control:
-	var row: Array[int] = _board.opponent_row_seats()
+	var row: Array[int] = _row_seats()
 	if not row.is_empty():
 		return _board.board_for(seat_of_side(side, row))
 	var p1: Control = _board.board_for(0)
@@ -169,7 +176,7 @@ func board_for_side(side: String) -> Control:
 
 
 func side_for_pid(pid: int) -> String:
-	var row: Array[int] = _board.opponent_row_seats()
+	var row: Array[int] = _row_seats()
 	if not row.is_empty():
 		return side_of_seat(pid, row)
 	return "bot" if _seat_board(pid) == board_for_side("bot") else "top"
@@ -178,7 +185,13 @@ func side_for_pid(pid: int) -> String:
 ## The All Together row's opponent boards (`top<k>` sides; 0 at Head-to-head,
 ## whose one opponent board is `top`).
 func row_board_count() -> int:
-	return _board.opponent_row_seats().size()
+	return _row_seats().size()
+
+
+## The opponents' row left to right (AllTogetherLayout: the screen's order,
+## not a seat question for the view); [] at Head-to-head.
+func _row_seats() -> Array[int]:
+	return _board.all_together_layout.row_seats()
 
 
 ## The k-th board of the All Together row's side name (`top<k>`, k from the
@@ -309,9 +322,9 @@ func _element(target_name: String) -> Control:
 	if target_name == "ActionPrompt":
 		return _board.action_prompt_panel
 	if target_name == "ChoicePanel":
-		return _board._selection.choice_panel()
+		return _board.choice_panel.control()
 	if target_name == "ActionPanel":
-		return _mobile().fab_container() if _board._is_mobile_layout else _board.action_panel
+		return _board.mobile.fab.container() if _board.mobile.is_mobile_layout else _board.action_panel
 	var tracker := _tracker_node()
 	if tracker == null:
 		return null
@@ -373,18 +386,18 @@ func _hand_controls(pid: int) -> Array[Control]:
 ## `control`, or the control that reveals it while a collapsed mobile
 ## container hides it.
 func _reachable(control: Control) -> Control:
-	if control == null or not _board._is_mobile_layout:
+	if control == null or not _board.mobile.is_mobile_layout:
 		return control
-	var mobile := _mobile()
-	if control is Button and _board._fab_action_btns.has(control as Button):
-		return control if mobile.fab_expanded() else mobile.fab_main_button()
+	var mobile: MobileLayout = _board.mobile
+	if mobile.fab.is_action_button(control):
+		return control if mobile.fab.is_expanded() else mobile.fab.main_button()
 	# A closed tray slides off screen but stays visible: ask the tray.
 	var tracker := _tracker_node()
 	if tracker and (control == tracker or tracker.is_ancestor_of(control)):
-		return control if mobile.is_tracker_tray_open() else mobile.tracker_toggle_button()
+		return control if mobile.trays.is_tracker_open() else mobile.trays.tracker_toggle_button()
 	var log_panel: Control = _board.get_node_or_null("LogPanel")
 	if log_panel and (control == log_panel or log_panel.is_ancestor_of(control)):
-		return control if mobile.is_log_tray_open() else mobile.log_toggle_button()
+		return control if mobile.trays.is_log_open() else mobile.trays.log_toggle_button()
 	return control
 
 
@@ -399,6 +412,3 @@ func _tracker_node() -> Control:
 func _seat_board(pid: int) -> Control:
 	return _board.board_for(pid)
 
-
-func _mobile() -> MobileLayout:
-	return _board._mobile

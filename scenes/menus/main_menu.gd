@@ -10,6 +10,7 @@ const DISCORD_URL := "https://discord.gg/fwCaYzWbPw"
 @onready var start_button: Button = $CenterContainer/VBoxContainer/StartButton
 @onready var solo_bot_button: Button = $CenterContainer/VBoxContainer/SoloBotRow/SoloBotButton
 @onready var bot_config_button: Button = $CenterContainer/VBoxContainer/SoloBotRow/BotConfigButton
+@onready var all_together_button: Button = $CenterContainer/VBoxContainer/AllTogetherButton
 @onready var lan_button: Button = $CenterContainer/VBoxContainer/LanButton
 @onready var online_button: Button = $CenterContainer/VBoxContainer/OnlineButton
 @onready var deck_builder_button: Button = $CenterContainer/VBoxContainer/DeckBuilderButton
@@ -36,6 +37,11 @@ func _ready() -> void:
 	solo_bot_button.pressed.connect(_on_solo_bot_pressed)
 	solo_bot_button.disabled = true
 	bot_config_button.pressed.connect(_on_bot_config_pressed)
+	all_together_button.pressed.connect(_on_all_together_pressed)
+	# The mobile layout has no All Together board yet
+	# (hunterdurbin/godzilla-sim-issue-tracker#211 row 22).
+	all_together_button.visible = AllTogetherSetup.is_offered() \
+			and not GameSettings.use_mobile_layout
 	lan_button.pressed.connect(_on_lan_pressed)
 	online_button.pressed.connect(_on_online_pressed)
 	deck_builder_button.pressed.connect(_on_deck_builder_pressed)
@@ -58,6 +64,9 @@ func _ready() -> void:
 		_on_update_available(UpdateChecker.pending_update)
 
 	DecklistManager.clear_selections()
+	# Every game started from here is Head-to-head unless the All Together
+	# setup seats a table again.
+	NetworkManager.local_table = null
 
 	deck_select_p1.set_header(tr("STR_DS_P1_DECK"))
 	deck_select_p2.set_header(tr("STR_DS_P2_DECK"))
@@ -100,10 +109,14 @@ func _wire_pad_mesh() -> void:
 	_wire_neighbors(sound_button, p2_picker, sound_button, options_button, music_button)
 	_wire_neighbors(music_button, p2_picker, music_button, sound_button, extras_button)
 
+	# All Together sits below Solo v Bot where it is shown (_ready).
+	var below_bot: Control = all_together_button if all_together_button.visible else lan_button
 	_wire_neighbors(start_button, discord_button, extras_button, p1_picker, solo_bot_button)
-	_wire_neighbors(solo_bot_button, discord_button, bot_config_button, start_button, lan_button)
-	_wire_neighbors(bot_config_button, solo_bot_button, bot_config_button, start_button, lan_button)
-	_wire_neighbors(lan_button, discord_button, extras_button, solo_bot_button, online_button)
+	_wire_neighbors(solo_bot_button, discord_button, bot_config_button, start_button, below_bot)
+	_wire_neighbors(bot_config_button, solo_bot_button, bot_config_button, start_button, below_bot)
+	_wire_neighbors(all_together_button, discord_button, extras_button, solo_bot_button, lan_button)
+	_wire_neighbors(lan_button, discord_button, extras_button,
+			all_together_button if all_together_button.visible else solo_bot_button, online_button)
 	_wire_neighbors(online_button, discord_button, extras_button, lan_button, deck_builder_button)
 	_wire_neighbors(deck_builder_button, discord_button, extras_button, online_button, tutorial_button)
 	_wire_neighbors(tutorial_button, discord_button, extras_button, deck_builder_button, discord_button)
@@ -176,13 +189,7 @@ func _on_solo_bot_pressed() -> void:
 	# Catches the case where a deck was added or deleted directly via the
 	# filesystem without the gear modal being reopened.
 	_reconcile_bot_deck_weights()
-	# Apply persisted bot settings
-	NetworkManager.set_bot_difficulty(GameSettings.bot_difficulty)
-	if GameSettings.bot_speed_value > 0:
-		NetworkManager.bot_config.action_delay = GameSettings.bot_speed_value * 0.1
-	NetworkManager.bot_config.forced_playstyle = GameSettings.bot_playstyle_value - 1
-	var seed_text := GameSettings.bot_seed_text.strip_edges()
-	NetworkManager.bot_seed = seed_text.to_int() if seed_text.is_valid_int() else -1
+	BotMatchSetup.apply_saved_settings()
 	# Random deck override (replaces P2 dropdown selection if a deck pool is configured)
 	if GameSettings.bot_random_deck_enabled:
 		var picked := GameSettings.pick_weighted_random_deck()
@@ -191,6 +198,11 @@ func _on_solo_bot_pressed() -> void:
 	NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
 	NetworkManager.local_player_id = 0
 	NetworkManager.change_scene("res://scenes/board/GameBoard.tscn")
+
+
+func _on_all_together_pressed() -> void:
+	SfxManager.play("ui_click")
+	NetworkManager.change_scene(AllTogetherSetup.SCENE_PATH)
 
 
 func _on_bot_config_pressed() -> void:
@@ -675,15 +687,12 @@ func _on_discord_pressed() -> void:
 	ExternalConfirm.open_url(self, DISCORD_URL)
 
 
-const _VOLUME_LABELS := ["STR_VOL_OFF", "25%", "50%", "75%", "100%"]
-
-
 func _on_sound_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			GameSettings.sound_volume = (GameSettings.sound_volume + 1) % 5
+			GameSettings.sound_volume = VolumeLevels.step(GameSettings.sound_volume, 1)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			GameSettings.sound_volume = (GameSettings.sound_volume + 4) % 5
+			GameSettings.sound_volume = VolumeLevels.step(GameSettings.sound_volume, -1)
 		else:
 			return
 		GameSettings.save()
@@ -694,9 +703,9 @@ func _on_sound_gui_input(event: InputEvent) -> void:
 func _on_music_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			GameSettings.music_volume = (GameSettings.music_volume + 1) % 5
+			GameSettings.music_volume = VolumeLevels.step(GameSettings.music_volume, 1)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			GameSettings.music_volume = (GameSettings.music_volume + 4) % 5
+			GameSettings.music_volume = VolumeLevels.step(GameSettings.music_volume, -1)
 		else:
 			return
 		SfxManager.play("ui_click")
@@ -706,11 +715,11 @@ func _on_music_gui_input(event: InputEvent) -> void:
 
 
 func _update_sound_button() -> void:
-	sound_button.text = tr("STR_MENU_SOUND_FMT").replace("{VAL}", tr(_VOLUME_LABELS[GameSettings.sound_volume]))
+	sound_button.text = tr("STR_MENU_SOUND_FMT").replace("{VAL}", VolumeLevels.label(GameSettings.sound_volume))
 
 
 func _update_music_button() -> void:
-	music_button.text = tr("STR_MENU_MUSIC_FMT").replace("{VAL}", tr(_VOLUME_LABELS[GameSettings.music_volume]))
+	music_button.text = tr("STR_MENU_MUSIC_FMT").replace("{VAL}", VolumeLevels.label(GameSettings.music_volume))
 
 
 func _on_options_pressed() -> void:
@@ -720,7 +729,7 @@ func _on_options_pressed() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and OS.get_name() == "Android":
-		get_tree().quit()
+		AppQuit.quit(get_tree())
 
 
 # -- Update dialog ------------------------------------------------------------
@@ -922,8 +931,11 @@ func _start_in_app_update(popup: PopupPanel, vbox: VBoxContainer, choices: Contr
 		status.text = tr("STR_MENU_UPDATE_READY")
 		bar.indeterminate = false
 		bar.value = bar.max_value
+		var restart_button := _make_update_dialog_button(tr("STR_MENU_UPDATE_RESTART"), installer.restart)
+		# One restart: a second click would swap the install in again.
+		restart_button.pressed.connect(func() -> void: restart_button.disabled = true)
 		set_actions.call([
-			_make_update_dialog_button(tr("STR_MENU_UPDATE_RESTART"), installer.restart),
+			restart_button,
 			_make_update_dialog_button(tr("STR_MENU_UPDATE_CANCEL"), on_cancel),
 		])
 	)
@@ -1042,10 +1054,8 @@ func _show_reconnect_dialog() -> void:
 			return
 
 		print("[Reconnect] Attempting join_online('%s')" % saved_code)
-		# Restore format/public state before joining
-		NetworkManager.format = GameSettings.reconnect_format
-		NetworkManager.is_public_room = GameSettings.reconnect_is_public
-		var err: Error = await NetworkManager.join_online(saved_code)
+		var err: Error = await NetworkManager.join_online(
+			saved_code, GameSettings.reconnect_format, GameSettings.reconnect_is_public, true)
 		print("[Reconnect] join_online returned: %d, version_verified=%s" % [err, NetworkManager.version_verified])
 		if err == OK:
 			NetworkManager.is_in_game = true
@@ -1060,6 +1070,8 @@ func _show_reconnect_dialog() -> void:
 			print("[Reconnect] version_verified=%s" % NetworkManager.version_verified)
 			if NetworkManager.version_verified:
 				popup.hide()
+				# The host kept this seat's deck: the menu's pick is not it.
+				DecklistManager.clear_selections()
 				NetworkManager.change_scene("res://scenes/board/GameBoard.tscn")
 			else:
 				status_label.text = tr("STR_MENU_RECONNECT_VERSION_MISMATCH")

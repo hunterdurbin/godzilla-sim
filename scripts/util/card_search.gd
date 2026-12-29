@@ -1,15 +1,16 @@
 class_name CardSearch
 extends RefCounted
 
-## The deck builder's card-search grammar as a reusable static utility
-## (used by the F4 board editor pool; the deck builder keeps its own copy
-## because its fuzzy trait matching is printing/game-mode aware).
+## The card search: the deck builder's pool filter and the F4 board editor's
+## pool both parse and match through here.
 ##
 ## Grammar: comma-separated criteria, ANDed. Each criterion is either a
 ## numeric compare `[field][op][int]` (op ∈ >=, <=, !=, ==, =, >, <; field
 ## aliases below; no field = any numeric field) or a fuzzy substring match
-## over name / id / description / traits / common_names. A leading `!`
-## negates the criterion.
+## over the name and the card text, each in English and in the shown language /
+## id / traits (with their search aliases) / common_names. A leading `!`
+## negates the criterion. Both sides are compared as SearchText.fold gives
+## them, so all of it may be typed in full-width characters too.
 
 const _FIELD_ALIASES := {
 	"c": "cp", "cp": "cp", "counter": "cp", "power": "cp", "counterpower": "cp",
@@ -19,11 +20,18 @@ const _FIELD_ALIASES := {
 
 const _NUMERIC_FIELDS := ["cp", "threat", "rank"]
 
+const _TEXT_KEY_FMT := "CARD_%s_DESC"
+
+## Card text -> what the search compares, kept because folding every Japanese
+## text again would about double a pass over all cards. Keyed by the text
+## itself, so a language change needs no reset.
+static var _folded_texts: Dictionary[String, String] = {}
+
 
 static func parse(raw: String) -> Array:
 	var criteria: Array = []
-	for chunk in raw.split(","):
-		var token: String = chunk.strip_edges().to_lower()
+	for chunk in SearchText.fold(raw).split(","):
+		var token: String = chunk.strip_edges()
 		if token.is_empty():
 			continue
 		var negate: bool = token.begins_with("!")
@@ -36,15 +44,17 @@ static func parse(raw: String) -> Array:
 		if not compare.is_empty():
 			entry = compare
 		else:
-			entry = {"type": "fuzzy", "needle": token}
+			entry = {"type": "fuzzy", "needle": token, "unmarked": _without_marks(token)}
 		entry["negate"] = negate
 		criteria.append(entry)
 	return criteria
 
 
-static func matches(card: Dictionary, criteria: Array) -> bool:
+## True when `card` meets every parsed criterion. `printing` picks which
+## printing's traits are searched (CardData.printing_for_format).
+static func matches(card: Dictionary, criteria: Array, printing := "en") -> bool:
 	for criterion in criteria:
-		var matched: bool = _evaluate(card, criterion)
+		var matched: bool = _evaluate(card, criterion, printing)
 		if criterion.get("negate", false):
 			matched = not matched
 		if not matched:
@@ -78,7 +88,7 @@ static func _try_parse_compare(token: String) -> Dictionary:
 	return {"type": "compare", "field": field, "op": op_str, "value": rhs.to_int()}
 
 
-static func _evaluate(card: Dictionary, criterion: Dictionary) -> bool:
+static func _evaluate(card: Dictionary, criterion: Dictionary, printing: String) -> bool:
 	match str(criterion.get("type", "")):
 		"compare":
 			var field: String = criterion.get("field", "any")
@@ -93,7 +103,7 @@ static func _evaluate(card: Dictionary, criterion: Dictionary) -> bool:
 				return false
 			return _compare_int(_card_field(card, field), op, value)
 		"fuzzy":
-			return _matches_fuzzy(card, criterion.get("needle", ""))
+			return _matches_fuzzy(card, criterion.get("needle", ""), criterion.get("unmarked", ""), printing)
 	return false
 
 
@@ -124,17 +134,54 @@ static func _compare_int(lhs: int, op: String, rhs: int) -> bool:
 	return false
 
 
-static func _matches_fuzzy(card: Dictionary, needle: String) -> bool:
-	if str(card.get("name", "")).to_lower().contains(needle):
+## `unmarked` is `needle` as the translated card text is searched for it; ""
+## (a mark alone) finds nothing there.
+static func _matches_fuzzy(card: Dictionary, needle: String, unmarked: String, printing: String) -> bool:
+	var id := str(card.get("id", ""))
+	var english := str(card.get("name", ""))
+	if SearchText.fold(english).contains(needle):
 		return true
-	if str(card.get("id", "")).to_lower().contains(needle):
+	if SearchText.fold(CardNames.of(id, english)).contains(needle):
 		return true
-	if str(card.get("description", "")).to_lower().contains(needle):
+	if SearchText.fold(id).contains(needle):
 		return true
-	for t in card.get("traits", []):
-		if CardEnums.trait_to_string(t).to_lower().contains(needle):
+	var english_text := str(card.get("description", ""))
+	if _english_text(english_text).contains(needle):
+		return true
+	if not unmarked.is_empty() and _translated_text(id, english_text).contains(unmarked):
+		return true
+	for t in CardData.get_printed_field(card, "traits", printing, []):
+		if SearchText.fold(CardEnums.trait_to_string(t)).contains(needle):
 			return true
+		for alias in CardEnums.trait_search_aliases(t):
+			if String(alias).contains(needle):
+				return true
 	for cn in card.get("common_names", []):
-		if String(cn).to_lower().contains(needle):
+		if SearchText.fold(String(cn)).contains(needle):
 			return true
 	return false
+
+
+## Card `id`'s text in the shown language as the search compares it
+## (_without_marks). "" where that text is `english` or there is none.
+static func _translated_text(id: String, english: String) -> String:
+	var key := _TEXT_KEY_FMT % id
+	var text := Loc.t(key)
+	if text == key or text == english:
+		return ""
+	if not _folded_texts.has(text):
+		_folded_texts[text] = _without_marks(SearchText.fold(text))
+	return _folded_texts[text]
+
+
+static func _english_text(english: String) -> String:
+	if not _folded_texts.has(english):
+		_folded_texts[english] = SearchText.fold(english)
+	return _folded_texts[english]
+
+
+## `text` without the angle brackets `cards.csv` puts around a keyword. The
+## printed card has none and the game's prompts do, so in the translated text
+## 破壊する, <破壊> and <破壊>する all find <破壊>する.
+static func _without_marks(text: String) -> String:
+	return text.replace("<", "").replace(">", "")

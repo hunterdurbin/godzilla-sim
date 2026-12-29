@@ -31,6 +31,17 @@ enum FlowState { IDLE, AWAITING_ACTION, PROCESSING_ACTION, ADVANCING_PHASES, GAM
 ## Together concession abandons it (concede;
 ## hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
 const NO_WINNER := -1
+## game_ended's reason for a claimed win: the opponent left and did not come
+## back in time (claim_win).
+const REASON_OPPONENT_DISCONNECTED := "STR_LOG_REASON_OPPONENT_DISCONNECTED"
+## The sub-phase each phase that ends in a pause of its own ends with
+## (_leave_phase): the only places GameState.sub_phase_done can be true. MAIN
+## ends with the player's pass instead.
+const LAST_SUB_PHASE: Dictionary[CardEnums.GamePhase, int] = {
+	CardEnums.GamePhase.START: 3,
+	CardEnums.GamePhase.COUNTER: 1,
+	CardEnums.GamePhase.END: 2,
+}
 
 var game_state: GameState
 var rules_engine: RulesEngine
@@ -50,6 +61,10 @@ var session_config: SessionConfig
 var first_player_id: int = 0
 var is_game_over: bool = false
 var flow_state: FlowState = FlowState.IDLE
+## The loop waits at a phase step (_await_confirmation, _await_step), where a
+## load can go on: can_save, unless an ability waits in standby. Stays set
+## when the match ends during the wait, which the loop then never goes on from.
+var _at_phase_step: bool = false
 ## Instance ids of the hand cards whose opponent's lock (_note_strategy_locks)
 ## or rank raise ("raise:<id>", _note_hand_rank_raises) was noted this main
 ## phase: one note per card per phase.
@@ -151,15 +166,25 @@ func resume_game() -> void:
 	## Resume a loaded game at the restored (phase, sub_phase) boundary.
 	## Boundary snapshots are captured at sub-phase ENTRY, before the step
 	## runs — resume executes the saved sub-phase's step and everything after,
-	## then flows naturally into later phases/turns.
-	## Saves taken mid-sub-phase re-run that sub-phase from its entry, so
-	## partially resolved effects may re-apply. "Until end of turn"
+	## then flows naturally into later phases/turns. A save made at the pause
+	## after a phase's work (GameState.sub_phase_done) resumes at that pause
+	## instead: the phase is announced (phase_started, sub_phase_changed) and
+	## nothing of it runs again.
+	## Saves taken mid-sub-phase, or at such a pause without the flag (none are
+	## made any more, but old ones load), re-run that sub-phase from its
+	## entry, so partially resolved effects may re-apply. "Until end of turn"
 	## modifiers ride on the saved cards (GameSerializer.per_copy_state_to_dict).
 	var from_sub: int = game_state.current_sub_phase
 	flow_state = FlowState.ADVANCING_PHASES
 
 	log_message.emit(GameLog.turn_start(game_state.turn_number, game_state.current_player_id))
 	turn_started.emit(game_state.current_player_id)
+
+	if game_state.sub_phase_done:
+		_announce_phase(game_state.current_phase)
+		sub_phase_changed.emit(from_sub)
+		await _leave_phase()
+		return
 
 	match game_state.current_phase:
 		CardEnums.GamePhase.START:
@@ -198,7 +223,7 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 		# (COUNTER → END → START) so submit_action calls are dropped until
 		# the next MAIN phase is ready for input.
 		flow_state = FlowState.ADVANCING_PHASES
-		await _await_confirmation("Counter Phase", "auto_phase_advance")
+		await _await_confirmation("STR_PHASE_COUNTER", "auto_phase_advance")
 		_begin_counter_phase()
 		return
 
@@ -249,27 +274,103 @@ func execute_action(action: CardEnums.ActionType, params: Dictionary) -> int:
 	return rules_engine.check_win_condition(game_state)
 
 
+## Whether a save taken now holds the whole match. False while a card effect,
+## or the action or phase step around it, is unfinished: the open effect and a
+## card it holds are in no saved area
+## (hunterdurbin/godzilla-sim-issue-tracker#411). The same while an ability
+## waits in standby (CheckTiming.has_unresolved): at the "Reset Rage" pause
+## after 7.2.3 cleared a strategy with a "leaves the strategy area" ability,
+## which resolves at 7.2.5. So too during the counter's
+## rank-up and the counter opponent's choice, and before the first turn
+## (a load would not ask who goes first). True while the turn player may act,
+## at a phase confirmation, before a step's work (the load runs it) or after
+## a phase's (GameState.sub_phase_done: the load does not run it again), and
+## once the match has ended, unless it ended with an effect still waiting for
+## an answer or, conceded at a phase confirmation, with an ability waiting
+## there. The open confirmation itself does not count, nor do abilities a
+## victory through invasion left in standby: they never resolve. The one home
+## of that question: GameSession.save_data and the Save Game button ask it.
+func can_save() -> bool:
+	if player_input == null:
+		return false # torn down
+	if _at_phase_step:
+		return not effect_handler.check_timing.has_unresolved()
+	match flow_state:
+		FlowState.AWAITING_ACTION:
+			return not player_input.has_open_decision() and not effect_handler.check_timing.has_unresolved()
+		FlowState.GAME_OVER:
+			return not player_input.has_open_decision()
+	return false
+
+
 # --- Internal phase machine ---
 
 func _await_confirmation(prompt: String, setting: String) -> bool:
-	## A phase step's pause (PlayerInput.confirm_step). False when the match
+	## A phase step's pause (PlayerInput.confirm_step); `prompt` is the
+	## Confirm button's text (PromptText). False when the match
 	## is over once it returns: teardown can resume it (LessonPlayerInput
 	## releases its holds so no coroutine is left suspended), and a caller
-	## that runs a step after it then returns at once.
+	## that runs a step after it then returns at once. A match already over
+	## asks nothing.
+	if is_game_over:
+		return false
+	_at_phase_step = true
 	# Not redundant: SignalPlayerInput's confirm_step override is a coroutine.
 	@warning_ignore("redundant_await")
 	await player_input.confirm_step(game_state.current_player_id, prompt, setting)
-	return not is_game_over
+	if is_game_over:
+		return false
+	_at_phase_step = false
+	return true
 
 
 func _await_step(step: StringName) -> bool:
 	## A phase step that asks nothing (PlayerInput.step_reached): a lesson
 	## may hold the engine here. False when the match is over once it
 	## returns, as _await_confirmation.
+	if is_game_over:
+		return false
+	_at_phase_step = true
 	# Not redundant: LessonPlayerInput's step_reached override is a coroutine.
 	@warning_ignore("redundant_await")
 	await player_input.step_reached(game_state.current_player_id, step)
-	return not is_game_over
+	if is_game_over:
+		return false
+	_at_phase_step = false
+	return true
+
+
+## `phase` begins, or a load comes back to it.
+func _announce_phase(phase: CardEnums.GamePhase) -> void:
+	game_state.current_phase = phase
+	phase_started.emit(phase)
+	log_message.emit(GameLog.phase_start(phase))
+
+
+## The one writer of the sub-phase: its work is still to come.
+func _enter_sub_phase(sub: int) -> void:
+	game_state.current_sub_phase = sub
+	game_state.sub_phase_done = false
+	sub_phase_changed.emit(sub)
+
+
+## The START, COUNTER or END phase's work is done, its end abilities
+## triggered: the pause after it, then the next phase or turn. A save made at
+## the pause resumes here (GameState.sub_phase_done). Not for MAIN
+## (LAST_SUB_PHASE).
+func _leave_phase() -> void:
+	game_state.sub_phase_done = true
+	match game_state.current_phase:
+		CardEnums.GamePhase.START:
+			if await _await_confirmation("STR_PHASE_MAIN", "auto_phase_advance"):
+				_begin_main_phase()
+		CardEnums.GamePhase.COUNTER:
+			if await _await_confirmation("STR_PHASE_END", "auto_phase_advance"):
+				_begin_end_phase()
+		CardEnums.GamePhase.END:
+			if await _await_confirmation("STR_STEP_NEXT_TURN", "auto_phase_advance"):
+				# Turns go clockwise (AT-4.2.2, AT-5.2; hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
+				_begin_turn(game_state.next_player(game_state.current_player_id))
 
 
 func _begin_turn(player_id: int) -> void:
@@ -291,35 +392,29 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 	if is_game_over:
 		return
 
-	game_state.current_phase = CardEnums.GamePhase.START
-	phase_started.emit(CardEnums.GamePhase.START)
-	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.START))
+	_announce_phase(CardEnums.GamePhase.START)
 
 	if from_sub <= 0:
-		game_state.current_sub_phase = 0
-		sub_phase_changed.emit(0) # Resolve Effects
+		_enter_sub_phase(0) # Resolve Effects
 		effect_handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.START)
 		await effect_handler.check_timing.resolve() # 7.2.1
 
 	if from_sub <= 1:
-		game_state.current_sub_phase = 1
-		sub_phase_changed.emit(1) # Draw Cards
+		_enter_sub_phase(1) # Draw Cards
 		var draw_count := RulesEngine.start_phase_draw_count(game_state, game_state.current_player_id)
-		if not await _await_confirmation("Draw %d card(s)" % draw_count, "auto_draw"):
+		if not await _await_confirmation(PromptText.of("STR_STEP_DRAW_FMT", [draw_count]), "auto_draw"):
 			return
 		action_handler.execute_start_phase_draw(game_state)
 
 	if from_sub <= 2:
-		game_state.current_sub_phase = 2
-		sub_phase_changed.emit(2) # Discard Strategies
-		if not await _await_confirmation("Discard Strategies", "auto_discard_strategies"):
+		_enter_sub_phase(2) # Discard Strategies
+		if not await _await_confirmation("STR_GB_PHASE_SUB_DISCARD_STRATEGIES", "auto_discard_strategies"):
 			return
 		await action_handler.execute_start_phase_discard(game_state)
 
 	if from_sub <= 3:
-		game_state.current_sub_phase = 3
-		sub_phase_changed.emit(3) # Reset Rage
-		if not await _await_confirmation("Reset Rage", "auto_reset_rage"):
+		_enter_sub_phase(3) # Reset Rage
+		if not await _await_confirmation("STR_GB_PHASE_SUB_RESET_RAGE", "auto_reset_rage"):
 			return
 		await action_handler.execute_start_phase_reset(game_state)
 
@@ -329,27 +424,22 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 	# pool with that phase's start abilities. END's resolve before 7.5.5.
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.START)
 	phase_ended.emit(CardEnums.GamePhase.START)
-	await _await_confirmation("Main Phase", "auto_phase_advance")
-	_begin_main_phase()
+	await _leave_phase()
 
 
 func _begin_main_phase(from_sub: int = 0) -> void:
 	if is_game_over:
 		return
 
-	game_state.current_phase = CardEnums.GamePhase.MAIN
 	_hand_notes_this_phase.clear()
-	phase_started.emit(CardEnums.GamePhase.MAIN)
-	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.MAIN))
+	_announce_phase(CardEnums.GamePhase.MAIN)
 
 	if from_sub <= 0:
-		game_state.current_sub_phase = 0
-		sub_phase_changed.emit(0) # Resolve Effects
+		_enter_sub_phase(0) # Resolve Effects
 		effect_handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.MAIN)
 		await effect_handler.check_timing.resolve() # 7.3.1
 
-	game_state.current_sub_phase = 1
-	sub_phase_changed.emit(1) # Player Actions
+	_enter_sub_phase(1) # Player Actions
 	_prompt_player_actions()
 
 
@@ -458,24 +548,20 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 	if is_game_over:
 		return
 
-	game_state.current_phase = CardEnums.GamePhase.COUNTER
-	phase_started.emit(CardEnums.GamePhase.COUNTER)
-	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.COUNTER))
+	_announce_phase(CardEnums.GamePhase.COUNTER)
 	if game_state.counter_opponent_id < 0:
 		await _choose_counter_opponent()
 		if is_game_over:
 			return
 
 	if from_sub <= 0:
-		game_state.current_sub_phase = 0
-		sub_phase_changed.emit(0) # Resolve Effects
+		_enter_sub_phase(0) # Resolve Effects
 		effect_handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.COUNTER)
 		await effect_handler.check_timing.resolve() # 7.4.1
 
 	if from_sub <= 1:
-		game_state.current_sub_phase = 1
-		sub_phase_changed.emit(1) # Counter Check
-		if not await _await_confirmation("Counter Check", "auto_counter_check"):
+		_enter_sub_phase(1) # Counter Check
+		if not await _await_confirmation("STR_GB_PHASE_SUB_COUNTER_CHECK", "auto_counter_check"):
 			return
 		# The counter is an action (cause scope): its counter line opens it,
 		# through the check timing after it.
@@ -491,8 +577,7 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 	# The counter phase ends: the isolation with it (AT-5.4.2).
 	game_state.counter_opponent_id = -1
 	phase_ended.emit(CardEnums.GamePhase.COUNTER)
-	await _await_confirmation("End Phase", "auto_phase_advance")
-	_begin_end_phase()
+	await _leave_phase()
 
 
 func _choose_counter_opponent() -> void:
@@ -502,7 +587,8 @@ func _choose_counter_opponent() -> void:
 	## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). From here until
 	## the counter phase ends the other opponents are isolated
 	## (GameState.is_isolated, AT-5.4.2). At Head-to-head, the opponent, with
-	## no prompt. Signals: GameEvents.counter_opponent_chosen.
+	## no prompt. At All Together the choice is logged
+	## (GameLog.counter_opponent_chosen). Signals: GameEvents.counter_opponent_chosen.
 	var turn_player_id := game_state.current_player_id
 	var candidates := game_state.counter_opponent_candidates(turn_player_id)
 	var chosen: int = candidates[0]
@@ -510,10 +596,12 @@ func _choose_counter_opponent() -> void:
 		# Not redundant: SignalPlayerInput's override is a coroutine.
 		@warning_ignore("redundant_await")
 		var answer: int = await player_input.choose_opponent(turn_player_id, candidates,
-				tr("STR_AH_CHOOSE_COUNTER_OPPONENT"), PlayerInput.OpponentChoice.PLAYER)
+				"STR_AH_CHOOSE_COUNTER_OPPONENT", PlayerInput.OpponentChoice.PLAYER)
 		if answer in candidates:
 			chosen = answer
 	game_state.counter_opponent_id = chosen
+	if game_state.is_all_together():
+		log_message.emit(GameLog.counter_opponent_chosen(turn_player_id, chosen))
 	if events:
 		events.counter_opponent_chosen.emit(turn_player_id, chosen)
 
@@ -522,13 +610,17 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 	if is_game_over:
 		return
 
-	game_state.current_phase = CardEnums.GamePhase.END
-	phase_started.emit(CardEnums.GamePhase.END)
-	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.END))
+	_announce_phase(CardEnums.GamePhase.END)
 
 	if from_sub <= 0:
-		game_state.current_sub_phase = 0
-		sub_phase_changed.emit(0) # Resolve Effects
+		_enter_sub_phase(0) # Resolve Effects
+		# "At the beginning of the end phase" abilities resolve before the
+		# advance and the refill below. Q692/Q746 "Q: Which resolves first:
+		# effects that trigger “at the start of the End Phase,” or the monster’s
+		# advancement and hand refill? A: All “at the start of the End Phase”
+		# abilities resolve first." Q693/Q747 "Q: When is “at the start of the
+		# End Phase”? A: This timing is after the Counter Phase ends and before
+		# monster advancement in the End Phase."
 		effect_handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
 		await effect_handler.check_timing.resolve() # 7.5.1
 
@@ -536,9 +628,8 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 
 	if from_sub <= 1:
 		# Burst discard, then advance (7.5.2)
-		game_state.current_sub_phase = 1
-		sub_phase_changed.emit(1) # Advance
-		if not await _await_confirmation("Advance", "auto_advance"):
+		_enter_sub_phase(1) # Advance
+		if not await _await_confirmation("STR_GB_PHASE_SUB_ADVANCE", "auto_advance"):
 			return
 		await action_handler.execute_end_phase_burst_discard(game_state)
 		action_handler.execute_end_phase_advance(game_state)
@@ -557,13 +648,12 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 	if from_sub <= 2:
 		# Draw up to 5 cards (7.5.4; at All Together up to the monster's
 		# zone in zones 6-8, AT-5.3.3)
-		game_state.current_sub_phase = 2
-		sub_phase_changed.emit(2) # Refill Hand
+		_enter_sub_phase(2) # Refill Hand
 		if not await _await_step(PlayerInput.STEP_END_REFILL):
 			return
 		var draw_count := RulesEngine.end_phase_hand_size(game_state, player.player_id) - player.hand.size()
 		if draw_count > 0:
-			if not await _await_confirmation("Draw %d card(s)" % draw_count, "auto_draw"):
+			if not await _await_confirmation(PromptText.of("STR_STEP_DRAW_FMT", [draw_count]), "auto_draw"):
 				return
 		action_handler.execute_end_phase_draw(game_state)
 
@@ -581,10 +671,7 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 	phase_ended.emit(CardEnums.GamePhase.END)
 	turn_ended.emit(game_state.current_player_id)
 
-	# Switch turns
-	await _await_confirmation("Next Turn", "auto_phase_advance")
-	# Turns go clockwise (AT-4.2.2, AT-5.2; hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
-	_begin_turn(game_state.next_player(game_state.current_player_id))
+	await _leave_phase()
 
 
 func _on_hand_changed() -> void:
@@ -603,6 +690,14 @@ func _on_hand_changed() -> void:
 func concede(loser_id: int) -> void:
 	var winner_id := NO_WINNER if game_state.is_all_together() else game_state.next_player(loser_id)
 	_on_game_over(winner_id, GameLog.concede_reason_key(loser_id))
+
+
+## `winner_id` claims the win: its opponent left the match and did not come
+## back within the host's grace (the host checked it), so the game ends:
+## game_ended(winner_id, REASON_OPPONENT_DISCONNECTED), after the game-over
+## log line. Does nothing once the game is over.
+func claim_win(winner_id: int) -> void:
+	_on_game_over(winner_id, REASON_OPPONENT_DISCONNECTED)
 
 
 func _on_game_over(winner_id: int, reason_key: String) -> void:

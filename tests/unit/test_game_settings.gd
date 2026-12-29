@@ -55,3 +55,81 @@ func _null_separated(tokens: Array[String]) -> PackedByteArray:
 		raw.append_array(token.to_utf8_buffer())
 		raw.append(0)
 	return raw
+
+
+## saves_disabled: no save writes settings.cfg while it is set
+## (scripts/settings/README.md § Memory-only runs).
+const PROBE_PATH := "user://test_game_settings_probe.cfg"
+
+
+func after_test() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PROBE_PATH))
+
+
+func _probe_settings() -> GameSettingsScript:
+	var settings: GameSettingsScript = auto_free(GameSettingsScript.new())
+	settings.settings_path = PROBE_PATH
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PROBE_PATH))
+	return settings
+
+
+func test_save_writes_the_settings_file() -> void:
+	var settings := _probe_settings()
+	settings.use_mobile_layout = true
+	settings.save()
+	var config := ConfigFile.new()
+	assert_int(config.load(PROBE_PATH)).is_equal(OK)
+	assert_bool(config.get_value("advanced", "use_mobile_layout", false)).is_true()
+
+
+func test_saves_disabled_skips_every_save() -> void:
+	var settings := _probe_settings()
+	settings.saves_disabled = true
+	settings.use_mobile_layout = true
+	settings.save()
+	settings.set_locale(TranslationServer.get_locale())
+	settings.save_reconnect_session("ROOM", true, "rumble_west", false)
+	settings.clear_reconnect_session()
+	assert_bool(FileAccess.file_exists(PROBE_PATH)).is_false()
+
+
+func test_saves_disabled_keeps_the_saved_file() -> void:
+	var settings := _probe_settings()
+	settings.save()
+	settings.saves_disabled = true
+	settings.use_mobile_layout = true
+	settings.save()
+	var config := ConfigFile.new()
+	assert_int(config.load(PROBE_PATH)).is_equal(OK)
+	assert_bool(config.get_value("advanced", "use_mobile_layout", true)).is_false()
+
+
+func test_saves_disabled_is_off_by_default() -> void:
+	assert_bool(_probe_settings().saves_disabled).is_false()
+
+
+## Total breakdown order (hunterdurbin/godzilla-sim-issue-tracker#238):
+## battle zones first by default, saved and read back like every visual
+## option, an unknown value clamped.
+func test_total_breakdown_order_defaults_to_battle_zones_first() -> void:
+	assert_int(_probe_settings().total_breakdown_order) \
+			.is_equal(GameSettingsScript.TotalBreakdownOrder.BATTLE_FIRST)
+
+
+func test_total_breakdown_order_persists() -> void:
+	var settings := _probe_settings()
+	settings.total_breakdown_order = GameSettingsScript.TotalBreakdownOrder.STRATEGY_FIRST
+	settings.save()
+	var fresh: GameSettingsScript = auto_free(GameSettingsScript.new())
+	fresh.settings_path = PROBE_PATH
+	fresh._load()
+	assert_int(fresh.total_breakdown_order).is_equal(GameSettingsScript.TotalBreakdownOrder.STRATEGY_FIRST)
+
+
+func test_total_breakdown_order_clamps_an_unknown_value() -> void:
+	var fresh := _probe_settings()
+	var config := ConfigFile.new()
+	config.set_value("visual", "total_breakdown_order", 7)
+	assert_int(config.save(PROBE_PATH)).is_equal(OK)
+	fresh._load()
+	assert_int(fresh.total_breakdown_order).is_equal(GameSettingsScript.TotalBreakdownOrder.STRATEGY_FIRST)

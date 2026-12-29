@@ -16,15 +16,16 @@ extends Node
 ##   the pad's A on another card, Esc in the zone step;
 ## - a refused answer keeps its prompt open: a deck search overlay and the
 ##   choice panel (whose options the policy disables) stay up, unanswered,
-##   until the policy allows answers (`GameBoard.refresh_actions`);
+##   until the policy allows answers (`policy_answers_changed`);
 ## - looking is still allowed: the discard pile viewer opens on a click,
 ##   hand sort is pressed (chrome, never asked about);
 ## - the allowed click on Zone 2 plays the card.
 ##
 ## Run:
-##   godot --headless --quit-after 6000 res://tests/ui/IntentPolicyBoardTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> IntentPolicyBoardTest
 ## Done = INTENT_POLICY_BOARD_PASS (exit 0).
 
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 const ZONE_2 := 1 # Zone index of Zone 2
 
 
@@ -51,26 +52,28 @@ class OnlyPlayPolicy extends IntentPolicy:
 
 
 var _board: Node
-var _sel: SelectionController
+var _offers: ActionOffers
 var _nav: GamepadBoardNav
 var _tm: TurnManager
 var _ed: BoardEditor
 var _policy := OnlyPlayPolicy.new()
 var _refused: Array[String] = []
 var _expected: Array[String] = []
-var _mobile_before: bool
+var _settings: Dictionary = {} # SettingsOverride snapshot
 
 
 func _ready() -> void:
+	# Card flights off, so no run depends on settings.cfg's animation speed.
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map()
-	_mobile_before = GameSettings.use_mobile_layout
+	_settings = SettingsOverride.enter_memory_only()
 	GameSettings.use_mobile_layout = false
 	await get_tree().process_frame
 	_board = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(_board)
 	await _tick(30)
-	_tm = _board.turn_manager
-	_sel = _board.get_node("SelectionController")
+	_tm = _board.session.turn_manager
+	_offers = _board.get_node("ActionOffers")
 	_nav = _board.get_node("GamepadBoardNav")
 	_ed = BoardEditor.new(_tm)
 	if not await _until_awaiting_action():
@@ -79,7 +82,7 @@ func _ready() -> void:
 	if _tm.game_state.current_player_id != 0:
 		_fail("player 0 does not act first")
 		return
-	_board._player_settings[0]["confirm_main_phase_pass"] = false
+	_board.turn_tracker.player_settings[0]["confirm_main_phase_pass"] = false
 	# Opponent's monster in zone 5: a rank-2 battle card is playable.
 	_ed.set_monster_zone(1, 5)
 	var card_id: String = await _stage("ESD01-008")
@@ -129,8 +132,8 @@ func _check_offers(card_id: String, other_id: String) -> bool:
 	if _tm.rules_engine.get_monster_cards_for_rage(_tm.game_state.players[0]).is_empty():
 		_fail("fixture: Gain Rage is not valid by the rules, so its narrowing proves nothing")
 		return false
-	var card_hints := _sel.hand_card_hint_actions(_hand_card(card_id))
-	var other_hints := _sel.hand_card_hint_actions(_hand_card(other_id))
+	var card_hints := _offers.hand_card_hint_actions(_hand_card(card_id))
+	var other_hints := _offers.hand_card_hint_actions(_hand_card(other_id))
 	if card_hints != [CardEnums.ActionType.PLAY_BATTLE] or not other_hints.is_empty():
 		_fail("hand hints not narrowed: card %s, other copy %s" % [card_hints, other_hints])
 		return false
@@ -142,7 +145,7 @@ func _check_offers(card_id: String, other_id: String) -> bool:
 func _check_drags(card_id: String, other_id: String) -> bool:
 	var from: Vector2 = await _drag_press(other_id)
 	_expected.append("PICK_HAND_CARD card=%s source=drag" % other_id)
-	if _sel._drag_card != null:
+	if _board.play_drag.current != null:
 		_fail("a refused drag pickup started a play drag")
 		return false
 	if _board.hand_for(0).dragged_card != _hand_card(other_id):
@@ -173,15 +176,15 @@ func _check_drags(card_id: String, other_id: String) -> bool:
 		return false
 
 	from = await _drag_press(card_id)
-	if _sel._drag_card == null:
+	if _board.play_drag.current == null:
 		_fail("the allowed drag pickup did not start a drag")
 		return false
-	if _sel._drag_valid_zones.size() < 2 or ZONE_2 not in _sel._drag_valid_zones:
-		_fail("fixture: the card needs Zone 2 and another valid zone, has %s" % [_sel._drag_valid_zones])
+	if _board.play_drag.current.zones.size() < 2 or ZONE_2 not in _board.play_drag.current.zones:
+		_fail("fixture: the card needs Zone 2 and another valid zone, has %s" % [_board.play_drag.current.zones])
 		return false
 	if not _only_zone_lit("the drag"):
 		return false
-	var other_zone := _other_valid_zone(_sel._drag_valid_zones)
+	var other_zone := _other_valid_zone(_board.play_drag.current.zones)
 	await _drag_drop(from, _board.board_for(0).zone_slots[other_zone])
 	_expected.append("PLAY action=PLAY_BATTLE card=%s zone=%d source=drag" % [card_id, other_zone])
 	if _hand_visual(card_id) < 0 or not await _until_awaiting_action():
@@ -195,20 +198,20 @@ func _check_drags(card_id: String, other_id: String) -> bool:
 ## click on another valid zone are refused and the step stays open.
 func _check_zone_step(card_id: String, other_id: String) -> bool:
 	await _press_joy(JOY_BUTTON_DPAD_DOWN) # Enter gamepad mode
-	_nav._enter_element("hand_%d" % _hand_visual(other_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(other_id))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(2)
 	_expected.append("PICK_HAND_CARD action=PLAY_BATTLE card=%s source=pad" % other_id)
-	if _sel.has_staged_step():
+	if _board.asks.is_open():
 		_fail("pad A on a refused card opened a step")
 		return false
 
-	_nav._enter_element("hand_%d" % _hand_visual(card_id))
+	_nav.place_cursor("hand_%d" % _hand_visual(card_id))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
-	if not _sel.waiting_for_zone_select:
+	if not _board.asks.is_open(ZoneSlotStage.KIND):
 		_fail("pad A on the allowed card did not open the zone step")
 		return false
 	if not _only_zone_lit("the zone step"):
@@ -219,23 +222,23 @@ func _check_zone_step(card_id: String, other_id: String) -> bool:
 
 	await _tap(&"ui_cancel")
 	_expected.append("CANCEL source=cancel_key")
-	if not _sel.waiting_for_zone_select:
+	if not _board.asks.is_open(ZoneSlotStage.KIND):
 		_fail("a refused Esc left the zone step")
 		return false
 
-	var other_zone := _other_valid_zone(_sel._zone_select_valid)
-	_nav._enter_element("bot_z%d" % (other_zone + 1))
+	var other_zone := _other_valid_zone(_offers.battle_zones(0, card_id))
+	_nav.place_cursor("bot_z%d" % (other_zone + 1))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	_expected.append("PLAY action=PLAY_BATTLE card=%s zone=%d source=pad" % [card_id, other_zone])
-	if not _sel.waiting_for_zone_select or _hand_visual(card_id) < 0:
+	if not _board.asks.is_open(ZoneSlotStage.KIND) or _hand_visual(card_id) < 0:
 		_fail("a refused pad A on an unlit zone ended the placement step")
 		return false
 
 	var slot: Slot = _board.board_for(0).zone_slots[other_zone]
 	await _click(slot.global_position + slot.size / 2.0)
 	_expected.append("PLAY action=PLAY_BATTLE card=%s zone=%d source=zone_click" % [card_id, other_zone])
-	if not _sel.waiting_for_zone_select or _sel.selected_card_id != card_id:
+	if not _board.asks.is_open(ZoneSlotStage.KIND):
 		_fail("a refused click on an unlit zone ended the placement step")
 		return false
 	if _hand_visual(card_id) < 0:
@@ -267,7 +270,7 @@ func _check_looking() -> bool:
 func _check_play(card_id: String) -> bool:
 	var slot: Slot = _board.board_for(0).zone_slots[ZONE_2]
 	await _click(slot.global_position + slot.size / 2.0)
-	if _sel.waiting_for_zone_select:
+	if _board.asks.is_open(ZoneSlotStage.KIND):
 		_fail("the allowed click on Zone 2 did not place the card")
 		return false
 	if not await _until_awaiting_action() or _hand_visual(card_id) >= 0:
@@ -310,25 +313,27 @@ func _check_prompts() -> bool:
 		choice_answer[0] = await _tm.player_input.choose_option(0, options, "policy: choose")
 	choice_ask.call()
 	await _tick(3)
-	if _sel._choice_buttons.size() != 2 or not _sel._choice_buttons[1].disabled:
+	var choice_buttons: Array[Button] = _board.choice_panel.buttons
+	if choice_buttons.size() != 2 or not choice_buttons[1].disabled \
+			or not _board.asks.view.offered.is_empty():
 		_fail("the choice options are offered though the policy refuses their answers")
 		return false
-	_board.input_router.press_button(_sel._choice_buttons[1])
+	_board.input_router.press_button(choice_buttons[1])
 	await _tick(2)
 	_expected.append("ANSWER prompt=choice value=1 source=choice_button")
-	if not _sel._choice_selecting or choice_answer[0] != -2:
+	if not _board.asks.is_open(ChoiceAsk.KIND) or choice_answer[0] != -2:
 		_fail("a refused choice answer closed the panel")
 		return false
 
 	# --- Answers allowed: the same input answers both prompts ---
 	_policy.allow_answers = true
-	_board.refresh_actions()
-	if _sel._choice_buttons[1].disabled:
-		_fail("refresh_actions did not re-enable the allowed choice options")
+	_board.input_router.policy_answers_changed()
+	if choice_buttons[1].disabled or _board.asks.view.offered != [0, 1]:
+		_fail("policy_answers_changed did not re-enable the allowed choice options")
 		return false
-	_board.input_router.press_button(_sel._choice_buttons[1])
+	_board.input_router.press_button(choice_buttons[1])
 	await _tick(2)
-	if _sel._choice_selecting or choice_answer[0] != 1:
+	if _board.asks.is_open() or choice_answer[0] != 1:
 		_fail("the allowed choice answer did not resolve (got %d)" % choice_answer[0])
 		return false
 	b_card = _find_card(overlay, b["id"])
@@ -420,7 +425,7 @@ func _until_settled(card: Control) -> bool:
 
 func _until_awaiting_action() -> bool:
 	for _i in range(120):
-		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board._action_pending:
+		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board.action_pending:
 			return true
 		await _tick(5)
 	return false
@@ -529,7 +534,7 @@ func _fail(msg: String) -> void:
 
 ## Free the board (TurnManager teardown runs in its exit) before quitting.
 func _finish(code: int) -> void:
-	GameSettings.use_mobile_layout = _mobile_before
+	SettingsOverride.restore(_settings)
 	_ed = null
 	_tm = null
 	if is_instance_valid(_board):

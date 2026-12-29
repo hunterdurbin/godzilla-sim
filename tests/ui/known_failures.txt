@@ -1,0 +1,12 @@
+# UI tests known to fail on this branch: tests/ui/run_ui_tests.sh reports
+# them as KNOWN instead of failing the run
+# (hunterdurbin/godzilla-sim-issue-tracker#289).
+#
+# One line per test:  <TestName> | <why it fails> | <tracker ref>
+# e.g.  BoardTargetsTest | end_refill has no drawn rect | hunterdurbin/godzilla-sim-issue-tracker#303
+#
+# The list only shrinks: a listed test that passes is reported as STALE
+# ("passed, but listed: delete its line"); delete the line. Add a line only
+# for a deterministic failure with a tracker issue; a flaky test does not
+# belong here (it would go STALE on its next pass): file it and fix the
+# timing.

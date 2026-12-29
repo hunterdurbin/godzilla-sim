@@ -14,9 +14,9 @@ the board underneath; shows a B glyph in gamepad mode — B restores).
 | `CardSelectOverlay` | Pick N cards (discard costs, effect targets) |
 | `DeckSearchOverlay` | Search-your-deck effects |
 | `DeckArrangeOverlay` | Reorder-top-of-deck effects |
-| `DiscardViewOverlay` / `MonsterDeckViewOverlay` / `ZoneStackViewOverlay` | Read-only pile viewers — all three attach the shared `card_grid_viewer.gd` |
-| `BoardEditorOverlay` | F4 debug board editor (debug builds, local games: SOLO, SOLO_BOT, LESSON) — left side panel, NOT full-rect: searchable card pool with click-to-place (GameBoard click handlers call `intercept_board_click` first), stack inspector, rage/zone/flag/strategy-turn widgets, snapshot save/load, Turn… and Save lesson… via GameSerializer. Mutations go through `scripts/tools/board_editor.gd`; building a board: § Board editor below |
-| `active_ability_banner.gd` / `turn_toast.gd` | Transient banners |
+| `DiscardViewOverlay` / `MonsterDeckViewOverlay` / `ZoneStackViewOverlay` | Read-only pile viewers — all three attach the shared `card_grid_viewer.gd`. The replay viewer mounts `CardZoomOverlay` and one viewer (`DiscardViewOverlay`, for every place) too: with no EffectUIRouter beside it, the screen sets `zoom_request` |
+| `BoardEditorOverlay` | F4 board editor, a developer tool (runs from the editor only, `UpdateChecker.offers_developer_tools()`; local games: SOLO, SOLO_BOT, LESSON) — left side panel, NOT full-rect: searchable card pool with click-to-place (GameBoard click handlers call `intercept_board_click` first), stack inspector, rage/zone/flag/strategy-turn widgets, snapshot save/load, Turn… and Save lesson… via GameSerializer. Mutations go through `scripts/tools/board_editor.gd`; building a board: § Board editor below |
+| `active_ability_banner.gd` / `turn_toast.gd` | Transient banners; `TurnToast.showing_changed` / `is_showing()` feed the board's PresentationGate (`turn_toast` source, GameBoard `_ready`): bots wait while the toast shows (hunterdurbin/godzilla-sim-issue-tracker#256) |
 
 ## Board editor (F4)
 
@@ -32,7 +32,13 @@ legality is the author's job. Controls beyond placing cards:
   actions), turn player, turn and first player, then reloads the match from
   the patched snapshot (`BoardEditor.patch_snapshot`). The reload runs the
   engine: a MAIN sub-phase 0 board resolves its beginning-of-main timing
-  and waits in sub-phase 1.
+  and waits in sub-phase 1. A snapshot from the pause after a phase's work
+  ("End Phase") comes back to that pause while the dialog's phase, sub-phase
+  and turn player are left as they are.
+- **Save**, **Save lesson…** and **Turn…** do nothing but say so in the
+  status line while a card effect is unresolved (`GameSession.save_data`).
+  The abilities of a card a monster move crushed count until the next check
+  timing: take an action or pass, then save.
 - **Save** writes a snapshot in the match's mode. **Save lesson…** writes a
   lesson's preset board (`BoardEditor.lesson_snapshot`): mode `lesson`
   (`GameSerializer.MODE_LESSON`; the LESSON match mode makes P2 the

@@ -16,6 +16,11 @@ and propose `BotConfig` weight adjustments for the KAIJU planner.
   `user://replays/<version>/recent/` work too — same format).
 - `--out` / `--tag` — writes `report_<tag>.json` + `report_<tag>.md`.
 
+Head-to-head only: All Together replays (and any with other than 2 seats)
+are skipped with a printed line and left out of the report
+(`schema_version` 2). N-seat metrics come with
+hunterdurbin/godzilla-sim-issue-tracker#237.
+
 It is a scene-run tool (not `--script`) because rehydrating card ids needs
 the `CardData` autoload.
 
@@ -41,5 +46,6 @@ the `CardData` autoload.
 - `replay_stats.gd` + `ReplayStats.tscn` — the CLI shell.
 
 Counter events (`counter_succeeded`/`counter_failed` tokens) carry
-effect-inclusive `total_cp`/`threat` breakdowns — the only place in a replay
-where fully-modified values are available without re-running the engine.
+effect-inclusive `total_cp`/`threat` breakdowns. Each snapshot's `totals`
+(`ReplayData.totals_of`) hold the fully-modified sums too; the metrics stay
+on printed values on purpose.

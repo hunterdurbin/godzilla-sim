@@ -5,6 +5,7 @@
 [ext_resource type="Texture2D" uid="uid://bi5c4b4txk6wa" path="res://assets/board/zones.svg" id="3_bg"]
 [ext_resource type="Texture2D" uid="uid://flshwg1fa47o" path="res://assets/board/default_board.png" id="4_board_bg"]
 [ext_resource type="Script" uid="uid://n23wu7bbql1k" path="res://scenes/board/editor_zone_outline.gd" id="5_zone_outline"]
+[ext_resource type="Script" path="res://scenes/board/total_row.gd" id="6_total_row"]
 
 [node name="PlayerBoard" type="Control" unique_id=2080230575]
 layout_mode = 3
@@ -109,9 +110,11 @@ anchor_left = 0.2336
 anchor_top = 0.2048
 anchor_right = 0.4246
 anchor_bottom = 0.5963
+mouse_filter = 2
 
 [node name="ThreatRow" type="HBoxContainer" parent="LayoutContainer/RageDisplay" unique_id=1706463477]
 layout_mode = 2
+script = ExtResource("6_total_row")
 
 [node name="ThreatTitle" type="Label" parent="LayoutContainer/RageDisplay/ThreatRow" unique_id=923839496]
 layout_mode = 2
@@ -133,6 +136,7 @@ theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 14
 text = "0"
 vertical_alignment = 1
+script = ExtResource("6_total_row")
 
 [node name="RageTitle" type="Label" parent="LayoutContainer/RageDisplay" unique_id=945062924]
 layout_mode = 2
@@ -147,6 +151,7 @@ horizontal_alignment = 1
 layout_mode = 2
 size_flags_vertical = 3
 alignment = 1
+mouse_filter = 2
 
 [node name="RageLabel" type="Label" parent="LayoutContainer/RageDisplay/RageRow" unique_id=2021044164]
 layout_mode = 2

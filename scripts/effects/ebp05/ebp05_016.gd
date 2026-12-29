@@ -10,8 +10,14 @@ extends CardEffect
 ##   legal adjacent zone exist.
 ## Rules: A card has <Revenge> when its script has a <Revenge> ability
 ##   (EffectHandler.card_has_revenge, 12.7).
+##   Official Q&A: Q780 "Q: When playing a battle card via a card effect, can
+##   it be played regardless of the zone where the opponent’s monster is? A:
+##   Yes, you may play it. For example, when playing a card via a strategy
+##   card, as long as the conditions written on that strategy card (such as
+##   traits or card name) are met, you may play it regardless of the zone of
+##   the monster card."
 ## Interactions: EBP05-042 KIDS, EBP02/EBP03 King Ghidorah <Revenge> cards.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:
@@ -28,12 +34,12 @@ func on_enter(ctx: EffectContext) -> void:
 	if adjacent.is_empty():
 		return
 	var selected := await handler.search_discard(
-		ctx.owner.player_id, is_target, tr("STR_EFF_EBP05_016_PROMPT"), false)
+		ctx.owner.player_id, is_target, "STR_EFF_EBP05_016_PROMPT", false)
 	if selected.is_empty():
 		return
 	var zone_idx: int = await handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, adjacent,
-		tr("STR_EFF_PLAY_ADJ_ZONE"), false, CardUtils.base_id(selected))
+		"STR_EFF_PLAY_ADJ_ZONE", false, CardUtils.base_id(selected))
 	if zone_idx < 0:
 		zone_idx = adjacent[0]
 	await handler.play_from_discard(ctx.owner.player_id, selected, zone_idx)

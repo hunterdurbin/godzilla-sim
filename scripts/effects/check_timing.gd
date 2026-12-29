@@ -38,8 +38,10 @@ extends RefCounted
 ## (read-only via active_player_id / active_card).
 ##
 ## Dependencies (wired by EffectHandler.setup): game_state, the destroy
-## module (crush), the leave module (11.4 illegal cards), and the facade `h` for what it owns — the order-choice
-## prompt, the highlight signals and the GameEvents bus.
+## module (crush), the leave module (11.4 illegal cards), and the facade
+## `h` for what it owns — the order-choice prompt, the highlight signals,
+## the GameEvents bus and the change finish (`h.change_finish`: the
+## activation flight, an illegal strategy-zone card).
 
 ## open_ability_entry's `cause` for an ability resolved on the spot: the
 ## cause scope open now.
@@ -212,7 +214,20 @@ func has_active_effect() -> bool:
 
 
 func has_pending() -> bool:
+	## Abilities wait in standby for the next check timing. Not the whole
+	## question while a pass runs: it holds the rest of its pool itself
+	## (has_unresolved).
 	return not _pending.is_empty()
+
+
+func has_unresolved() -> bool:
+	## Whether any ability is in standby or resolving, a running pass and its
+	## pool included. False whenever the turn player may act: every action's
+	## check timing drains the standby (10.4.4.1), and nothing outside an
+	## action or a phase step submits to it, except the F4 board editor's
+	## monster move (its crush waits for the next check timing). A victory
+	## through invasion leaves its abilities in standby for good.
+	return _in_resolution or has_active_effect() or has_pending()
 
 
 func run_effect(player_id: int, card: Dictionary, callback: Callable, method: String = "") -> void:
@@ -270,25 +285,26 @@ func open_ability_entry(player_id: int, card: Dictionary, method: String, cause:
 	## the spot — and `from` the entry that triggered it; `keywords` the
 	## condition keywords that gated it (TriggerMatch.keywords). Returns the
 	## entry's eid for close_ability_entry (-1 without a handler).
-	## Signals: GameEvents.card_flight (CardFlight.CAUSE_ACTIVATE, from = to =
-	## where `card` sits, marked KEY_BY_PLAY when `by_play`: its card's own
-	## play set the ability off; `_emit_activation`).
+	## Settles a Change.activation first (ChangeFinish, ADR 0013): its card
+	## flight, CardFlight.CAUSE_ACTIVATE from = to = where `card` sits, marked
+	## KEY_BY_PLAY when `by_play`: its card's own play set the ability off
+	## (`_settle_activation`).
 	if h == null:
 		return -1
-	_emit_activation(player_id, card, by_play)
+	_settle_activation(player_id, card, by_play)
 	var scope := h.log_scope
 	return scope.open_resolution(GameLog.ability_resolved(player_id, str(card.get("id", "")), method, keywords),
 			scope.current_cause() if cause == CAUSE_OPEN else cause, from)
 
 
-func _emit_activation(player_id: int, card: Dictionary, by_play: bool) -> void:
+func _settle_activation(player_id: int, card: Dictionary, by_play: bool) -> void:
 	## The resolving ability's card is showcased where it sits and returns
-	## there (CardFlight.CAUSE_ACTIVATE, from = to;
+	## there: one ACTIVATION change settled (Change.activation, a
+	## CAUSE_ACTIVATE flight from = to;
 	## hunterdurbin/godzilla-sim-issue-tracker#239 row 4). Its master's side
-	## is looked at first: monster cards carry no per-copy id, so both seats
-	## may hold the same one. A card on no board place (in the resolution
-	## area) or in a hidden area (a hand, a deck) flies nothing.
-	if h.events == null or game_state == null:
+	## is looked at first, then the others'. A card on no board place (in the
+	## resolution area) or in a hidden area (a hand, a deck) flies nothing.
+	if game_state == null or h.change_finish == null:
 		return
 	var id := str(card.get("id", ""))
 	var at: Dictionary = {}
@@ -299,7 +315,7 @@ func _emit_activation(player_id: int, card: Dictionary, by_play: bool) -> void:
 	if LogPlace.is_hidden_area(at):
 		return # a card in a hand or deck shows nothing on the board
 	if not at.is_empty():
-		CardFlight.emit(h.events, [card], at, at, CardFlight.CAUSE_ACTIVATE, -1, false, by_play)
+		h.change_finish.settle(ChangeFinish.Change.activation(card, at, by_play))
 
 
 func close_ability_entry(eid: int, drop_if_empty: bool = false) -> void:
@@ -450,8 +466,10 @@ func _check_crush_for_player(player_id: int) -> DestructionEngine.Outcome:
 func _resolve_illegal_cards(player: PlayerState) -> bool:
 	## Rule 11.4 - Illegal Cards (non-interrupt rule action).
 	## A strategy or monster card on top of a zone's stack → discard, with
-	## the stack under it. Non-strategy cards in strategy zones → discard.
-	## Each flies there (CardFlight.CAUSE_ILLEGAL_CARD).
+	## the stack under it (a Leave, its line handed to the Leave's settle).
+	## Non-strategy cards in strategy zones → discard (Change.stack_discarded:
+	## no Leave, nothing reported, settled after the write: ChangeFinish, ADR
+	## 0013). Each flies there (CardFlight.CAUSE_ILLEGAL_CARD).
 	var changed := false
 
 	# 11.4.1: "If any zone has strategy cards that are not stacked under
@@ -464,8 +482,8 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 			continue
 		var top_card := player.get_zone_top_card(i)
 		if CardUtils.is_strategy(top_card) or CardUtils.is_monster(top_card):
-			h.log_message.emit(GameLog.illegal_card_discarded(player.player_id, top_card.get("id", ""), i))
-			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DISCARD, CardFlight.CAUSE_ILLEGAL_CARD)
+			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DISCARD, CardFlight.CAUSE_ILLEGAL_CARD,
+					GameLog.illegal_card_discarded(player.player_id, top_card.get("id", ""), i))
 			changed = true
 
 	# Check strategy zones: non-strategy cards are illegal
@@ -474,11 +492,11 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 			continue
 		if player.strategy_zones[i].get("card_type") != CardEnums.CardType.STRATEGY:
 			var illegal := player.clear_strategy_zone(i)
-			if not PlayerState.is_token(illegal): # a token is banished (9.1.4.2)
-				h.log_message.emit(GameLog.strategy_left(player.player_id, illegal.get("id", "")))
 			CardMover.banish_or_discard(player, [illegal])
-			CardFlight.fly_leaving(h.events, [illegal], LogPlace.location(player.player_id, LogPlace.AREA_STRATEGY, i),
-					LogPlace.location(player.player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_ILLEGAL_CARD)
+			# A token is banished (9.1.4.2): stack_discarded logs no line for it.
+			h.change_finish.settle(ChangeFinish.Change.stack_discarded(player.player_id, [illegal],
+					LogPlace.location(player.player_id, LogPlace.AREA_STRATEGY, i), CardFlight.CAUSE_ILLEGAL_CARD,
+					GameLog.strategy_left(player.player_id, illegal.get("id", ""))))
 			changed = true
 
 	return changed
@@ -670,7 +688,7 @@ func _choose_entry(player_id: int, pool: Array) -> StandbyEntry:
 		option_card_ids.append(CardUtils.base_id(e.card))
 		source_refs.append(ref)
 	h.choice_source_refs = source_refs
-	var chosen: int = await h.select_choice(player_id, options, tr("STR_EFF_CHOOSE_ABILITY"), option_card_ids)
+	var chosen: int = await h.select_choice(player_id, options, "STR_EFF_CHOOSE_ABILITY", option_card_ids)
 	if chosen < 0 or chosen >= indices.size():
 		chosen = 0
 	return pool.pop_at(indices[chosen])
@@ -687,7 +705,7 @@ func _entry_label(entry: StandbyEntry, label: String, pool: Array) -> String:
 	for other: StandbyEntry in pool:
 		if other.ability != entry.ability and other.card.get("id", "") == entry.card.get("id", "") \
 				and other.player_id == entry.player_id:
-			label = tr("STR_EFF_ABILITY_LABEL_FMT") % [label, entry.ability + 1]
+			label = PromptText.of("STR_EFF_ABILITY_LABEL_FMT", [label, entry.ability + 1])
 			break
 	if entry.copy_key.is_empty():
 		return label
@@ -695,8 +713,8 @@ func _entry_label(entry: StandbyEntry, label: String, pool: Array) -> String:
 	for other: StandbyEntry in pool:
 		if other != entry and other.player_id == entry.player_id \
 				and other.copy_key == entry.copy_key and _variant_of(other) != variant:
-			var shown: String = variant if not variant.is_empty() else tr("STR_EFF_COPY_VARIANT_OTHER")
-			return tr("STR_EFF_COPY_VARIANT_FMT") % [label, shown]
+			var shown: String = variant if not variant.is_empty() else "STR_EFF_COPY_VARIANT_OTHER"
+			return PromptText.of("STR_EFF_COPY_VARIANT_FMT", [label, shown])
 	return label
 
 

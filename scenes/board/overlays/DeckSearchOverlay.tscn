@@ -33,6 +33,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "STR_GB_SEARCH_YOUR_DECK"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="ToggleRow" type="HBoxContainer" parent="DeckSearchPanel/VBox"]
 layout_mode = 2

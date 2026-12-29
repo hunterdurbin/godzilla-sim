@@ -11,8 +11,13 @@ extends CardEffect
 ## Edge cases: Crush and Overload are not effects: never protected.
 ## Rules: Protection is engine-applied (DestructionEngine._can_destroy_card),
 ##   which names the destroying card in ctx.metadata["destroy_source_card"].
+##   Official Q&A: Q803 "Q: If your monster moves due to an opponent’s effect
+##   or counter into a zone with a card that “cannot be destroyed,” is it
+##   destroyed? A: Yes, they will be destroyed." Q804 "Q: Can you choose a
+##   card that “cannot be destroyed” as a target for a destroy effect? A: Yes,
+##   you may choose."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

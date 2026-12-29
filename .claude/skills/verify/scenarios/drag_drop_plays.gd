@@ -103,7 +103,7 @@ func _watch(step: String, hold_shot: bool = false) -> void:
 # --- Real mouse input (as tests/ui/intent_policy_board_test.gd drives it) ---
 
 func _drag(card_id: String, target: Control) -> void:
-	for _i in range(100): # game-action input waits for the queue to empty
+	for _i in range(100): # each drag starts on a Quiet board (cards shown where they stand)
 		if not _v.board.flight_queue.is_busy():
 			break
 		await _v.wait(0.1)

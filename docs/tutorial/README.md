@@ -79,7 +79,7 @@ the table shared with controller navigation; also `A…B` for a numbered run suc
 as `P1.Zone1…P1.Zone8`; `A → B` is the runner's sequencing, so each side
 resolves on its own). `P1`/`P2` name the seat (player id 0/1), drawn at the
 bottom when it is the local seat. `tests/ui/BoardTargetsTest.tscn` resolves every
-name here and in the step lines on desktop, mobile and with P2 local.
+name here and in the step lines (up to their *waits for:*) on desktop, mobile and with P2 local.
 
 **Dialog position:** top, centre or bottom, chosen so it never covers the
 spotlight (hunterdurbin/godzilla-sim-issue-tracker#152 row 11): top when the light is on your board, hand or action
@@ -135,9 +135,11 @@ the shortest worked example of both.
    the next moment on the step after them (Lesson 05's goal waits on the
    end-phase advance so steps 9–10 read a still board). Record each such
    move in the script's Open questions.
-4. **Strings.** Add the English rows to `translations/strings.csv` (`ja`
-   left empty: it falls back to English); `[b]…[/b]` for the script's
-   bold. Run `tests/import.sh` so the `.translation` files are rebuilt.
+4. **Strings.** Add the rows to `translations/strings.csv`, English and
+   Japanese (terms: [ja-glossary.md](ja-glossary.md); a shipped step
+   without `ja` fails `test_lesson_course.gd`); `[b]…[/b]` for the
+   script's bold, the same tags in both columns. Run `tests/import.sh` so
+   the `.translation` files are rebuilt.
    **Then replace the script's quoted draft text with the keys** (one per
    step, keeping the step's structure, rules citations and open questions):
    from then on the CSV is the only copy of the wording, and
@@ -178,6 +180,14 @@ numbers from `comprehensive_rules/rules.txt` (v1.3) and Q&A numbers from
 `comprehensive_rules/qa.txt`; every Q&A cited is quoted verbatim under the
 lesson's "Rules cited". Japanese rulings (`qa-ja.txt`) are quoted where the
 English one is missing or wrong.
+
+**Japanese.** The `ja` column of the step rows uses the Japanese rules'
+terms, the Japanese card names and the board's `ja` button labels; the
+terms, their sources and the wording the rules have no term for are in
+[ja-glossary.md](ja-glossary.md) (hunterdurbin/godzilla-sim-issue-tracker#200).
+A new or reworded step updates its `ja` cell too
+(`tests/unit/tutorial/test_lesson_course.gd` fails on a step without
+Japanese). `LESSON_TEST_LOCALE=ja` runs the board test in Japanese.
 
 **Preset boards** list, per player: the invading monster stack (bottom →
 top) and its zone, rage, monster deck, each zone's cards, both strategy

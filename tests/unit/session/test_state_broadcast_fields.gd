@@ -1,7 +1,7 @@
 extends GdUnitTestSuite
 
 ## The host's state broadcast takes the sub-phase from the engine and the
-## first player and think-time clock from GameSession — no board fields
+## first player from GameSession — no board fields, and no stats fields
 ## (hunterdurbin/godzilla-sim-issue-tracker#44 rows 4, 5, 7).
 
 
@@ -23,7 +23,7 @@ var _sync: MultiplayerSync
 
 func before_test() -> void:
 	_session = auto_free(GameSession.new())
-	_session.turn_manager = TurnManager.new()
+	_session._turn_manager = TurnManager.new()
 	MatchFactory.setup_from_save(_session.turn_manager, {})
 	_sync = auto_free(MultiplayerSync.new())
 	_sync._session = _session
@@ -49,21 +49,29 @@ func test_first_player_comes_from_the_session() -> void:
 	assert_int(data["first_player_id"]).is_equal(1)
 
 
-func test_think_time_comes_from_the_session_clock() -> void:
+## The host and the dedicated server build the stats report from their own
+## session, so the broadcast to either seat carries none of its inputs.
+func test_broadcast_holds_no_stats_fields() -> void:
+	var cfg := SessionConfig.new()
+	cfg.deck_names = ["First Deck", "Second Deck"]
+	cfg.decklists = [_decklist("FIRST-LIST-CARD"), _decklist("SECOND-LIST-CARD")]
+	_session.turn_manager.session_config = cfg
 	_session.match_clock.turn_started(0, 1000)
-	_session.match_clock.turn_started(1, 4000)
 
-	var data := _sync._serialize_game_state(0)
+	for viewer: int in 2:
+		var data := _sync._serialize_game_state(viewer)
 
-	assert_array(data["stats_elapsed_ms"]).contains_exactly([3000, 0])
-	assert_int(data["stats_game_start_ms"]).is_equal(1000)
-	assert_int(data["stats_turn_start_ms"]).is_equal(4000)
+		var wire := var_to_str(data)
+		for absent: String in ["First Deck", "Second Deck", "FIRST-LIST-CARD", "SECOND-LIST-CARD", "\"stats_"]:
+			assert_str(wire).not_contains(absent)
 
+
+func _decklist(card_id: String) -> Dictionary:
+	return {"main_entries": [{"id": card_id, "count": 4}], "monster_deck": [{"id": card_id}]}
 
 
 ## An unchanged state serializes to an empty delta, so the broadcast skips
-## the peer: nothing per-send (like the stats clock's sender time, which rides
-## on the envelope, #50) may live in the state.
+## the peer: nothing per-send may live in the state.
 func test_unchanged_state_gives_an_empty_delta() -> void:
 	_session.match_clock.turn_started(0, 1000)
 

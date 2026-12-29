@@ -41,7 +41,7 @@ var held_card: Control = null
 var is_highlighted: bool = false
 var is_selected: bool = false  # Multi-select prompts: chosen zones outline red
 var is_occupied: bool = false
-var has_monster_marker: bool = false
+var has_monster_marker: bool = false  # Read by GamepadBoardNav; not drawn
 var in_selection_mode: bool = false  # When true, allows highlighting even if occupied
 var _is_hovered: bool = false
 var _content_rect: Rect2 = Rect2()
@@ -154,7 +154,7 @@ func place_card(card: Control, animate: bool = true) -> bool:
 
 	_fit_card_in_slot(card, animate)
 
-	card.z_index = 0
+	card.z_index = BoardZ.BOARD
 	# Make card and all children transparent to mouse so slot handles all input
 	_set_mouse_filter_recursive(card, Control.MOUSE_FILTER_IGNORE)
 
@@ -269,9 +269,7 @@ func _update_visual_state() -> void:
 	background.size = _content_rect.size
 
 	var target_color: Color
-	if has_monster_marker:
-		target_color = Color(0.8, 0.5, 0.1, 0.4)  # Orange for monster position
-	elif is_selected and _is_hovered:
+	if is_selected and _is_hovered:
 		target_color = selected_color  # Full red on hover
 	elif is_selected:
 		target_color = Color(selected_color.r, selected_color.g, selected_color.b, selected_color.a * 0.75)
@@ -305,10 +303,7 @@ func _update_visual_state() -> void:
 		# Center label within the content rect
 		lbl.position = _content_rect.position
 		lbl.size = _content_rect.size
-		if has_monster_marker and not is_occupied:
-			lbl.text = "MONSTER"
-			lbl.visible = true
-		elif zone_number > 0 and not is_occupied:
+		if zone_number > 0 and not is_occupied:
 			lbl.text = "Z%d" % zone_number
 			lbl.visible = true
 		else:
@@ -331,7 +326,7 @@ func _update_highlight_overlay() -> void:
 		_highlight_overlay = Panel.new()
 		_highlight_overlay.name = "HighlightOverlay"
 		_highlight_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_highlight_overlay.z_index = 2  # Held cards are placed with z_index = 0
+		_highlight_overlay.z_index = BoardZ.SLOT_HIGHLIGHT  # Held cards are placed at BoardZ.BOARD
 		var style := StyleBoxFlat.new()
 		style.bg_color = Color(0, 0, 0, 0)  # Outline only — keep the card visible
 		style.set_border_width_all(4)

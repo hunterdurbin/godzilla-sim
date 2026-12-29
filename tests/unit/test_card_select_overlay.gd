@@ -180,3 +180,52 @@ func test_nonstacked_pick_keeps_clamped_index() -> void:
 	assert_int(cards.size()).is_equal(4)
 	assert_object(_focus_owner()).is_same(cards[0])
 	assert_str(_tid(cards[0])).is_equal("GRP-X")
+
+
+# --- The resolving card's own limits (PickLimits) ---
+
+const RED_A := "EBP03-030_1_1"
+const RED_B := "EBP03-031_1_2"
+const BLUE_A := "EBP03-042_1_3"
+
+
+## The picks the pool offers now, by id.
+func _offered() -> Array:
+	return _pool_cards().filter(func(card: Control) -> bool: return card.is_selectable) \
+			.map(func(card: Control) -> String: return card.card_data["id"])
+
+
+## A client knows the resolving card from the ability banner alone: after a
+## red pick for EBP03-011 its screen offers no other red card, as the host's.
+func test_a_clients_screen_offers_only_picks_within_the_cards_limits() -> void:
+	var session: GameSession = auto_free(GameSession.new())
+	var router: EffectUIRouter = auto_free(EffectUIRouter.new())
+	router.session = session
+	_overlay._router = router
+	var pool: Array = StateCodec.ids_to_cards([RED_A, RED_B, BLUE_A])
+	router.set_remote_banner("EBP03-011", "")
+	_overlay.show_prompt(pool, pool, "t", 0, 2, Callable())
+	await await_idle_frame()
+	assert_array(_offered()).contains_exactly_in_any_order([RED_A, RED_B, BLUE_A])
+	# Another prompt's banner while this one is open changes nothing.
+	router.set_remote_banner("", "")
+
+	_overlay._on_pool_clicked(_pool_cards()[0])
+	await await_idle_frame()
+
+	assert_array(_offered()).contains_exactly([BLUE_A])
+
+
+func test_another_cards_pick_has_no_limits() -> void:
+	var router: EffectUIRouter = auto_free(EffectUIRouter.new())
+	router.session = auto_free(GameSession.new())
+	_overlay._router = router
+	router.set_remote_banner("EBP04-088", "")
+	var pool: Array = StateCodec.ids_to_cards([RED_A, RED_B, BLUE_A])
+	_overlay.show_prompt(pool, pool, "t", 0, 2, Callable())
+	await await_idle_frame()
+
+	_overlay._on_pool_clicked(_pool_cards()[0])
+	await await_idle_frame()
+
+	assert_int(_offered().size()).is_equal(2)

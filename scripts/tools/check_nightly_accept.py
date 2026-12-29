@@ -48,6 +48,8 @@ REAL_GREEN_BOOTSTRAP = (
 
 RUN_ID = 7  # the synthetic red run's id
 LEGS = ["control", "ebp05", "awakening", "coverage_followup", "changed"]
+# A run since "changed" is split into jobs (#409), and one from before it.
+PARTS = ["control", "ebp05", "awakening", "coverage_followup", "changed 1/2", "changed 2/2"]
 
 
 # A leg job's conclusion -> its sim step's, as GitHub reports them: a job
@@ -68,12 +70,23 @@ def leg_job(leg, conclusion, sim_step="default"):
             "steps": steps if conclusion != "skipped" else []}
 
 
-def red_run(head, leg_conclusions=None, sim_steps=None, **over):
+def coverage_job(conclusion, results="success", judge=None):
+    """The Coverage job's JSON. results / judge: the conclusions of its two
+    steps (judge None = as the job's; a step after a failed one is skipped)."""
+    if judge is None:
+        judge = conclusion if results == "success" else "skipped"
+    return {"name": "Coverage (changed)", "status": "completed", "conclusion": conclusion,
+            "steps": [] if conclusion == "skipped" else [
+                {"name": "Every planned pair has a result", "conclusion": results},
+                {"name": "Judge the changed cards' coverage", "conclusion": judge}]}
+
+
+def red_run(head, leg_conclusions=None, sim_steps=None, legs=None, coverage="success", job=None, **over):
     """A red sweep run's (run, jobs) JSON on main: every leg ran its sim,
     `changed` failed. sim_steps: leg -> its sim step's conclusion (None = the
     job failed before that step)."""
-    concl = {leg: "success" for leg in LEGS}
-    concl["changed"] = "failure"
+    concl = {leg: "success" for leg in legs or LEGS}
+    concl["changed 1/2" if legs else "changed"] = "failure"
     concl.update(leg_conclusions or {})
     run = {"id": RUN_ID, "path": WORKFLOW, "name": "Nightly Sim", "status": "completed",
            "head_branch": "main", "conclusion": "failure", "head_sha": head}
@@ -81,6 +94,8 @@ def red_run(head, leg_conclusions=None, sim_steps=None, **over):
     sim_steps = sim_steps or {}
     jobs = [{"name": "Plan (base ref)", "status": "completed", "conclusion": "success"}]
     jobs += [leg_job(leg, c, sim_steps.get(leg, "default")) for leg, c in concl.items()]
+    if legs and (job or coverage):
+        jobs.append(job or coverage_job(coverage))
     jobs.append({"name": "Move sim-nightly", "status": "completed", "conclusion": "skipped"})
     return run, {"total_count": len(jobs), "jobs": jobs}
 
@@ -168,6 +183,53 @@ def main():
                False, "Sweep (ebp05) cancelled")
         expect("skipped leg", gate(root, RUN_ID, red_run(c3, {"awakening": "skipped"}), head, tag),
                False, "Sweep (awakening) skipped")
+        def split_run(**kw):
+            return red_run(c3, legs=PARTS, **kw)
+
+        def without(pair, name):
+            run, jobs = pair
+            kept = [j for j in jobs["jobs"] if j["name"] != name]
+            return run, {"total_count": len(kept), "jobs": kept}
+
+        expect("split run, every part", gate(root, RUN_ID, split_run(), head, tag), True, c3)
+        expect("split run, coverage red",
+               gate(root, RUN_ID, split_run(coverage="failure"), head, tag), True, c3)
+        expect("split run, a missing part",
+               gate(root, RUN_ID, without(split_run(), "Sweep (changed 2/2)"), head, tag), False,
+               "Sweep (changed 2/2) is missing")
+        expect("split run, no changed part at all",
+               gate(root, RUN_ID, without(without(split_run(), "Sweep (changed 2/2)"),
+                                          "Sweep (changed 1/2)"), head, tag), False,
+               "no changed sweep")
+        expect("split run, a cancelled part",
+               gate(root, RUN_ID, split_run(leg_conclusions={"changed 2/2": "cancelled"}), head, tag),
+               False, "Sweep (changed 2/2) cancelled")
+        expect("split run, a skipped part",
+               gate(root, RUN_ID, split_run(leg_conclusions={"changed 2/2": "skipped"}), head, tag),
+               False, "Sweep (changed 2/2) skipped")
+        for state in ("cancelled", "skipped", None):
+            expect("split run, coverage %s" % state,
+                   gate(root, RUN_ID, split_run(coverage=state), head, tag), False, "Coverage (changed)")
+        expect("split run, coverage failed before its steps",
+               gate(root, RUN_ID, split_run(job=coverage_job("failure", "skipped", "skipped")), head, tag),
+               False, "Every planned pair has a result")
+        expect("split run, a planned pair without a result",
+               gate(root, RUN_ID, split_run(job=coverage_job("failure", "failure")), head, tag),
+               False, "Every planned pair has a result")
+        for state in ("cancelled", "skipped"):
+            expect("split run, the judge step %s" % state,
+                   gate(root, RUN_ID, split_run(job=coverage_job("failure", "success", state)), head, tag),
+                   False, "Judge the changed cards' coverage")
+        run, jobs = split_run()
+        expect("jobs listed only in part",
+               gate(root, RUN_ID, (run, dict(jobs, total_count=200)), head, tag), False, "of its 200 jobs")
+        # `gh api --paginate --slurp`: a list of pages, past 100 jobs.
+        run, jobs = split_run()
+        half = len(jobs["jobs"]) // 2
+        pages = [dict(jobs, jobs=jobs["jobs"][:half]), dict(jobs, jobs=jobs["jobs"][half:])]
+        expect("jobs listed on two pages", gate(root, RUN_ID, (run, pages), head, tag), True, c3)
+        expect("a page not fetched", gate(root, RUN_ID, (run, pages[:1]), head, tag), False,
+               "of its %d jobs" % len(jobs["jobs"]))
         expect("other workflow",
                gate(root, RUN_ID, red_run(c3, path=".github/workflows/tests.yml"), head, tag),
                False, "not a Nightly Sim run")

@@ -40,7 +40,7 @@ func _pick_rank_up(card_id: String) -> void:
 	for i in range(_play.you().monster_deck.size()):
 		if CardUtils.base_id(_play.you().monster_deck[i]) == card_id:
 			index = i
-	_play.runner.input.resolve_monster_rankup(index)
+	_play.runner.input.resolve_monster_rankup(Lesson.HUMAN_SEAT, index)
 	await _play.frames()
 
 

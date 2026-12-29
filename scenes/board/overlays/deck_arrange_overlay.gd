@@ -36,8 +36,9 @@ var _resolve_cb: Callable = Callable()
 
 func _ready() -> void:
 	visible = false
-	z_index = 100
+	z_index = BoardZ.PROMPT_OVERLAY
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
+	BoardModule.bind_match_reset(self, _on_match_reset)
 	_view_board.pressed.connect(_on_view_board)
 	_confirm.pressed.connect(_on_confirm)
 	# Controller: take a focus context while visible (suspends the board
@@ -54,6 +55,11 @@ func _ready() -> void:
 		{"action": &"pad_inspect", "text": tr("STR_GB_HINT_INSPECT")},
 	])
 	$DeckArrangePanel/VBox.add_child(hints)
+
+
+## A rematch (the session's match_reset): hidden, its prompt closed unanswered.
+func _on_match_reset() -> void:
+	hide()
 
 
 ## Initial pad focus: first Keep card, else first Discard card, else chrome.
@@ -178,7 +184,7 @@ func handle_drag_input(event: InputEvent) -> bool:
 	if event is InputEventMouseButton \
 			and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		_dragging_card.is_dragging = false
-		_dragging_card.z_index = 0
+		_dragging_card.z_index = BoardZ.BOARD
 		_on_card_drag_ended(_dragging_card)
 		return true
 	return false
@@ -380,6 +386,12 @@ func _on_confirm() -> void:
 		cb.call(keep, discard, _close)
 	else:
 		_close()
+
+
+## Hide the prompt unanswered: the engine moved past it
+## (EffectUIRouter.register_closer).
+func close_unanswered() -> void:
+	_close()
 
 
 ## Hide and empty the overlay (its answer was accepted).

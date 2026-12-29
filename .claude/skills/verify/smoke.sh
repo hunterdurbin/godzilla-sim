@@ -20,6 +20,10 @@ TURNS="${2:-4}"
 SHOTS="${3:-$(mktemp -d "${TMPDIR:-/tmp}/smoke_shots.XXXXXX")}"
 TIMEOUT="${SMOKE_TIMEOUT:-180}"
 cd "$(dirname "$0")/../../.."
+. tests/lib/lid.sh # the closed-lid hint after a timeout
+lid_run_begin
+# Agent worktrees keep their own user:// (tests/agent_user_dir.sh).
+source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 
 if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	echo "smoke.sh: Godot binary not found: $GODOT (pass it as \$1 or set GODOT_BIN)"
@@ -28,7 +32,7 @@ fi
 mkdir -p "$SHOTS"
 LOG="$(mktemp "${TMPDIR:-/tmp}/smoke_log.XXXXXX")"
 
-"$GODOT" --path . res://.claude/skills/verify/smoke_driver.tscn \
+tests/headful_launch.sh "$GODOT" --path . res://.claude/skills/verify/smoke_driver.tscn \
 	-- --turns="$TURNS" --shots="$SHOTS" > "$LOG" 2>&1 &
 PID=$!
 
@@ -64,6 +68,8 @@ if [ "$STATUS" = 0 ]; then
 	echo "SMOKE PASS (${ELAPSED}s)"
 else
 	echo "SMOKE FAIL"
+	# A timeout or a stalled turn.
+	if [ "$ELAPSED" -ge "$TIMEOUT" ] || grep -q "^\[Smoke\] STALL" "$LOG"; then lid_timeout_line; fi
 fi
 echo "Screenshots: $SHOTS"
 echo "Full log: $LOG"

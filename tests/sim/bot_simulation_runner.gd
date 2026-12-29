@@ -292,7 +292,7 @@ func _start_next_game() -> void:
 	var pin: SignalPlayerInput = _current_turn_manager.player_input
 	pin.confirmation_requested.connect(_on_sim_confirmation)
 
-	# Connect signals for both bots (same pattern as game_session.setup_bot)
+	# Connect signals for both bots (same pattern as GameSession._make_bot)
 	for bot in _current_bots:
 		bot.player_input = pin
 		_current_turn_manager.awaiting_player_action.connect(bot._on_awaiting_action)
@@ -304,6 +304,9 @@ func _start_next_game() -> void:
 		pin.card_select_requested.connect(bot._on_card_select_requested)
 		pin.hand_card_selection_requested.connect(bot._on_hand_card_selection_requested)
 		pin.zone_target_requested.connect(bot._on_zone_target_requested)
+		# Multi-zone picks too, as game_session.setup_bot: unconnected, the
+		# pin answers with PlayerInput's default (the first zones offered).
+		pin.zones_target_requested.connect(bot._on_zones_target_requested)
 		pin.strategy_target_requested.connect(bot._on_strategy_target_requested)
 		pin.cards_revealed_requested.connect(bot._on_cards_revealed_requested)
 
@@ -323,6 +326,9 @@ func _start_next_game() -> void:
 		_recorder.start(_current_turn_manager.game_state, base_seed + _games_completed, "sim",
 				"%s_vs_%s" % [BotConfig.Difficulty.keys()[p1_difficulty], BotConfig.Difficulty.keys()[p2_difficulty]],
 				deck_names, get_tree())
+		# set(): a base tree's recorder (run_sim_diff copies this runner
+		# there) may have no `effect_handler` yet.
+		_recorder.set(&"effect_handler", _current_turn_manager.effect_handler)
 		_current_turn_manager.log_message.connect(_recorder.on_log_message)
 		# Effect-layer tokens (played_*, rage_gained, invaded, effect_*) are
 		# emitted on the effect handler, not the TurnManager.
@@ -336,9 +342,16 @@ func _start_next_game() -> void:
 	_current_turn_manager.start_game(_games_completed % 2) # Alternate starting player
 
 
-func _on_sim_confirmation(_prompt: String, _setting: String) -> void:
+## Runs on a base tree too (run_sim_diff copies this runner there): before
+## hunterdurbin/godzilla-sim-issue-tracker#336 the signal had no seat
+## (`seat_or_prompt` was the prompt) and the answer took none.
+func _on_sim_confirmation(seat_or_prompt: Variant, _prompt_or_setting: String, _setting: Variant = null) -> void:
 	if _current_turn_manager and _current_turn_manager.player_input:
-		_current_turn_manager.player_input.resolve_confirmation()
+		var pin: PlayerInput = _current_turn_manager.player_input
+		if pin.get_method_argument_count(&"resolve_confirmation") == 0:
+			pin.call(&"resolve_confirmation")
+		else:
+			pin.call(&"resolve_confirmation", int(seat_or_prompt))
 
 
 func _on_turn_started(player_id: int) -> void:

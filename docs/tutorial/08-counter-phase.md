@@ -124,7 +124,7 @@ override them.
    normal `EndGamePanel` (Rematch / Menu) must yield to the lesson-complete
    screen (hunterdurbin/godzilla-sim-issue-tracker#152 row 11). Same in Lesson 09.
    **Done by hunterdurbin/godzilla-sim-issue-tracker#190.** In a lesson
-   `EndGameController.on_game_ended` disables the board's buttons and never
+   `EndGameController.on_match_ended` disables the board's buttons and never
    shows `EndGamePanel`; Lesson complete shows when the goal is reached.
    `tests/ui/LessonPlaythroughTest` checks both on this lesson (mouse,
    controller, mobile).

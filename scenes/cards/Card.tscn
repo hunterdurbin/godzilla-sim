@@ -37,6 +37,7 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
 
 [node name="CardBack" type="TextureRect" parent="Background"]
 visible = false
+texture_filter = 4
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -48,6 +49,7 @@ expand_mode = 1
 stretch_mode = 6
 
 [node name="CardImage" type="TextureRect" parent="Background"]
+texture_filter = 4
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

@@ -16,21 +16,33 @@ extends EffectModule
 ##      (9.1.4.1–9.1.4.2: a battle token may exist only in zones);
 ##   3. sending the cards under it to the discard pile, tokens banished (they
 ##      are not destroyed, 5.12.1.1);
-##   4. submitting the top card's on_leave_play to standby — an
-##      area-changing trigger, whatever the destination (10.6.4);
-##   5. the card flights (CardFlight, ADR 0012) when the caller names a
-##      cause: the top card to where it really went, the cards under it to
-##      the discard pile, one group (a token is removed from the game,
-##      CardFlight.CAUSE_REMOVE_FROM_GAME).
+##   4. ending with one change finish (ChangeFinish.settle of a
+##      Change.leave; ADR 0013): the line for the cards under it, the card
+##      flights (CardFlight, ADR 0012) when the caller names a cause — the
+##      top card to where it really went, the cards under it to the discard
+##      pile, one group (a token is removed from the game,
+##      CardFlight.CAUSE_REMOVE_FROM_GAME) — then the top card's
+##      on_leave_play to standby, an area-changing trigger whatever the
+##      destination (10.6.4). A Leave never crushes.
 ## Destroy-specific parts (replacement effects, on_destroy, <Revenge>, the
 ## destroyed watchers) stay in DestructionEngine. Strategy-zone exits are not
 ## battle-zone leaves and stay where they are.
 ## `place_under_strategy` is the one way out of a zone that is no Leave
 ## (GLOSSARY: Place under a strategy card): it lives here because this
-## module owns emptying a zone.
+## module owns emptying a zone. It ends with one change finish too
+## (ChangeFinish.settle_all of a Change.place_under_strategy per stack).
 
 ## Where the leaving card goes.
 enum Destination { DISCARD, HAND, DECK_TOP, DECK_BOTTOM }
+
+## One zone's stack `place_under_strategy` placed: the stack (top card
+## first), the zone it left and its top card.
+class PlacedStack:
+	extends RefCounted
+	var stack: Array = []
+	var zone: int = -1
+	var top: Dictionary = {}
+
 
 ## The LogPlace area each destination is (the card flight's `to`).
 const _AREA_BY_DESTINATION: Dictionary[Destination, String] = {
@@ -40,13 +52,15 @@ const _AREA_BY_DESTINATION: Dictionary[Destination, String] = {
 
 
 func leave(player_id: int, zone_idx: int, destination: Destination,
-		flight_cause: String = "") -> Dictionary:
+		flight_cause: String = "", top_log_token: Dictionary = {}) -> Dictionary:
 	## The top card of `player_id`'s zone `zone_idx` leaves it for
 	## `destination`, taking the cards under it out too (to the discard pile).
-	## Logs the cards under it when the top card does not go to the discard
-	## pile with them. Never prompts; fires on_leave_play, which only enters standby
-	## (CheckTiming.submit). `flight_cause` (a CardFlight cause) flies the
-	## stack (`_fly`); "" flies nothing.
+	## Then settles (ChangeFinish): the line for the cards under it when the
+	## top card does not go to the discard pile with them, then `top_log_token`
+	## (the caller's line for the top card, or {}: a destroy logs its own),
+	## the flights when `flight_cause` (a CardFlight cause) names one (""
+	## flies nothing), and on_leave_play, which only enters standby
+	## (CheckTiming.submit). Never prompts.
 	## Returns the card that left, or {} (nothing happens) for an empty zone.
 	var player := game_state.players[player_id]
 	var top_card := player.get_zone_top_card(zone_idx)
@@ -58,6 +72,7 @@ func leave(player_id: int, zone_idx: int, destination: Destination,
 	# a lasting modifier, EBP03-032).
 	for card: Dictionary in stack:
 		_end_effects_on_leaving(card)
+	var line: Dictionary = {}
 	if destination == Destination.DISCARD:
 		CardMover.banish_or_discard(player, stack)
 	else:
@@ -70,30 +85,14 @@ func leave(player_id: int, zone_idx: int, destination: Destination,
 			# its caller's. The line names the effect controller and its card
 			# (the card code moving it, docs/adr/0008), like the destroy line
 			# (hunterdurbin/godzilla-sim-issue-tracker#141).
-			h.log_message.emit(GameLog.effect_discarded_cards(check_timing.effect_controller_id,
-					str(check_timing.effect_controller_card.get("id", "")), player_id, discarded, false))
-	if not flight_cause.is_empty():
-		_fly(player_id, zone_idx, stack, destination, flight_cause)
-	dispatcher.trigger_leave_play(player_id, top_card, zone_idx)
+			line = GameLog.effect_discarded_cards(check_timing.effect_controller_id,
+					str(check_timing.effect_controller_card.get("id", "")), player_id, discarded, false)
+	# The top card flies to where it really goes — a replacement's redirect
+	# included — the cards under it to the discard pile, one group
+	# (hunterdurbin/godzilla-sim-issue-tracker#239 row 10).
+	change_finish.settle(ChangeFinish.Change.leave(player_id, zone_idx, stack,
+			LogPlace.location(player_id, _AREA_BY_DESTINATION[destination]), flight_cause, line, top_log_token))
 	return top_card
-
-
-func _fly(player_id: int, zone_idx: int, stack: Array, destination: Destination,
-		cause: String) -> void:
-	## The flights of a leaving stack (top card first), one group
-	## (hunterdurbin/godzilla-sim-issue-tracker#239 row 10): the top card to
-	## `destination` — where it really goes, a replacement's redirect
-	## included — and the cards under it to the discard pile. Tokens are
-	## removed from the game (9.1.4.2, 5.12.1.1; CardFlight.fly_leaving).
-	var from := LogPlace.location(player_id, LogPlace.AREA_ZONE, zone_idx)
-	var discard := LogPlace.location(player_id, LogPlace.AREA_DISCARD)
-	var group := CardFlight.new_group(events)
-	if destination == Destination.DISCARD:
-		CardFlight.fly_leaving(events, stack, from, discard, cause, group)
-	else:
-		CardFlight.fly_leaving(events, stack.slice(0, 1), from,
-				LogPlace.location(player_id, _AREA_BY_DESTINATION[destination]), cause, group)
-		CardFlight.fly_leaving(events, stack.slice(1), from, discard, cause, group)
 
 
 func _send_top_card(player: PlayerState, card: Dictionary, destination: Destination) -> void:
@@ -110,22 +109,45 @@ func _send_top_card(player: PlayerState, card: Dictionary, destination: Destinat
 			player.put_on_deck_bottom(card)
 
 
-func place_under_strategy(player_id: int, zone_idx: int, strategy_card: Dictionary) -> Array:
-	## Place the whole stack of `player_id`'s zone `zone_idx` under
-	## `strategy_card`, keeping it stacked (GLOSSARY: Place under a strategy
-	## card; EBP05-058, hunterdurbin/godzilla-sim-issue-tracker#65 rows 2–3).
-	## Neither a Move nor a Leave: no area-changing trigger enters standby,
-	## and a token goes too. The cards leave the zones, so effects of
-	## non-continuous abilities on them end (10.8.2). Never prompts, fires
-	## nothing. Returns the placed stack (top first), or [] for an empty zone.
+func place_under_strategy(player_id: int, zone_indices: Array[int], strategy_card: Dictionary) -> Array[Dictionary]:
+	## Place the whole stack of each of `player_id`'s zones `zone_indices`
+	## under `strategy_card`, keeping each stacked (GLOSSARY: Place under a
+	## strategy card; EBP05-058, hunterdurbin/godzilla-sim-issue-tracker#65
+	## rows 2–3). Neither a Move nor a Leave: no area-changing trigger enters
+	## standby, and a token goes too. The cards leave the zones, so effects of
+	## non-continuous abilities on them end (10.8.2). An empty zone places
+	## nothing. Then settles them as one operation (ChangeFinish.settle_all,
+	## a Change.place_under_strategy per stack): one line
+	## (GameLog.effect_placed_under_strategy, naming each stack's top card and
+	## the effect controller's card), then each stack's flight
+	## (CardFlight.CAUSE_PLACE_UNDER_STRATEGY, one group). Never prompts.
+	## Returns the placed stacks' top cards, in zone order ([] for none).
 	var player := game_state.players[player_id]
-	if not player.zone_has_cards(zone_idx):
-		return []
-	var stack: Array = player.clear_zone(zone_idx)
-	for card: Dictionary in stack:
-		_end_effects_on_leaving(card)
-	player.place_stack_under_strategy(str(strategy_card.get("id", "")), stack)
-	return stack
+	var strategy_id := str(strategy_card.get("id", ""))
+	var under := LogPlace.location(player_id, LogPlace.AREA_STRATEGY, player.get_strategy_zone_index_of(strategy_id))
+	var placed: Array[PlacedStack] = []
+	var tops: Array[Dictionary] = []
+	for zone_idx in zone_indices:
+		if not player.zone_has_cards(zone_idx):
+			continue
+		var one := PlacedStack.new()
+		one.stack = player.clear_zone(zone_idx)
+		one.zone = zone_idx
+		one.top = one.stack[0]
+		for card: Dictionary in one.stack:
+			_end_effects_on_leaving(card)
+		player.place_stack_under_strategy(strategy_id, one.stack)
+		placed.append(one)
+		tops.append(one.top)
+	if placed.is_empty():
+		return tops
+	var line := GameLog.effect_placed_under_strategy(player_id, _controller_source_id(), strategy_id, tops)
+	var changes: Array[ChangeFinish.Change] = []
+	for one in placed:
+		changes.append(ChangeFinish.Change.place_under_strategy(player_id, one.zone, one.stack, under,
+				line if changes.is_empty() else {}))
+	change_finish.settle_all(changes)
+	return tops
 
 
 static func _end_effects_on_leaving(card: Dictionary) -> void:

@@ -51,14 +51,15 @@ Turn **7** · turn player **P1** · phase **MAIN**, sub-phase 0 (Resolve Effects
    《Mothra》) · top
    STR_TUTORIAL_L13_STEP_01
    (12.6.1, 12.6.2; Q121, Q176, Q177, Q185, Q198)
-   - The Evolution search is already open (the board starts at the
-     beginning of the main phase); it is parked while this step is read
-     (Open question 2).
-2. **action** · `P1.Zone1` (the Evolution search) · top
+   - The Evolution already asks "Search your deck to evolve
+     Mothra(larva)(1992)?" (the board starts at the beginning of the main
+     phase); its buttons are off while this step is read (Open question 2).
+2. **action** · `P1.Zone1` (the Evolution question, then its search) · top
    STR_TUTORIAL_L13_STEP_02 (12.6.2; Q180)
-   - Allowed action: the deck search pick
-     `{"choice": "search_cards", "card": "ESD02-010"}`, Mothra(imago)(1992).
-     Evolving is that pick; declining is the search's Skip (Open question 2).
+   - Allowed action: Search, `{"choice": "choose_option", "value": 0}`, and
+     as its fixed answer the deck search pick
+     `{"choice": "search_cards", "card": "ESD02-010"}`, Mothra(imago)(1992)
+     (Open question 2).
 3. **explain** · `P1.Zone1` · top
    STR_TUTORIAL_L13_STEP_03 (5.17.1, 3.2.3.1; Q54)
 4. **explain** · `Player1Hand` · top
@@ -103,15 +104,16 @@ override them.
    card, so the lesson does not depend on which card is drawn.
 2. **Spotlight for an engine prompt.** Settled 2026-12-10
    (hunterdurbin/godzilla-sim-issue-tracker#152 row 18 amendment): the
-   Evolution prompt is an action step with a fixed answer. The engine has no
-   separate "evolve?" yes/no: 【Evolution】 opens the deck search at once
-   (`CardMover.perform_evolution` → `search_deck`, skippable), so "yes" *is*
-   picking a card and "no" is Skip. The step's one game action is therefore
-   the pick, `{"choice": "search_cards", "card": "ESD02-010"}`; Skip and
-   every other card are refused. The search opens as the lesson loads, while
-   step 1 is shown: the lesson layer parks it and brings it back on step 2,
-   where the step dialog collapses to its header (every gallery prompt does),
-   so step 1's text also names the card to pick. The board's action buttons
+   Evolution prompt is an action step with a fixed answer. 【Evolution】 first
+   asks whether to search the deck, before any card is shown
+   (`CardMover.perform_evolution`;
+   hunterdurbin/godzilla-sim-issue-tracker#418): "Don't evolve" is no search
+   and no shuffle (Q124), Search opens the deck search. The step's one game
+   action is therefore Search, and the pick is its fixed answer;
+   "Don't evolve", Skip and every other card are refused. The question opens
+   as the lesson loads, while step 1 is shown: its buttons work from step 2.
+   The step dialog collapses to its header while the deck search is open
+   (every gallery prompt does), so step 1's text also names the card to pick. The board's action buttons
    now start disabled until the engine first awaits an action
    (`GameBoard._ready`): they used to show enabled while a match loaded at
    the beginning of the main phase resolved its start-of-main abilities.
@@ -128,8 +130,8 @@ override them.
    card works" for "Any 《Mothra》 battle card of rank 5 or lower works",
    and adds "This time, pick Mothra(imago)(1992)." (item 2: the step
    dialog collapses while the search is open); step 2 is rewritten to
-   "Evolve: pick Mothra(imago)(1992) from your deck." (item 2: there is no
-   yes/no, the pick is the yes); step 4 says "it was played through
+   "Evolve: choose Search, then pick Mothra(imago)(1992) from your deck."
+   (item 2); step 4 says "it was played through
    Evolution, so you draw 1 card" for "played through Evolution, you draw 1
    card"; step 5 is rewritten to "【Evolution】 works at the beginning of
    each of your main phases while the card is in a zone. It's optional, and

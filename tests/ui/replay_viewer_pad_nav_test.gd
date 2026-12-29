@@ -8,12 +8,12 @@ extends Node
 ##     re-mesh keeps the slider focused;
 ##   - ↑ reaches a hand card (preview mirrors hover), Y zooms it, the dpad is
 ##     swallowed under the zoom, and B closes only the zoom;
-##   - the gallery overlay is a focus context landing on its first card; the
+##   - the card list (a pile clicked open) is a focus context landing on its first card; the
 ##     stacked toggle rebuilds the grid without losing the toggle's focus and
-##     B restores the focus that opened the gallery.
+##     B restores the focus that opened it.
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/ReplayViewerPadNavTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> ReplayViewerPadNavTest
 
 func _tick(frames: int) -> void:
 	for i in range(frames):
@@ -71,6 +71,9 @@ func _make_player_dict(pid: int, hand_size: int) -> Dictionary:
 	ps.current_monster = GameSerializer.id_to_card(
 			"%s_%d_9" % [_first_id_of_type(CardEnums.CardType.MONSTER), pid])
 	ps.monster_zone = 1
+	var discard_ids := _ids_of_type(CardEnums.CardType.BATTLE, 3)
+	for i in range(6):
+		ps.discard_pile.append(GameSerializer.id_to_card("%s_%d_G%d" % [discard_ids[i % 3], pid, i]))
 	return GameSerializer.serialize_player_state(ps)
 
 
@@ -157,14 +160,18 @@ func _ready() -> void:
 	var hand_card: Control = get_viewport().gui_get_focus_owner()
 	assert(hand_card != null and hand_card.get_parent() == viewer.p1_hand_grid,
 		"dpad up did not enter the P1 hand: %s" % str(hand_card))
-	assert(viewer._preview_container.visible, "hand-card focus did not show the preview")
+	assert(viewer.hover_preview.visible and viewer.hover_preview.card.card_data == hand_card.card_data,
+		"hand-card focus did not show the preview")
 
 	# Y zooms the focused card; the dpad is swallowed while the zoom is up
 	# (the card behind still holds real focus); B closes only the zoom.
 	await _press_button(JOY_BUTTON_Y)
 	await _tick(2)
-	assert(viewer._zoom_overlay.visible, "Y did not open the card zoom")
-	assert(GamepadHelper.is_top_context(viewer._zoom_overlay),
+	assert(viewer.card_zoom.zoomed_card_data() == hand_card.card_data, "Y did not zoom the focused card")
+	assert(viewer._pad_hint_row.get_children().all(
+			func(c: Node) -> bool: return c.is_queued_for_deletion()),
+		"the screen's hints show under the zoom's own")
+	assert(GamepadHelper.is_top_context(viewer.card_zoom),
 		"the zoom overlay did not take the focus context")
 	await _press_button(JOY_BUTTON_DPAD_LEFT)
 	assert(get_viewport().gui_get_focus_owner() == hand_card,
@@ -175,51 +182,49 @@ func _ready() -> void:
 		"RB stepped the replay while the zoom overlay was up")
 	await _press_button(JOY_BUTTON_B)
 	await _tick(2)
-	assert(not viewer._zoom_overlay.visible, "B did not close the zoom")
+	assert(not viewer.card_zoom.visible, "B did not close the zoom")
 	assert(is_instance_valid(viewer) and viewer.is_inside_tree(),
 		"the B that closed the zoom leaked into the exit handler")
 	assert(GamepadHelper.is_top_context(viewer),
 		"closing the zoom did not return the focus context to the viewer")
 	assert(hand_card.has_focus(), "closing the zoom moved the hand-card focus")
 
-	# Gallery overlay: context lands on the first card; the stacked toggle
+	# Card list: context lands on the first card; the stacked toggle
 	# rebuilds the grid without losing its own focus; B restores the opener.
 	# 3 distinct templates x 2 copies: the stacked toggle groups by base id.
-	var gallery_ids := _ids_of_type(CardEnums.CardType.BATTLE, 3)
-	var gallery_cards: Array = []
-	for i in range(6):
-		gallery_cards.append(GameSerializer.id_to_card("%s_G_%d" % [gallery_ids[i % 3], i]))
-	viewer._show_gallery("Test", gallery_cards, true)
+	viewer.board_for(0).discard_clicked.emit(0)
 	await _tick(4)
-	assert(GamepadHelper.is_top_context(viewer._gallery_overlay),
-		"the gallery did not take the focus context")
-	var grid_cards := OverlayGridUtil.grid_cards(viewer._gallery_grid)
+	assert(GamepadHelper.is_top_context(viewer.card_list),
+		"the card list did not take the focus context")
+	var card_grid: GridContainer = viewer.card_list.find_child("CardGrid")
+	var stacked_toggle: CheckButton = viewer.card_list.find_child("StackedToggle")
+	var grid_cards := OverlayGridUtil.grid_cards(card_grid)
 	assert(get_viewport().gui_get_focus_owner() == grid_cards[0],
-		"gallery focus not on the first card: %s" % str(get_viewport().gui_get_focus_owner()))
+		"card list focus not on the first card: %s" % str(get_viewport().gui_get_focus_owner()))
 	await _press_button(JOY_BUTTON_DPAD_RIGHT)
 	assert(get_viewport().gui_get_focus_owner() == grid_cards[1],
-		"dpad right did not walk the gallery grid")
+		"dpad right did not walk the card list")
 	await _press_button(JOY_BUTTON_DPAD_UP)
-	assert(viewer._gallery_stacked_toggle.has_focus(),
+	assert(stacked_toggle.has_focus(),
 		"dpad up did not reach the stacked toggle: %s" % str(get_viewport().gui_get_focus_owner()))
 	await _press_button(JOY_BUTTON_A)
 	await _tick(3)
-	assert(viewer._gallery_stacked_toggle.button_pressed, "A did not toggle Stacked")
-	assert(OverlayGridUtil.grid_cards(viewer._gallery_grid).size() == 3,
+	assert(stacked_toggle.button_pressed, "A did not toggle Stacked")
+	assert(OverlayGridUtil.grid_cards(card_grid).size() == 3,
 		"stacked rebuild did not group the 6 cards into 3")
-	assert(viewer._gallery_stacked_toggle.has_focus(),
+	assert(stacked_toggle.has_focus(),
 		"the stacked rebuild stole the toggle focus")
 	await _press_button(JOY_BUTTON_DPAD_DOWN)
-	assert(OverlayGridUtil.grid_cards(viewer._gallery_grid).has(
+	assert(OverlayGridUtil.grid_cards(card_grid).has(
 			get_viewport().gui_get_focus_owner()),
 		"dpad down did not re-enter the rebuilt grid")
 	await _press_button(JOY_BUTTON_B)
 	await _tick(3)
-	assert(not viewer._gallery_overlay.visible, "B did not close the gallery")
+	assert(not viewer.card_list.visible, "B did not close the card list")
 	assert(GamepadHelper.is_top_context(viewer),
-		"closing the gallery did not return the focus context to the viewer")
+		"closing the card list did not return the focus context to the viewer")
 	assert(hand_card.has_focus(),
-		"closing the gallery did not restore the opener focus: %s"
+		"closing the card list did not restore the opener focus: %s"
 			% str(get_viewport().gui_get_focus_owner()))
 
 	print("REPLAY_VIEWER_PAD_NAV_TEST_PASS")

@@ -14,6 +14,43 @@ func _init(bot) -> void:
 	_bot_ref = weakref(bot)
 
 
+func pick_triggering_discard(valid_indices: Array[int]) -> int:
+	## The answer to an optional discard the bot won't pay for
+	## (BotPlayer.declines_hand_card): the best-valued card the bot gains by
+	## discarding (_plays_itself_when_discarded), or -1 to decline. Never a
+	## card the combo plan reserves or the last 2-step invasion card.
+	var player := _bot.game_state.players[_bot.bot_player_id]
+	var candidates: Array[int] = valid_indices.filter(func(idx: int) -> bool:
+		return _plays_itself_when_discarded(player, player.hand[idx]))
+	if candidates.is_empty():
+		return -1
+	_bot._active_combo_plan = {} # Recompute: the hand may have changed
+	var reserved := _bot._get_combo_reserved_indices()
+	var best_idx: int = -1
+	var best_val: int = 0
+	for idx in candidates:
+		if idx in reserved or _bot._is_last_two_step_card(player, idx):
+			continue
+		var val: int = _bot._card_sort_value(player.hand[idx])
+		if best_idx < 0 or val > best_val:
+			best_idx = idx
+			best_val = val
+	return best_idx
+
+
+func _plays_itself_when_discarded(player: PlayerState, card: Dictionary) -> bool:
+	## Whether the bot's own effect discarding hand card `card` now gets it
+	## into an empty zone (EBP03-067 Monster X): its discard ability triggers,
+	## it is one that plays from the discard pile ("plays_from_discard"), and
+	## a zone it may enter is empty. With none the card would be lost, or
+	## overload one of the bot's own. Any other payoff counts as no gain.
+	var handler: EffectHandler = _bot.effect_handler
+	var effect := handler.get_effect(card)
+	return effect != null and "plays_from_discard" in effect.get_bot_tags() \
+			and handler.queries.triggers_on_discard_from_hand(player.player_id, card, player.player_id) \
+			and handler.legal_play_zones(player.player_id, card).any(player.is_zone_empty)
+
+
 func _pick_discard_indices(player: PlayerState, count: int) -> Array[int]:
 	## Priority: monster cards first, then non-playable cards, then random.
 	## Shin combo reserved cards are protected — discarded only as a last resort.

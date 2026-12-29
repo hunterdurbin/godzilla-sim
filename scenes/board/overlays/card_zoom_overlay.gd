@@ -2,9 +2,10 @@ class_name CardZoomOverlayUI
 extends ColorRect
 
 ## Full-screen card zoom overlay with touch pinch-to-zoom / drag-to-pan,
-## trackpad magnify, and click/tap dismiss. The board's _input delegates
-## events here via handle_input() so the dismissal/blocking semantics keep
-## their exact priority over the rest of the board's input handling.
+## trackpad magnify, and click/tap dismiss. Its screen (the board through
+## LookController, the replay viewer) delegates _input events here via
+## handle_input() so the dismissal/blocking semantics keep their exact
+## priority over the rest of that screen's input handling.
 
 const CARD_SCENE: PackedScene = preload("res://scenes/cards/Card.tscn")
 const PINCH_MAX_SCALE: float = 3.0
@@ -107,13 +108,14 @@ var _hints: OverlayHintRow
 
 func _ready() -> void:
 	visible = false
-	z_index = 200
+	z_index = BoardZ.CARD_ZOOM
 	set_process(false)
 	# Visibility (not show_card/hide_zoom) drives the stick polling and the
 	# nav suppression: the board also hides the overlay by setting visible
 	# directly, which would leak a claim keyed to hide_zoom().
 	visibility_changed.connect(_on_visibility_changed)
 	gui_input.connect(_on_gui_input)
+	BoardModule.bind_match_reset(self, _on_match_reset)
 	_hints = OverlayHintRow.new()
 	_hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hints)
@@ -125,6 +127,11 @@ func _ready() -> void:
 	_sources_header.add_theme_font_size_override("font_size", 15)
 	_sources_header.add_theme_color_override("font_color", HEADER_COLOR)
 	_build_badge_toggle()
+
+
+## A rematch (the session's match_reset): hidden, the zoom closed.
+func _on_match_reset() -> void:
+	hide()
 
 
 func _on_visibility_changed() -> void:
@@ -271,6 +278,11 @@ func show_card(card_data: Dictionary, play_cost_modifier: int = 0, modifier_entr
 	_shown_frame = Engine.get_process_frames()
 
 
+## The zoomed card's data; empty while no zoom shows.
+func zoomed_card_data() -> Dictionary:
+	return _zoomed_card.card_data if visible and is_instance_valid(_zoomed_card) else {}
+
+
 ## Contextual pad hints, pinned bottom-center over the dim layer.
 func _refresh_hints() -> void:
 	var hints: Array[Dictionary] = []
@@ -375,7 +387,7 @@ func _grouped_section_entries(entries: Array, stats: Array) -> Array:
 			"source": str(e.get("source", "")),
 			"source_name": str(e.get("source_name", "")),
 			"opp": bool(e.get("opp", false)),
-			"src_loc": str(e.get("src_loc", "")),
+			"src_loc": BoardLocation.read(e.get("src_loc")),
 			"zones": [],
 		}
 		if zone >= 0:
@@ -450,7 +462,7 @@ func _make_modifier_row(group: Dictionary, own_template: String) -> Control:
 	elif str(group["source"]) == own_template:
 		name_label.text = tr("STR_ZOOM_MOD_OWN_EFFECT")
 	else:
-		name_label.text = _tr_fallback("CARD_%s_NAME" % group["source"], str(group["source_name"]))
+		name_label.text = CardNames.of(str(group["source"]), str(group["source_name"]))
 	name_label.add_theme_font_size_override("font_size", 12)
 	name_label.add_theme_color_override("font_color",
 		NAME_COLOR_OPPONENT if group["opp"] else NAME_COLOR)
@@ -532,20 +544,20 @@ func _row_detail_text(group: Dictionary) -> String:
 			for z in zones:
 				nums.append(str(int(z) + 1))
 			parts.append(tr("STR_ZOOM_MOD_ZONES_FMT").format({"LIST": ", ".join(nums)}))
-	var loc := _source_location_text(str(group["src_loc"]))
+	var loc := _source_location_text(group["src_loc"])
 	if not loc.is_empty():
 		parts.append(loc)
 	return " · ".join(parts)
 
 
-## "z<idx>" / "monster" / "strategy" -> localized board-location text.
-func _source_location_text(src_loc: String) -> String:
-	if src_loc.begins_with("z") and src_loc.length() > 1 and src_loc.substr(1).is_valid_int():
-		return tr("STR_ZOOM_MOD_ZONE_FMT").format({"N": src_loc.substr(1).to_int() + 1})
-	match src_loc:
-		"monster":
+## A source's BoardLocation -> localized board-location text ("" off the board).
+func _source_location_text(src_loc: Dictionary) -> String:
+	match BoardLocation.area_of(src_loc):
+		BoardLocation.AREA_ZONE:
+			return tr("STR_ZOOM_MOD_ZONE_FMT").format({"N": BoardLocation.index_of(src_loc) + 1})
+		BoardLocation.AREA_MONSTER:
 			return tr("STR_ZOOM_MOD_SRC_MONSTER")
-		"strategy":
+		BoardLocation.AREA_STRATEGY:
 			return tr("STR_ZOOM_MOD_SRC_STRATEGY")
 	return ""
 
@@ -589,11 +601,6 @@ func _toggle_badges() -> void:
 	if is_instance_valid(_zoomed_card) and _zoomed_card.has_method("set_stat_badges_visible"):
 		_zoomed_card.set_stat_badges_visible(not _badges_hidden)
 	_badge_toggle_icon.texture = EYE_CLOSED_ICON if _badges_hidden else EYE_OPEN_ICON
-
-
-static func _tr_fallback(key: String, fallback: String) -> String:
-	var translated: String = TranslationServer.translate(key)
-	return fallback if translated == key else translated
 
 
 ## Board _input hook. Returns true when the event was consumed (the board
