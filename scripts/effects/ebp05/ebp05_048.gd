@@ -1,11 +1,11 @@
 extends CardEffect
 
 ## EBP05-048: G Ghidorah - Battle Rank 8 (Green)
-## If you play this card on top of your battle card with <《Godzilla》> or
-## <《MINUS ZERO》>, you may play it from your hand with its rank reduced by 2.
-## (After being played, this card is rank 8.)
-## If there is a battle card with <《Godzilla》> underneath this card, this
-## card gains +5,000 counter power.
+## If you play this card by placing it on top of your 《Godzilla》 or 《MINUS
+## ZERO》 battle card, you can play this from your hand with its rank reduced
+## by 2. (After being played, this card is rank 8.)
+## If there is a 《Godzilla》 battle card under this card, this card gains
+## +5000 counter power.
 ##
 ## Tested: Yes
 ## Known issues: None

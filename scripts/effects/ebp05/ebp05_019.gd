@@ -1,12 +1,12 @@
 extends CardEffect
 
 ## EBP05-019: King Ghidorah(2026) - Monster Rank 4 (Green)
-## <Overlord> (This card can only be included in your monster deck. No monster
-## card can be played on top of this card.)
-## <When Invading> You may place 3 cards with <《MINUS ZERO》> from your
-## discard pile underneath this card. If you do, <Destroy> 3 of your
-## opponent's battle cards, discard the top 3 cards of your deck, then play up
-## to 3 battle cards with <《King Ghidorah》> from your discard pile.
+## <Overlord> (Can only be placed in your monster deck. Monsters cannot be
+## played on top of this card.)
+## <When Invading> You may place 3 cards with 《MINUS ZERO》 from your discard
+## pile under this card. If you do, <Destroy> 3 of your opponent's battle
+## cards, send the top 3 cards of your deck to your discard pile, and play up
+## to 3 《King Ghidorah》 battle cards from your discard pile.
 ##
 ## Tested: Yes
 ## Known issues: None

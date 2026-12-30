@@ -1,6 +1,6 @@
 extends CardEffect
 
-## EBP05-067: Operation Hachiman - Strategy Rank 8 (White)
+## EBP05-067: Operation Yahata - Strategy Rank 8 (White)
 ## Advance your opponent's monster card to zone 8.
 ##
 ## Tested: Yes

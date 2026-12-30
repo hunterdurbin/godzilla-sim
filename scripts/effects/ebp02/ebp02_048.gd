@@ -2,7 +2,8 @@ extends CardEffect
 
 ## EBP02-048: King Ghidorah(1991) - Monster Rank 2 (Green)
 ## <Enter> Send the top 3 cards of your deck to your discard pile.
-## <When Invading> <Destroy> 3 of your opponent's rank 4 or lower battle cards.
+## <When Invading> <Destroy> 3 of your opponent's rank 4 or lower battle
+## cards. (If you invaded 2 zones, activate this effect 2 times)
 ##
 ## Tested: Yes
 ## Known issues: None

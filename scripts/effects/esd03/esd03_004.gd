@@ -2,8 +2,9 @@ extends CardEffect
 
 ## ESD03-004: Godzilla(2026) - Monster Rank 4 (Red)
 ## <Enter> Reveal from the top of your deck a number of cards equal to the
-## number of the zone this card occupies. Add 1 red 《Godzilla》 monster card
-## from among them to your hand, then return the rest to your deck and shuffle.
+## number of the zone this card occupies. Add up to 1 red 《Godzilla》 monster
+## card from among them to your hand, then return the rest to your deck and
+## shuffle.
 ##
 ## Tested: Yes
 ## Known issues: None
@@ -15,8 +16,10 @@ extends CardEffect
 ##   discard pile into a new deck? A: No. Look at as many cards as you can
 ##   from your deck and the ability is resolved."
 ## Interactions: None
-## Implementation notes: "Add 1" is mandatory — the pick can't be skipped
-##   while a valid card is revealed.
+## Implementation notes: The pick can't be skipped while a valid card is
+##   revealed. The English text says "Add up to 1 red 《Godzilla》 monster
+##   card"; the Japanese one, which decides, has no 「まで」:
+##   「その中から<《ゴジラ》>を持つ赤の怪獣カードを１枚手札に加え」.
 
 
 func get_bot_tags() -> Array[String]:

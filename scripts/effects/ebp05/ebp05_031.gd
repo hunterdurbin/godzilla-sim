@@ -1,8 +1,8 @@
 extends CardEffect
 
 ## EBP05-031: Baby Godzilla - Battle Rank 2 (Blue)
-## You may play battle cards with <《Little Godzilla》> from your hand on top
-## of this card, ignoring their rank.
+## You can play 《Little Godzilla》 battle cards from your hand by ignoring
+## their rank and placing them on top of this card.
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -1,8 +1,8 @@
 extends CardEffect
 
 ## EBP05-033: Little Godzilla - Battle Rank 4 (Blue)
-## <Evolution7> <《Godzilla Jr.》> (At the beginning of your main phase, you
-## may play a rank 7 or lower <《Godzilla Jr.》> battle card from your deck by
+## <Evolution 7> 《Godzilla Jr.》 (At the beginning of your main phase, you may
+## play a rank 7 or lower 《Godzilla Jr.》 battle card from your deck by
 ## placing it on top of this card.)
 ##
 ## Tested: Yes

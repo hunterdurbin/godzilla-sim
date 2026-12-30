@@ -1,9 +1,9 @@
 extends CardEffect
 
 ## EBP05-011: Destoroyah Aggregate Form - Monster Rank 2 (Blue)
-## <Enter> Choose up to 1 「Godzilla vs. Destoroyah」 strategy card from your
-## discard pile. If you have 1 or fewer strategy cards in play, play the
-## chosen card and activate it. (Its rank can be ignored.)
+## <Enter> Choose up to 1 strategy card named “Godzilla vs. Destoroyah” from
+## your discard pile. If you have 1 or fewer strategy cards in play, play and
+## activate the chosen card. (Rank can be ignored.)
 ##
 ## Tested: Yes
 ## Known issues: None

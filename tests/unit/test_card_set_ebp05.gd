@@ -59,6 +59,31 @@ func test_strategy_stats() -> void:
 	assert_array(card["traits"]).contains_exactly([CardEnums.CardTrait.MINUS_ZERO])
 
 
+func test_the_aliens_trap_has_its_official_name_and_the_minus_zero_trait() -> void:
+	# The name is not a row below: an apostrophe breaks gdUnit's parameter parser.
+	assert_str(CardData.CARD_TEMPLATES["EBP05-065"]["name"]).is_equal("M Space Hunter Nebula Aliens' Trap")
+	assert_array(CardData.CARD_TEMPLATES["EBP05-065"]["traits"]).contains_exactly([CardEnums.CardTrait.MINUS_ZERO])
+
+
+## The official English names (hunterdurbin/godzilla-sim-issue-tracker#462).
+func test_official_names(card_id: String, official: String, test_parameters := [
+		["EBP05-022", "RESTRICTED ZONE GINZA, TOKYO"],
+		["EBP05-023", "Mothra(larva)(1964)"],
+		["EBP05-051", "Investigate the Anomaly!"],
+		["EBP05-052", "Cocoon Threads Across the Sky"],
+		["EBP05-053", "Pulse of Destruction"],
+		["EBP05-054", "Gaze of Godzilla"],
+		["EBP05-055", "Final Battle"],
+		["EBP05-056", "Uranium Heat Beam"],
+		["EBP05-059", "Relentless Menace"],
+		["EBP05-060", "Bonds of Kinship"],
+		["EBP05-061", "King Ghidorah Emerges"],
+		["EBP05-067", "Operation Yahata"],
+		["EBP01-080", "Godzilla and Little Godzilla on Birth Island"],
+	]) -> void:
+	assert_str(CardData.CARD_TEMPLATES[card_id]["name"]).is_equal(official)
+
+
 func test_traitless_strategy_stats() -> void:
 	var card: Dictionary = CardData.CARD_TEMPLATES["EBP05-052"]
 	assert_int(card["card_type"]).is_equal(CardEnums.CardType.STRATEGY)

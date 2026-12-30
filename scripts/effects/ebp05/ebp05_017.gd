@@ -1,9 +1,9 @@
 extends CardEffect
 
 ## EBP05-017: King Ghidorah(2026) - Monster Rank 3 (Green)
-## <When Invading> If you discarded a card with <《MINUS ZERO》> from your hand
-## for this invasion, decrease your opponent's <Rage> by 1. (Activates twice
-## if you invade by 2 zones.)
+## <When Invading> If you discarded a 《MINUS ZERO》 card from your hand for
+## this card's invade action, reduce your opponent's <Rage> by 1. (If you
+## invaded 2 zones, activate this effect 2 times.)
 ##
 ## Tested: Yes
 ## Known issues: None

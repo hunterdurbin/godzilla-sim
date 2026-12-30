@@ -1,10 +1,11 @@
 extends CardEffect
 
 ## EBP05-028: Godzilla & Rodan(1965) - Battle Rank 5 (Red)
-## <Awakening 6> This card gains +3,000 counter power. (Active if your monster
+## <Awakening 6> This card gains +3000 counter power. (Active if your monster
 ## card is in zone 6 or beyond.)
-## <Dominate> This card gains +3,000 counter power. (Active if your monster
-## card is in the same zone as or ahead of your opponent's monster card.)
+## <Dominate> This card gains +3000 counter power. (Active if your monster
+## card is in the same zone as or a zone ahead of your opponent's monster
+## card.)
 ##
 ## Tested: Yes
 ## Known issues: None

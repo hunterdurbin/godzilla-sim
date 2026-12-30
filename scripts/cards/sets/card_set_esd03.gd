@@ -35,7 +35,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 21000,
 		"invasion_icon": 1,
-		"description": "<Enter> Reveal the top card of your deck. If it is a monster card, add it to your hand. Otherwise, send it to your discard pile.\n<Opponent’s Turn> <Dominate> At the beginning of the counter phase, <Destroy> all of your opponent’s rank 6 or lower battle cards in the same column as this card. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",
+		"description": "<Enter> Reveal the top card of your deck. If it is a monster card, add it to your hand. Otherwise, send it to your discard pile.\n<Opponent’s Turn> <Dominate> At the beginning of the counter phase, <Destroy> all of your opponent’s rank 6 or lower battle cards in the same column as this card. (Active if this card is in the same zone as or a zone ahead of your opponent's monster card.)",
 		"effect_script": "res://scripts/effects/esd03/esd03_003.gd"
 	},
 	{
@@ -47,7 +47,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 35000,
 		"invasion_icon": 1,
-		"description": "<Enter> Reveal from the top of your deck a number of cards equal to the number of the zone this card occupies. Add 1 red 《Godzilla》 monster card from among them to your hand, then return the rest to your deck and shuffle.",
+		"description": "<Enter> Reveal from the top of your deck a number of cards equal to the number of the zone this card occupies. Add up to 1 red 《Godzilla》 monster card from among them to your hand, then return the rest to your deck and shuffle.",
 		"effect_script": "res://scripts/effects/esd03/esd03_004.gd"
 	},
 	{

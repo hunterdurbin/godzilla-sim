@@ -1,10 +1,10 @@
 extends CardEffect
 
-## EBP01-080: Godzilla and its son on Monster Island - Strategy Rank 6 (White)
-## If your opponent has a strategy card in play, you can play this from your hand
-## with its rank reduced by 2.
-## While this card is in the strategy zone, your rank 5 or lower battle cards in
-## zones 1-5 cannot be <Destroy> by your opponent's effects.
+## EBP01-080: Godzilla and Little Godzilla on Birth Island - Strategy Rank 6 (White)
+## If your opponent has a strategy card in play, you can play this from your
+## hand with its rank reduced by 2.
+## While this card is in the strategy zone, your rank 5 or lower battle cards
+## in zones 1-5 cannot be <Destroy> by your opponent’s effects.
 ##
 ## Tested: Yes
 ## Known issues: None

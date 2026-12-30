@@ -166,7 +166,7 @@ EBP05-054, ESD02-006, ESD03-008.
 |---|---|---|---|
 | EBP01-011 | Godzilla(Fest Godzilla) | SINGLE | The trigger checks each opponent pairwise, and the monster advanced is that of an opponent whose column this card entered (the controller picks one if several). |
 | EBP01-064 | Godzilla vs. Megaguirus | PICK_ANY | Each mode keeps its own scope: the first mode picks from any opponent, the zone mode hits one zone (and its adjacent zones) of one opponent chosen at resolution. |
-| EBP01-080 | Godzilla and its son on Monster Island | EACH | The rank reduction applies if any opponent in the pool has a strategy card in play; the protection holds against every opponent's effects (row 13). |
+| EBP01-080 | Godzilla and Little Godzilla on Birth Island | EACH | The rank reduction applies if any opponent in the pool has a strategy card in play; the protection holds against every opponent's effects (row 13). |
 | EBP02-045 | King Ghidorah(1964) | EACH | Read it against the turn player on an opponent's turn (row 6); on your own turn, use the highest-rank monster card among your opponents, as AT-5.3.1 does for the draw. |
 | EBP02-049 | King Ghidorah(1991) | PICK_ANY | Each mode keeps its own scope: the destroy mode picks each card from any opponent, the discard mode makes one opponent chosen at resolution discard. |
 | EBP02-050 | Mecha-King Ghidorah | PICK_ANY | Each mode keeps its own scope: the destroy mode picks each card from any opponent, the discard mode makes one opponent chosen at resolution discard. |
@@ -177,7 +177,7 @@ EBP05-054, ESD02-006, ESD03-008.
 | EBP03-046 | Land Moguera | PICK_ANY | Each mode keeps its own scope: the destroy mode picks a strategy card of any opponent, the Rage mode reduces one opponent chosen at resolution. |
 | EBP03-053 | Super Mechagodzilla | EACH | The protection holds against an opponent's effect while that opponent's Rage is 0; the counter power counts the counter opponent's Rage (row 6). |
 | EBP03-066 | Thousand-Year Dragon King Ghidorah | PICK_ANY | The rank reduction applies if any opponent in the pool has 2 or more strategy cards in play; the 【Enter】 destroy picks from any opponent. |
-| EBP03-067 | Monster X | SINGLE | Choose one opponent at resolution (row 7), then destroy up to 1 of that opponent's lowest-rank battle cards; ranks are not compared across opponents. |
+| EBP03-067 | Monster X | SINGLE | Choose one opponent at resolution (row 7), then destroy up to 1 of that opponent's lowest ranked battle cards; ranks are not compared across opponents. |
 | EBP04-002 | Godzilla(2004) | EACH | The opponent who discards is the owner of the destroyed battle card, and the column is the one this card shares with that opponent (row 9). |
 | EBP04-005 | Godzilla(2004) | EACH | The follow-up destroy hits only the owner of the destroyed battle card, in the column this card shares with that opponent (row 9). |
 | EBP04-014 | Godzilla(2002) | SINGLE | Choose one opponent whose Rage is 0 at resolution (row 7) and destroy 1 of that opponent's rank 4 or lower battle cards. |
@@ -189,9 +189,9 @@ EBP05-054, ESD02-006, ESD03-008.
 | EBP04-062 | Anguirus(2021) | SINGLE | Count the battle cards of one opponent chosen at resolution (the turn player on an opponent's turn) in the column that opponent shares with your monster card (row 9). |
 | EBP04-089 | Inherited Life | SINGLE | The 15th- and 22nd-card effects each hit one opponent chosen at resolution (row 7), and the 30th card makes you the one winner (row 18). |
 | EBP05-039 | Godzilla Jr. | PICK_ANY | The one-card version picks a strategy card of any opponent; the "all" version destroys every strategy card of one opponent chosen at resolution. |
-| EBP05-054 | Eye of the King of the Monsters | EACH | Every player returns their hand, then every opponent draws until they have 3 cards, since "your opponent" refers back to the players the sweep hit. |
+| EBP05-054 | Gaze of Godzilla | EACH | Every player returns their hand, then every opponent draws until they have 3 cards, since "your opponent" refers back to the players the sweep hit. |
 | EBP05-057 | Operation Freezing Maser! | PICK_ANY | Each mode keeps its own scope: the zone mode hits one zone (and its adjacent zones) of one opponent chosen at resolution, the other mode picks from any opponent. |
-| EBP05-063 | Destruction Beam | SINGLE | Choose one opponent at resolution (row 7), then destroy 1 of that opponent's lowest-rank battle cards; ranks are not compared across opponents. |
+| EBP05-063 | Destruction Beam | SINGLE | Choose one opponent at resolution (row 7), then destroy 1 of that opponent's lowest ranked battle cards; ranks are not compared across opponents. |
 | EFC01-004 | Hedorah(2021) | SINGLE | When playing it, choose one opponent in the pool and count that opponent's battle cards. |
 | ESD02-006 | Godzilla(1995) | EACH | Read it against the turn player on an opponent's turn (row 6); on your own turn, count the opponent with the most strategy cards in play. |
 | ESD03-008 | Humanity's Crime and Punishment | EACH | Every player keeps one battle card, declared from you clockwise (AT-6.3.1), and the discard hits one opponent chosen at resolution (row 7). |
@@ -283,7 +283,7 @@ None.
 | EBP01-077 | Oxygen Destroyer | SINGLE | works | — | `move your opponent's monster card as though it were countered` | — |
 | EBP01-078 | Godzilla Attacks | NONE | works | — | — | — |
 | EBP01-079 | Gravity Beam | SINGLE | works | — | `Your opponent discards cards until they have 3 cards` | — |
-| EBP01-080 | Godzilla and its son on Monster Island | EACH | ruled | — | `If your opponent has a strategy card in play, you can play this from your hand with its rank reduced by 2` | The rank reduction applies if any opponent in the pool has a strategy card in play; the protection holds against every opponent's effects (row 13). |
+| EBP01-080 | Godzilla and Little Godzilla on Birth Island | EACH | ruled | — | `If your opponent has a strategy card in play, you can play this from your hand with its rank reduced by 2` | The rank reduction applies if any opponent in the pool has a strategy card in play; the protection holds against every opponent's effects (row 13). |
 
 ## Set EBP02
 
@@ -439,7 +439,7 @@ None.
 | EBP03-064 | Mothra(imago)(2001) | SINGLE | works | — | `If an opponent's battle card was <Destroy> this turn` | — |
 | EBP03-065 | King Ghidorah(1998) | NONE | works | — | — | — |
 | EBP03-066 | Thousand-Year Dragon King Ghidorah | PICK_ANY | ruled | — | `If your opponent has 2 or more strategy cards in play, you may play this card ... with its rank reduced by 2 / <Destroy> 1 of your opponent's strategy cards` | The rank reduction applies if any opponent in the pool has 2 or more strategy cards in play; the 【Enter】 destroy picks from any opponent. |
-| EBP03-067 | Monster X | SINGLE | ruled | — | `<Destroy> up to 1 of your opponent's lowest ranked battle cards in their zones` | Choose one opponent at resolution (row 7), then destroy up to 1 of that opponent's lowest-rank battle cards; ranks are not compared across opponents. |
+| EBP03-067 | Monster X | SINGLE | ruled | — | `<Destroy> up to 1 of your opponent's lowest ranked battle cards in their zones` | Choose one opponent at resolution (row 7), then destroy up to 1 of that opponent's lowest ranked battle cards; ranks are not compared across opponents. |
 | EBP03-068 | Godzilla Flies | NONE | works | — | — | — |
 | EBP03-069 | Space Beam | SINGLE | works | — | `Your opponent discards ... Then, ... <Destroy> all opponent's rank 5 or lower battle cards` | — |
 | EBP03-070 | Mechagodzilla Hangar | EACH | works | — | `When any monster card invades into zones 6-8, <Destroy> this card` | — |
@@ -557,68 +557,68 @@ None.
 | EBP05-002 | Godzilla(2026) | NONE | works | — | — | — |
 | EBP05-003 | Godzilla(2026) | NONE | works | — | `<Destroy> all battle cards in your zones` | — |
 | EBP05-004 | Godzilla(2026) | NONE | works | — | — | — |
-| EBP05-005 | Godzilla(2026) | EACH | works | COUNT | `At the beginning of your counter phase ... <Destroy> all battle cards of each player that don't have <《Godzilla》> / <Opponent's Turn> <Dominate>` | — |
+| EBP05-005 | Godzilla(2026) | EACH | works | COUNT | `At the beginning of your counter phase ... <Destroy> all battle cards that do not have 《Godzilla》 in each player's zones / <Opponent's Turn> <Dominate>` | — |
 | EBP05-006 | Godzilla(2023) | NONE | works | — | — | — |
 | EBP05-007 | Godzilla(1993) | NONE | works | — | — | — |
 | EBP05-008 | Godzilla(1994) | NONE | works | — | — | — |
-| EBP05-009 | Godzilla(1995) | SINGLE | works | — | `decrease your opponent's <Rage> by 1` | — |
-| EBP05-010 | Godzilla(1995) | SINGLE | works | — | `decrease your opponent's <Rage> by 1 for each blue battle card in your zones` | — |
+| EBP05-009 | Godzilla(1995) | SINGLE | works | — | `reduce your opponent's <Rage> by 1` | — |
+| EBP05-010 | Godzilla(1995) | SINGLE | works | — | `reduce your opponent's <Rage> by 1 for each blue battle card in your zones` | — |
 | EBP05-011 | Destoroyah Aggregate Form | NONE | works | — | — | — |
-| EBP05-012 | Destoroyah Perfect Form | EACH | works | — | `This card cannot be advanced by your opponent's effects` | — |
+| EBP05-012 | Destoroyah Perfect Form | EACH | works | — | `This card does not advance by your opponent's effects` | — |
 | EBP05-013 | Ghidorah | NONE | works | — | — | — |
 | EBP05-014 | King Ghidorah(2026) | NONE | works | — | — | — |
 | EBP05-015 | King Ghidorah(2026) | PICK_ANY | works | — | `<Destroy> 1 of your opponent's rank 6 or lower battle cards` | — |
 | EBP05-016 | King Ghidorah(2026) | NONE | works | — | — | — |
-| EBP05-017 | King Ghidorah(2026) | SINGLE | works | — | `decrease your opponent's <Rage> by 1` | — |
+| EBP05-017 | King Ghidorah(2026) | SINGLE | works | — | `reduce your opponent's <Rage> by 1` | — |
 | EBP05-019 | King Ghidorah(2026) | PICK_ANY | works | — | `<Destroy> 3 of your opponent's battle cards` | — |
 | EBP05-020 | King Ghidorah(1965) | EACH | works | — | `Your discard pile cannot be returned to your deck by your opponent's battle card effects` | — |
 | EBP05-021 | King Ghidorah(1972) | NONE | works | — | — | — |
-| EBP05-022 | Chuo Ward Ginza Forbidden Zone | NONE | works | — | — | — |
-| EBP05-023 | Mothra Larva(1964) | NONE | works | — | — | — |
+| EBP05-022 | RESTRICTED ZONE GINZA, TOKYO | NONE | works | — | — | — |
+| EBP05-023 | Mothra(larva)(1964) | NONE | works | — | — | — |
 | EBP05-024 | Anguirus(1972) | NONE | works | — | — | — |
 | EBP05-025 | Godzilla(1972) | NONE | works | — | — | — |
-| EBP05-026 | Rodan(1964) | EACH | works | — | `this card does not engage your opponent's monster card` | — |
+| EBP05-026 | Rodan(1964) | EACH | works | — | `this card cannot engage with your opponent's monster card` | — |
 | EBP05-027 | Godzilla(2026) | NONE | works | — | — | — |
-| EBP05-028 | Godzilla & Rodan(1965) | EACH | works | COUNT | `<Dominate> This card gains +3,000 counter power` | — |
-| EBP05-029 | Godzilla(1964) | EACH | works | — | `this card does not engage your opponent's monster card` | — |
-| EBP05-030 | Godzilla(2023) | EACH | works | COUNT | `<Dominate> You may play this card from your hand with its rank reduced by 1` | — |
+| EBP05-028 | Godzilla & Rodan(1965) | EACH | works | COUNT | `<Dominate> This card gains +3000 counter power` | — |
+| EBP05-029 | Godzilla(1964) | EACH | works | — | `this card cannot engage with your opponent's monster card` | — |
+| EBP05-030 | Godzilla(2023) | EACH | works | COUNT | `<Dominate> You can play this card from your hand with its rank reduced by 1` | — |
 | EBP05-031 | Baby Godzilla | NONE | works | — | — | — |
-| EBP05-032 | Rodan(1993) | SINGLE | works | — | `decrease your opponent's <Rage> by 1` | — |
+| EBP05-032 | Rodan(1993) | SINGLE | works | — | `reduce your opponent's <Rage> by 1` | — |
 | EBP05-033 | Little Godzilla | NONE | works | — | — | — |
 | EBP05-034 | Destoroyah Aggregate Form | EACH | works | — | `When this card is <Destroy> by your opponent's effect` | — |
-| EBP05-035 | Super X3 | SINGLE | works | — | `At the beginning of your counter phase ... decrease your opponent's <Rage> by 3` | — |
-| EBP05-036 | Mechagodzilla(1993) | EACH | works | COUNT | `<Dominate> This card gains +5,000 counter power` | — |
+| EBP05-035 | Super X3 | SINGLE | works | — | `At the beginning of your counter phase ... reduce your opponent's <Rage> by 3` | — |
+| EBP05-036 | Mechagodzilla(1993) | EACH | works | COUNT | `<Dominate> This card gains +5000 counter power` | — |
 | EBP05-037 | Destoroyah Flying Form | NONE | works | — | — | — |
 | EBP05-038 | Fire Rodan | EACH | works | — | `discarded from your hand by your opponent's effect, if your opponent's monster card is in zones 4-8` | — |
-| EBP05-039 | Godzilla Jr. | PICK_ANY | ruled | — | `<Destroy> 1 of your opponent's strategy cards. If there is a card underneath this card, <Destroy> all of your opponent's strategy cards instead` | The one-card version picks a strategy card of any opponent; the "all" version destroys every strategy card of one opponent chosen at resolution. |
+| EBP05-039 | Godzilla Jr. | PICK_ANY | ruled | — | `<Destroy> 1 of your opponent's strategy cards. If there is a card under this card, <Destroy> all of your opponent's strategy cards instead` | The one-card version picks a strategy card of any opponent; the "all" version destroys every strategy card of one opponent chosen at resolution. |
 | EBP05-040 | Destoroyah Perfect Form | EACH | works | — | `cannot be <Destroy> by your opponent's effects` | — |
 | EBP05-041 | MOTHER | EACH | works | GEOM | `All green battle cards in zones adjacent to this card` (from zone 8 that reaches each opponent's zone 8, 4.4.5.2) | — |
-| EBP05-042 | KIDS | EACH | works | COUNT | `<Dominate> This card gains +3,000 counter power` | — |
+| EBP05-042 | KIDS | EACH | works | COUNT | `<Dominate> This card gains +3000 counter power` | — |
 | EBP05-043 | Ghidorah | NONE | works | — | — | — |
-| EBP05-044 | Godzilla Tower | EACH | works | COUNT, GEOM | `same column as your opponent's monster card / the counter power of the nearest opponent's battle card in the same column` | — |
-| EBP05-045 | Gigan(1972) | EACH | works | — | `<Opponent's Turn> If your opponent has no strategy cards in play, your opponent cannot play strategy cards` | — |
-| EBP05-046 | King Ghidorah(2026) | EACH | works | — | `each time your opponent draws cards with a battle card effect` | — |
+| EBP05-044 | Godzilla Tower | EACH | works | COUNT, GEOM | `same column as your opponent's monster card / the counter power of the closest opponent's battle card in the same column` | — |
+| EBP05-045 | Gigan(1972) | EACH | works | — | `<Opponent's Turn> If your opponent does not have a strategy card in play, your opponent cannot play strategy cards` | — |
+| EBP05-046 | King Ghidorah(2026) | EACH | works | — | `whenever your opponent draws cards by a battle card's effect` | — |
 | EBP05-047 | Godzilla(1991) | NONE | works | — | — | — |
 | EBP05-048 | G Ghidorah | NONE | works | — | — | — |
 | EBP05-049 | Mecha-King Ghidorah | NONE | works | — | — | — |
-| EBP05-050 | Godzilla(2026) | EACH | works | COUNT | `<Dominate> ... you may play this card from your hand with its rank reduced by 2` | — |
-| EBP05-051 | Find the Anomaly! | NONE | works | — | — | — |
-| EBP05-052 | Silk Soaring Through the Sky | EACH | works | — | `<Opponent's Turn> ... your opponent's rank 6 or lower battle cards cannot engage your monster card` | — |
-| EBP05-053 | Beat of Destruction | EACH | works | — | `<Opponent's Turn> At the beginning of the counter phase ... <Destroy> 1 of your opponent's battle cards` | — |
-| EBP05-054 | Eye of the King of the Monsters | EACH | ruled | — | `Each player returns all cards in their hand to their deck and shuffles it. Then, your opponent draws until they have 3 cards` | Every player returns their hand, then every opponent draws until they have 3 cards, since "your opponent" refers back to the players the sweep hit. |
-| EBP05-055 | Decisive Battle | SINGLE | works | COUNT | `<Destroy> all of your opponent's battle cards in zones numbered less than or equal to ... / <Dominate>` | — |
-| EBP05-056 | Uranium Heat Ray | SINGLE | works | GEOM | `<Destroy> all of your opponent's battle cards in the same column as it` | — |
-| EBP05-057 | Operation Freezing Maser! | PICK_ANY | ruled | — | `Choose 1 of your opponent's zones. <Destroy> all ... / <Destroy> 1 of your opponent's battle cards with <《Destoroyah》>` | Each mode keeps its own scope: the zone mode hits one zone (and its adjacent zones) of one opponent chosen at resolution, the other mode picks from any opponent. |
+| EBP05-050 | Godzilla(2026) | EACH | works | COUNT | `<Dominate> ... you can play this card from your hand with its rank reduced by 2` | — |
+| EBP05-051 | Investigate the Anomaly! | NONE | works | — | — | — |
+| EBP05-052 | Cocoon Threads Across the Sky | EACH | works | — | `<Opponent's Turn> ... all of your opponent's rank 6 or lower battle cards cannot engage with your monster card` | — |
+| EBP05-053 | Pulse of Destruction | EACH | works | — | `<Opponent's Turn> At the beginning of the counter phase ... <Destroy> 1 of your opponent's battle cards` | — |
+| EBP05-054 | Gaze of Godzilla | EACH | ruled | — | `Each player returns all the cards in their hand to their deck and shuffles. Then, your opponent draws cards until they have 3 cards in their hand` | Every player returns their hand, then every opponent draws until they have 3 cards, since "your opponent" refers back to the players the sweep hit. |
+| EBP05-055 | Final Battle | SINGLE | works | COUNT | `<Destroy> all of your opponent's battle cards in zones with numbers equal to or lower than ... / <Dominate>` | — |
+| EBP05-056 | Uranium Heat Beam | SINGLE | works | GEOM | `<Destroy> all of your opponent's battle cards in the same column as that card` | — |
+| EBP05-057 | Operation Freezing Maser! | PICK_ANY | ruled | — | `Choose 1 of your opponent's zones. <Destroy> all ... / <Destroy> 1 of your opponent's 《Destoroyah》 battle cards in their zones` | Each mode keeps its own scope: the zone mode hits one zone (and its adjacent zones) of one opponent chosen at resolution, the other mode picks from any opponent. |
 | EBP05-058 | Crystal Prison | NONE | works | — | — | — |
-| EBP05-059 | Persistent Threat | EACH | works | — | `<Opponent's Turn> When a battle card ... is discarded from your hand by your opponent's effect` | — |
-| EBP05-060 | Familial Bond | EACH | works | — | `<Opponent's Turn> Your monster card with <《Godzilla》> loses its abilities` | — |
-| EBP05-061 | King Ghidorah Appears | NONE | works | — | — | — |
-| EBP05-062 | Gravity Beam | SINGLE | works | — | `Halve your opponent's <Rage>, rounding up` | — |
-| EBP05-063 | Destruction Beam | SINGLE | ruled | — | `<Destroy> 1 of your opponent's lowest-rank battle cards` | Choose one opponent at resolution (row 7), then destroy 1 of that opponent's lowest-rank battle cards; ranks are not compared across opponents. |
+| EBP05-059 | Relentless Menace | EACH | works | — | `<Opponent's Turn> When you discard a 《Destoroyah》 battle card from your hand by your opponent's effect` | — |
+| EBP05-060 | Bonds of Kinship | EACH | works | — | `<Opponent's Turn> Your 《Godzilla》 monster cards lose their abilities` | — |
+| EBP05-061 | King Ghidorah Emerges | NONE | works | — | — | — |
+| EBP05-062 | Gravity Beam | SINGLE | works | — | `Your opponent's <Rage> becomes half its current value, rounded up` | — |
+| EBP05-063 | Destruction Beam | SINGLE | ruled | — | `<Destroy> 1 of your opponent's lowest ranked battle cards` | Choose one opponent at resolution (row 7), then destroy 1 of that opponent's lowest ranked battle cards; ranks are not compared across opponents. |
 | EBP05-064 | Operation Narukami | NONE | works | — | — | — |
-| EBP05-065 | Hunter Nebula M Aliens’ Trap | EACH | works | — | `<Opponent's Turn> All battle cards in your opponent's hand get +1 rank` | — |
-| EBP05-066 | Heat Ray | SINGLE | works | GEOM | `<Destroy> all of your opponent's battle cards in the same column as your monster card. If you <Destroy> 2 cards` | — |
-| EBP05-067 | Operation Hachiman | SINGLE | works | — | `Advance your opponent's monster card to zone 8` | — |
+| EBP05-065 | M Space Hunter Nebula Aliens' Trap | EACH | works | — | `<Opponent's Turn> All battle cards in your opponent's hand gain +1 rank` | — |
+| EBP05-066 | Heat Ray | SINGLE | works | GEOM | `<Destroy> all of your opponent's battle cards in the same column as your monster card. If you <Destroy> 2 cards this way` | — |
+| EBP05-067 | Operation Yahata | SINGLE | works | — | `Advance your opponent's monster card to zone 8` | — |
 
 ## Set EFC01
 
@@ -649,7 +649,7 @@ None.
 
 | Card | Name | Scope | Status | Flags | Deciding text | Proposed ruling / reason |
 |---|---|---|---|---|---|---|
-| ESC01-001 | Godzilla(1954) | EACH | works | GEOM | `same column as your opponent's Monster card this gains +3000 counter power / When you successfully counter your opponent's Monster card` | — |
+| ESC01-001 | Godzilla(1954) | EACH | works | GEOM | `same column as your opponent's monster card, this card gains +3000 counter power / When you successfully counter your opponent's monster card` | — |
 | ESC01-002 | Godzilla(1995) | NONE | works | — | — | — |
 | ESC01-003 | Godzilla(2016) 4th Form | NONE | works | — | — | — |
 | ESC01-004 | Godzilla(2023) | NONE | works | — | — | — |

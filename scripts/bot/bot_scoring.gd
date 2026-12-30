@@ -39,7 +39,7 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 		return score
 
 	# Hand cards this play makes playable (its get_hand_play_rank_modifier,
-	# e.g. EBP05-023 Mothra Larva): the next action can play them.
+	# e.g. EBP05-023 Mothra(larva)): the next action can play them.
 	score += _hand_unlock_count(card, player, opponent) * _bot.config.hand_unlock_bonus
 
 	var tags: Array[String] = effect.get_bot_tags()
@@ -208,7 +208,7 @@ func _hand_unlock_count(card: Dictionary, player: PlayerState, opponent: PlayerS
 	## Battle cards in the hand that `card`, once in play, makes playable by
 	## the Play action's rank cost (rank <= the opponent monster's zone): its
 	## hand-play rank modifier (CardEffect.get_hand_play_rank_modifier, e.g.
-	## EBP05-023 Mothra Larva's -1 for red Godzilla / Rodan) brings them
+	## EBP05-023 Mothra(larva)'s -1 for red Godzilla / Rodan) brings them
 	## within reach. Cards already playable (a zone-specific reduction or a
 	## hosting zone included) and cards no zone may take do not count.
 	if card.get("card_type") != CardEnums.CardType.BATTLE:

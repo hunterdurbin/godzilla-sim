@@ -1,11 +1,11 @@
 extends CardEffect
 
-## EBP05-060: Familial Bond - Strategy Rank 7 (Blue)
-## If your monster card is a rank IV card with <《Godzilla》>, you may play this
-## card from your hand ignoring its rank.
-## If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or
-## <《Godzilla Jr.》> in your zones, add +10,000 counter power to your total.
-## <Opponent's Turn> Your monster card with <《Godzilla》> loses its abilities.
+## EBP05-060: Bonds of Kinship - Strategy Rank 7 (Blue)
+## If your monster card is a rank IV 《Godzilla》, you can play this card from
+## your hand ignoring its rank.
+## If you have a 《Baby Godzilla》, 《Little Godzilla》, or 《Godzilla Jr.》 battle
+## card in your zones, increase your total counter power by +10,000.
+## <Opponent’s Turn> Your 《Godzilla》 monster cards lose their abilities.
 ##
 ## Tested: Yes
 ## Known issues: None

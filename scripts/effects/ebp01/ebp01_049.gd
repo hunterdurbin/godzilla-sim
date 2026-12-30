@@ -1,9 +1,10 @@
 extends CardEffect
 
 ## EBP01-049: Destoroyah Aggregate Form - Battle Rank 4 (Blue)
-## <Evolution6> <《Destoroyah》> (At the beginning of your main phase, you may play a rank
-## 6 or lower <《Destoroyah》> battle card from your deck by placing it on top of this
-## card.)
+## <Evolution 6> 《Destoroyah》 (At the beginning of your main phase, you may
+## search your deck for a rank 6 or lower 《Destoroyah》 battle card and play
+## it by stacking it on top of this card. Search for "Destoroyah Flying Form"
+## rank 6 counter power 4000 and you may place it on top of this card.)
 ##
 ## Tested: Yes
 ## Known issues: None

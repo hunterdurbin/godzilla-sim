@@ -1,8 +1,8 @@
 extends CardEffect
 
 ## EBP05-021: King Ghidorah(1972) - Monster Rank 3 (Green)
-## Each time this card's <Rage> increases, you may place 1 monster card with
-## <《King Ghidorah》> from your discard pile underneath this card.
+## Whenever this card's <Rage> is increased, you may place 1 《King Ghidorah》
+## monster card from your discard pile under this card.
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -1,7 +1,7 @@
 extends CardEffect
 
 ## EBP05-063: Destruction Beam - Strategy Rank 4 (Green)
-## <Destroy> 1 of your opponent's lowest-rank battle cards.
+## <Destroy> 1 of your opponent's lowest ranked battle cards.
 ##
 ## Tested: Yes
 ## Known issues: None

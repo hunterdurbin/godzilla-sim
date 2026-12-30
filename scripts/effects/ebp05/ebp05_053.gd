@@ -1,10 +1,10 @@
 extends CardEffect
 
-## EBP05-053: Beat of Destruction - Strategy Rank 5 (Red)
+## EBP05-053: Pulse of Destruction - Strategy Rank 5 (Red)
 ## Reveal the rank IV card in your monster deck. If it has <Step 2> or
 ## <Overlord>, draw 1 card.
 ## <Opponent’s Turn> At the beginning of the counter phase, if your monster
-## card is rank III or higher, has <《MINUS ZERO》>, and has 3 or more <Rage>,
+## card is rank III or higher, has 《MINUS ZERO》, and has 3 or more <Rage>,
 ## <Destroy> 1 of your opponent's battle cards.
 ##
 ## Tested: Yes

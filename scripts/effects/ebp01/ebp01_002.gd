@@ -1,10 +1,11 @@
 extends CardEffect
 
 ## EBP01-002: Godzilla(1954) - Monster Rank 2 (Burst I)
-## <Burst1> (You can play this card from rank I. If you do, send this card to your
-## discard pile at the beginning of your next end phase.)
-## <When Invading> Send the top card of your deck to your discard pile. If it is a
-## monster card, <Destroy> 1 of your opponent’s rank 5 or lower battle cards.
+## <Burst 1> (You can play this card from rank I. If you do, send this card
+## to your discard pile at the beginning of that turn’s end phase.)
+## <When Invading> Send the top card of your deck to your discard pile. If it
+## is a monster card, <Destroy> 1 of your opponent’s rank 5 or lower battle
+## cards. (If you invaded 2 zones, activate this effect 2 times.)
 ##
 ## Tested: Yes
 ## Known issues: None

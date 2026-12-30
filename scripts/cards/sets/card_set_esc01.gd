@@ -11,7 +11,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"counter_power": 5000,
 		"invasion_icon": 1,
-		"description": "When playing this from your hand, if you discard a <Godzilla> card from your hand you can play this card at a -4 rank. (Afterwards it's a Rank 8). \nIf this is in the same column as your opponent's Monster card this gains +3000 counter power.\nWhen you successfully counter your opponent's Monster card, place this at the bottom of your deck. ",
+		"description": "When playing this card from your hand, you may discard 1 《Godzilla》 card from your hand. If you do, you can play this card with its rank reduced by 4. (After being played, this card's rank becomes 8.)\nIf this card is in the same column as your opponent's monster card, this card gains +3000 counter power.\nWhen you successfully counter your opponent's monster card, place this card on the bottom of your deck.",
 		"effect_script": "res://scripts/effects/esc01/esc01_001.gd"
 	},
 	{

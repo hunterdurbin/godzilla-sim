@@ -1,9 +1,8 @@
 extends CardEffect
 
 ## EBP05-032: Rodan(1993) - Battle Rank 3 (Blue)
-## <Enter> If there is a battle card with <《Baby Godzilla》>, <《Little
-## Godzilla》> or <《Godzilla Jr.》> in your zones, decrease your opponent's
-## <Rage> by 1.
+## <Enter> If there is a 《Baby Godzilla》, 《Little Godzilla》, or 《Godzilla
+## Jr.》 battle card in your zones, reduce your opponent's <Rage> by 1.
 ##
 ## Tested: Yes
 ## Known issues: None

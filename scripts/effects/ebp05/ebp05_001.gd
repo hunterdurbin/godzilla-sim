@@ -2,9 +2,9 @@ extends CardEffect
 
 ## EBP05-001: Godzilla(2026) - Monster Rank 1 (Red)
 ## <Dominate> At the beginning of your end phase, if this card invaded this
-## turn, you may decrease its <Rage> by 1. If you do, advance your opponent's
-## monster card by 1 zone. (Active if your monster card is in the same zone as
-## or ahead of your opponent's monster card.)
+## turn, you may reduce its <Rage> by 1. If you do, advance your opponent's
+## monster card by 1 zone. (Active if this card is in the same zone as or a
+## zone ahead of your opponent's monster card.)
 ##
 ## Tested: Yes
 ## Known issues: None

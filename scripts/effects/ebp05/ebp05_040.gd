@@ -1,8 +1,8 @@
 extends CardEffect
 
 ## EBP05-040: Destoroyah Perfect Form - Battle Rank 8 (Blue)
-## <Awakening 6> This card cannot be <Destroy> by your opponent's monster card
-## effects. (Active if your monster card is in zone 6 or beyond.)
+## <Awakening 6> This card cannot be <Destroy> by your opponent's monster
+## card's effects. (Active if your monster card is in zone 6 or beyond.)
 ## <Awakening 8> This card cannot be <Destroy> by your opponent's effects.
 ## (Active if your monster card is in zone 8.)
 ##

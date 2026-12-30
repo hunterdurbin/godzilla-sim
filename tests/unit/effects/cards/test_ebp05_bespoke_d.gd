@@ -166,7 +166,7 @@ func test_ebp05_013_used_this_turn_survives_a_save_round_trip() -> void:
 	assert_bool(restored.ability_activated_in_turn(key, 4)).is_false()
 
 
-# --- EBP05-022: Chuo Ward Ginza Forbidden Zone — a strategy card with a
+# --- EBP05-022: RESTRICTED ZONE GINZA, TOKYO — a strategy card with a
 # --- trait in play: +4,000 to your total ---
 
 
@@ -178,6 +178,13 @@ func test_ebp05_022_adds_4000_to_the_total_with_a_traited_strategy() -> void:
 	assert_int(_total_cp(handler)).is_equal(4000)
 	# The bonus is the total's, not this card's counter power.
 	assert_int(_zone_cp(handler, 2)).is_equal(0)
+
+
+func test_ebp05_022_counts_the_aliens_trap() -> void:
+	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")},
+		"strategy_zones": [Real.instance("EBP05-065")]}})
+
+	assert_int(_total_cp(_handler(state))).is_equal(4000)
 
 
 func test_ebp05_022_no_bonus_without_a_traited_strategy() -> void:
@@ -382,6 +389,13 @@ func test_ebp05_043_revenge_discards_1_and_returns_a_green_minus_zero() -> void:
 	assert_array(_ids(picks[0]["matching"])).is_equal(["GREEN-MZ"])
 	assert_array(_ids(state.players[0].hand)).is_equal(["GREEN-MZ"])
 	assert_array(_ids(state.players[0].discard_pile)).contains(["FODDER", r["card"]["id"]])
+
+
+func test_ebp05_043_returns_the_aliens_trap() -> void:
+	var r := await _ebp05_043_destroyed({}, [Cards.battle(1, 1000, "FODDER")], [Real.instance("EBP05-065")])
+	var state: GameState = r["state"]
+
+	assert_array(state.players[0].hand.map(CardUtils.base_id)).is_equal(["EBP05-065"])
 
 
 func test_ebp05_043_declining_the_discard_returns_nothing() -> void:
@@ -639,6 +653,13 @@ func test_ebp05_050_dominate_with_5_minus_zero_reduces_rank_by_2() -> void:
 	var handler := _handler(state)
 
 	assert_int(handler.queries.get_play_rank_modifier(0, state.players[0].hand[0])).is_equal(-2)
+
+
+func test_ebp05_050_counts_the_aliens_trap() -> void:
+	var state := _ebp05_050_hand_state(4, 2)
+	state.players[0].discard_pile.append(Real.instance("EBP05-065"))
+
+	assert_int(_handler(state).queries.get_play_rank_modifier(0, state.players[0].hand[0])).is_equal(-2)
 
 
 func test_ebp05_050_no_reduction_with_4_minus_zero_or_without_dominate() -> void:

@@ -1,13 +1,13 @@
 extends CardEffect
 
 ## EBP05-005: Godzilla(2026) - Monster Rank 4 (Red)
-## <Overlord> (This card can only be included in your monster deck. No monster
-## card can be played on top of this card.)
+## <Overlord> (Can only be put in your monster deck. Monsters cannot be
+## played on top of this card.)
 ## At the beginning of your counter phase, if you have 0 cards in your hand,
-## <Destroy> all battle cards of each player that don't have <《Godzilla》>,
-## and increase this card's <Rage> by 3.
-## <Opponent's Turn> <Dominate> This card's <Rage> cannot be reduced below 3.
-## (Active if your monster card is in the same zone as or ahead of your
+## <Destroy> all battle cards that do not have 《Godzilla》 in each player's
+## zones, and increase this card's <Rage> by 3.
+## <Opponent’s Turn> <Dominate> This card's <Rage> cannot be reduced below 3.
+## (Active if this card is in the same zone as or a zone ahead of your
 ## opponent's monster card.)
 ##
 ## Tested: Yes

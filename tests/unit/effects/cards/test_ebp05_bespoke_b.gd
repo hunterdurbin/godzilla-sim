@@ -117,6 +117,18 @@ func test_ebp05_002_into_zone_6_adds_a_minus_zero_card() -> void:
 	assert_int(state.players[0].main_deck.size()).is_equal(5)
 
 
+## EBP05-065 has the MINUS ZERO trait: a strategy card among the 5 qualifies.
+func test_ebp05_002_offers_the_aliens_trap() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-002"),
+		"monster_zone": 6, "main_deck": [Cards.battle(1, 1000, "A"), Real.instance("EBP05-065")]}})
+	var handler := _handler(state, ScriptedPlayerInput.new())
+
+	handler.dispatcher.trigger_when_invading(0, 5, 6)
+	await handler.check_timing.resolve()
+
+	assert_array(state.players[0].hand.map(CardUtils.base_id)).is_equal(["EBP05-065"])
+
+
 func test_ebp05_002_other_zones_do_nothing() -> void:
 	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-002"),
 		"monster_zone": 7, "main_deck": [_mz("MZ")]}})
@@ -186,6 +198,16 @@ func test_ebp05_003_awakening_6_gains_5000_threat() -> void:
 func test_ebp05_004_advances_to_zone_5_with_minus_zero_in_discard() -> void:
 	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-004"), "monster_zone": 2}})
 	state.players[0].discard_pile.append(_mz("MZ"))
+	var handler := _handler(state)
+
+	await _enter(handler)
+
+	assert_int(state.players[0].monster_zone).is_equal(5)
+
+
+func test_ebp05_004_counts_the_aliens_trap() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-004"), "monster_zone": 2}})
+	state.players[0].discard_pile.append(Real.instance("EBP05-065"))
 	var handler := _handler(state)
 
 	await _enter(handler)
@@ -364,7 +386,7 @@ func test_ebp05_010_enter_even_zone_lowers_rage_per_blue_battle_card() -> void:
 	assert_int(state.players[1].rage).is_equal(1)
 
 
-# --- EBP05-014: <Enter> search the deck for 1 King Ghidorah card, send it to
+# --- EBP05-014: <Enter> search the deck for up to 1 King Ghidorah card, send it to
 # --- the discard pile, shuffle ---
 
 
@@ -404,6 +426,22 @@ func test_ebp05_014_found_discards_it_and_shuffles_q799() -> void:
 	var state: GameState = r["state"]
 	assert_array(_ids(state.players[0].discard_pile)).is_equal(["KG"])
 	assert_int(state.players[0].main_deck.size()).is_equal(1)
+	assert_int(r["shuffles"]).is_equal(1)
+
+
+## "up to 1" / 「１枚まで」: the player may take none; the deck is shuffled.
+func test_ebp05_014_may_take_no_card() -> void:
+	var kg := Cards.battle(2, 2000, "KG", [CardEnums.CardTrait.KING_GHIDORAH])
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"search_cards": [{}]}
+	var r := await _enter_014_counting_shuffles([Cards.battle(1, 1000, "A"), kg], input)
+	var state: GameState = r["state"]
+	var picks := input.calls_of("search_cards")
+	assert_int(picks.size()).is_equal(1)
+	if picks.size() == 1:
+		assert_bool(picks[0]["allow_skip"]).is_true()
+	assert_array(state.players[0].discard_pile).is_empty()
+	assert_int(state.players[0].main_deck.size()).is_equal(2)
 	assert_int(r["shuffles"]).is_equal(1)
 
 

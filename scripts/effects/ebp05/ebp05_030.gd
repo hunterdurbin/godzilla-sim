@@ -2,11 +2,10 @@ extends CardEffect
 
 ## EBP05-030: Godzilla(2023) - Battle Rank 7 (Red)
 ## If you have 0 cards in your hand, this card gains +10,000 counter power.
-## When this card would be <Destroy>, place it on the bottom of your deck
-## instead.
-## <Dominate> You may play this card from your hand with its rank reduced by
-## 1. (Active if your monster card is in the same zone as or ahead of your
-## opponent's monster card. After being played, this card is rank 7.)
+## When this card is <Destroy>, place it on the bottom of your deck instead.
+## <Dominate> You can play this card from your hand with its rank reduced by
+## 1. (Active if your monster card is in the same zone as or a zone ahead of
+## your opponent's monster card. After being played, this card is rank 7.)
 ##
 ## Tested: Yes
 ## Known issues: None

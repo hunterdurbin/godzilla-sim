@@ -3,8 +3,8 @@ extends CardEffect
 ## EBP05-064: Operation Narukami - Strategy Rank 6 (Green)
 ## If your monster card invaded this turn, increase your monster card's
 ## <Rage> by 2.
-## <Your Turn> If your monster card has <《Ghidorah》> or <《King Ghidorah》>,
-## add +5,000 counter power to your total.
+## <Your Turn> If your monster card has 《Ghidorah》 or 《King Ghidorah》,
+## increase your total counter power by +5000.
 ##
 ## Tested: Yes
 ## Known issues: None

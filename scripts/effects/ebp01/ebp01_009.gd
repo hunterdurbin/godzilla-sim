@@ -1,10 +1,11 @@
 extends CardEffect
 
 ## EBP01-009: Godzilla(2023) - Monster Rank 3 (Burst II)
-## <Burst2> (You can play this card from rank II. If you do, send this card to your
-## discard pile at the beginning of your next end phase.)
-## <When Invading> If this card has 2 or more <Rage> , <Destroy> 1 of your opponent’s
-## rank 6 or lower battle cards.
+## <Burst 2> (You can play this card from rank II. If you do, send this card
+## to your discard pile at the beginning of that turn's end phase.)
+## <When Invading> If this card has 2 or more <Rage>, <Destroy> 1 of your
+## opponent’s rank 6 or lower battle cards. (If you invaded 2 zones, activate
+## this effect 2 times)
 ##
 ## Tested: Yes
 ## Known issues: None

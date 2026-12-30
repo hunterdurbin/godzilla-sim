@@ -1,11 +1,11 @@
 extends CardEffect
 
-## EBP05-055: Decisive Battle - Strategy Rank 8 (Red)
-## <Destroy> all of your opponent's battle cards in zones numbered less than
-## or equal to the zone your monster card is in.
-## <Dominate> You may play this card from your hand with its rank reduced by
-## 2. (Active if your monster card is in the same zone as or ahead of your
-## opponent's monster card.)
+## EBP05-055: Final Battle - Strategy Rank 8 (Red)
+## <Destroy> all of your opponent's battle cards in zones with numbers equal
+## to or lower than the zone your monster card occupies.
+## <Dominate> You can play this card from your hand with its rank reduced by
+## 2. (Active if your monster card is in the same zone as or a zone ahead of
+## your opponent's monster card.)
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -1,11 +1,11 @@
 extends CardEffect
 
 ## EBP05-003: Godzilla(2026) - Monster Rank 3 (Red)
-## <Enter> You may reveal cards from the top of your deck equal to the number
-## of the zone this card is in. If you do, add 1 card with <Step 2> from among
-## them to your hand, return the rest to your deck and shuffle it, then
-## <Destroy> all battle cards in your zones.
-## <Awakening 6> This card gains +5,000 threat.
+## <Enter> You may reveal from the top of your deck a number of cards equal
+## to the number of the zone this card occupies. If you do, add 1 <Step 2>
+## card from among them to your hand, return the rest to your deck and
+## shuffle, then <Destroy> all battle cards in your zones.
+## <Awakening 6> This card gains +5000 threat level.
 ##
 ## Tested: Yes
 ## Known issues: None

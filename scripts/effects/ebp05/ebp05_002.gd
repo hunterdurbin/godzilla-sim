@@ -1,10 +1,10 @@
 extends CardEffect
 
 ## EBP05-002: Godzilla(2026) - Monster Rank 2 (Red)
-## <When Invading> If this card advanced into zone 6, reveal the top 5 cards
-## of your deck. Add 1 card with <《MINUS ZERO》> from among them to your hand,
-## then return the rest to your deck and shuffle it. (Also activates if this
-## card passes through zone 6.)
+## <When Invading> If this card advanced to zone 6, reveal the top 5 cards of
+## your deck, add 1 《MINUS ZERO》 card from among them to your hand, then
+## return the rest to your deck and shuffle. (Also activates if it advanced 2
+## zones from zone 5.)
 ##
 ## Tested: Yes
 ## Known issues: None

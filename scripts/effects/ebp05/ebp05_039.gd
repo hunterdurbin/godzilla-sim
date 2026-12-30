@@ -1,11 +1,10 @@
 extends CardEffect
 
 ## EBP05-039: Godzilla Jr. - Battle Rank 7 (Blue)
-## If your opponent has no strategy cards in play, this card gains +5,000
+## If your opponent has no strategy cards in play, this card gains +5000
 ## counter power.
 ## <Enter> <Destroy> 1 of your opponent's strategy cards. If there is a card
-## underneath this card, <Destroy> all of your opponent's strategy cards
-## instead.
+## under this card, <Destroy> all of your opponent's strategy cards instead.
 ##
 ## Tested: Yes
 ## Known issues: None

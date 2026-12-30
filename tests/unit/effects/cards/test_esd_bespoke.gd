@@ -2294,6 +2294,8 @@ func test_esd03_004_reveals_zone_number_and_adds_red_godzilla_monster() -> void:
 	var pick: Dictionary = input.calls_of("search_cards")[0]
 	assert_int(pick["matching"].size()).is_equal(1)
 	assert_str(str(pick["matching"][0]["id"])).is_equal("RED-GOD")
+	# JA 「１枚手札に加え」, no 「まで」: taking it is not optional.
+	assert_bool(pick["allow_skip"]).is_false()
 	assert_int(state.players[0].hand.size()).is_equal(1)
 	assert_str(str(state.players[0].hand[0]["id"])).is_equal("RED-GOD")
 	assert_int(state.players[0].main_deck.size()).is_equal(4)

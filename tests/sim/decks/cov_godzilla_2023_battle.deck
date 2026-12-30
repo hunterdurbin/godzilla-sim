@@ -1,7 +1,7 @@
 # Coverage deck: EBP03-041 Godzilla(2023), the red rank 8 battle card
 # (<Enter>, in the opponent's monster's column with 2+ own Rage: their Rage
 # -2; hunterdurbin/godzilla-sim-issue-tracker#309). The EBP05 red MINUS ZERO
-# line of cov_ebp05_red.deck; EBP05-023 Mothra Larva takes 1 off the rank of a
+# line of cov_ebp05_red.deck; EBP05-023 Mothra(larva) takes 1 off the rank of a
 # red Godzilla in the hand, so it can come down before zone 8.
 # Opponent: any whose monster reaches zone 7 with Rage, e.g. ESD02 Starter.
 [monster deck]

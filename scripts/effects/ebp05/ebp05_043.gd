@@ -2,9 +2,9 @@ extends CardEffect
 
 ## EBP05-043: Ghidorah - Battle Rank 3 (Green)
 ## <Revenge> You may discard 1 card from your hand. If you do, return 1 other
-## green card with <《MINUS ZERO》> from your discard pile to your hand.
-## (Activates when destroyed by a card effect or monster card movement. This
-## card cannot be returned.)
+## green 《MINUS ZERO》 card from your discard pile to your hand. (Activates
+## when destroyed by a card effect or monster card movement. You cannot
+## return this card.)
 ##
 ## Tested: Yes
 ## Known issues: None
