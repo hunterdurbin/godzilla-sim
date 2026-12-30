@@ -429,11 +429,11 @@ STR_TUTORIAL_L01_STEP_01,Welcome! This is a game between two monsters. Each of y
 STR_TUTORIAL_L01_STEP_02,"This is your monster card, the [b]invading monster[/b]. It is always in one of your zones; the game starts with your rank I monster in zone 1.",これがあなたの怪獣カード、[b]進攻怪獣[/b]です。いつもあなたのエリアのどれかにいます。ゲーム開始時は、等級Ⅰの怪獣がエリア1にいます。
 STR_TUTORIAL_L01_STEP_03,"You have [b]8 zones[/b], numbered 1 to 8. Your monster moves forward through them, from zone 1 toward zone 8. Your [b]battle cards[/b] are also placed in these zones.",あなたには[b]8つのエリア[/b]があり、1から8の番号がついています。怪獣はエリア1からエリア8へ向かって前進します。あなたの[b]交戦カード[/b]もこれらのエリアに置きます。
 STR_TUTORIAL_L01_STEP_04,Zone 8 touches your opponent's zone 8. From your zone 8 your monster can invade straight into your opponent's side.,エリア8は相手のエリア8と隣接しています。あなたのエリア8から、怪獣はそのまま相手側へ進攻できます。
-STR_TUTORIAL_L01_STEP_05,"Your opponent has the same 8 zones, mirrored. Their monster marches toward you the same way.",相手にも同じ8つのエリアが、向かい合わせに並んでいます。相手の怪獣も同じようにあなたに向かって進みます。
+STR_TUTORIAL_L01_STEP_05,"Your opponent has the same 8 zones, turned to face you. Their monster marches toward you the same way.",相手にも同じ8つのエリアが、向かい合わせに並んでいます。相手の怪獣も同じようにあなたに向かって進みます。
 STR_TUTORIAL_L01_STEP_06,"This is your [b]monster deck[/b]: the rank II, III and IV versions of your monster, kept face down. When your monster is [b]countered[/b], the next rank comes from here.",これはあなたの[b]怪獣デッキ[/b]です。等級Ⅱ・Ⅲ・Ⅳの怪獣が裏向きで置かれています。怪獣が[b]撃退される[/b]と、ここから次の等級の怪獣が出てきます。
 STR_TUTORIAL_L01_STEP_07,These are your two [b]strategy zones[/b]. A strategy card you activate goes here and does its effect.,これはあなたの2つの[b]戦略カード置き場[/b]です。発動した戦略カードはここに置かれ、効果を発揮します。
 STR_TUTORIAL_L01_STEP_08,"This is your monster's [b]rage[/b]. Each point of rage gives your monster +5000 threat level, which makes it harder to counter. Rage goes back to 0 at the start of each of your turns.",これはあなたの怪獣の[b]怒り[/b]です。怒り1につき脅威度が+5000され、撃退されにくくなります。怒りはあなたのターンが始まるたびに0に戻ります。
-STR_TUTORIAL_L01_STEP_09,"Your [b]deck[/b]: 50 cards, face down, in a fixed order. You draw from the top.",あなたの[b]山札[/b]（デッキ）です。裏向きの50枚で、順番は変わりません。カードは上から引きます。
+STR_TUTORIAL_L01_STEP_09,"Your [b]deck[/b]: 50 cards, shuffled and placed face down. You draw from the top.",あなたの[b]山札[/b]（デッキ）です。シャッフルした50枚のカードを裏向きで置きます。カードは上から引きます。
 STR_TUTORIAL_L01_STEP_10,"Your [b]discard pile[/b]. Used and destroyed cards go here, face up; anyone may look at it.",あなたの[b]捨て札[/b]です。使ったカードや破壊されたカードが表向きで置かれ、誰でも見ることができます。
 STR_TUTORIAL_L01_STEP_11,Your [b]hand[/b]. Only you can see it. There is no hand size limit.,あなたの[b]手札[/b]です。見られるのはあなただけです。手札の枚数に上限はありません。
 STR_TUTORIAL_L01_STEP_12,"Each turn has four phases: start, main, counter and end. The next lesson walks through them.",各ターンはスタート、メイン、撃退、エンドの4つのフェイズでできています。次のレッスンで順に見ていきます。
