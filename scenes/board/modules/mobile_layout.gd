@@ -168,9 +168,6 @@ func apply_mobile_layout() -> void:
 	# --- 5. Log panel as slide-out tray on the left ---
 	trays.build_log()
 
-	# --- 5a. Floating chat input bar that docks above the on-screen keyboard ---
-	chat_bar.build()
-
 	# --- 5b. CP/Threat tray above log button ---
 	trays.build_cp()
 
@@ -195,6 +192,10 @@ func apply_mobile_layout() -> void:
 
 	# --- 11b. The "..." menu itself, over all of the above ---
 	_build_mobile_menu()
+
+	# --- 11c. The floating chat bar, drawn over the menu too: last, so that
+	# nothing it lies on takes its taps ---
+	chat_bar.build()
 
 	# --- 12. Reposition action prompt ---
 	_place_mobile_action_prompt()
@@ -277,9 +278,9 @@ func _apply_mobile_utility_buttons() -> void:
 
 
 ## The "..." menu, closed: its backdrop and its option rows. Built after the
-## rest of the chrome, so that while it is open no other piece takes a row's
-## press (picking is tree order). Its rows are opaque: they lie over the
-## Turns tab and the action buttons.
+## rest of the chrome (but the chat bar, which is drawn over it), so that while
+## it is open no other piece takes a row's press (picking is tree order). Its
+## rows are opaque: they lie over the Turns tab and the action buttons.
 func _build_mobile_menu() -> void:
 	# Backdrop: dims screen when menu is open
 	_mobile_menu_backdrop = ColorRect.new()

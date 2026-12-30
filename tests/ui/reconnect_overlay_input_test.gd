@@ -11,7 +11,10 @@ extends Node
 ##     the pad's A;
 ##   - a prompt that opens meanwhile takes no pad input either;
 ##   - an open chat field goes on taking keys; the mobile bar takes presses
-##     too, and is drawn over the overlay;
+##     too, over the overlay's buttons as well, and is drawn over it;
+##   - with no overlay too, the mobile bar takes the presses on it, not the
+##     prompt or the card zoom under it
+##     (hunterdurbin/godzilla-sim-issue-tracker#451);
 ##   - what is held as the link drops ends with its release: the fingers on a
 ##     card zoom, a dragged hand card;
 ##   - a host's automatic steps go on;
@@ -53,6 +56,8 @@ func _ready() -> void:
 			await _check_chat(side)
 			await _check_zoom_fingers(side)
 			await _check_hand_drag(side)
+		if mobile:
+			await _check_bar_over_prompts()
 		await _check_auto_steps()
 		await _check_board_goes()
 	print("RECONNECT_OVERLAY_INPUT_TEST_PASS")
@@ -346,9 +351,106 @@ func _check_mobile_chat_bar(side: NetworkManager.Mode) -> void:
 	await _click(_center(chat._field))
 	await _press_key(KEY_I, "i".unicode_at(0))
 	assert(chat._field.text.length() == 2, "the open chat bar has '%s': %s" % [chat._field.text, _where])
-	await _click(Vector2(640, 200))
+	# Both of the overlay's buttons, under the strip in turn.
+	_board.reconnect._claim_btn.visible = true
+	await _tick(2)
+	_menu_presses = 0
+	for button: Button in [_board.reconnect._menu_btn, _board.reconnect._claim_btn]:
+		await _click_bar_over(_center(button))
+	assert(_menu_presses == 0, "a press on the chat bar pressed Return to Menu: %s" % _where)
+	_board.reconnect._claim_btn.visible = false
+	await _check_bar_after_pad()
+	await _click(Vector2(640, 60))
 	assert(not chat._bar.visible, "a press beside the chat bar left it open: %s" % _where)
 	await _return()
+
+
+## The first tap on a bar the controller opened, over Return to Menu.
+func _check_bar_after_pad() -> void:
+	await _tick(2) # the overlay lays its buttons out
+	var warps := GamepadHelper._warp_allowed
+	GamepadHelper._warp_allowed = false # as on a phone
+	var chat := _board.mobile.chat_bar
+	var at := _center(_board.reconnect._menu_btn)
+	for touch: bool in [false, true]:
+		chat._close()
+		await _press_pad(JOY_BUTTON_DPAD_DOWN)
+		assert(GamepadHelper.is_using_gamepad(), "fixture: no gamepad mode: %s" % _where)
+		chat.open()
+		chat.set_process(false)
+		chat._field.text = "hello"
+		chat._set_lift(get_viewport().get_visible_rect().end.y - at.y - MobileChatBar.BAR_HEIGHT / 2.0)
+		await _tick(3)
+		_menu_presses = 0
+		await _press_mouse(at, true)
+		if touch:
+			await _touch(0, at, true)
+		await _press_mouse(at, false)
+		if touch:
+			await _touch(0, at, false)
+		assert(_menu_presses == 0, "the first tap on the chat bar pressed Return to Menu: %s" % _where)
+		assert(chat._bar.visible and chat._field.has_focus() and chat._field.text == "hello",
+				"the first tap on the chat bar closed it: %s" % _where)
+	GamepadHelper._warp_allowed = warps
+
+
+## Puts the open bar's strip over `at` and clicks there: the bar takes it.
+func _click_bar_over(at: Vector2) -> void:
+	var chat := _board.mobile.chat_bar
+	chat._set_lift(get_viewport().get_visible_rect().end.y - at.y - MobileChatBar.BAR_HEIGHT / 2.0)
+	await _tick(2)
+	await _click(at)
+	var taker := get_viewport().gui_get_hovered_control()
+	assert(taker != null and (taker == chat._bar or chat._bar.is_ancestor_of(taker)),
+			"%s takes the chat bar's press at %s: %s" % [taker, at, _where])
+	assert(chat._bar.visible and chat._field.has_focus(), "a press on the chat bar at %s closed it: %s" % [at, _where])
+
+
+## The bar over a lit zone, a choice, a gallery's card and a zoomed card.
+func _check_bar_over_prompts() -> void:
+	_where = "the bar over a prompt"
+	var chat := _board.mobile.chat_bar
+	chat.open()
+	chat.set_process(false) # no keyboard to follow
+	_zones([1, 2, 3], 2)
+	await _tick(3)
+	await _click_bar_over(_zone_at(2))
+	_assert_untouched([], "a click on the bar over a lit zone")
+	chat._close()
+	await _click(_zone_at(2))
+	assert(_board.asks.view.picked == [2], "the zone takes no click with the bar closed: %s" % _where)
+	_board.btn_cancel.pressed.emit()
+	await _tick(2)
+	_answers.given.clear()
+
+	_choice()
+	await _tick(4)
+	chat.open()
+	chat.set_process(false)
+	await _click_bar_over(_center(_board.choice_panel.buttons[1]))
+	_assert_untouched([], "a click on the bar over a choice")
+	_board.choice_panel.buttons[1].pressed.emit()
+	await _tick(2)
+	_answers.given.clear()
+
+	_gallery()
+	await _tick(4)
+	var overlay := _board.card_pool_select_overlay
+	await _click_bar_over(_center(OverlayGridUtil.grid_cards(overlay._pool_grid)[0]))
+	assert(overlay._selected.is_empty(), "a click on the bar picked a gallery card under it")
+	_board.card_pool_select_confirm.pressed.emit()
+	await _tick(3)
+	_answers.given.clear()
+
+	_board.look.show_card_zoom(StateCodec.id_to_card(_pool[0]))
+	await _tick(5)
+	await _click_bar_over(get_viewport().get_visible_rect().get_center())
+	await _touch(0, _center(chat._field), true)
+	await _touch(0, _center(chat._field), false)
+	assert(_board.card_zoom_overlay.visible, "a tap on the bar closed the zoomed card under it")
+	chat._close()
+	_board.look.cancel_zoom()
+	await _tick(2)
 
 
 func _touch(finger: int, at: Vector2, pressed: bool) -> void:
