@@ -33,9 +33,16 @@ class HostSync extends MultiplayerSync:
 
 class LogPort extends ClientBoard:
 	var entries: Array = []
+	var names: Array[String] = []
+	## The seats' names each entry came under: a row is drawn with them.
+	var names_at_entry: Array = []
+
+	func set_player_names(received: Array[String]) -> void:
+		names = received
 
 	func append_log_entry(entry: Variant) -> void:
 		entries.append(entry)
+		names_at_entry.append(names)
 
 
 var _host: HostSync
@@ -183,6 +190,18 @@ func test_a_new_process_gets_the_whole_log_of_the_match() -> void:
 	_log_lines([4])
 
 	assert_array(_turns(1)).is_equal([1, 2, 3, 4])
+
+
+## A log row is drawn once, when its entry comes, so a new process must know
+## the players' names before the first one.
+func test_a_new_process_has_the_names_before_the_log() -> void:
+	_tm.game_state.player_names.assign(["Ann", "Bob"])
+	_log_lines([1, 2])
+	_connect_client(1)
+	_resync(1)
+
+	var port := _host.clients[PEERS[1]].client_board as LogPort
+	assert_array(port.names_at_entry).is_equal([["Ann", "Bob"], ["Ann", "Bob"]])
 
 
 ## Hidden cards are only counted for both seats, the owner included, in what a

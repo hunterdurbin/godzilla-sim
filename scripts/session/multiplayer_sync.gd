@@ -801,6 +801,10 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	if envelope.is_empty():
 		return
 
+	# A log row is drawn once, with the names known then: a full state's come
+	# before its log (a new process knows none yet).
+	if int(envelope.get("bv", -1)) == -1:
+		_take_player_names(envelope.get("d", {}))
 	_take_log(envelope)
 
 	# Play piggybacked sound events from host
@@ -858,10 +862,7 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 		RpcLogger.log_send("send_player_name", GameSettings.player_name.length())
 		_rpc_send_player_name.rpc_id(net.host_peer_id, GameSettings.player_name)
 
-	# Sync player names from host (disambiguate from client's perspective)
-	var names_data: Variant = data.get("player_names", [])
-	if names_data is Array and names_data.size() == 2:
-		client_board.set_player_names(_received_names(names_data))
+	_take_player_names(data)
 
 	# Desync detection: compare state hash from host with locally reconstructed state
 	if data.has("state_hash"):
@@ -897,6 +898,14 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	# First successful apply: session is ready for client-side module binding
 	_session.mark_client_started()
 	_session.client_state_applied.emit()
+
+
+## Client: hand a state's player names to the ClientBoard port, which tells two
+## equal ones apart from this seat's side.
+func _take_player_names(data: Dictionary) -> void:
+	var names_data: Variant = data.get("player_names", [])
+	if names_data is Array and names_data.size() == 2:
+		client_board.set_player_names(_received_names(names_data))
 
 
 ## Client: hand a state envelope's log entries (`log`, tokens rendered in the

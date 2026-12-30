@@ -1788,7 +1788,8 @@ func _exit_to_menu() -> void:
 
 ## Before leaving: the match's log goes to the shots dir as match_log.txt, for
 ## the runner to compare the two sides', and the connection lines in it must be
-## this screen's own. A player-hosted match's host tells only of its opponent's
+## this screen's own, and no row may call the opponent by the name a board has
+## before the host's names come. A player-hosted match's host tells only of its opponent's
 ## link and its client only of its own; a dedicated server's client of both.
 func _check_match_log() -> bool:
 	var entries: Array = board.log_chat.log_tokens
@@ -1800,6 +1801,12 @@ func _check_match_log() -> bool:
 	if listen_mode and (own if is_creator else opponents) > 0:
 		_fail("the log holds the other screen's connection lines")
 		return false
+	var opponent: int = session.table.head_to_head_opponent_seat()
+	var placeholder := "Player %d" % (opponent + 1)
+	for line: String in board.log_view.plain_lines():
+		if placeholder in line and not placeholder in GameLog.player_name(opponent):
+			_fail("a log row calls the opponent '%s', not '%s': %s" % [placeholder, GameLog.player_name(opponent), line])
+			return false
 	return true
 
 
