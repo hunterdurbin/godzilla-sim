@@ -17,14 +17,23 @@ const NOT_FIRST := "ァィゥェォッャュョヮーぁぃぅぇぉっゃゅょ
 ## `label` as shown in `width` (a line break in it when it takes two lines)
 ## with its font size: {text, size}. MIN_SIZE when even that is too wide.
 static func fit(label: String, width: float, font: Font, base_size: int) -> Dictionary:
-	for size in range(base_size, MIN_SIZE - 1, -1):
-		if text_width(label, font, size) <= width:
-			return {"text": label, "size": size}
+	var one_line := one_line_size(label, width, font, base_size)
+	if one_line > 0:
+		return {"text": label, "size": one_line}
 	var broken := break_in_two(label, font)
 	for size in range(mini(base_size, TWO_LINE_SIZE), MIN_SIZE - 1, -1):
 		if text_width(broken, font, size) <= width:
 			return {"text": broken, "size": size}
 	return {"text": broken, "size": MIN_SIZE}
+
+
+## The largest size from `base_size` down to MIN_SIZE that `label` fits
+## `width` at on one line; 0 when even MIN_SIZE is too wide.
+static func one_line_size(label: String, width: float, font: Font, base_size: int) -> int:
+	for size in range(base_size, MIN_SIZE - 1, -1):
+		if text_width(label, font, size) <= width:
+			return size
+	return 0
 
 
 ## The width of `text`'s widest line.
