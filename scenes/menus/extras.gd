@@ -246,10 +246,11 @@ func _wire_online_lobby_pad() -> void:
 
 
 func _do_host_online_for_load() -> void:
+	var popup := _online_load_popup
 	var err := await NetworkManager.host_online()
 	if err != OK:
-		_online_load_status.text = tr("STR_ONLINE_RELAY_FAILED_FMT") % err
-		GameSerializer.pending_load = {}
+		if popup.visible: # not cancelled meanwhile
+			_end_online_load_wait(tr("STR_ONLINE_RELAY_FAILED_FMT") % err)
 		return
 
 	# Override host seat to the player's chosen seat
@@ -273,8 +274,12 @@ func _on_online_load_player_connected(_peer_id: int) -> void:
 	_online_load_status.text = tr("STR_EXTRAS_OPPONENT_CONNECTED_VERIFYING")
 
 
+## The room is still open. One whose version never came is read as a
+## different version, as in the lobbies (scenes/lobby/README.md § Which message).
 func _on_online_load_player_disconnected(_peer_id: int) -> void:
-	_online_load_status.text = tr("STR_EXTRAS_OPPONENT_DISCONNECTED_WAITING")
+	_online_load_status.text = tr("STR_EXTRAS_OPPONENT_DISCONNECTED_WAITING") if NetworkManager.version_verified \
+			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION \
+			+ "\n" + tr("STR_EXTRAS_SHARE_CODE")
 	_online_load_start_btn.visible = false
 	_wire_online_lobby_pad()
 
@@ -296,8 +301,8 @@ func _on_online_load_room_closed() -> void:
 	_end_online_load_wait(tr(NetworkManager.leave_closed_room()))
 
 
-## The room is closed, and `message` says why: the wait is over, and the save
-## can be hosted again from the list.
+## The room is closed, or never opened, and `message` says why: the wait is
+## over, and the save can be hosted again from the list.
 func _end_online_load_wait(message: String) -> void:
 	_close_online_load_lobby()
 	_show_message(message)
