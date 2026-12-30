@@ -21,7 +21,12 @@ Related pieces elsewhere:
   device detection (gamepad vs mouse/touch; desktop-only mouse warp + cursor
   hide), the LIFO **focus-context stack** (screens/modals push a provider
   Callable; `refocus()` grabs focus only in gamepad mode so pointer users
-  never see rings), `make_pad_focusable(control)` for controls that must
+  never see rings), **the waking press** (after the mouse or a touch, the
+  first A or dpad press only shows the cursor, on the board as on the menu
+  screens; the next one acts: the flip releases focus before the injected
+  twins land, and the board skips them for `TAKEOVER_GRACE_FRAMES`;
+  hunterdurbin/godzilla-sim-issue-tracker#358),
+  `make_pad_focusable(control)` for controls that must
   stay `FOCUS_NONE` under the mouse, and **`register_modal(surface)`** — the
   one-liner every dialog/popup/prompt uses to take controller focus while
   visible (default providers: ConfirmationDialog → Cancel, AcceptDialog →

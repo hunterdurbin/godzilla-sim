@@ -48,8 +48,8 @@ func setup() -> void:
 	_board.btn_bug_report.pressed.connect(on_bug_report_pressed)
 	_board.btn_concede.pressed.connect(on_concede_pressed)
 	_board.btn_main_menu.pressed.connect(on_main_menu_pressed)
-	_board.btn_sound_toggle.gui_input.connect(_on_sound_gui_input)
-	_board.btn_music_toggle.gui_input.connect(_on_music_gui_input)
+	_wire_volume_button(_board.btn_sound_toggle, _step_sound)
+	_wire_volume_button(_board.btn_music_toggle, _step_music)
 	_board.btn_export_log.pressed.connect(on_export_log_pressed)
 	_board.btn_end_menu.pressed.connect(on_main_menu_pressed)
 	add_leave_button(_board.btn_main_menu)
@@ -140,22 +140,29 @@ func _refresh_save_button() -> void:
 		save_game_button.disabled = _save_noted or tm == null or not tm.can_save()
 
 
-func _on_sound_gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			GameSettings.sound_volume = VolumeLevels.step(GameSettings.sound_volume, 1)
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			GameSettings.sound_volume = VolumeLevels.step(GameSettings.sound_volume, -1)
-		else:
-			return
-		GameSettings.save()
-		_update_sound_button_text()
-		SfxManager.play("ui_click")
+## A desktop volume button: `pressed` (a left click, or the controller's A)
+## calls `step` with one notch up, a right click with one down, each with the
+## click sound.
+func _wire_volume_button(button: Button, step: Callable) -> void:
+	# On the press, not its release, as the right click and the mobile rows.
+	button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	button.pressed.connect(func() -> void:
+		step.call(1)
+		SfxManager.play("ui_click"))
+	button.gui_input.connect(func(event: InputEvent) -> void:
+		var click := event as InputEventMouseButton
+		if click and click.pressed and click.button_index == MOUSE_BUTTON_RIGHT:
+			step.call(-1)
+			SfxManager.play("ui_click"))
 
 
 ## A press on a Sound button: one notch up, wrapping to Off.
 func on_sound_toggle_pressed() -> void:
-	GameSettings.sound_volume = VolumeLevels.step(GameSettings.sound_volume, 1)
+	_step_sound(1)
+
+
+func _step_sound(notches: int) -> void:
+	GameSettings.sound_volume = VolumeLevels.step(GameSettings.sound_volume, notches)
 	GameSettings.save()
 	_update_sound_button_text()
 
@@ -179,23 +186,13 @@ func _update_sound_button_text() -> void:
 # --- Music toggle ---
 
 
-func _on_music_gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			GameSettings.music_volume = VolumeLevels.step(GameSettings.music_volume, 1)
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			GameSettings.music_volume = VolumeLevels.step(GameSettings.music_volume, -1)
-		else:
-			return
-		SfxManager.play("ui_click")
-		GameSettings.save()
-		MusicManager.set_volume(GameSettings.music_volume)
-		_update_music_button_text()
-
-
 ## A press on a Music button: one notch up, wrapping to Off.
 func on_music_toggle_pressed() -> void:
-	GameSettings.music_volume = VolumeLevels.step(GameSettings.music_volume, 1)
+	_step_music(1)
+
+
+func _step_music(notches: int) -> void:
+	GameSettings.music_volume = VolumeLevels.step(GameSettings.music_volume, notches)
 	GameSettings.save()
 	MusicManager.set_volume(GameSettings.music_volume)
 	_update_music_button_text()
