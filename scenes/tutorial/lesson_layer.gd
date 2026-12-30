@@ -52,6 +52,8 @@ const DIALOG_WIDTH := 620.0
 const MARGIN := 10.0
 ## Grown around a lit rect, for the hole, the glow and the press test.
 const HOLE_GROW := 6.0
+## The step texts' and the complete screen's font size.
+const TEXT_SIZE := 18
 const MAX_HOLES := 16
 ## A release this close to its press on a hand card is a click.
 const CLICK_SLOP := 12.0
@@ -568,17 +570,9 @@ func _build_dialog() -> void:
 	head.add_child(exit_button)
 	_body_box = VBoxContainer.new()
 	v.add_child(_body_box)
-	_body = RichTextLabel.new()
-	_body.bbcode_enabled = true
-	_body.fit_content = true
-	_body.scroll_active = false
-	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_body.add_theme_font_size_override("normal_font_size", 18)
-	_body.add_theme_font_size_override("bold_font_size", 18)
+	_body = _rich_text()
 	_body_box.add_child(_body)
-	# The theme ships one regular face: the step texts' [b] emphasis needs an
-	# emboldened variation of it, or it renders as plain text.
-	_body.add_theme_font_override("bold_font", UiFont.emboldened(_body.get_theme_font("normal_font"), 0.9))
+	_embolden(_body)
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.add_theme_color_override("font_color", Color(0.55, 0.9, 1.0))
@@ -611,13 +605,9 @@ func _build_complete_panel() -> void:
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", GOLD)
 	v.add_child(title)
-	_recap = RichTextLabel.new()
-	_recap.bbcode_enabled = true
-	_recap.fit_content = true
-	_recap.scroll_active = false
-	_recap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_recap.add_theme_font_size_override("normal_font_size", 18)
+	_recap = _rich_text()
 	v.add_child(_recap)
+	_embolden(_recap)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 16)
@@ -634,6 +624,25 @@ func _build_complete_panel() -> void:
 	lessons_button.focus_neighbor_right = lessons_button.get_path_to(continue_button)
 	continue_button.focus_neighbor_left = continue_button.get_path_to(lessons_button)
 	add_child(complete_panel)
+
+
+## A step text's label: every style it can use at TEXT_SIZE (a style with no
+## size of its own takes the theme's).
+func _rich_text() -> RichTextLabel:
+	var text := RichTextLabel.new()
+	text.bbcode_enabled = true
+	text.fit_content = true
+	text.scroll_active = false
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for style: String in ["normal", "bold", "italics", "bold_italics"]:
+		text.add_theme_font_size_override(style + "_font_size", TEXT_SIZE)
+	return text
+
+
+## The theme ships one regular face: the step texts' [b] emphasis needs an
+## emboldened variation of it, or it renders as plain text.
+func _embolden(text: RichTextLabel) -> void:
+	text.add_theme_font_override("bold_font", UiFont.emboldened(text.get_theme_font("normal_font"), 0.9))
 
 
 func _panel(panel_name: String) -> PanelContainer:

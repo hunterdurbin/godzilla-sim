@@ -63,7 +63,8 @@ numbers.
   `LayoutContainer/<Node>`: `Zone1`…`Zone8` (the invading monster is shown
   in the zone it occupies), `Strategy1`, `Strategy2` (`Strategy3` exists but
   is hidden), `MonsterInfo` (monster deck), `DeckInfo`, `DiscardInfo`,
-  `RageDisplay` (rage and threat level), `CPDisplay` (total counter power).
+  `RageDisplay` (rage and threat level), `CPDisplay` (total counter power;
+  only its text is lit, its box reaches behind Zones 6 and 7).
 - `Player1Hand`, `Player2Hand`; `ActionPanel/Row1/PlayBattle|PlayStrategy|GainRage`,
   `ActionPanel/Row2/PlayMonster|Invade|EndMain`; `TurnTracker` and its phase
   nodes (`P1Start`, `P1StartDraw`, `P1StartDiscard`, `P1StartReset`,
