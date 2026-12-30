@@ -62,6 +62,7 @@ main() {
 		"GamepadBoardNavMobileTest|GAMEPAD_NAV_MOBILE_TEST_PASS|--quit-after 3000"
 		"GamepadBoardNavTest|GAMEPAD_NAV_TEST_PASS|--quit-after 3000"
 		"GamepadOverlayNavTest|GAMEPAD_OVERLAY_NAV_TEST_PASS|--quit-after 3000"
+		"HandPickOnlySkipTest|HAND_PICK_ONLY_SKIP_PASS|--quit-after 6000"
 		"IntentPolicyBoardTest|INTENT_POLICY_BOARD_PASS|--quit-after 6000"
 		"KeptPromptTest|KEPT_PROMPT_TEST_PASS|--quit-after 12000"
 		"ReconnectOverlayInputTest|RECONNECT_OVERLAY_INPUT_TEST_PASS|--quit-after 12000"

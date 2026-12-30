@@ -379,6 +379,15 @@ func test_the_host_refuses_any_other_answer_and_keeps_asking() -> void:
 		assert_int(_input.taken.size()).override_failure_message(kind).is_equal(1)
 
 
+## An optional hand pick no card fits (hunterdurbin/godzilla-sim-issue-tracker#441).
+func test_a_hand_pick_with_nothing_on_offer_takes_only_the_skip() -> void:
+	_open(&"hand_card_selection", {&"valid_indices": [] as Array[int]})
+	assert_str(str(_port.shown)).is_equal(str([[&"hand_card_selection", [[], "P", true, "S"]]]))
+	_assert_refused(&"hand_card_selection", [0])
+	_commands.resolve_hand_card_selection(SEAT, -1)
+	assert_str(str(_input.taken)).is_equal(str([[&"hand_card_selection", SEAT, -1]]))
+
+
 func test_a_skip_is_refused_where_the_prompt_offers_none() -> void:
 	for kind: StringName in NO_SKIP:
 		_open(kind, NO_SKIP[kind][0])

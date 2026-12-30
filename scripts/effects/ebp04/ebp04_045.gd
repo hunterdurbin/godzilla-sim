@@ -30,10 +30,7 @@ func get_play_rank_modifier_for_card(ctx: EffectContext, target_card: Dictionary
 func apply_play_cost(ctx: EffectContext, _zone_index: int) -> bool:
 	# 'May' cost: report paid / declined only. A declined play goes ahead
 	# when rank 3 fits without the reduction (the engine's call:
-	# hunterdurbin/godzilla-sim-issue-tracker#333). Prompt whenever a discard
-	# is available, so the player can cycle.
-	if not _hand_has_non_blue_battle(ctx.owner):
-		return false
+	# hunterdurbin/godzilla-sim-issue-tracker#333), so the player can cycle.
 	var selected := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,
 		_is_non_blue_battle,

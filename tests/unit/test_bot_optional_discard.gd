@@ -180,6 +180,30 @@ func test_a_rollout_records_the_decline_and_the_live_bot_replays_it() -> void:
 	assert_that(bot._pop_scripted("zone")).is_equal(4)
 
 
+## No card in hand pays (hunterdurbin/godzilla-sim-issue-tracker#441): the
+## prompt opens, the bot skips it, and a rollout records no decision for it, so
+## the live bot's queue stays in step.
+func test_skips_a_prompt_none_of_its_cards_fits() -> void:
+	for live: bool in [true, false]:
+		var bot := _bot_with(JET_JAGUAR_034, _open_opp(4))
+		_me(bot).hand.assign([Cards.battle(1, 1000, "N")])
+		var asked := [0]
+		if live:
+			_answer_live(bot)
+			bot.player_input.hand_card_selection_requested.connect(
+					func(_pid: int, _valid: Array[int], _prompt: String, _skip: bool) -> void: asked[0] += 1)
+			bot._prime_scripted_decisions([{"m": "hand_card", "v": 0}])
+		var input: KaijuRolloutInput = null if live else _answer_in_rollout(bot)
+		await _resolve_enter(bot)
+		assert_array(_hand_ids(bot)).is_equal(["N"])
+		assert_int(_opp(bot).rage).is_equal(4)
+		if live:
+			assert_int(asked[0]).is_equal(1)
+			assert_that(bot._pop_scripted("hand_card")).is_equal(0)
+		else:
+			assert_array(input.decision_log).is_empty()
+
+
 ## BotPlayer.declines_hand_card while `card_id`'s ability resolves for
 ## `player_id`, the opponent at 0 Rage.
 func _declines(card_id: String, player_id: int, prompt: String, allow_skip: bool) -> bool:
