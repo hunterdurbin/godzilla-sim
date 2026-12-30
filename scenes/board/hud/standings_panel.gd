@@ -4,7 +4,7 @@ extends PanelContainer
 ## The All Together standings (hunterdurbin/godzilla-sim-issue-tracker#233;
 ## shared with the replay viewer, hunterdurbin/godzilla-sim-issue-tracker#346
 ## Q294): a title and one row per seat in seat order (clockwise: the turn
-## order) — ► the turn seat (* the first player), the seat's name, the
+## order) — ▶ the turn seat (* the first player), the seat's name, the
 ## counter opponent's "VS" in a counter phase (AT-5.4.1) and its counter
 ## points out of the 10 that win (AT-3.2.1); an isolated seat dimmed
 ## (AT-5.4.2). It only draws: each caller feeds it its own entries
@@ -89,7 +89,7 @@ func show_standings(entries: Array[Dictionary]) -> void:
 		var row := rows[seat]
 		var turn := bool(entry.get("turn", false))
 		var isolated := bool(entry.get("isolated", false))
-		row.marker.text = "►" if turn else ("*" if bool(entry.get("first", false)) else "")
+		row.marker.text = "▶" if turn else ("*" if bool(entry.get("first", false)) else "")
 		row.seat_name.text = str(entry.get("name", ""))
 		row.seat_name.add_theme_color_override("font_color", NAME_COLOR if turn
 				else ISOLATED_NAME_COLOR if isolated else DIM_NAME_COLOR)

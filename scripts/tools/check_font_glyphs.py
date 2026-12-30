@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""The shipped fonts have a glyph for every character of the translations and
-the card data, so that text does not depend on the fonts of the player's system
-(hunterdurbin/godzilla-sim-issue-tracker#431).
+"""The shipped fonts have a glyph for every character of the texts the game
+ships, so that text does not depend on the fonts of the player's system
+(hunterdurbin/godzilla-sim-issue-tracker#431,
+hunterdurbin/godzilla-sim-issue-tracker#435).
 
 The fonts are the ones of the project theme's default font
 (assets/ui/fonts/default_theme.tres): its base font, then its fallbacks. The
-characters are every language's cells in translations/*.csv and every string in
-scripts/cards/sets/*.gd. SYSTEM_FONT names the characters neither font has,
-each with its reason; an entry no text uses, or that a font has, fails.
+characters are every language's cells in translations/*.csv, every string in
+the scripts of scripts/ and scenes/ (comments and the dev checks of
+scripts/tools/ left out, `\\uXXXX` read as its character), and the scenes and
+lesson files whole. SYSTEM_FONT names the characters neither font has, by the
+file that may hold them, each with its reason; an entry its file does not use,
+or that a font has, fails. A symbol neither font has becomes a similar one they
+have, or an icon (assets/ui/fonts/README.md § Symbols).
 
 Also fails when a fallback's lines are taller than the base font's: Godot gives
 a font the height of its tallest fallback, so every row of the UI would grow,
@@ -22,23 +27,23 @@ import re
 import struct
 import sys
 
-from gd_ratchet import ROOT
+from gd_ratchet import ROOT, strip_comment
 
 THEME = "assets/ui/fonts/default_theme.tres"
 TRANSLATIONS = "translations/*.csv"
-CARD_SETS = "scripts/cards/sets/*.gd"
-LOG_MARK = "a mark of the game log, in neither Noto Sans nor Noto Sans JP"
+SCRIPTS = ("scripts/**/*.gd", "scenes/**/*.gd")
+DEV_CHECKS = "scripts/tools/check_"
+WHOLE_FILES = ("scenes/**/*.tscn", "scripts/**/*.tscn", "scenes/**/*.tres", "assets/tutorial/**/*.json")
+# {file: (its characters, why the player's system may have to draw them)}
 SYSTEM_FONT = {
-    "↳": LOG_MARK,
-    "⤷": LOG_MARK,
-    "✦": LOG_MARK,
-    "▸": "the mark of a minimized prompt, in neither Noto Sans nor Noto Sans JP",
+    "scripts/replay/old_log_marks.gd": ("❰❱✦⤷", "marks of older versions' logs, replaced before they are drawn"),
 }
 
 EXT_RE = re.compile(r'^\[ext_resource [^\]]*path="res://([^"]+)"[^\]]* id="([^"]+)"\]', re.M)
 BASE_RE = re.compile(r'^base_font = ExtResource\("([^"]+)"\)', re.M)
 FALLBACKS_RE = re.compile(r"^fallbacks = (.*)$", re.M)
-STRING_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
+STRING_RE = re.compile(r'"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'')
+ESCAPE_RE = re.compile(r"\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{6})")
 
 
 def tables(data):
@@ -83,22 +88,37 @@ def theme_fonts(text):
     return [paths[ref] for ref in refs if ref in paths]
 
 
+def strings(text):
+    """(line number, string) of every string literal of a GDScript source,
+    comments left out. A string over several lines gives one per line."""
+    for n, line in enumerate(text.split("\n"), 1):
+        for double, single in STRING_RE.findall(strip_comment(line)):
+            yield n, ESCAPE_RE.sub(lambda m: chr(int(m.group(1) or m.group(2), 16)), double or single)
+
+
 def missing(texts, covered, system_font):
-    """Problems of `texts` ((where, text) pairs) for fonts covering `covered`."""
+    """Problems of `texts` ((file, place in it, text) triples) for fonts
+    covering `covered`."""
     first_use = {}
-    for where, text in texts:
+    used = {path: set() for path in system_font}
+    for path, place, text in texts:
         for ch in text:
-            if ch.isprintable():
-                first_use.setdefault(ch, where)
+            if not ch.isprintable():
+                continue
+            if ch in system_font.get(path, ("",))[0]:
+                used[path].add(ch)
+            else:
+                first_use.setdefault(ch, "%s%s" % (path, place))
     out = []
     for ch in sorted(first_use):
-        if ord(ch) not in covered and ch not in system_font:
+        if ord(ch) not in covered:
             out.append("NO GLYPH  %s (U+%04X)  first in %s" % (ch, ord(ch), first_use[ch]))
-    for ch in sorted(system_font):
-        if ch not in first_use:
-            out.append("STALE SYSTEM_FONT entry  %s: no text uses it" % ch)
-        elif ord(ch) in covered:
-            out.append("STALE SYSTEM_FONT entry  %s: a shipped font has it" % ch)
+    for path in sorted(system_font):
+        for ch in system_font[path][0]:
+            if ch not in used[path]:
+                out.append("STALE SYSTEM_FONT entry  %s: %s does not use it" % (ch, path))
+            elif ord(ch) in covered:
+                out.append("STALE SYSTEM_FONT entry  %s: a shipped font has it" % ch)
     return out
 
 
@@ -137,11 +157,16 @@ def self_test():
         ("line metrics", base, (1069, -293, 0, 1000)),
         ("theme fonts, base first", theme_fonts(theme), ["a.ttf", "b.otf"]),
         ("theme with one plain font", theme_fonts(theme.split("[sub_resource")[0]), []),
-        ("covered text", missing([("w", "ABC\n")], abc, {}), []),
-        ("missing glyph", len(missing([("w", "A怪怪")], abc, {})), 1),
-        ("listed character", missing([("w", "↳")], abc, {"↳": "r"}), []),
-        ("entry nothing uses", len(missing([("w", "A")], abc, {"↳": "r"})), 1),
-        ("entry a font has", len(missing([("w", "A")], abc, {"A": "r"})), 1),
+        ("covered text", missing([("f", ":1", "ABC\n")], abc, {}), []),
+        ("missing glyph", missing([("f", ":1", "A"), ("f", ":2", "怪怪")], abc, {}),
+         ["NO GLYPH  怪 (U+602A)  first in f:2"]),
+        ("listed character", missing([("f", "", "↳")], abc, {"f": ("↳", "r")}), []),
+        ("listed for another file", len(missing([("g", "", "↳"), ("f", "", "↳")], abc, {"f": ("↳", "r")})), 1),
+        ("entry nothing uses", len(missing([("f", "", "A")], abc, {"f": ("↳", "r")})), 1),
+        ("entry a font has", len(missing([("f", "", "A")], abc, {"f": ("A", "r")})), 1),
+        ("strings of a script", list(strings('a = "x" # "↳"\n## "✦"\nb("#▾", \'►\')')),
+         [(1, "x"), (3, "#▾"), (3, "►")]),
+        ("escapes", list(strings(r'a = "\u25b8 \U01f996"')), [(1, "▸ 🦖")]),
         ("same lines", taller(base, base), False),
         ("same lines, other units", taller(base, (2138, -586, 0, 2000)), False),
         ("higher line", taller(base, (1160, -293, 0, 1000)), True),
@@ -159,21 +184,24 @@ def read(path):
         return fh.read()
 
 
-def found(pattern):
-    return sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, pattern)))
+def found(*patterns):
+    return sorted({os.path.relpath(p, ROOT) for pattern in patterns
+                   for p in glob.glob(os.path.join(ROOT, pattern), recursive=True)})
 
 
 def shown_texts():
-    """(where, text) of every translation cell and every card data string."""
+    """(file, place in it, text) of everything the game may draw."""
     for path in found(TRANSLATIONS):
         for row in csv.reader(read(path).splitlines(keepends=True)):
             for cell in row[1:]:
-                yield "%s %s" % (path, row[0]), cell
-    for path in found(CARD_SETS):
+                yield path, " " + row[0], cell
+    for path in found(*SCRIPTS):
+        if not path.startswith(DEV_CHECKS):
+            for n, text in strings(read(path)):
+                yield path, ":%d" % n, text
+    for path in found(*WHOLE_FILES):
         for n, line in enumerate(read(path).split("\n"), 1):
-            if not line.lstrip().startswith("#"):
-                for text in STRING_RE.findall(line):
-                    yield "%s:%d" % (path, n), text
+            yield path, ":%d" % n, line
 
 
 def main():
@@ -197,8 +225,8 @@ def main():
     if problems:
         print("\nassets/ui/fonts/README.md says which characters the fonts have and how the fallback is made.")
         return 1
-    used = len(set("".join(text for _where, text in texts)))
-    print("font glyphs: OK (%d characters, %d of them from the system's font)" % (used, len(SYSTEM_FONT)))
+    used = len(set("".join(text for _path, _place, text in texts)))
+    print("font glyphs: OK (%d characters)" % used)
     return 0
 
 
