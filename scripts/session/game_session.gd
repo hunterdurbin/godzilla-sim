@@ -138,6 +138,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	discard_match()
+	if match_host:
+		match_host.release_rng()
 	match_host = null
 	action_handler = null
 	effect_handler = null

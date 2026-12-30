@@ -25,6 +25,9 @@ var _select_deck: Callable
 ## The first match's bot seed was set (by the player or a save), not drawn:
 ## every rematch keeps it; a drawn one is drawn afresh.
 var _seed_was_explicit: bool = false
+## The instance whose match the global RNG is seeded for (its instance id), 0
+## for none: Godot's own random seed, or a runner's (a scenario, a pilot).
+static var _seeder_id: int = 0
 
 
 ## `pick_deck` / `select_deck` default to GameSettings' weighted pool and
@@ -80,13 +83,16 @@ static func apply_save(data: Dictionary) -> void:
 ## table seeds from NetworkManager.bot_seed, drawn (randi) when unset. A seed
 ## the player or a save set is kept for every rematch; a drawn one is drawn
 ## afresh. Returns the bot seed for the caller to announce, or -1 at a table
-## with no bot.
+## with no bot. A match with no seed of its own never goes on from a seeded
+## match's sequence (_let_go_of_seed); any other seed set before it stays.
 func seed_match(table: TableView, saved_seed: int, rematch: bool) -> int:
 	if saved_seed > 0:
 		NetworkManager.bot_seed = saved_seed
 	if not table.has_kind(TableView.SeatKind.BOT):
 		if saved_seed > 0:
-			seed(saved_seed)
+			_seed_rng(saved_seed)
+		else:
+			_let_go_of_seed()
 		return -1
 	if not rematch or saved_seed > 0:
 		_seed_was_explicit = NetworkManager.bot_seed >= 0
@@ -96,8 +102,27 @@ func seed_match(table: TableView, saved_seed: int, rematch: bool) -> int:
 	if bot_seed < 0:
 		bot_seed = randi()
 	NetworkManager.bot_seed = bot_seed
-	seed(bot_seed)
+	_seed_rng(bot_seed)
 	return bot_seed
+
+
+## The match's board is gone (GameSession): what comes next, a room code or
+## another match, draws from a new random sequence. Nothing when the RNG is not
+## seeded for this match: a board that opened since keeps its own seed.
+func release_rng() -> void:
+	if _seeder_id == get_instance_id():
+		_let_go_of_seed()
+
+
+func _seed_rng(value: int) -> void:
+	seed(value)
+	_seeder_id = get_instance_id()
+
+
+static func _let_go_of_seed() -> void:
+	if _seeder_id != 0:
+		_seeder_id = 0
+		randomize()
 
 
 ## A bot game's rematch: each BOT seat of `table` gets a deck drawn again

@@ -123,7 +123,10 @@ MatchHost stays for the next start.
   `prepare(config = null, loaded_save = {})` seeds the RNG (a save's
   `game_seed` > 0; at a bot table `NetworkManager.bot_seed`, drawn when
   unset and announced in the log — a seed the player or a save set is kept
-  for every rematch, a drawn one drawn afresh), re-picks the Head-to-head bot
+  for every rematch, a drawn one drawn afresh; the RNG is randomized again when
+  the session leaves the tree, or for a next match with no seed of its own, but
+  only if a match here seeded it, so a seed a runner sets before a match
+  without a bot stays), re-picks the Head-to-head bot
   seat's random deck on a rematch (both through `BotMatchSetup`,
   `bot_match_setup.gd`, in that order), builds the match through `start_host_session` (seen
   from `table.viewer()`; `config` null = `SessionConfig.from_singletons()`,
