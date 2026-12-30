@@ -62,13 +62,14 @@ func test_ebp02_042_discards_ghidorah_card_to_drain_two_rage() -> void:
 	assert_array(input.calls[0]["valid"]).contains_exactly([0])
 
 
-func test_ebp02_042_enter_silent_without_matching_hand_card() -> void:
+func test_ebp02_042_enter_without_matching_hand_card_offers_only_skip() -> void:
 	var card := Real.instance("EBP02-042")
 	var state := States.make_state({
 		"p0": {"current_monster": card, "hand": [Cards.battle(2, 2000, "N")]},
 		"p1": {"rage": 3},
 	})
 	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_hand_card": [-1]}
 	var s := States.make_session(state, input)
 	var handler: EffectHandler = s["effect_handler"]
 
@@ -76,7 +77,8 @@ func test_ebp02_042_enter_silent_without_matching_hand_card() -> void:
 	await handler.check_timing.resolve()
 
 	assert_int(state.players[1].rage).is_equal(3)
-	assert_int(input.count_calls("select_hand_card")).is_equal(0)
+	assert_int(state.players[0].hand.size()).is_equal(1)
+	assert_array(input.calls_of("select_hand_card").map(func(c: Dictionary) -> Array: return c["valid"])).is_equal([[]])
 
 
 func test_ebp02_042_end_phase_rage_gain_only_with_opponent_in_zones_1_to_5() -> void:

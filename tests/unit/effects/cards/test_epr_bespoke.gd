@@ -138,13 +138,15 @@ func test_epr_016_gated_to_own_counter_phase_and_needs_eligible_hand_card() -> v
 	await handler.check_timing.resolve()
 	assert_int(input.count_calls("select_hand_card")).is_equal(0)
 
-	# Own counter phase but no Mech/Weapon/RIDE battle card in hand: no prompt.
+	# Own counter phase but no Mech/Weapon/RIDE battle card in hand: only Skip.
+	input.answers = {"select_hand_card": [-1]}
 	state.current_player_id = 0
 	state.players[0].hand.clear()
 	state.players[0].hand.append(Cards.battle(2, 2000, "HAND-PLAIN2"))
 	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.COUNTER)
 	await handler.check_timing.resolve()
-	assert_int(input.count_calls("select_hand_card")).is_equal(0)
+	assert_array(input.calls_of("select_hand_card").map(func(c: Dictionary) -> Array: return c["valid"])).is_equal([[]])
+	assert_int(state.players[0].hand.size()).is_equal(1)
 
 
 # --- EPR-017: Godzilla(GODZILLA THE RIDE: GREAT CLASH) — enter: place 1
