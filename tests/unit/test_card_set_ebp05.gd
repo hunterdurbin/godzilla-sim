@@ -111,11 +111,13 @@ func test_little_godzilla_evolves_into_godzilla_jr() -> void:
 	assert_int(card["evolution_trait"]).is_equal(CardEnums.CardTrait.GODZILLA_JR)
 
 
-func test_ebp05_is_unrestricted_only() -> void:
-	for format_id: String in ["rumble_west", "rumble_east", "bulkzilla"]:
-		assert_bool(FormatValidator.is_card_valid_for_format("EBP05-001", format_id)) \
-			.override_failure_message("EBP05 legal in %s before release" % format_id).is_false()
-	assert_bool(FormatValidator.is_card_valid_for_format("EBP05-001", "unrestricted")).is_true()
+## Legal in both Rumble formats since 2026-12-30
+## (hunterdurbin/godzilla-sim-issue-tracker#466).
+func test_ebp05_is_legal_in_rumble() -> void:
+	for format_id: String in ["rumble_west", "rumble_east", "unrestricted"]:
+		for id: String in REVEALED:
+			assert_bool(FormatValidator.is_card_valid_for_format(id, format_id)) \
+				.override_failure_message("%s is not legal in %s" % [id, format_id]).is_true()
 
 
 func test_overlord_cards_carry_the_template_flag() -> void:
@@ -125,3 +127,17 @@ func test_overlord_cards_carry_the_template_flag() -> void:
 		assert_bool(CardUtils.is_overlord(CardData.CARD_TEMPLATES[id])) \
 			.override_failure_message("%s overlord flag should be %s" % [id, expected]) \
 			.is_equal(expected)
+
+
+## BULKZILLA takes the commons (C on the official card list; the set has no
+## uncommons): hunterdurbin/godzilla-sim-issue-tracker#466.
+func test_bulkzilla_takes_ebp05_commons_only() -> void:
+	for id: String in ["EBP05-001", "EBP05-020", "EBP05-066"]:
+		assert_bool(FormatValidator.is_card_valid_for_format(id, "bulkzilla")).override_failure_message(id).is_true()
+	for id: String in ["EBP05-002", "EBP05-003", "EBP05-005"]: # R, SR, GR
+		assert_bool(FormatValidator.is_card_valid_for_format(id, "bulkzilla")).override_failure_message(id).is_false()
+
+
+func test_bulkzilla_lists_only_known_cards() -> void:
+	for id: String in BulkzillaCardPool.CARDS + BulkzillaCardPool.STARTER_REPRINTS:
+		assert_bool(CardData.CARD_TEMPLATES.has(id)).override_failure_message("unknown id %s" % id).is_true()

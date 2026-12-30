@@ -48,9 +48,10 @@ picks etc.) — re-map to the canonical dict by id, don't trust field types.
 5. Check format legality in `format_validator.gd` `FORMATS` pools. A newly
    spoiled set is playable in `unrestricted` automatically (no `card_pool` =
    every card); add its prefix to a Rumble format's `include_sets` (and
-   BULKZILLA's, for starter decks) only once it's released for that region. A card missing from one region's pool goes
-   in that format's `exclude_cards` (e.g. East-only promos are excluded in
-   `rumble_west`). An errata that makes one number stand in for another
+   BULKZILLA's, for starter decks) only once it's released for that region.
+   A starter deck's reprints that BULKZILLA lacks go in
+   `BulkzillaCardPool.STARTER_REPRINTS`. A card missing from one region's pool
+   goes in that format's `exclude_cards`. An errata that makes one number stand in for another
    (ESD01-016 -> EPR-004) goes in `FormatValidator.ERRATA_REPLACED_BY`
    instead: banned in every format, Unrestricted included, and the validator's
    error says which number to use instead.

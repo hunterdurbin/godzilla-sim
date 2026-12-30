@@ -54,8 +54,8 @@ func test_reprint_suffix_gets_the_same_message() -> void:
 
 
 func test_banned_card_without_replacement_keeps_the_plain_message() -> void:
-	# EPR-014 is banned in Rumble West with no errata replacement.
-	var errors := _errors("rumble_west", [{"card_number": "EPR-014", "quantity": 1}])
+	# EBP01-004 is not in BULKZILLA, with no errata replacement.
+	var errors := _errors("bulkzilla", [{"card_number": "EBP01-004", "quantity": 1}])
 	assert_array(errors).has_size(1)
 	if errors.size() == 1:
 		assert_str(errors[0]).not_contains("instead")
