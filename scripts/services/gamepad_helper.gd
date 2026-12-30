@@ -359,6 +359,12 @@ func _remove_context(context_owner: Node) -> bool:
 	return removed
 
 
+## The node that holds the top focus context; null when none does.
+func top_context() -> Node:
+	_prune_focus_stack()
+	return null if _focus_stack.is_empty() else _focus_stack[-1]["owner"]
+
+
 func is_top_context(context_owner: Node) -> bool:
 	_prune_focus_stack()
 	if _focus_stack.is_empty():

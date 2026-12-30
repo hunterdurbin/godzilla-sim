@@ -15,6 +15,14 @@ extends RefCounted
 ## is away is sent when they resync. It stays open until a legal `answer`,
 ## `clear` or the next one opens: a refused answer changes nothing.
 ##
+## Each opened prompt has a number of its own, sent just ahead of it both
+## times. The client knows a prompt sent again by it, never by what it asks (two
+## discards in a row can ask for the same), and leaves the one its board still
+## shows as its player has it (hunterdurbin/godzilla-sim-issue-tracker#412).
+## Nor does it show one it has answered since it last connected: that answer
+## reaches the host. Refused there, the prompt gets a new number, so the next
+## time it is sent it is shown.
+##
 ## Not here, since the host waits on no remote seat for them: reveals,
 ## highlights, the effect stack. The first-player choice is MatchHost's.
 
@@ -57,6 +65,16 @@ var _open_seat: int = -1
 var _open_facts: Dictionary = {} # what was asked, the host's own copy: what an answer is judged by
 var _open_args: Array = [] # the RPC's arguments, as sent
 var _open_ability: Dictionary = {} # the banner's {card_id, label}, {} for none
+# The last opened prompt's number, from 1. `clear` leaves it: a rematch goes on
+# counting, since the client's board stays.
+var _open_number: int = 0
+
+# Client: the number of the prompt about to arrive, and of the last that did;
+# 0 for none.
+var _arriving_number: int = 0
+var _received_number: int = 0
+# Client: the last prompt received has been answered on this connection.
+var _answered: bool = false
 
 
 func _init(sync: MultiplayerSync) -> void:
@@ -121,6 +139,7 @@ func open(prompt_kind: StringName, for_seat: int, facts: Dictionary, ability: Di
 	_open_facts = facts.duplicate(true)
 	_open_args = _encode(definition, facts)
 	_open_ability = ability
+	_open_number += 1
 	_send(func(rpc_method: Callable, args: Array) -> void: _sync.send_to_seat(for_seat, rpc_method, args))
 
 
@@ -150,6 +169,7 @@ func answer(prompt_kind: StringName, from_seat: int, args: Array) -> void:
 	var judged: Variant = definition.judge.call(args)
 	if judged is String:
 		push_warning("[Sync] Rejected %s" % judged)
+		_open_number += 1 # the client is done with the old one (see above)
 		return
 	# Before the engine takes it: that can open the next prompt before it returns.
 	clear()
@@ -186,10 +206,35 @@ func describe() -> String:
 
 # --- Client ---
 
+## This client sent the host the answer to the prompt it received last
+## (RemoteMatchCommands).
+func answer_sent() -> void:
+	_answered = true
+
+
+## This client is back on a new connection: an answer sent on the old one may
+## be lost, so its prompt, sent again, is shown.
+func forget_answer() -> void:
+	_answered = false
+
+
+## The next prompt to arrive is the host's number `number`.
+func expect(number: int) -> void:
+	_arriving_number = number
+
+
 ## Show this client's player the prompt of `prompt_kind` the host sent:
 ## `args`, its RPC's arguments, read back into typed facts and handed to the
-## ClientBoard port. One of the wrong shape is dropped with a warning.
+## ClientBoard port. One of the wrong shape is dropped with a warning. One
+## received before is not shown again while the board keeps it open, nor when
+## its answer is on its way; when that was lost with the link, it is.
 func receive(prompt_kind: StringName, args: Array) -> void:
+	var sent_again := _arriving_number > 0 and _arriving_number == _received_number
+	_received_number = _arriving_number
+	_arriving_number = 0
+	if sent_again and (_answered or _sync.client_board.keeps_prompt(prompt_kind)):
+		return
+	_answered = false
 	var definition := _kinds[prompt_kind]
 	var values: Array = []
 	for fact: StringName in definition.facts:
@@ -435,11 +480,13 @@ func _take_offered(fact: StringName, ids: Array) -> Array[Dictionary]:
 
 # --- The wire ---
 
-## The open prompt through `send(rpc_method, args)`, its banner first.
+## The open prompt through `send(rpc_method, args)`, its banner and its number
+## first.
 func _send(send: Callable) -> void:
 	var definition := _kinds[_open_kind]
 	if definition.has_banner:
 		send.call(_sync._rpc_ability_banner, [_open_ability.get("card_id", ""), _open_ability.get("label", "")])
+	send.call(_sync._rpc_prompt_number, [_open_number])
 	send.call(definition.rpc_method, _open_args)
 
 

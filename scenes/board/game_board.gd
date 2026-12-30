@@ -292,7 +292,9 @@ func _ready() -> void:
 	effect_router.ability_banner_show = _ability_banner.show_ability
 	effect_router.ability_banner_hide = _ability_banner.hide_banner
 	effect_router.answer_sink = input_router.submit
-	_ability_banner.zoom_requested = look.show_card_zoom
+	_ability_banner.zoom_requested = func(card: Dictionary, count: int) -> void:
+		if not reconnect.is_overlay_active():
+			look.show_card_zoom(card, count)
 	effect_router.register_handler("deck_search", deck_search_overlay.show_prompt)
 	effect_router.register_handler("deck_arrange", deck_arrange_overlay.show_prompt)
 	effect_router.register_handler("card_select", card_pool_select_overlay.show_prompt)
@@ -778,6 +780,19 @@ func _input(event: InputEvent) -> void:
 			chat_input.release_focus()
 
 	mobile.chat_bar.close_on_outside_press(event)
+
+	# Under the reconnect overlay the board takes no input: a prompt open on it
+	# stays as it is, and a press reaches the overlay's own buttons
+	# (hunterdurbin/godzilla-sim-issue-tracker#412). A drag begun before it in
+	# the arrange overlay still ends.
+	if reconnect.is_overlay_active():
+		if deck_arrange_overlay.handle_drag_input(event):
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("ui_cancel"):
+			if not GamepadHelper.is_using_gamepad() and not system_menu.is_leaving():
+				_leave_dialog.popup_centered()
+			get_viewport().set_input_as_handled()
+		return
 
 	# Card zoom: pinch/pan/magnify/dismiss (LookController, the overlay's)
 	if look.handle_input(event):

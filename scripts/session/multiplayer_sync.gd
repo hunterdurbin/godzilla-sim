@@ -349,11 +349,13 @@ func reset_for_rematch() -> void:
 
 
 ## Client: reset the delta stream so the next broadcast must be a full state
-## (used after a reconnect re-established the peer).
+## (used after a reconnect re-established the peer), and a prompt answered
+## before it may be shown again.
 func reset_client_stream() -> void:
 	_client_full_state = {}
 	_client_state_version = 0
 	_last_resync_request_ms = 0
+	prompts.forget_answer()
 
 
 ## Host: force the next broadcast to carry full state, and send it now.
@@ -402,8 +404,7 @@ func resync_client(peer_id: int) -> void:
 ## RESYNC_ANSWER_INTERVAL_MS ago, as soon as that has passed, with the state
 ## alone. Requests that come while one is held share its answer. It needs no
 ## more: the client was there for its last answer, which held its open prompt or
-## the result, and has been sent every one since. Sent again, a prompt would
-## open anew under a player who is already choosing.
+## the result, and has been sent every one since.
 func _take_resync_request(peer_id: int) -> void:
 	var now := Time.get_ticks_msec()
 	var next: int = _resync_answers_ms.get(peer_id, now - RESYNC_ANSWER_INTERVAL_MS) + RESYNC_ANSWER_INTERVAL_MS
@@ -961,6 +962,16 @@ func _rpc_ability_banner(card_id: String, label: String) -> void:
 	var router: EffectUIRouter = get_node_or_null("../EffectUIRouter")
 	if router:
 		router.set_remote_banner(card_id, label)
+
+
+## Host -> Client: the number of the prompt sent right after it, by which the
+## client knows one sent again (RemotePrompts).
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_prompt_number(number: int) -> void:
+	RpcLogger.log_receive("prompt_number", 4)
+	if not _from_authority(&"_rpc_prompt_number"):
+		return
+	prompts.expect(number)
 
 
 # --- Effect overlay request/resolve pairs ---
