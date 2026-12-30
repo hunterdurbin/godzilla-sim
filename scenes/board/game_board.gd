@@ -781,6 +781,8 @@ func _input(event: InputEvent) -> void:
 			chat_input.release_focus()
 
 	mobile.chat_bar.close_on_outside_press(event)
+	if mobile.chat_bar.takes_press(event):
+		return
 
 	# Under the reconnect overlay the board takes no input: a prompt open on it
 	# stays as it is, and a press reaches the overlay's own buttons

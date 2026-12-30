@@ -23,7 +23,8 @@ const CLAIM_WIN_SECONDS: float = 10.0
 
 
 ## The overlay's backdrop: takes every press on the board but one on the open
-## mobile chat bar.
+## mobile chat bar. Its content is clipped, so that `_has_point` holds for the
+## buttons on it too: the bar may lie over them.
 class Cover extends ColorRect:
 	var chat_bar: MobileChatBar
 
@@ -173,6 +174,7 @@ func _build_overlay() -> void:
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.z_index = BoardZ.RECONNECT
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.clip_contents = true
 	overlay.visible = false
 
 	var vbox := VBoxContainer.new()
