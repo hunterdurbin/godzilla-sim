@@ -40,7 +40,7 @@ func build() -> void:
 	# Only worth doing where the OS shows a virtual keyboard that would cover the
 	# in-tray chat field. With a hardware keyboard (or the mobile layout forced on
 	# desktop), leave the tray field editable and skip the floating bar entirely.
-	if not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+	if not _has_keyboard():
 		return
 
 	# An editable chat field at the bottom of the tray would sit behind the OS
@@ -139,6 +139,14 @@ func close_on_outside_press(event: InputEvent) -> void:
 		_close()
 
 
+## Whether `event` is a press on the open bar, by mouse or finger: the board
+## leaves those alone, since it hit-tests some presses ahead of GUI picking.
+func takes_press(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		return event.pressed and covers(event.global_position)
+	return event is InputEventScreenTouch and event.pressed and covers(event.position)
+
+
 func _on_submitted(text: String) -> void:
 	_board.log_chat.dispatch_chat(text)
 	_field.clear()
@@ -182,8 +190,13 @@ func _set_lift(lift: float) -> void:
 	_bar_bg.content_margin_bottom = PADDING.y + below
 
 
-## The on-screen keyboard's height and the display's size, in the display's
-## own pixels (tests stand in for a phone here: headless has neither).
+## Whether there is an on-screen keyboard, its height and the display's size,
+## in the display's own pixels (tests stand in for a phone here: headless has
+## none of them).
+func _has_keyboard() -> bool:
+	return DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD)
+
+
 func _keyboard_height() -> int:
 	return DisplayServer.virtual_keyboard_get_height()
 
