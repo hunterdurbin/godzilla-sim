@@ -87,6 +87,7 @@ main() {
 		"StrategyZoneChoiceTest|STRATEGY_ZONE_CHOICE_PASS|--quit-after 3000"
 		"TotalBreakdownHoverTest|TOTAL_BREAKDOWN_HOVER_PASS|--quit-after 6000"
 		"TurnTrackerQuitTest|TURN TRACKER QUIT: PASS|--verbose"
+		"VolumeButtonsTest|VOLUME_BUTTONS_TEST_PASS|--quit-after 6000"
 	)
 	# A failure line: "<NAME>_FAIL..." or "<NAME> FAIL..." (every test's own form).
 	local FAIL_RE='[A-Z]_FAIL|[A-Z] FAIL'
