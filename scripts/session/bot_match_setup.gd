@@ -1,7 +1,12 @@
 class_name BotMatchSetup
 extends RefCounted
 
-## What a bot game needs before its match is built (ADR 0014,
+## The bot a match opens with, on every way into one: apply_saved_settings (the
+## menus), apply_difficulty (a lobby's bot game) and apply_save (a loaded
+## match) put it on NetworkManager
+## (hunterdurbin/godzilla-sim-issue-tracker#452).
+##
+## An instance is what a bot game needs before its match is built (ADR 0014,
 ## hunterdurbin/godzilla-sim-issue-tracker#275): the RNG seed and, on a
 ## rematch, each bot seat's random deck. MatchHost owns one and calls
 ## seed_match() then (on a rematch) repick_decks() before it reads the
@@ -36,12 +41,38 @@ func _init(pick_deck: Callable = Callable(), select_deck: Callable = Callable())
 ## Together table (whose seats keep their own difficulty but take the speed
 ## and playstyle from here: GameSession.setup_bots).
 static func apply_saved_settings() -> void:
-	NetworkManager.set_bot_difficulty(GameSettings.bot_difficulty)
+	apply_difficulty(GameSettings.bot_difficulty)
+	var seed_text := GameSettings.bot_seed_text.strip_edges()
+	NetworkManager.bot_seed = seed_text.to_int() if seed_text.is_valid_int() else -1
+
+
+## The session's bot at `difficulty`, with the player's action speed (automatic
+## = the difficulty's own) and playstyle. The seed stays as it is.
+static func apply_difficulty(difficulty: BotConfig.Difficulty) -> void:
+	NetworkManager.set_bot_difficulty(difficulty)
 	if GameSettings.bot_speed_value > 0:
 		NetworkManager.bot_config.action_delay = GameSettings.bot_speed_value * 0.1
 	NetworkManager.bot_config.forced_playstyle = GameSettings.bot_playstyle_value - 1
-	var seed_text := GameSettings.bot_seed_text.strip_edges()
-	NetworkManager.bot_seed = seed_text.to_int() if seed_text.is_valid_int() else -1
+
+
+## The bot of the saved match `data` goes on as it played: at the save's
+## difficulty and playstyle (a save written before it named one: the player's),
+## at the player's action speed. A difficulty that isn't one of
+## BotConfig.Difficulty's plays NORMAL, with a warning. For a save that loads as
+## a bot game (LocalTableSetup.apply_save).
+static func apply_save(data: Dictionary) -> void:
+	var saved_name := str(data.get("bot_difficulty", ""))
+	var difficulty := BotConfig.Difficulty.NORMAL
+	if BotConfig.Difficulty.has(saved_name):
+		difficulty = BotConfig.Difficulty[saved_name]
+	else:
+		push_warning("[BotMatchSetup] The save's bot difficulty \"%s\" is unknown: the bot plays NORMAL." % saved_name)
+	apply_difficulty(difficulty)
+	var playstyle: Variant = data.get("bot_playstyle")
+	# JSON reads a number back as a float; -1 is automatic.
+	if (playstyle is int or playstyle is float) \
+			and int(playstyle) >= -1 and int(playstyle) < BotPlayer.Playstyle.size():
+		NetworkManager.bot_config.forced_playstyle = int(playstyle)
 
 
 ## Seed the RNG for the match about to be built at `table`. A save's seed

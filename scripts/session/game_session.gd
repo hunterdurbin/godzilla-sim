@@ -480,7 +480,8 @@ func _load_opponent_profile(bot: BotPlayer) -> void:
 ## (TurnManager.can_save) or none runs here. Every save of a live match is
 ## made here. Draws the save's seed from the global RNG: the match's own seed
 ## is stale by now, and a load with this one gives the bot the same draws
-## each time.
+## each time. With a bot it names the playstyle override too (`bot_playstyle`,
+## BotConfig.forced_playstyle), which BotMatchSetup.apply_save reads.
 func save_data() -> Dictionary:
 	if turn_manager == null or not turn_manager.can_save():
 		return {}
@@ -489,9 +490,12 @@ func save_data() -> Dictionary:
 		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
 		NetworkManager.Mode.LESSON: mode_str = GameSerializer.MODE_LESSON
 	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if table.has_kind(TableView.SeatKind.BOT) else ""
-	return GameSerializer.serialize_game_state(game_state, first_player_id, mode_str, diff_str,
+	var data := GameSerializer.serialize_game_state(game_state, first_player_id, mode_str, diff_str,
 			DecklistManager.get_player_deck_names(game_state.seat_count()), randi(),
 			turn_manager.session_config, table.viewer())
+	if table.has_kind(TableView.SeatKind.BOT):
+		data["bot_playstyle"] = NetworkManager.bot_config.forced_playstyle
+	return data
 
 
 ## A fresh, unstarted ReplayRecorder for the next match: it takes log tokens
