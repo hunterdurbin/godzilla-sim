@@ -12,10 +12,13 @@ extends Node
 ## (scripts/tools/check_board_member_caps.py).
 
 const BAR_HEIGHT := 64.0
+## From the strip's sides, and its top and bottom, to what is in it.
+const PADDING := Vector2(10, 8)
 
 var _board: Node
 var _layout: MobileLayout
 var _bar: PanelContainer = null
+var _bar_bg := StyleBoxFlat.new()
 var _field: LineEdit = null
 var _char_count: Label = null
 var _lift: float = 0.0
@@ -50,13 +53,9 @@ func build() -> void:
 
 func _build_bar() -> void:
 	_bar = PanelContainer.new()
-	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color(0.08, 0.08, 0.12, 0.98)
-	bar_bg.content_margin_left = 10
-	bar_bg.content_margin_right = 10
-	bar_bg.content_margin_top = 8
-	bar_bg.content_margin_bottom = 8
-	_bar.add_theme_stylebox_override("panel", bar_bg)
+	_bar_bg.bg_color = Color(0.08, 0.08, 0.12, 0.98)
+	_bar_bg.content_margin_top = PADDING.y
+	_bar.add_theme_stylebox_override("panel", _bar_bg)
 	# Full-width strip pinned to the bottom edge, growing upward.
 	_bar.anchor_left = 0.0
 	_bar.anchor_right = 1.0
@@ -64,8 +63,7 @@ func _build_bar() -> void:
 	_bar.anchor_bottom = 1.0
 	_bar.offset_left = 0.0
 	_bar.offset_right = 0.0
-	_bar.offset_top = -BAR_HEIGHT
-	_bar.offset_bottom = 0.0
+	_set_lift(0.0)
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_bar.z_index = BoardZ.MOBILE_CHAT
 	_bar.visible = false
@@ -169,12 +167,19 @@ func _follow_keyboard() -> void:
 		_set_lift(lerpf(_lift, kb_view, 0.3))
 
 
-## Puts the bar's lower edge `lift` above the screen's bottom edge. By the
-## offsets, which count from the anchors there; `position` counts from the top.
+## Puts the strip's lower edge `lift` above the screen's bottom edge, and what
+## is in it clear of the safe area: where the home bar reaches above that edge
+## the strip is as much taller, below the field. By the offsets, which count
+## from the anchors at the bottom; `position` counts from the top.
 func _set_lift(lift: float) -> void:
 	_lift = lift
-	_bar.offset_top = -BAR_HEIGHT - lift
+	var area := _layout.safe_area
+	var below := maxf(area.bottom - lift, 0.0)
+	_bar.offset_top = -BAR_HEIGHT - below - lift
 	_bar.offset_bottom = -lift
+	_bar_bg.content_margin_left = PADDING.x + area.left
+	_bar_bg.content_margin_right = PADDING.x + area.right
+	_bar_bg.content_margin_bottom = PADDING.y + below
 
 
 ## The on-screen keyboard's height and the display's size, in the display's

@@ -261,39 +261,54 @@ func _check_late_safe_area() -> void:
 	assert(_mobile.trays.log_toggle_button().offset_left == 50.0, "the closed log's tab is not clear of the inset")
 
 
-## The real bar: along the bottom edge with no keyboard, on the keyboard's top
-## while one is up, whatever its height, and never off the screen on the way.
-## The safe area `_check_late_safe_area` set stands: a keyboard's height
-## counts from the screen's edge, so the inset adds nothing.
+## The real bar, with and without insets: along the bottom edge with no
+## keyboard, on the keyboard's top while one is up, whatever its height, and
+## never off the screen on the way. Its strip reaches the screen's edges; the
+## field and the counter in it keep clear of the insets.
 func _check_chat_bar_place() -> void:
-	assert(_mobile.safe_area.bottom == 40.0, "fixture: no safe area")
 	var chat: ReportedKeyboard = _mobile.chat_bar
 	chat._build_bar()
 	for canvas: Vector2i in PHONES:
-		get_window().content_scale_size = canvas
-		chat.screen = PHONES[canvas]
-		chat.keyboard = 0
-		await get_tree().process_frame
-		assert(not chat._bar.visible, "the chat bar starts open")
-		chat.open()
-		await _expect_chat_bar(0.0, "with no keyboard")
-		for share: float in [0.4, 0.55, 0.3, 0.0, 0.4]:
-			chat.keyboard = roundi(chat.screen.y * share)
-			await _expect_chat_bar(share, "with a keyboard of %d%%" % roundi(share * 100))
-
-		_press_screen_at(chat._bar.get_global_rect().get_center())
-		assert(chat._bar.visible, "a press on the chat bar closed it")
-		_press_screen_at(chat._bar.get_global_rect().get_center() - Vector2(0, CHAT_BAR_HEIGHT))
-		assert(not chat._bar.visible, "a press above the chat bar left it open")
-		chat.keyboard = 0
-		chat.open()
-		await _expect_chat_bar(0.0, "opened again")
-		# The screen changes size under the open bar.
-		get_window().content_scale_size = canvas + Vector2i(0, 240)
-		await get_tree().process_frame
-		await _expect_chat_bar(0.0, "on a taller screen")
-		chat._close()
+		for insets: Vector4 in [Vector4.ZERO, Vector4(50, 25, 30, 40)]:
+			get_window().content_scale_size = canvas
+			_mobile.safe_area.left = insets.x
+			_mobile.safe_area.top = insets.y
+			_mobile.safe_area.right = insets.z
+			_mobile.safe_area.bottom = insets.w
+			chat.screen = PHONES[canvas]
+			chat.keyboard = 0
+			await get_tree().process_frame
+			assert(not chat._bar.visible, "the chat bar starts open")
+			chat.open()
+			await _expect_chat_bar(0.0, "with no keyboard")
+			_check_chat_bar_presses()
+			# 3% is less than the bottom inset.
+			for share: float in [0.4, 0.55, 0.3, 0.03, 0.0, 0.4]:
+				chat.keyboard = roundi(chat.screen.y * share)
+				await _expect_chat_bar(share, "with a keyboard of %d%%" % roundi(share * 100))
+			_check_chat_bar_presses()
+			chat.keyboard = 0
+			await _expect_chat_bar(0.0, "opened again")
+			# The screen changes size under the open bar.
+			get_window().content_scale_size = canvas + Vector2i(0, 240)
+			await get_tree().process_frame
+			await _expect_chat_bar(0.0, "on a taller screen")
+			chat._close()
 	get_window().content_scale_size = PHONES.keys()[0]
+
+
+## A press on the open bar's strip, below the field too, keeps it; one beside
+## it closes it. Leaves it open.
+func _check_chat_bar_presses() -> void:
+	var chat := _mobile.chat_bar
+	var strip := chat._bar.get_global_rect()
+	for at: Vector2 in [strip.get_center(), strip.position + Vector2(2, 2), strip.end - Vector2(2, 2),
+			Vector2(strip.get_center().x, strip.end.y - 2.0)]:
+		_press_screen_at(at)
+		assert(chat._bar.visible, "a press at %s on the chat bar %s closed it" % [at, strip])
+	_press_screen_at(Vector2(strip.get_center().x, strip.position.y - 4.0))
+	assert(not chat._bar.visible, "a press above the chat bar left it open")
+	chat.open()
 
 
 func _press_screen_at(at: Vector2) -> void:
@@ -305,16 +320,30 @@ func _press_screen_at(at: Vector2) -> void:
 	_mobile.chat_bar.close_on_outside_press(press)
 
 
-## Waits out the bar's slide to `share` of the screen's height from the bottom.
+## Waits out the bar's slide to a keyboard of `share` of the screen's height.
 func _expect_chat_bar(share: float, when: String) -> void:
 	var screen := _board.get_viewport().get_visible_rect() as Rect2
-	var bar: Control = _mobile.chat_bar._bar
+	var area := _mobile.safe_area
+	var chat := _mobile.chat_bar
+	var what := "%s at %s, insets %s" % [when, screen.size, [area.left, area.right, area.bottom]]
 	for i in range(40):
 		await get_tree().process_frame
-		assert(screen.encloses(bar.get_global_rect()),
-				"%s at %s: the chat bar at %s is off the screen" % [when, screen.size, bar.get_global_rect()])
-	var bottom := screen.end.y * (1.0 - share)
-	var want := Rect2(0.0, bottom - CHAT_BAR_HEIGHT, screen.size.x, CHAT_BAR_HEIGHT)
-	var rect := bar.get_global_rect()
+		assert(screen.encloses(chat._bar.get_global_rect()),
+				"%s: the chat bar at %s is off the screen" % [what, chat._bar.get_global_rect()])
+	var keyboard := screen.size.y * share
+	var top := screen.end.y - maxf(keyboard, area.bottom) - CHAT_BAR_HEIGHT
+	_expect_rect(chat._bar, Rect2(0.0, top, screen.size.x, screen.end.y - keyboard - top), what)
+	# 10 in from each side, and centred in the strip's part above the inset.
+	var field := chat._field.get_global_rect()
+	var count := chat._char_count.get_global_rect()
+	assert(is_equal_approx(field.position.x, area.left + 10.0), "%s: the field starts at %s" % [what, field])
+	assert(is_equal_approx(count.end.x, screen.end.x - area.right - 10.0), "%s: the counter ends at %s" % [what, count])
+	for rect: Rect2 in [field, count]:
+		assert(absf(rect.get_center().y - top - CHAT_BAR_HEIGHT / 2.0) <= 1.0,
+				"%s: %s is not in the middle of the bar's row at %s" % [what, rect, top])
+
+
+func _expect_rect(control: Control, want: Rect2, what: String) -> void:
+	var rect := control.get_global_rect()
 	assert(rect.position.distance_to(want.position) < 1.0 and rect.size.distance_to(want.size) < 1.0,
-			"%s at %s: the chat bar is at %s, not %s" % [when, screen.size, rect, want])
+			"%s: the chat bar is at %s, not %s" % [what, rect, want])
