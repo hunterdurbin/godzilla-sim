@@ -669,7 +669,10 @@ func _on_deck_builder_pressed() -> void:
 
 func _on_tutorial_pressed() -> void:
 	SfxManager.play("ui_click")
-	NetworkManager.change_scene(LessonSelect.SCENE_PATH)
+	# By path: naming the LessonSelect class here loads the whole game board
+	# with this menu, most of a second at the start
+	# (hunterdurbin/godzilla-sim-issue-tracker#464).
+	NetworkManager.change_scene("res://scenes/tutorial/LessonSelect.tscn")
 
 
 func _on_extras_pressed() -> void:
