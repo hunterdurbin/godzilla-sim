@@ -204,6 +204,11 @@ func is_open(kind: StringName = &"") -> bool:
 	return _ask != null and (kind == &"" or view.kind == kind)
 
 
+## Whether an engine prompt's ask is open: any ask but a play stage.
+func is_prompt_open() -> bool:
+	return _ask != null and not view.play_stage
+
+
 ## The intent `gesture` makes for the open ask; null when no ask is open or
 ## the gesture is not its. Draws and changes nothing.
 func intent_for(gesture: BoardGesture) -> BoardIntent:

@@ -43,7 +43,10 @@ func build() -> void:
 	# floating input bar which docks just above the keyboard instead.
 	_board.chat_input.editable = false
 	_board.chat_input.gui_input.connect(_on_tray_chat_tapped)
+	_build_bar()
 
+
+func _build_bar() -> void:
 	_bar = PanelContainer.new()
 	var bar_bg := StyleBoxFlat.new()
 	bar_bg.bg_color = Color(0.08, 0.08, 0.12, 0.98)
@@ -120,6 +123,11 @@ func _close() -> void:
 	set_process(false)
 	if _field.has_focus():
 		_field.release_focus()
+
+
+## Whether the open bar is at `point`.
+func covers(point: Vector2) -> bool:
+	return _bar != null and _bar.visible and _bar.get_global_rect().has_point(point)
 
 
 ## Closes the floating chat bar when `event` is a press outside it; asked

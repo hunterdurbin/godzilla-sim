@@ -1,6 +1,7 @@
 class_name UpdateInstaller
 extends Node
-## In-app updater for the desktop zip builds (Windows / macOS / Linux).
+## In-app updater for the desktop zip builds (Windows / macOS / Linux) and the
+## Android .apk.
 ##
 ## Pipeline: download the release zip into a staging dir INSIDE the install
 ## dir (so the final rename never crosses filesystems) -> verify size/sha256
@@ -17,6 +18,11 @@ extends Node
 ## updates keep the running file's name (players rename exes); a channel
 ## switch installs under the payload's own name (godzilla_tcg_sim.exe/.app).
 ## The next boot deletes the staging dir via cleanup_leftovers().
+##
+## Android can't swap: the .apk is staged in the game's own folder, checked the
+## same way, and open_package() hands it to Android's installer, which asks the
+## player. The game keeps running meanwhile, so it can be opened again until
+## cancel() or the next boot deletes it.
 
 signal progress(downloaded: int, total: int)
 signal status_changed(stage: String)
@@ -29,12 +35,20 @@ const REPLACED_DIR_NAME := "replaced"
 ## swept by cleanup_leftovers().
 const OLD_SUFFIX := ".old"
 const TRANSLOCATION_DIR := "AppTranslocation/"
+## Kind of an Android install target; the others are "bundle" and "file".
+const KIND_APK := "apk"
 const STAGE_DOWNLOADING := "downloading"
 const STAGE_INSTALLING := "installing"
 const EXEC_PERMISSIONS := FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER \
 		| FileAccess.UNIX_EXECUTE_OWNER | FileAccess.UNIX_READ_GROUP \
 		| FileAccess.UNIX_EXECUTE_GROUP | FileAccess.UNIX_READ_OTHER \
 		| FileAccess.UNIX_EXECUTE_OTHER
+
+## Stand-ins for tests: the platform, whether this is an exported build, and
+## the OS call that opens the .apk.
+static var _os_name: String = OS.get_name()
+static var _exported: bool = OS.has_feature("template") and not OS.has_feature("editor")
+static var _shell_open: Callable = Callable(OS, "shell_open")
 
 var busy: bool = false
 
@@ -48,16 +62,28 @@ var _final_path: String = ""
 
 # -- Static helpers -----------------------------------------------------------
 
-## True when this build can replace itself: an exported desktop zip build,
-## outside the Flatpak sandbox, with a writable install dir.
+## True when this build can update itself: an exported desktop zip build,
+## outside the Flatpak sandbox, with a writable install dir, or an exported
+## Android build.
 static func can_self_update() -> bool:
-	if OS.has_feature("editor") or not OS.has_feature("template"):
+	if not _exported:
 		return false
-	if not OS.get_name() in ["Windows", "macOS", "Linux"]:
+	if not _os_name in ["Windows", "macOS", "Linux", "Android"]:
 		return false
 	if FileAccess.file_exists("/.flatpak-info"):
 		return false
-	return can_replace(install_target())
+	return can_replace(install_target(OS.get_executable_path(), _os_name))
+
+
+## True when `offer` (one UpdateChecker offer) installs from inside the game;
+## the rest open in the browser. On Android the other channel does: it is a
+## separate app with its own data, not an update of this one.
+static func can_install(offer: Dictionary) -> bool:
+	if String(offer.get("download_url", "")).is_empty():
+		return false
+	if _os_name == "Android" and bool(offer.get("switch_channel", false)):
+		return false
+	return can_self_update()
 
 
 ## False too when the install is no longer at `target`: a translocated bundle
@@ -69,9 +95,13 @@ static func can_replace(target: Dictionary) -> bool:
 
 ## What gets replaced. Windows/Linux: the exe itself (PCK is embedded).
 ## macOS: the whole .app bundle (exe lives at X.app/Contents/MacOS/<exe>).
+## Android: nothing in place; `path` and `dir` are the game's own folder, which
+## Godot may share with Android's installer.
 ## A Gatekeeper-translocated bundle resolves to its original location;
 ## `mount_table` is `mount` output (read lazily when empty).
 static func install_target(exe_path: String = OS.get_executable_path(), os_name: String = OS.get_name(), mount_table: String = "") -> Dictionary:
+	if os_name == "Android":
+		return {"kind": KIND_APK, "path": "user://", "dir": "user://"}
 	if exe_path.is_empty():
 		return {}
 	if os_name == "macOS":
@@ -235,12 +265,13 @@ static func _path_exists(path: String) -> bool:
 ## still exiting) are retried next boot.
 static func cleanup_leftovers(target: Dictionary = {}) -> void:
 	if target.is_empty():
-		if OS.has_feature("editor") or not OS.has_feature("template"):
+		if not _exported:
 			return
-		target = install_target()
+		target = install_target(OS.get_executable_path(), _os_name)
 		if target.is_empty():
 			return
-	remove_recursive(String(target["path"]) + OLD_SUFFIX)
+	if target["kind"] != KIND_APK:
+		remove_recursive(String(target["path"]) + OLD_SUFFIX)
 	remove_recursive(String(target["dir"]).path_join(STAGING_DIR_NAME))
 
 
@@ -268,7 +299,7 @@ func start(info: Dictionary) -> void:
 	if busy:
 		return
 	_info = info
-	_target = install_target()
+	_target = install_target(OS.get_executable_path(), _os_name)
 	if not can_replace(_target):
 		failed.emit("unsupported install layout")
 		return
@@ -279,7 +310,7 @@ func start(info: Dictionary) -> void:
 
 	_http = HTTPRequest.new()
 	_http.use_threads = true
-	_http.download_file = _staging.path_join("pkg.zip")
+	_http.download_file = _package_path()
 	_http.request_completed.connect(_on_download_completed)
 	add_child(_http)
 	var err := _http.request(String(info.get("download_url", "")))
@@ -288,6 +319,12 @@ func start(info: Dictionary) -> void:
 		return
 	status_changed.emit(STAGE_DOWNLOADING)
 	set_process(true)
+
+
+## True when the last step is Android's installer (open_package), not a swap
+## and relaunch (restart).
+func opens_package() -> bool:
+	return _target.get("kind", "") == KIND_APK
 
 
 func cancel() -> void:
@@ -318,6 +355,22 @@ func restart() -> void:
 	get_tree().quit() # check_bare_quit.py ALLOWED: audio released above
 
 
+## Opens the checked .apk in Android's installer. Only valid after
+## ready_to_restart, as often as the player asks: nobody tells the game whether
+## they confirmed there, and an update that goes through ends the game. Emits
+## `failed` when the file is gone or Android opens nothing for it.
+func open_package() -> void:
+	if _payload.is_empty():
+		return
+	# Android reports no error for a path with no file behind it.
+	if not FileAccess.file_exists(_payload):
+		_fail("the downloaded file is gone")
+		return
+	var err: Error = _shell_open.call(ProjectSettings.globalize_path(_payload))
+	if err != OK:
+		_fail("Android's installer could not be opened (error %d)" % err)
+
+
 func _ready() -> void:
 	set_process(false)
 
@@ -336,14 +389,15 @@ func _on_download_completed(result: int, response_code: int, _headers: PackedStr
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_fail("download failed (result %d, HTTP %d)" % [result, response_code])
 		return
-	status_changed.emit(STAGE_INSTALLING)
+	if not opens_package():
+		status_changed.emit(STAGE_INSTALLING)
 	# Let the label repaint before the synchronous verify/extract.
 	await get_tree().process_frame
-	var zip_path := _staging.path_join("pkg.zip")
+	var package := _package_path()
 
 	var expected_size := int(_info.get("size", 0))
 	if expected_size > 0:
-		var f := FileAccess.open(zip_path, FileAccess.READ)
+		var f := FileAccess.open(package, FileAccess.READ)
 		var actual := f.get_length() if f else -1
 		if f:
 			f.close()
@@ -351,16 +405,21 @@ func _on_download_completed(result: int, response_code: int, _headers: PackedStr
 			_fail("download is incomplete (%d of %d bytes)" % [actual, expected_size])
 			return
 	var expected_sha := String(_info.get("sha256", ""))
-	if not expected_sha.is_empty() and FileAccess.get_sha256(zip_path) != expected_sha.to_lower():
+	if not expected_sha.is_empty() and FileAccess.get_sha256(package) != expected_sha.to_lower():
 		_fail("download is corrupted (checksum mismatch)")
 		return
 
+	if opens_package():
+		_payload = package
+		ready_to_restart.emit()
+		return
+
 	var extract_dir := _staging.path_join("extract")
-	var reason := extract_zip(zip_path, extract_dir)
+	var reason := extract_zip(package, extract_dir)
 	if not reason.is_empty():
 		_fail(reason)
 		return
-	DirAccess.remove_absolute(zip_path)
+	DirAccess.remove_absolute(package)
 	_payload = find_payload(extract_dir, _target["kind"])
 	if _payload.is_empty():
 		_fail("the downloaded archive has no game for this platform")
@@ -368,6 +427,11 @@ func _on_download_completed(result: int, response_code: int, _headers: PackedStr
 	restore_exec_bits(_payload, _target["kind"])
 	_final_path = final_path_for(_target, _payload, bool(_info.get("switch_channel", false)))
 	ready_to_restart.emit()
+
+
+## Where the download goes. Android picks what opens the file by its `.apk`.
+func _package_path() -> String:
+	return _staging.path_join("update.apk" if opens_package() else "pkg.zip")
 
 
 func _fail(reason: String) -> void:
@@ -379,6 +443,7 @@ func _fail(reason: String) -> void:
 func _reset() -> void:
 	set_process(false)
 	busy = false
+	_payload = ""
 	if _http:
 		_http.queue_free()
 		_http = null
