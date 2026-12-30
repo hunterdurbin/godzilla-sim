@@ -18,3 +18,6 @@
 @tests/sim/decks/cov_ebp05_blue_maser.deck|@tests/sim/decks/cov_ebp05_red.deck
 @tests/sim/decks/cov_ebp05_green_minus_zero.deck|@tests/sim/decks/cov_ebp05_red_minus_zero.deck
 @tests/sim/decks/cov_ebp05_blue_maser.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck
+# EBP05-018 (hunterdurbin/godzilla-sim-issue-tracker#463).
+@tests/sim/decks/cov_ebp05_green_discard.deck|@tests/sim/decks/cov_ebp05_blue_maser.deck
+@tests/sim/decks/cov_ebp05_green_discard.deck|@tests/sim/decks/cov_ebp05_green_minus_zero.deck

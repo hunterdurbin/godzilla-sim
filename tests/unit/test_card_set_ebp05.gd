@@ -3,13 +3,14 @@ extends GdUnitTestSuite
 ## EBP05 card data (hunterdurbin/godzilla-sim-issue-tracker#53): the cards
 ## revealed on api.godzillatcg.com load as templates with their printed stats.
 ## Later reveals append to REVEALED (batch 2,
-## hunterdurbin/godzilla-sim-issue-tracker#66: all but EBP05-018).
+## hunterdurbin/godzilla-sim-issue-tracker#66; EBP05-018, the last one,
+## hunterdurbin/godzilla-sim-issue-tracker#463).
 
 const REVEALED := [
 	"EBP05-001", "EBP05-002", "EBP05-003", "EBP05-004", "EBP05-005",
 	"EBP05-006", "EBP05-007", "EBP05-008", "EBP05-009", "EBP05-010",
 	"EBP05-011", "EBP05-012", "EBP05-013", "EBP05-014", "EBP05-015",
-	"EBP05-016", "EBP05-017", "EBP05-019", "EBP05-020", "EBP05-021",
+	"EBP05-016", "EBP05-017", "EBP05-018", "EBP05-019", "EBP05-020", "EBP05-021",
 	"EBP05-022", "EBP05-023", "EBP05-024", "EBP05-025", "EBP05-026",
 	"EBP05-027", "EBP05-028", "EBP05-029", "EBP05-030", "EBP05-031",
 	"EBP05-032", "EBP05-033", "EBP05-034", "EBP05-035", "EBP05-036",
@@ -41,6 +42,18 @@ func test_monster_stats() -> void:
 		[CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO])
 
 
+func test_king_ghidorah_rank_4_stats() -> void:
+	var card: Dictionary = CardData.CARD_TEMPLATES["EBP05-018"]
+	assert_str(card["name"]).is_equal("King Ghidorah(2026)")
+	assert_int(card["card_type"]).is_equal(CardEnums.CardType.MONSTER)
+	assert_int(card["rank"]).is_equal(4)
+	assert_int(card["threat_level"]).is_equal(37000)
+	assert_int(card["invasion_icon"]).is_equal(1)
+	assert_array(card["colors"]).contains_exactly([CardEnums.CardColor.GREEN])
+	assert_array(card["traits"]).contains_exactly(
+		[CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO])
+
+
 func test_battle_stats() -> void:
 	var card: Dictionary = CardData.CARD_TEMPLATES["EBP05-049"]
 	assert_int(card["card_type"]).is_equal(CardEnums.CardType.BATTLE)
@@ -57,6 +70,32 @@ func test_strategy_stats() -> void:
 	assert_int(card["rank"]).is_equal(8)
 	assert_array(card["colors"]).contains_exactly([CardEnums.CardColor.WHITE])
 	assert_array(card["traits"]).contains_exactly([CardEnums.CardTrait.MINUS_ZERO])
+
+
+func test_the_aliens_trap_has_its_official_name_and_no_trait() -> void:
+	# The name is not a row below: an apostrophe breaks gdUnit's parameter parser.
+	assert_str(CardData.CARD_TEMPLATES["EBP05-065"]["name"]).is_equal("M Space Hunter Nebula Aliens' Trap")
+	# The English card list says MINUS ZERO; the printed cards show no trait.
+	assert_array(CardData.CARD_TEMPLATES["EBP05-065"]["traits"]).is_empty()
+
+
+## The official English names (hunterdurbin/godzilla-sim-issue-tracker#462).
+func test_official_names(card_id: String, official: String, test_parameters := [
+		["EBP05-022", "RESTRICTED ZONE GINZA, TOKYO"],
+		["EBP05-023", "Mothra(larva)(1964)"],
+		["EBP05-051", "Investigate the Anomaly!"],
+		["EBP05-052", "Cocoon Threads Across the Sky"],
+		["EBP05-053", "Pulse of Destruction"],
+		["EBP05-054", "Gaze of Godzilla"],
+		["EBP05-055", "Final Battle"],
+		["EBP05-056", "Uranium Heat Beam"],
+		["EBP05-059", "Relentless Menace"],
+		["EBP05-060", "Bonds of Kinship"],
+		["EBP05-061", "King Ghidorah Emerges"],
+		["EBP05-067", "Operation Yahata"],
+		["EBP01-080", "Godzilla and Little Godzilla on Birth Island"],
+	]) -> void:
+	assert_str(CardData.CARD_TEMPLATES[card_id]["name"]).is_equal(official)
 
 
 func test_traitless_strategy_stats() -> void:

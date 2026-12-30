@@ -1,7 +1,9 @@
 extends CardEffect
 
 ## EBP02-047: King Ghidorah(1991) - Monster Rank 1 (Green)
-## Whenever this card advances, send the top card of your deck to your discard pile.
+## Whenever this card advances, send the top card of your deck to your
+## discard pile. (Also activates upon invading. If it advanced 2 zones, send
+## 2 cards to your discard pile.)
 ##
 ## Tested: Yes
 ## Known issues: None

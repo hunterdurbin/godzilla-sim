@@ -197,8 +197,8 @@ func test_destoroyah_searches_without_a_question(picked: Variant, asks: Array, l
 
 func test_destoroyahs_text_has_no_you_may() -> void:
 	assert_str(Real.instance(DESTOROYAH)["description"]).is_equal("When this card is <Destroy> by your opponent's "
-			+ "effect, search your deck for up to 1 card identical to this card, play it in any of zones 1–5, "
-			+ "then shuffle your deck.")
+			+ "effect, search your deck for up to 1 card with the same name as this card, play it in any zone from "
+			+ "1 to 5, then shuffle your deck.")
 
 
 func _kinds() -> Array:

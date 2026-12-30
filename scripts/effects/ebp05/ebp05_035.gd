@@ -1,11 +1,11 @@
 extends CardEffect
 
 ## EBP05-035: Super X3 - Battle Rank 5 (Blue)
-## <Enter> You may place 1 「Operation Freezing Maser!」 from your hand
-## underneath this card.
-## At the beginning of your counter phase, if there are cards underneath this
-## card, you may send all of them to your discard pile. If you do, decrease
-## your opponent's <Rage> by 3.
+## <Enter> You may place 1 card named “Operation Freezing Maser!” from your
+## hand under this card.
+## At the beginning of your counter phase, if there is a card under this
+## card, you may discard all of them. If you do, reduce your opponent's
+## <Rage> by 3.
 ##
 ## Tested: Yes
 ## Known issues: None

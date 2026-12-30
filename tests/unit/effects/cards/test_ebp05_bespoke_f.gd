@@ -154,14 +154,14 @@ func test_ebp05_058_released_card_fires_its_enter() -> void:
 	assert_int(p0.rage).is_equal(rage_before + 1)
 
 
-# --- EBP05-052: Silk Soaring Through the Sky — <Opponent's Turn> with 2+ of
+# --- EBP05-052: Cocoon Threads Across the Sky — <Opponent's Turn> with 2+ of
 # --- your battle cards in zones, the opponent's rank ≤6 battle cards cannot
 # --- engage your monster (current field rank,
 # --- hunterdurbin/godzilla-sim-issue-tracker#65 row 5) ---
 
 
 func _silk_state(own_battle_cards: int, current_player_id: int = 0) -> GameState:
-	# P1 holds Silk Soaring; P0 counters on its own turn with a rank-6 and a
+	# P1 holds Cocoon Threads; P0 counters on its own turn with a rank-6 and a
 	# rank-7 card.
 	var p1_zones: Dictionary = {}
 	for i in range(own_battle_cards):
@@ -203,7 +203,7 @@ func test_ebp05_052_reads_the_current_field_rank() -> void:
 	assert_bool(handler.queries.cannot_engage(0, 2)).is_true()
 
 
-# --- EBP05-059: Persistent Threat — <Opponent's Turn> when the opponent's
+# --- EBP05-059: Relentless Menace — <Opponent's Turn> when the opponent's
 # --- effect discards a Destoroyah battle card from your hand, you may play it ---
 
 
@@ -275,7 +275,7 @@ func test_ebp05_059_only_on_the_opponents_turn() -> void:
 	assert_int(input.count_calls("select_zone")).is_equal(0)
 
 
-# --- EBP05-060: Familial Bond ---
+# --- EBP05-060: Bonds of Kinship ---
 
 
 func _rank_iv_godzilla() -> Dictionary:
@@ -361,7 +361,7 @@ func test_ebp05_064_adds_5000_on_your_turn_with_a_ghidorah_monster() -> void:
 			.override_failure_message(str(case)).is_equal(case[2])
 
 
-# --- EBP05-065: Hunter Nebula M Aliens' Trap — <Opponent's Turn> battle
+# --- EBP05-065: M Space Hunter Nebula Aliens' Trap — <Opponent's Turn> battle
 # --- cards in the opponent's hand get +1 rank ---
 
 

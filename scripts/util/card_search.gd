@@ -10,7 +10,9 @@ extends RefCounted
 ## over the name and the card text, each in English and in the shown language /
 ## id / traits (with their search aliases) / common_names. A leading `!`
 ## negates the criterion. Both sides are compared as SearchText.fold gives
-## them, so all of it may be typed in full-width characters too.
+## them, so all of it may be typed in full-width characters too. A keyword and
+## its number find each other with or without a space between them in the
+## English text: "burst 1" and "burst1" both find <Burst 1> and <Burst1>.
 
 const _FIELD_ALIASES := {
 	"c": "cp", "cp": "cp", "counter": "cp", "power": "cp", "counterpower": "cp",
@@ -26,6 +28,8 @@ const _TEXT_KEY_FMT := "CARD_%s_DESC"
 ## text again would about double a pass over all cards. Keyed by the text
 ## itself, so a language change needs no reset.
 static var _folded_texts: Dictionary[String, String] = {}
+
+static var _keyword_space := RegEx.create_from_string("\\b(burst|evolution|awakening|step) (?=\\d)")
 
 
 static func parse(raw: String) -> Array:
@@ -44,7 +48,8 @@ static func parse(raw: String) -> Array:
 		if not compare.is_empty():
 			entry = compare
 		else:
-			entry = {"type": "fuzzy", "needle": token, "unmarked": _without_marks(token)}
+			entry = {"type": "fuzzy", "needle": token, "keyworded": _join_keyword_numbers(token),
+					"unmarked": _without_marks(token)}
 		entry["negate"] = negate
 		criteria.append(entry)
 	return criteria
@@ -103,7 +108,7 @@ static func _evaluate(card: Dictionary, criterion: Dictionary, printing: String)
 				return false
 			return _compare_int(_card_field(card, field), op, value)
 		"fuzzy":
-			return _matches_fuzzy(card, criterion.get("needle", ""), criterion.get("unmarked", ""), printing)
+			return _matches_fuzzy(card, criterion, printing)
 	return false
 
 
@@ -134,9 +139,12 @@ static func _compare_int(lhs: int, op: String, rhs: int) -> bool:
 	return false
 
 
-## `unmarked` is `needle` as the translated card text is searched for it; ""
-## (a mark alone) finds nothing there.
-static func _matches_fuzzy(card: Dictionary, needle: String, unmarked: String, printing: String) -> bool:
+## The `criterion`'s "keyworded" is its "needle" as the English card text is
+## searched for it, its "unmarked" as the translated one is; "" (a mark alone)
+## finds nothing there.
+static func _matches_fuzzy(card: Dictionary, criterion: Dictionary, printing: String) -> bool:
+	var needle: String = criterion.get("needle", "")
+	var unmarked: String = criterion.get("unmarked", "")
 	var id := str(card.get("id", ""))
 	var english := str(card.get("name", ""))
 	if SearchText.fold(english).contains(needle):
@@ -146,7 +154,7 @@ static func _matches_fuzzy(card: Dictionary, needle: String, unmarked: String, p
 	if SearchText.fold(id).contains(needle):
 		return true
 	var english_text := str(card.get("description", ""))
-	if _english_text(english_text).contains(needle):
+	if _english_text(english_text).contains(criterion.get("keyworded", needle)):
 		return true
 	if not unmarked.is_empty() and _translated_text(id, english_text).contains(unmarked):
 		return true
@@ -176,8 +184,14 @@ static func _translated_text(id: String, english: String) -> String:
 
 static func _english_text(english: String) -> String:
 	if not _folded_texts.has(english):
-		_folded_texts[english] = SearchText.fold(english)
+		_folded_texts[english] = _join_keyword_numbers(SearchText.fold(english))
 	return _folded_texts[english]
+
+
+## Folded `text` with each keyword and its number written together
+## ("burst 1" -> "burst1"): the cards print both ways.
+static func _join_keyword_numbers(text: String) -> String:
+	return _keyword_space.sub(text, "$1", true)
 
 
 ## `text` without the angle brackets `cards.csv` puts around a keyword. The

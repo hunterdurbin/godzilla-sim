@@ -395,3 +395,24 @@ func test_easy_bot_ignores_tower_bonus() -> void:
 	seed(4242)
 	var tower := bot._pick_battle_zone(valid, _me(bot), _opp(bot), Real.instance(TOWER))
 	assert_int(tower).is_equal(plain)
+
+
+# --- EBP05-014: the search it may decline --------------------------------------
+
+
+## The King Ghidorah card is worth having in the discard pile: the bot takes
+## it although the search offers a skip.
+func test_014_takes_the_card_its_search_may_decline() -> void:
+	var bot := Boards.make_bot({"current_monster": Real.instance("EBP05-014"),
+		"main_deck": [Real.instance(VANILLA), Real.instance(KG_015)]})
+	var input := SignalPlayerInput.new()
+	bot.player_input = input
+	bot.effect_handler.input = input
+	bot.effect_handler.mover.input = input
+	input.deck_search_requested.connect(bot._on_deck_search_requested)
+
+	bot.effect_handler.dispatcher.trigger_enter(1, _me(bot).current_monster)
+	await bot.effect_handler.check_timing.resolve()
+
+	assert_array(_me(bot).discard_pile.map(CardUtils.base_id)).is_equal([KG_015])
+	input.teardown()

@@ -1,9 +1,8 @@
 extends CardEffect
 
 ## EBP05-007: Godzilla(1993) - Monster Rank 1 (Blue)
-## <Your Turn> When this card advances into an even-numbered zone, draw 2
-## cards, then discard 2 cards from your hand. (Zones 2, 4, 6 and 8 are
-## even-numbered.)
+## <Your Turn> When this card advances to an even-numbered zone, draw 2
+## cards, then discard 2 cards. (Zones 2, 4, 6, 8 are even-numbered zones.)
 ##
 ## Tested: Yes
 ## Known issues: None

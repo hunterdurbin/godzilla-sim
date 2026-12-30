@@ -1,7 +1,7 @@
 extends CardEffect
 
 ## EBP05-047: Godzilla(1991) - Battle Rank 7 (Green)
-## If there are 7 or more cards underneath your monster card, this card gains
+## If there are 7 or more cards under your monster card, this card gains
 ## +10,000 counter power.
 ##
 ## Tested: Yes

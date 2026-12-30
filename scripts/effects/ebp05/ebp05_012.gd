@@ -1,8 +1,9 @@
 extends CardEffect
 
 ## EBP05-012: Destoroyah Perfect Form - Monster Rank 4 (Blue)
-## This card cannot be advanced by your opponent's effects.
-## This card gains +5,000 threat for each strategy card you have in play.
+## This card does not advance by your opponent's effects.
+## For each strategy card you have in play, this card gains +5000 threat
+## level.
 ##
 ## Tested: Yes
 ## Known issues: None

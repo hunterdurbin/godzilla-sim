@@ -11,7 +11,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"threat_level": 5000,
 		"invasion_icon": 1,
-		"description": "<Dominate> At the beginning of your end phase, you may reveal 1 battle card from your hand and place it on the bottom of your deck. If you do, draw 1 card. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",
+		"description": "<Dominate> At the beginning of your end phase, you may reveal 1 battle card from your hand and place it on the bottom of your deck. If you do, draw 1 card. (Active if this card is in the same zone as or a zone ahead of your opponent's monster card.)",
 		"effect_script": "res://scripts/effects/esd04/esd04_001.gd"
 	},
 	{
@@ -35,7 +35,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"threat_level": 21000,
 		"invasion_icon": 1,
-		"description": "<Enter> Return 1 card named 「Godzilla vs. Destoroyah」 from your discard pile to your hand.\n<When Invading> Place 1 《Destoroyah》 battle card from your discard pile on the bottom of your deck. (If you invaded 2 zones, activate this effect 2 times.)",
+		"description": "<Enter> Return 1 card named \"Godzilla vs. Destoroyah\" from your discard pile to your hand.\n<When Invading> Place 1 《Destoroyah》 battle card from your discard pile on the bottom of your deck. (If you invaded 2 zones, activate this effect 2 times.)",
 		"effect_script": "res://scripts/effects/esd04/esd04_003.gd"
 	},
 	{
@@ -47,7 +47,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"threat_level": 35000,
 		"invasion_icon": 2,
-		"description": "<Enter> You may discard 1 strategy card from your hand. If you do, reduce your opponent's <Rage> by 1.\n<Dominate> If you have a strategy card named 「Godzilla vs. Destoroyah」 in play, increase your total counter power by +10,000. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",
+		"description": "<Enter> You may discard 1 strategy card from your hand. If you do, reduce your opponent's <Rage> by 1.\n<Dominate> If you have a strategy card named \"Godzilla vs. Destoroyah\" in play, increase your total counter power by +10,000. (Active if this card is in the same zone as or a zone ahead of your opponent's monster card.)",
 		"effect_script": "res://scripts/effects/esd04/esd04_004.gd"
 	},
 	{

@@ -1,10 +1,10 @@
 extends CardEffect
 
 ## EBP05-057: Operation Freezing Maser! - Strategy Rank 3 (Blue)
-## Choose 1 of the following:
-## • Choose 1 of your opponent's zones. <Destroy> all of your opponent's
-##   rank 4 or lower battle cards in that zone and adjacent zones.
-## • <Destroy> 1 of your opponent's battle cards with <《Destoroyah》>.
+## Choose one of the following:
+## ・Choose 1 of your opponent's zones. <Destroy> all of your opponent's rank
+## 4 or lower battle cards in that zone and zones adjacent to it.
+## ・<Destroy> 1 of your opponent's 《Destoroyah》 battle cards in their zones.
 ##
 ## Tested: Yes
 ## Known issues: None

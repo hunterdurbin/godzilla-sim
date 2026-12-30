@@ -1,9 +1,10 @@
 extends CardEffect
 
 ## EBP02-065: Godzilla(1991) - Battle Rank 6 (Green)
-## <Awakening6> If there are 3 or more cards under your monster card, this card gains
-## +5000 counter power. If there are 5 or more, this card gains an additional +5000
-## counter power.
+## <Awakening 6> If there are 3 or more cards under your monster card, this
+## card gains +5000 counter power. If there are 5 or more, this card gains an
+## additional +5000 counter power. (Active if your monster card is in zone 6
+## or beyond.)
 ##
 ## Tested: Yes
 ## Known issues: None

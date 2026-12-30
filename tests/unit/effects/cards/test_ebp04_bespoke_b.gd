@@ -417,7 +417,7 @@ func test_ebp04_062_revenge_silent_below_10_green_or_empty_column() -> void:
 
 func test_ebp04_063_revenge_recovers_godzilla_earth() -> void:
 	var card := Real.instance("EBP04-063")
-	var earth := Real.instance("EBP04-067")  # battle card with Godzilla Earth trait
+	var earth := Real.instance("EBP04-067")  # battle card named Godzilla Earth
 	var state := States.make_state({})
 	state.players[0].discard_pile.append_array([card, earth])
 	var input := ScriptedPlayerInput.new()
@@ -1086,6 +1086,17 @@ func test_ebp04_085_protects_void_ghidorah_in_zones_1_5_from_opp_effects() -> vo
 		assert_bool(handler.destruction.can_destroy_card(state.players[0], void_g)).is_true())
 
 
+func test_ebp04_085_does_not_protect_a_ghidorah_of_another_name() -> void:
+	var ghidorah := Real.instance("EBP05-043")
+	var state := States.make_state({
+		"current_player_id": 1,
+		"p0": {"zone_cards": {1: ghidorah}, "strategy_zones": [Real.instance("EBP04-085")]},
+	})
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	await handler.check_timing.run_effect(1, Cards.strategy(2, "OPP-FX"), func() -> void:
+		assert_bool(handler.destruction.can_destroy_card(state.players[0], ghidorah)).is_true())
+
+
 func test_ebp04_085_does_not_protect_void_ghidorah_in_zones_6_8() -> void:
 	var card := Real.instance("EBP04-085")
 	var void_g := Real.instance("EBP04-055")
@@ -1129,6 +1140,9 @@ func test_ebp04_086_plays_vultures_from_discard_per_5_greens() -> void:
 	s["effect_handler"].dispatcher.trigger_phase_start(CardEnums.GamePhase.COUNTER)
 	await s["effect_handler"].check_timing.resolve()
 
+	# "Vulture" is the card name: only the two Vultures are offered.
+	assert_array(_calls(input, "search_cards")[0]["matching"].map(CardUtils.base_id)) \
+			.is_equal(["EBP04-060", "EBP04-060"])
 	var p0 := state.players[0]
 	assert_str(str(p0.get_zone_top_card(1).get("id"))).is_equal(str(v0.get("id")))
 	assert_str(str(p0.get_zone_top_card(2).get("id"))).is_equal(str(v1.get("id")))

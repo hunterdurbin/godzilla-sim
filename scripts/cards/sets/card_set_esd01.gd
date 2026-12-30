@@ -58,7 +58,7 @@ var CARDS: Array[Dictionary] = [
 		"threat_level": 12000,
 		"invasion_icon": 1,
 		"effect_script": "res://scripts/effects/esd01/esd01_005.gd",
-		"description": "<Burst1> (You can play this card from rank I. If you do, send this card to your discard pile at the beginning of your next end phase.)\n<Enter> Your opponent discards cards until they have 4 cards remaining in their hand."
+		"description": "<Burst 1> (You can play this card from rank I. If you do, send this card to your discard pile at the beginning of your end phase that turn.)\n<Enter> Your opponent discards cards until they have 4 cards remaining in their hand."
 	},
 	{
 		"id": "ESD01-006",

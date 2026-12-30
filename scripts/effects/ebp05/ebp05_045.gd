@@ -1,12 +1,13 @@
 extends CardEffect
 
 ## EBP05-045: Gigan(1972) - Battle Rank 5 (Green)
-## If there is a 「Godzilla Tower」 in your zones, this card gains +3,000
+## If a card named “Godzilla Tower” is in your zones, this card gains +3000
 ## counter power.
-## <Opponent's Turn> If your opponent has no strategy cards in play, your
-## opponent cannot play strategy cards from their hand whose original rank
-## equals the number of the zone this card is in. (For example, if this card
-## is in zone 3, they cannot play strategy cards with an original rank of 3.)
+## <Opponent’s Turn> If your opponent does not have a strategy card in play,
+## your opponent cannot play strategy cards from their hand whose original
+## rank is equal to the number of the zone this card occupies. (For example,
+## if this card is in zone 3, a strategy card with an original rank of 3
+## cannot be played.)
 ##
 ## Tested: Yes
 ## Known issues: None

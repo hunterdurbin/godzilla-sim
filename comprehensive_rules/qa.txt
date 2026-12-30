@@ -1,4 +1,4 @@
-# Official Godzilla Card Game Q&A (EN), 816 rulings, fetched 2026-12-23
+# Official Godzilla Card Game Q&A (EN), 816 rulings, fetched 2026-12-30
 # Source: https://en.godzilla-cardgame.com/manage/rule-qa/list?per_page=1000 — refresh recipe in comprehensive_rules/README.md
 
 Q1 (2025/06/13) Preparing for battle

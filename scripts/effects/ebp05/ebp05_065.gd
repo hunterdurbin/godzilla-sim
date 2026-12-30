@@ -1,8 +1,8 @@
 extends CardEffect
 
-## EBP05-065: Hunter Nebula M Aliens' Trap - Strategy Rank 7 (Green)
-## <Opponent's Turn> All battle cards in your opponent's hand get +1 rank.
-## (After being played, they return to their original rank.)
+## EBP05-065: M Space Hunter Nebula Aliens' Trap - Strategy Rank 7 (Green)
+## <Opponent’s Turn> All battle cards in your opponent's hand gain +1 rank.
+## (They return to their original rank after being played.)
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -1,8 +1,8 @@
 extends CardEffect
 
 ## EBP05-004: Godzilla(2026) - Monster Rank 4 (Red)
-## <Enter> If there is a card with <《MINUS ZERO》> in your discard pile,
-## advance this card to zone 5.
+## <Enter> If there is a 《MINUS ZERO》 card in your discard pile, advance this
+## card to zone 5.
 ##
 ## Tested: Yes
 ## Known issues: None

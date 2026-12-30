@@ -1,9 +1,10 @@
 extends CardEffect
 
 ## ESD04-001: Destoroyah Larva Form - Monster Rank 1 (Blue)
-## <Dominate> At the beginning of your end phase, you may reveal 1 battle card
-## from your hand and place it on the bottom of your deck. If you do, draw 1
-## card.
+## <Dominate> At the beginning of your end phase, you may reveal 1 battle
+## card from your hand and place it on the bottom of your deck. If you do,
+## draw 1 card. (Active if this card is in the same zone as or a zone ahead
+## of your opponent's monster card.)
 ##
 ## Tested: Yes
 ## Known issues: None

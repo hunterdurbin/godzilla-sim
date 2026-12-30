@@ -1,8 +1,9 @@
 extends CardEffect
 
 ## EBP05-062: Gravity Beam - Strategy Rank 4 (Green)
-## Halve your opponent's <Rage>, rounding up. (For example, 8 <Rage> becomes
-## 4, and 3 becomes 2.)
+## Your opponent’s <Rage> becomes half its current value, rounded up. (For
+## example, if your opponent’s <Rage> is 8, it becomes 4; if it is 3, it
+## becomes 2.)
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -131,7 +131,7 @@ func test_the_bot_casts_engineered_future_only_for_a_card_it_could_play() -> voi
 		_teardown(s)
 
 
-# --- EBP05-051 Find the Anomaly!: the milled card, mandatory ---
+# --- EBP05-051 Investigate the Anomaly!: the milled card, mandatory ---
 
 func test_find_the_anomaly_plays_it_only_with_8_monster_cards() -> void:
 	for count: int in [NOT_MET, MET]:

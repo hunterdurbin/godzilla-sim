@@ -2,9 +2,9 @@ extends CardEffect
 
 ## EBP05-038: Fire Rodan - Battle Rank 6 (Blue)
 ## When this card is discarded from your hand by your opponent's effect, if
-## your opponent's monster card is in zones 4–8, you may play this card.
-## If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or
-## <《Godzilla Jr.》> in your discard pile, this card gains +5,000 counter power.
+## your opponent's monster card is in zones 4-8, you may play this card.
+## If you have a 《Baby Godzilla》, 《Little Godzilla》, or 《Godzilla Jr.》 battle
+## card in your discard pile, this card gains +5000 counter power.
 ##
 ## Tested: Yes
 ## Known issues: None

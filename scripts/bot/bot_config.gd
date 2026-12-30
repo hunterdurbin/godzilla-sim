@@ -55,7 +55,7 @@ var tag_situational_bonuses: Dictionary = {
 }
 
 # Per hand battle card a play makes playable through its hand-play rank
-# reduction (BotScoring._hand_unlock_count, e.g. EBP05-023 Mothra Larva).
+# reduction (BotScoring._hand_unlock_count, e.g. EBP05-023 Mothra(larva)).
 var hand_unlock_bonus: int = 15
 
 # Column/zone-dependent tag scoring

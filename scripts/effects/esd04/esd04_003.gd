@@ -1,8 +1,8 @@
 extends CardEffect
 
 ## ESD04-003: Destoroyah Flying Form - Monster Rank 3 (Blue)
-## <Enter> Return 1 card named 「Godzilla vs. Destoroyah」 from your
-## discard pile to your hand.
+## <Enter> Return 1 card named "Godzilla vs. Destoroyah" from your discard
+## pile to your hand.
 ## <When Invading> Place 1 《Destoroyah》 battle card from your discard pile on
 ## the bottom of your deck. (If you invaded 2 zones, activate this effect 2
 ## times.)

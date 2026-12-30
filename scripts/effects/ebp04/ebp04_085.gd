@@ -42,4 +42,4 @@ func protects_card_from_destruction(_ctx: EffectContext, card_data: Dictionary, 
 	# Protect Void Ghidorah in zones 1-5.
 	if zone_idx >= 5:
 		return false
-	return CardUtils.has_trait(card_data, CardEnums.CardTrait.HIGHER_DIMENSIONAL)
+	return card_data.get("name", "") == "Void Ghidorah"

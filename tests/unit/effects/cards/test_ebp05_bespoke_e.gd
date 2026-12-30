@@ -167,7 +167,7 @@ func test_ebp05_066_a_replaced_destroy_does_not_count() -> void:
 	assert_int(state.players[0].rage).is_equal(0)
 
 
-# --- EBP05-055: Decisive Battle — destroy all opponent battle cards in zones
+# --- EBP05-055: Final Battle — destroy all opponent battle cards in zones
 # --- numbered ≤ your monster's zone; <Dominate> rank −2 from hand ---
 
 
@@ -194,7 +194,7 @@ func test_ebp05_055_dominate_reduces_its_rank_by_2() -> void:
 	assert_int(handler.queries.get_play_rank_modifier(0, battle)).is_equal(0)
 
 
-# --- EBP05-056: Uranium Heat Ray — choose 1 of your Rodan battle cards,
+# --- EBP05-056: Uranium Heat Beam — choose 1 of your Rodan battle cards,
 # --- destroy all opponent battle cards in its column ---
 
 
@@ -272,7 +272,7 @@ func test_ebp05_057_destoroyah_mode_destroys_1_destoroyah_battle_card() -> void:
 	assert_array(_occupied(state.players[1])).is_equal([1, 2, 3, 6])
 
 
-# --- EBP05-051: Find the Anomaly! — mill 1; a battle card of rank ≤ your
+# --- EBP05-051: Investigate the Anomaly! — mill 1; a battle card of rank ≤ your
 # --- monster's zone number is played ---
 
 
@@ -304,7 +304,7 @@ func test_ebp05_051_a_higher_rank_or_non_battle_card_stays_in_the_discard_pile()
 		assert_array(_occupied(state.players[0])).is_empty()
 
 
-# --- EBP05-061: King Ghidorah Appears — play 1 King Ghidorah battle card of
+# --- EBP05-061: King Ghidorah Emerges — play 1 King Ghidorah battle card of
 # --- rank ≤ your monster's zone number from your discard pile ---
 
 
@@ -343,7 +343,7 @@ func test_ebp05_061_does_nothing_without_an_eligible_card() -> void:
 	assert_array(_occupied(state.players[0])).is_empty()
 
 
-# --- EBP05-054: Eye of the King of the Monsters — both hands into the decks;
+# --- EBP05-054: Gaze of Godzilla — both hands into the decks;
 # --- Then, the opponent draws until 3 ---
 
 
@@ -378,7 +378,7 @@ func test_shuffle_hand_into_deck_returns_the_hand_and_reports_the_count() -> voi
 	assert_array(_ids(state.players[0].main_deck)).contains_exactly_in_any_order(["H0", "H1", "D0"])
 
 
-# --- EBP05-053: Beat of Destruction — reveal the monster deck's rank IV card
+# --- EBP05-053: Pulse of Destruction — reveal the monster deck's rank IV card
 # --- (Step 2 / Overlord → draw 1); <Opponent's Turn> counter-phase destroy ---
 
 

@@ -1,9 +1,10 @@
 extends CardEffect
 
-## EBP05-052: Silk Soaring Through the Sky - Strategy Rank 4 (Red)
-## <Opponent's Turn> If you have 2 or more battle cards in your zones, your
-## opponent's rank 6 or lower battle cards cannot engage your monster card.
-## (Their counter power is not added to the total in the counter phase.)
+## EBP05-052: Cocoon Threads Across the Sky - Strategy Rank 4 (Red)
+## <Opponent’s Turn> If you have 2 or more battle cards in your zones, all of
+## your opponent's rank 6 or lower battle cards cannot engage with your
+## monster card. (Their counter power is not included in the total counter
+## power during the counter phase.)
 ##
 ## Tested: Yes
 ## Known issues: None

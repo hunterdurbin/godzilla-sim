@@ -353,7 +353,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.BABY_GODZILLA],
 		"counter_power": 0,
 		"invasion_icon": 1,
-		"description": "<Evolution5> <《Little Godzilla》> (At the beginning of your main phase, you may play a rank 5 or lower <《Little Godzilla》> battle card from your deck by placing it on top of this card.)",
+		"description": "<Evolution 5> 《Little Godzilla》 (At the beginning of your main phase, you may search your deck for a rank 5 or lower 《Little Godzilla》 battle card and play it by stacking it on top of this card. Search for \"Little Godzilla\" rank 5 counter power 3000+ and you may place it on top of this card.)",
 		"evolution_rank": 5,
 		"evolution_trait": CardEnums.CardTrait.LITTLE_GODZILLA,
 		"effect_script": "res://scripts/effects/ebp02/ebp02_030.gd"
@@ -556,7 +556,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH],
 		"threat_level": 5000,
 		"invasion_icon": 1,
-		"description": "Whenever this card advances, send the top card of your deck to your discard pile.",
+		"description": "Whenever this card advances, send the top card of your deck to your discard pile. (Also activates upon invading. If it advanced 2 zones, send 2 cards to your discard pile.)",
 		"effect_script": "res://scripts/effects/ebp02/ebp02_047.gd"
 	},
 	{
@@ -568,7 +568,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH],
 		"threat_level": 11000,
 		"invasion_icon": 1,
-		"description": "<Enter> Send the top 3 cards of your deck to your discard pile.\n<When Invading> <Destroy> 3 of your opponent's rank 4 or lower battle cards.",
+		"description": "<Enter> Send the top 3 cards of your deck to your discard pile.\n<When Invading> <Destroy> 3 of your opponent's rank 4 or lower battle cards. (If you invaded 2 zones, activate this effect 2 times)",
 		"effect_script": "res://scripts/effects/ebp02/ebp02_048.gd"
 	},
 	{
@@ -770,7 +770,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"counter_power": 5000,
 		"invasion_icon": 2,
-		"description": "<Awakening6> If there are 3 or more cards under your monster card, this card gains +5000 counter power. If there are 5 or more, this card gains an additional +5000 counter power.",
+		"description": "<Awakening 6> If there are 3 or more cards under your monster card, this card gains +5000 counter power. If there are 5 or more, this card gains an additional +5000 counter power. (Active if your monster card is in zone 6 or beyond.)",
 		"effect_script": "res://scripts/effects/ebp02/ebp02_065.gd"
 	},
 	{

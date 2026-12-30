@@ -46,7 +46,7 @@ func _enter_zone_card(handler: EffectHandler, zone_idx: int, pid: int = 0) -> vo
 	await handler.check_timing.resolve()
 
 
-# --- EBP05-023: Mothra Larva(1964) — red Godzilla / red Rodan battle cards
+# --- EBP05-023: Mothra(larva)(1964) — red Godzilla / red Rodan battle cards
 # --- from your hand are played with their rank reduced by 1 ---
 
 
@@ -262,7 +262,7 @@ func test_ebp05_033_evolves_into_godzilla_jr_at_main_start() -> void:
 
 
 # --- EBP05-034: Destoroyah Aggregate Form — destroyed by the opponent's
-# --- effect: may play an identical card from the deck in zones 1-5 ---
+# --- effect: search the deck for up to 1 copy, play it in zones 1-5 ---
 
 
 func test_ebp05_034_destroyed_by_opponent_effect_plays_a_copy_from_deck() -> void:
@@ -282,6 +282,24 @@ func test_ebp05_034_destroyed_by_opponent_effect_plays_a_copy_from_deck() -> voi
 	assert_array(zones[0]["valid"]).is_equal([1, 2, 3, 4])
 	assert_dict(state.players[0].get_zone_top_card(1)).is_same(copy)
 	assert_array(_ids(state.players[0].main_deck)).is_equal(["OTHER"])
+
+
+## Q800 "Q: Does “same card” mean cards with the same card name? A: No. “Same
+## card” refers to cards with the same card number.": the other Destoroyah
+## Aggregate Forms share the name, not the number.
+func test_ebp05_034_finds_the_same_card_number_only_q800() -> void:
+	var same_name := Real.instance("EBP01-049")
+	assert_str(same_name["name"]).is_equal(Real.instance("EBP05-034")["name"])
+	var state := States.make_state({"p0": {"zone_cards": {6: Real.instance("EBP05-034")},
+		"main_deck": [same_name, Real.instance("EBP05-034", 1)]}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	await _as_effect_of(handler, 1, Cards.battle(1, 1000, "OPP"),
+			func() -> void: await handler.destroy_zones(state.players[0], [6] as Array[int]))
+
+	assert_array(input.calls_of("search_cards").map(func(c: Dictionary) -> Array:
+		return c["matching"].map(CardUtils.base_id))).is_equal([["EBP05-034"]])
 
 
 func _count_deck_shuffles(handler: EffectHandler) -> Array[int]:
@@ -601,7 +619,7 @@ func test_ebp05_049_awakening_6_bonus() -> void:
 	assert_int(_zone_cp(handler, 0)).is_equal(12000)
 
 
-# --- EBP05-067: Operation Hachiman — advance the opponent's monster card to
+# --- EBP05-067: Operation Yahata — advance the opponent's monster card to
 # --- zone 8 ---
 
 

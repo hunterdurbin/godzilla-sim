@@ -2,8 +2,8 @@ extends CardEffect
 
 ## EBP05-066: Heat Ray - Strategy Rank 2 (White)
 ## <Destroy> all of your opponent's battle cards in the same column as your
-## monster card. If you <Destroy> 2 cards, increase your monster card's
-## <Rage> by 1.
+## monster card. If you <Destroy> 2 cards this way, increase your monster
+## card's <Rage> by 1.
 ##
 ## Tested: Yes
 ## Known issues: None

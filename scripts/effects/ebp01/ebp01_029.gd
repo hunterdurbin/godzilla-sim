@@ -1,8 +1,9 @@
 extends CardEffect
 
 ## EBP01-029: Unthinkable Destruction - Strategy Rank 3
-## Choose 1 of your opponent's zones. <Destroy> all of your opponent's rank 5 or lower
-## battle cards in that zone and zones adjacent to it.
+## Choose 1 of your opponent’s zones. <Destroy> all of your opponent’s rank 5
+## or lower battle cards in that zone and zones adjacent to it. (For example,
+## if you choose zone 7, <Destroy> the battle cards in zones 4, 6, 7, and 8.)
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -1,8 +1,9 @@
 extends CardEffect
 
-## EBP05-054: Eye of the King of the Monsters - Strategy Rank 5 (Red)
-## Each player returns all cards in their hand to their deck and shuffles
-## it. Then, your opponent draws until they have 3 cards in their hand.
+## EBP05-054: Gaze of Godzilla - Strategy Rank 5 (Red)
+## Each player returns all the cards in their hand to their deck and
+## shuffles. Then, your opponent draws cards until they have 3 cards in their
+## hand.
 ##
 ## Tested: Yes
 ## Known issues: None

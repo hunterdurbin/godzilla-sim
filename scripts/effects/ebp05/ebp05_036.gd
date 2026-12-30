@@ -1,9 +1,10 @@
 extends CardEffect
 
 ## EBP05-036: Mechagodzilla(1993) - Battle Rank 5 (Blue)
-## <Dominate> This card gains +5,000 counter power. (Active if your monster
-## card is in the same zone as or ahead of your opponent's monster card.)
-## At the beginning of your end phase, if this card's counter power is 5,000
+## <Dominate> This card gains +5000 counter power. (Active if your monster
+## card is in the same zone as or a zone ahead of your opponent's monster
+## card.)
+## At the beginning of your end phase, if this card's counter power is 5000
 ## or more, <Destroy> this card.
 ##
 ## Tested: Yes

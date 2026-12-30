@@ -2,10 +2,9 @@ extends CardEffect
 
 ## EBP05-025: Godzilla(1972) - Battle Rank 4 (Red)
 ## At the beginning of your counter phase, you may send the top card of your
-## deck to your discard pile. If you sent a card with <Step 2>, place it
-## underneath this card.
-## If there is a card underneath this card, this card gains +5,000 counter
-## power.
+## deck to your discard pile. If a card with <Step 2> is discarded this way,
+## place it under this card.
+## If there is a card under this card, this card gains +5000 counter power.
 ##
 ## Tested: Yes
 ## Known issues: None

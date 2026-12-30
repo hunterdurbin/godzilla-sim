@@ -1,9 +1,9 @@
 extends CardEffect
 
 ## EBP05-015: King Ghidorah(2026) - Monster Rank 2 (Green)
-## <When Invading> If you discarded a card with <《MINUS ZERO》> from your hand
-## for this invasion, <Destroy> 1 of your opponent's rank 6 or lower battle
-## cards. (Activates twice if you invade by 2 zones.)
+## <When Invading> If you discarded a 《MINUS ZERO》 card from your hand for
+## this card's invade action, <Destroy> 1 of your opponent's rank 6 or lower
+## battle cards. (If you invaded 2 zones, activate this effect 2 times.)
 ##
 ## Tested: Yes
 ## Known issues: None

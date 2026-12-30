@@ -1,9 +1,9 @@
 extends CardEffect
 
 ## EBP05-008: Godzilla(1994) - Monster Rank 2 (Blue)
-## <Enter> If this card is in an odd-numbered zone, play 1 battle card with
-## <Evolution> and <《Baby Godzilla》> or <《Little Godzilla》> from your discard
-## pile. (Zones 1, 3, 5 and 7 are odd-numbered.)
+## <Enter> If this card is in an odd-numbered zone, play 1 《Baby Godzilla》 or
+## 《Little Godzilla》 battle card with <Evolution> from your discard pile.
+## (Zones 1, 3, 5, 7 are odd-numbered zones.)
 ##
 ## Tested: Yes
 ## Known issues: None
