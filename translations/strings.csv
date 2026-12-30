@@ -48,6 +48,8 @@ STR_MENU_UPDATE_DOWNLOADING_FMT,Downloading update… %.1f / %.1f MB,アップ�
 STR_MENU_UPDATE_INSTALLING,Installing…,インストール中…
 STR_MENU_UPDATE_READY,Update downloaded. Restart to finish installing.,アップデートをダウンロードしました。再起動してインストールを完了します。
 STR_MENU_UPDATE_RESTART,Restart Now,今すぐ再起動
+STR_MENU_UPDATE_READY_ANDROID,"Update downloaded. Tap Install, then confirm in Android's installer. The first time, Android also asks you to allow installs from this app.",アップデートをダウンロードしました。「インストール」をタップし、Androidの画面で確認してください。初回は、このアプリからのインストールの許可も求められます。
+STR_MENU_UPDATE_INSTALL,Install,インストール
 STR_MENU_UPDATE_CANCEL,Cancel,キャンセル
 STR_MENU_UPDATE_FAILED_FMT,Update failed: %s,アップデートに失敗しました: %s
 STR_MENU_UPDATE_MANUAL,Download Manually,手動でダウンロード

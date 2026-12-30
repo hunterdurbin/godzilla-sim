@@ -220,6 +220,9 @@ tests/
   a board-module suite's own stub board in place of the bare one; `sync`, a
   MultiplayerSync subclass, to record the wire instead of sending it, as
   `test_match_host.gd` does); the suite frees `.board`.
+- `fixtures/file_server.gd` serves one file over HTTP on this machine and
+  counts the downloads, for a suite that downloads for real
+  (`unit/services/test_android_update.gd`).
 - `fixtures/states.gd` `States.make_table(n, opts)` builds an n-seat state
   (3+ seats: an All Together table) with options `p0` … `p<n-1>`;
   `make_state` is its two-seat Head-to-head form.

@@ -809,7 +809,7 @@ func _show_update_dialog(update: Dictionary) -> void:
 
 	var start_offer := func(offer: Dictionary) -> void:
 		var url: String = offer["download_url"]
-		if UpdateInstaller.can_self_update() and not url.is_empty():
+		if UpdateInstaller.can_install(offer):
 			_start_in_app_update(popup, vbox, choices, offer)
 			return
 		OS.shell_open(url if not url.is_empty() else String(offer["release_url"]))
@@ -866,7 +866,8 @@ func _show_update_dialog(update: Dictionary) -> void:
 
 
 ## Replaces the dialog's choices with download progress, then a "Restart
-## now" once the new version is staged. The popup re-opens itself if
+## now" once the new version is staged ("Install" on Android, which opens
+## Android's installer and stays for another try). The popup re-opens itself if
 ## dismissed while an update is in flight; Cancel is the way out.
 func _start_in_app_update(popup: PopupPanel, vbox: VBoxContainer, choices: Control, offer: Dictionary) -> void:
 	vbox.remove_child(choices)
@@ -928,9 +929,16 @@ func _start_in_app_update(popup: PopupPanel, vbox: VBoxContainer, choices: Contr
 			bar.indeterminate = true
 	)
 	installer.ready_to_restart.connect(func():
-		status.text = tr("STR_MENU_UPDATE_READY")
 		bar.indeterminate = false
 		bar.value = bar.max_value
+		if installer.opens_package():
+			status.text = tr("STR_MENU_UPDATE_READY_ANDROID")
+			set_actions.call([
+				_make_update_dialog_button(tr("STR_MENU_UPDATE_INSTALL"), installer.open_package),
+				_make_update_dialog_button(tr("STR_MENU_UPDATE_CANCEL"), on_cancel),
+			])
+			return
+		status.text = tr("STR_MENU_UPDATE_READY")
 		var restart_button := _make_update_dialog_button(tr("STR_MENU_UPDATE_RESTART"), installer.restart)
 		# One restart: a second click would swap the install in again.
 		restart_button.pressed.connect(func() -> void: restart_button.disabled = true)
