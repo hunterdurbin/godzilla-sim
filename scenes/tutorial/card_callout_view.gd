@@ -5,7 +5,8 @@ extends Control
 ## (hunterdurbin/godzilla-sim-issue-tracker#152 row 11; a step's `card`):
 ## the lesson layer's card spotlight. Owns its own Card instance (never a
 ## board card), anchors each callout through CardAnatomy (per card frame)
-## and stacks the labels per side so they never overlap. Full-rect, ignores
+## and stacks the labels per side so they never overlap. Children, in drawing
+## order: the card, the lines, the labels. Full-rect, ignores
 ## the pointer; the layer calls `layout(card_rect)` every frame.
 
 const CARD_SCENE := preload("res://scenes/cards/Card.tscn")
@@ -13,14 +14,21 @@ const CARD_SCENE := preload("res://scenes/cards/Card.tscn")
 ## before its -90° turn.
 const CARD_SIZE := Vector2(150, 210)
 const LINE_COLOR := Color(0.95, 0.75, 0.25)
+const OUTLINE_COLOR := Color(0.04, 0.05, 0.08)
+const LINE_WIDTH := 2.0
+const LINE_OUTLINE_WIDTH := 5.0
+const MARK_RADIUS := 4.5
+const MARK_OUTLINE_RADIUS := 6.5
 const LABEL_GAP := 48.0
 const LABEL_SPACING := 8.0
 
+## Draws the callouts' lines and marks, over the card and under the labels.
+var lines: Control = null
 var _card: Control = null
 var _card_type: int = CardEnums.CardType.BATTLE
 var _labels: Array[Label] = []
-## Label -> its anchor point (screen), set by layout.
-var _anchors: Dictionary = {}
+## Label -> its line (PackedVector2Array, screen), set by layout.
+var _paths: Dictionary = {}
 
 
 func _ready() -> void:
@@ -47,6 +55,10 @@ func show_card(card_id: String, callouts: Array[String]) -> void:
 	for node in _card.find_children("*", "Control", true, false):
 		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lines = Control.new()
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lines.draw.connect(_draw_lines)
+	add_child(lines)
 	for callout_name in callouts:
 		var spec := CardAnatomy.callout(_card_type, callout_name)
 		if spec.is_empty():
@@ -61,10 +73,10 @@ func clear() -> void:
 		remove_child(child)
 		child.queue_free()
 	_card = null
+	lines = null
 	_labels.clear()
-	_anchors.clear()
+	_paths.clear()
 	visible = false
-	queue_redraw()
 
 
 func has_card() -> bool:
@@ -108,17 +120,15 @@ func layout(rect: Rect2) -> Array[Rect2]:
 	for side: String in per_side:
 		var list: Array[Label] = per_side[side]
 		list.sort_custom(func(a: Label, b: Label) -> bool:
-			return (a.get_meta("anchor") as Vector2).y < (b.get_meta("anchor") as Vector2).y)
+			return _label_height(a) < _label_height(b))
 		var next_free := -INF
 		for label in list:
-			var anchor: Vector2 = card_rect.position + card_rect.size * (label.get_meta("anchor") as Vector2)
 			label.reset_size()
 			var x := card_rect.position.x - label.size.x - LABEL_GAP if side == "left" \
 					else card_rect.end.x + LABEL_GAP
-			var y := maxf(anchor.y - label.size.y * 0.5, next_free)
+			var y := maxf(card_rect.position.y + card_rect.size.y * _label_height(label) - label.size.y * 0.5, next_free)
 			label.position = Vector2(x, y)
 			next_free = y + label.size.y + LABEL_SPACING
-			_anchors[label] = anchor
 		# A stack that runs off the bottom of the screen (the corner fields
 		# sit at the card's foot) slides up as a whole, keeping its spacing.
 		if not list.is_empty():
@@ -128,18 +138,47 @@ func layout(rect: Rect2) -> Array[Rect2]:
 					label.position.y -= overflow
 	for label in _labels:
 		covered.append(Rect2(label.position, label.size))
-	queue_redraw()
+		var path := PackedVector2Array([label.position
+				+ Vector2(label.size.x if label.get_meta("side") == "left" else 0.0, label.size.y * 0.5)])
+		for point: Vector2 in label.get_meta("points"):
+			path.append(card_rect.position + card_rect.size * point)
+		_paths[label] = path
+	lines.queue_redraw()
 	return covered
 
 
-func _draw() -> void:
-	for label: Label in _anchors:
-		var anchor: Vector2 = _anchors[label]
-		var left_side: bool = label.get_meta("side") == "left"
-		var from := Vector2(label.position.x + (label.size.x if left_side else 0.0),
-				label.position.y + label.size.y * 0.5)
-		draw_line(from, anchor, LINE_COLOR, 2.0, true)
-		draw_circle(anchor, 5.0, LINE_COLOR)
+## The height a label is centred on, as a fraction of the card: where its line
+## meets the card.
+func _label_height(label: Label) -> float:
+	return (label.get_meta("points") as Array[Vector2])[0].y
+
+
+## Callout name -> its line as laid out (screen): from the label's edge, over
+## the anchor's bends, to the mark on its field.
+func paths() -> Dictionary:
+	var out := {}
+	for label: Label in _paths:
+		out[label.get_meta("callout")] = _paths[label]
+	return out
+
+
+## Where a callout's label is drawn (screen).
+func label_rect(callout_name: String) -> Rect2:
+	for label in _labels:
+		if label.get_meta("callout") == callout_name:
+			return Rect2(label.position, label.size)
+	return Rect2()
+
+
+## Gold over a dark outline, so the lines read on light and dark art alike.
+## Every outline first: none darkens another callout's gold.
+func _draw_lines() -> void:
+	for path: PackedVector2Array in _paths.values():
+		lines.draw_polyline(path, OUTLINE_COLOR, LINE_OUTLINE_WIDTH, true)
+		lines.draw_circle(path[-1], MARK_OUTLINE_RADIUS, OUTLINE_COLOR, true, -1.0, true)
+	for path: PackedVector2Array in _paths.values():
+		lines.draw_polyline(path, LINE_COLOR, LINE_WIDTH, true)
+		lines.draw_circle(path[-1], MARK_RADIUS, LINE_COLOR, true, -1.0, true)
 
 
 func _make_label(callout_name: String, spec: Dictionary) -> Label:
@@ -155,7 +194,11 @@ func _make_label(callout_name: String, spec: Dictionary) -> Label:
 	bg.set_corner_radius_all(4)
 	bg.set_content_margin_all(5)
 	label.add_theme_stylebox_override("normal", bg)
-	label.set_meta("anchor", spec["anchor"])
+	var points: Array[Vector2] = []
+	points.assign(spec["bends"])
+	points.append(spec["anchor"])
+	label.set_meta("points", points)
 	label.set_meta("side", spec["side"])
+	label.set_meta("callout", callout_name)
 	add_child(label)
 	return label
