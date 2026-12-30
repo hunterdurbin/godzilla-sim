@@ -174,7 +174,7 @@ func test_a_host_in_a_match_keeps_its_session() -> void:
 ## when the host is back.
 func test_a_room_closed_during_a_bot_game() -> void:
 	await _host(PUBLIC)
-	NetworkManager.enter_lobby_bot_game(BotConfig.Difficulty.NORMAL)
+	NetworkManager.enter_lobby_bot_game()
 	_lobby.scene.queue_free()
 	await _close_the_link()
 	assert_int(NetworkManager.mode).is_equal(NetworkManager.Mode.SOLO_BOT)

@@ -1,9 +1,8 @@
 class_name BotMatchSetup
 extends RefCounted
 
-## The bot a match opens with, on every way into one: apply_saved_settings (the
-## menus), apply_difficulty (a lobby's bot game) and apply_save (a loaded
-## match) put it on NetworkManager
+## The bot a match opens with, on every way into one: apply_saved_settings (a
+## new match) and apply_save (a loaded one) put it on NetworkManager
 ## (hunterdurbin/godzilla-sim-issue-tracker#452).
 ##
 ## An instance is what a bot game needs before its match is built (ADR 0014,
@@ -37,18 +36,19 @@ func _init(pick_deck: Callable = Callable(), select_deck: Callable = Callable())
 
 ## The player's saved bot settings (the menu's gear: difficulty, action speed,
 ## playstyle, seed) onto the session's bot (NetworkManager.bot_config and
-## bot_seed), before a bot game's board opens: Solo v Bot and a local All
-## Together table (whose seats keep their own difficulty but take the speed
-## and playstyle from here: GameSession.setup_bots).
+## bot_seed), before a new bot game's board opens: Solo v Bot, a lobby's bot
+## game (NetworkManager.enter_lobby_bot_game) and a local All Together table
+## (whose seats keep their own difficulty but take the speed and playstyle from
+## here: GameSession.setup_bots).
 static func apply_saved_settings() -> void:
-	apply_difficulty(GameSettings.bot_difficulty)
+	_apply_difficulty(GameSettings.bot_difficulty)
 	var seed_text := GameSettings.bot_seed_text.strip_edges()
 	NetworkManager.bot_seed = seed_text.to_int() if seed_text.is_valid_int() else -1
 
 
 ## The session's bot at `difficulty`, with the player's action speed (automatic
 ## = the difficulty's own) and playstyle. The seed stays as it is.
-static func apply_difficulty(difficulty: BotConfig.Difficulty) -> void:
+static func _apply_difficulty(difficulty: BotConfig.Difficulty) -> void:
 	NetworkManager.set_bot_difficulty(difficulty)
 	if GameSettings.bot_speed_value > 0:
 		NetworkManager.bot_config.action_delay = GameSettings.bot_speed_value * 0.1
@@ -67,7 +67,7 @@ static func apply_save(data: Dictionary) -> void:
 		difficulty = BotConfig.Difficulty[saved_name]
 	else:
 		push_warning("[BotMatchSetup] The save's bot difficulty \"%s\" is unknown: the bot plays NORMAL." % saved_name)
-	apply_difficulty(difficulty)
+	_apply_difficulty(difficulty)
 	var playstyle: Variant = data.get("bot_playstyle")
 	# JSON reads a number back as a float; -1 is automatic.
 	if (playstyle is int or playstyle is float) \

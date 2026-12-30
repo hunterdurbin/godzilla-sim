@@ -121,9 +121,45 @@ func test_solo_v_bot_takes_the_menus_settings() -> void:
 
 func test_a_lobbys_bot_game_takes_the_speed_and_playstyle() -> void:
 	_set_menu(HARD, 10, 2)
-	NetworkManager.enter_lobby_bot_game(HARD)
+	NetworkManager.enter_lobby_bot_game()
 	NetworkManager.exit_lobby_bot_game()
 	_assert_bot(HARD, 1.0, COUNTER)
+
+
+## A lobby's bot game is seeded as Solo v Bot is: the menu's seed, kept on a
+## rematch, else a fresh one, drawn again; never the last match's.
+func test_a_lobbys_bot_game_does_not_repeat_the_last_seed() -> void:
+	NetworkManager.bot_seed = 77
+
+	NetworkManager.enter_lobby_bot_game()
+
+	assert_int(NetworkManager.bot_seed).is_equal(-1)
+	var seeds := _seeds_of_a_match_and_its_rematch()
+	NetworkManager.exit_lobby_bot_game()
+	assert_int(seeds[0]).is_not_equal(77)
+	assert_int(seeds[1]).is_not_equal(seeds[0])
+
+
+func test_a_lobbys_bot_game_takes_the_menus_seed() -> void:
+	GameSettings.bot_seed_text = " 1234 "
+	NetworkManager.bot_seed = 77
+
+	NetworkManager.enter_lobby_bot_game()
+
+	var seeds := _seeds_of_a_match_and_its_rematch()
+	NetworkManager.exit_lobby_bot_game()
+	assert_array(seeds).is_equal([1234, 1234])
+
+
+## What MatchHost seeds the match about to open with, and its rematch.
+func _seeds_of_a_match_and_its_rematch() -> Array[int]:
+	var tree := SessionTree.new(self)
+	tree.session.bind_table()
+	var setup := BotMatchSetup.new()
+	var seeds: Array[int] = [setup.seed_match(tree.session.table, -1, false),
+			setup.seed_match(tree.session.table, -1, true)]
+	tree.board.free()
+	return seeds
 
 
 ## Written before saves had a playstyle: the player's.
@@ -153,21 +189,19 @@ func test_play_from_here_at_all_together_takes_the_speed_and_playstyle() -> void
 # --- What stays the same ---
 
 ## The seed alone decides a match while the speed and playstyle are
-## automatic: the bot is the difficulty's own preset, and neither the seed nor
-## the RNG is touched.
+## automatic: the bot is the difficulty's own preset, and setting it up draws
+## nothing from the RNG.
 func test_with_automatic_settings_the_bot_is_the_difficultys_preset() -> void:
 	for difficulty: BotConfig.Difficulty in BotConfig.Difficulty.values():
 		var preset := _values(BotConfig.from_difficulty(difficulty))
 		_set_menu(difficulty, 0, 0)
-		NetworkManager.bot_seed = 31
 		seed(5)
 		var next_draw := randi()
 		seed(5)
 
-		NetworkManager.enter_lobby_bot_game(difficulty)
+		NetworkManager.enter_lobby_bot_game()
 		NetworkManager.exit_lobby_bot_game()
 		assert_dict(_values(NetworkManager.bot_config)).is_equal(preset)
-		assert_int(NetworkManager.bot_seed).is_equal(31)
 
 		_load(_save(BotConfig.Difficulty.keys()[difficulty]))
 		assert_dict(_values(NetworkManager.bot_config)).is_equal(preset)

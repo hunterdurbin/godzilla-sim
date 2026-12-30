@@ -520,7 +520,7 @@ func _on_play_bot_pressed() -> void:
 	SfxManager.play("ui_click")
 	if not _is_hosting:
 		return
-	NetworkManager.enter_lobby_bot_game(GameSettings.bot_difficulty)
+	NetworkManager.enter_lobby_bot_game()
 	NetworkManager.change_scene("res://scenes/board/GameBoard.tscn")
 
 
