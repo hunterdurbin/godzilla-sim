@@ -5,7 +5,7 @@ extends RefCounted
 ## (docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#266): the cards still flying to
 ## each zone, strategy zone and the monster, and each place's top card and
-## the card under it in the last synced state. The board draws it on
+## the cards under it in the last synced state. The board draws it on
 ## `changed`: a place hides its top card while that card is held there
 ## (or shows the card under it, for a Showcase's play), and a strategy
 ## card's stack badge leaves out the cards still flying under it.
@@ -106,9 +106,9 @@ func ids_flying_to(area: String) -> Array[String]:
 	return out
 
 
-## Place `area` / `index`'s top card and the card right under it in the
-## last synced state ({} for none).
-func note_cards(area: String, index: int, top: Dictionary, under: Dictionary) -> void:
+## Place `area` / `index`'s top card ({} for none) and the cards under it,
+## top first, in the last synced state.
+func note_cards(area: String, index: int, top: Dictionary, under: Array) -> void:
 	var synced := _synced_at(area, index)
 	if synced:
 		synced.top = top
@@ -124,11 +124,17 @@ func top_card(area: String, index: int) -> Dictionary:
 	return synced.top.duplicate() if synced else {}
 
 
-## The card right under place `area` / `index`'s top card in the last
-## synced state (a copy; {} for none).
+## The card place `area` / `index` shows while a Showcase's play flies onto
+## it (`shows_under`): the first one under its top card, in the last synced
+## state, that is no such play itself (a copy; {} for none).
 func under_card(area: String, index: int) -> Dictionary:
 	var synced := _synced_at(area, index)
-	return synced.under.duplicate() if synced else {}
+	if synced == null:
+		return {}
+	for card: Dictionary in synced.under:
+		if not shows_under(area, index, str(card.get("id", ""))):
+			return card.duplicate()
+	return {}
 
 
 ## Drop every card held and forget every synced card and stand-in (a
@@ -223,16 +229,16 @@ class Arrival:
 		return area == at_area and index == at_index
 
 
-## A place's synced cards: its top card and the card right under it.
+## A place's synced cards: its top card and the cards under it, top first.
 class SyncedCards:
 	extends RefCounted
 
 	var area: String
 	var index: int
 	var top: Dictionary
-	var under: Dictionary
+	var under: Array
 
-	func _init(at_area: String, at_index: int, on_top: Dictionary, beneath: Dictionary) -> void:
+	func _init(at_area: String, at_index: int, on_top: Dictionary, beneath: Array) -> void:
 		area = at_area
 		index = at_index
 		top = on_top

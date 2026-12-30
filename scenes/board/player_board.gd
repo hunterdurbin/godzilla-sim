@@ -1226,7 +1226,7 @@ func _sync_zones(state: PlayerState, zone_marks: Array[CardBadges.Marks]) -> voi
 		var zone_data: Dictionary = state.get_zone_top_card(i)
 		var marks := zone_marks[i]
 		_note_field_card(LogPlace.AREA_ZONE, i, zone_data,
-				state.get_zone_stack(i)[1] if marks.stack > 1 else {})
+				state.get_zone_stack(i).slice(1))
 		# The tooltip of a card that does not engage (5.16.1) sits on the
 		# slot — a placed card ignores the mouse.
 		slot.tooltip_text = "" if zone_data.is_empty() or marks.engages \
@@ -1261,7 +1261,7 @@ func _sync_strategy_zones(state: PlayerState) -> void:
 		if not slot:
 			continue
 		var sz_data: Dictionary = state.strategy_zones[i]
-		_note_field_card(LogPlace.AREA_STRATEGY, i, sz_data, {})
+		_note_field_card(LogPlace.AREA_STRATEGY, i, sz_data, [])
 		# Battle cards placed under it (EBP05-058): public to both players,
 		# shown as the stack size; clicking the slot lists them.
 		var under: Array[String] = []
@@ -1338,7 +1338,7 @@ func _restore_strategy_slot_anchors() -> void:
 func _sync_monster(state: PlayerState, marks: CardBadges.Marks) -> void:
 	var m: Dictionary = state.current_monster
 	var target_zone: int = mini(state.monster_zone - 1, zone_slots.size() - 1) # 0-indexed, clamped to zone 8
-	_note_field_card(LogPlace.AREA_MONSTER, -1, m, state.monster_stack[0] if not state.monster_stack.is_empty() else {})
+	_note_field_card(LogPlace.AREA_MONSTER, -1, m, state.monster_stack.duplicate())
 
 	if not m.is_empty():
 		# Create card if it doesn't exist yet
@@ -1653,10 +1653,12 @@ func _render_field_holds() -> void:
 				else str(card.card_data.get("id", "")) if "card_data" in card else ""
 		var is_held := holds.is_held(area, index, id)
 		var shows_under := is_held and holds.shows_under(area, index, id) and not under.is_empty()
-		if shows_under and not card.has_meta(_META_SHOWING_UNDER):
-			card.set_card_data_dict(under)
+		if shows_under:
+			# Again after each sync: it gave the card its top card's data.
+			if str(card.card_data.get("id", "")) != str(under.get("id", "")):
+				card.set_card_data_dict(under)
 			card.set_meta(_META_SHOWING_UNDER, true)
-		elif not shows_under and card.has_meta(_META_SHOWING_UNDER):
+		elif card.has_meta(_META_SHOWING_UNDER):
 			card.remove_meta(_META_SHOWING_UNDER)
 			if not top.is_empty():
 				card.set_card_data_dict(top)
@@ -1687,7 +1689,7 @@ func _all_field_places() -> Array[FieldPlace]:
 	return out
 
 
-func _note_field_card(area: String, index: int, top: Dictionary, under: Dictionary) -> void:
+func _note_field_card(area: String, index: int, top: Dictionary, under: Array) -> void:
 	_field_flight_holds().note_cards(area, index, top, under)
 
 
