@@ -339,6 +339,10 @@ STR_PB_RAGE_ZONE_SHORT,Rage,怒り
 STR_PB_CP,CP:,撃退力:
 STR_PB_NO_ENGAGE_TIP,"Does not engage: its counter power ({CP}) is not added to your total in the counter phase.",戦闘できない：この撃退力（{CP}）は撃退フェイズの合計撃退力に加算されません。
 STR_PB_TOTAL_CP_BADGE,Total {N},合計{N}
+STR_PB_UNDER_BADGE,{N} under,下に{N}枚
+STR_PB_UNDER_BADGE_SHORT,↓{N},↓{N}
+STR_PB_DISCARD_MONSTERS,Monsters: {N},怪獣: {N}
+STR_PB_DISCARD_MONSTERS_SHORT,M: {N},怪: {N}
 STR_TB_CP_PILL,CP,撃退力
 STR_TB_THREAT_PILL,Threat,脅威度
 STR_TB_CANT_ENGAGE,can't engage,戦闘できない
@@ -713,7 +717,6 @@ STR_RV_HAND_TITLE_FMT,"%s Hand (%d)","%s の手札 (%d)"
 STR_RV_GALLERY_TITLE_FMT,"%s (%d)","%s (%d)"
 STR_RV_ZONE_STACK_TITLE_FMT,"%s Zone %d Stack","%s のエリア %d スタック"
 STR_RV_STRATEGY_STACK_TITLE_FMT,"%s Strategy %d Stack","%s の戦略 %d スタック"
-STR_RV_DISCARD_TITLE_FMT,%s Discard Pile,%s の捨て札
 STR_RV_MAIN_DECK_TITLE_FMT,%s Main Deck,%s の山札
 STR_RV_MONSTER_DECK_TITLE_FMT,%s Monster Deck,%s の怪獣デッキ
 STR_DB_TITLE,DECK BUILDER,デッキビルダー
@@ -1280,7 +1283,7 @@ STR_LOG_END_PHASE_DRAW_BLOCKED_BY_FMT,{CARD} blocked the End Phase draw.,{CARD}�
 STR_AH_INVADE_COST_PROMPT,Choose invasion cost method:,進攻コストの方法を選ぶ:
 STR_AH_INVADE_COST_MILL,Send top deck card to discard,山札の上を捨て札へ
 STR_AH_INVADE_COST_HAND,Discard from hand,手札から捨てる
-STR_GB_DISCARD_TITLE_FMT,%s Discard Pile (%d),%s の捨て札 (%d)
+STR_GB_DISCARD_TITLE_FMT,"%s Discard Pile (%d, Monsters: %d)",%s の捨て札 (%d、怪獣: %d)
 STR_GB_RESHUFFLE_SNAPSHOT_TITLE_FMT,Shuffled into Deck (%d),デッキに戻したカード (%d)
 STR_GB_MONSTER_DECK_TITLE_FMT,Monster Deck (%d),怪獣デッキ (%d)
 STR_GB_LEAVE_TITLE,Leave Game,ゲームを退出

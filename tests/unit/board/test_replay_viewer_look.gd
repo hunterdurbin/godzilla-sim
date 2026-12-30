@@ -11,6 +11,7 @@ const BATTLE_A := "ESD01-008_0_1"
 const BATTLE_B := "ESD01-009_0_2"
 const BATTLE_C := "ESD01-008_0_3"
 const STRATEGY := "EBP05-058_0_4"
+const SKELETON := "EBP03-071_0_5"
 
 var _viewer: Control
 var _monster: String
@@ -63,10 +64,19 @@ func _open(player: PlayerState) -> void:
 
 ## The card list shows `ids` under `title`, and nothing is zoomed; closes it.
 func _assert_listed(title: String, ids: Array) -> void:
+	_assert_listed_as(TranslationServer.translate("STR_RV_GALLERY_TITLE_FMT") % [title, ids.size()], ids)
+
+
+## As `_assert_listed`, a discard pile under the board's title for it, with
+## its `monsters` (EBP03-071 counts as one there).
+func _assert_discard_listed(player_name: String, ids: Array, monsters: int) -> void:
+	_assert_listed_as(_title("STR_GB_DISCARD_TITLE_FMT", [player_name, ids.size(), monsters]), ids)
+
+
+func _assert_listed_as(title: String, ids: Array) -> void:
 	assert_bool(_viewer.card_list.visible).override_failure_message("no card list opened").is_true()
 	assert_bool(_viewer.card_zoom.visible).is_false()
-	assert_str(_list_title()).is_equal(
-			TranslationServer.translate("STR_RV_GALLERY_TITLE_FMT") % [title, ids.size()])
+	assert_str(_list_title()).is_equal(title)
 	assert_array(GameSerializer.cards_to_ids(_viewer.card_list.cards)).is_equal(ids)
 	_viewer.card_list.try_close()
 
@@ -130,6 +140,20 @@ func test_a_monster_sharing_its_zone_shows_with_the_battle_card() -> void:
 	_assert_zoomed(_monster)
 
 
+## The monster's badge: the cards under it, not counting it
+## (hunterdurbin/godzilla-sim-issue-tracker#454).
+func test_the_monster_shows_how_many_cards_are_under_it() -> void:
+	var player := PlayerState.new(0)
+	player.monster_zone = 3
+	player.current_monster = _card(_monster)
+	player.monster_stack = [_card(_under_monster), _card(BATTLE_A)]
+	await _open(player)
+
+	var badge: Label = _viewer.board_for(0).monster_card.get_node("UnderBadge")
+	assert_bool(badge.visible).is_true()
+	assert_str(badge.text).is_equal(TranslationServer.translate("STR_PB_UNDER_BADGE").format({"N": 2}))
+
+
 func test_a_battle_card_stack_lists_and_its_top_card_zooms() -> void:
 	var player := PlayerState.new(0)
 	player.zones[4] = [_card(BATTLE_A), _card(BATTLE_B)]
@@ -190,20 +214,20 @@ func test_an_empty_zone_or_strategy_slot_shows_nothing() -> void:
 ## the live board never shows. An empty pile still opens.
 func test_the_piles_list_under_their_player_s_name() -> void:
 	var player := PlayerState.new(0)
-	player.discard_pile.assign([_card(BATTLE_A), _card(BATTLE_B)])
+	player.discard_pile.assign([_card(BATTLE_A), _card(BATTLE_B), _card(SKELETON), _card(_monster)])
 	player.main_deck.assign([_card(BATTLE_C), _card(BATTLE_A), _card(BATTLE_B)])
 	player.monster_deck.assign([_card(_monster), _card(_under_monster)])
 	await _open(player)
 	var board: Control = _viewer.board_for(0)
 
 	board.discard_clicked.emit(0)
-	_assert_listed(_title("STR_RV_DISCARD_TITLE_FMT", ["Alice"]), [BATTLE_B, BATTLE_A])
+	_assert_discard_listed("Alice", [_monster, SKELETON, BATTLE_B, BATTLE_A], 2)
 	board.deck_clicked.emit(0)
 	_assert_listed(_title("STR_RV_MAIN_DECK_TITLE_FMT", ["Alice"]), [BATTLE_C, BATTLE_A, BATTLE_B])
 	board.monster_deck_clicked.emit(0)
 	_assert_listed(_title("STR_RV_MONSTER_DECK_TITLE_FMT", ["Alice"]), [_monster, _under_monster])
 	_viewer.board_for(1).discard_clicked.emit(1)
-	_assert_listed(_title("STR_RV_DISCARD_TITLE_FMT", ["Bob"]), [])
+	_assert_discard_listed("Bob", [], 0)
 
 
 ## A pile opens with every card in order; Stacked groups the copies, and the

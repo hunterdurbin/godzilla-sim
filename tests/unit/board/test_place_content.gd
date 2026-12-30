@@ -128,7 +128,7 @@ func test_the_discard_pile_shows_newest_first_and_leaves_the_pile_alone() -> voi
 
 	assert_array(_ids(content)).contains_exactly(["D-NEWEST", "D-MID", "D-OLDEST"])
 	assert_str(str(player.discard_pile[0].get("id"))).is_equal("D-OLDEST")
-	assert_str(content.header).is_equal(_tr("STR_GB_DISCARD_TITLE_FMT") % [GameLog.player_name(1), 3])
+	assert_str(content.header).is_equal(_tr("STR_GB_DISCARD_TITLE_FMT") % [GameLog.player_name(1), 3, 0])
 
 
 func test_an_empty_discard_pile_still_shows() -> void:

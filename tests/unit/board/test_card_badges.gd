@@ -42,6 +42,7 @@ func _badge(card: Control, badge_name: String) -> Label:
 func _every_mark() -> CardBadges.Marks:
 	var marks := CardBadges.Marks.new()
 	marks.stack = 3
+	marks.under = 12
 	marks.cp_mod = 1000
 	marks.rank_mod = -2
 	marks.total_bonus = 4000
@@ -76,6 +77,7 @@ func test_every_badge_says_its_mark() -> void:
 	var card := _card()
 	_badges().show(card, _every_mark())
 	_assert_badge(card, "StackBadge", "x3", Color.YELLOW)
+	_assert_badge(card, "UnderBadge", tr("STR_PB_UNDER_BADGE").format({"N": 12}), Color.YELLOW)
 	_assert_badge(card, "ModifierBadge", "+1000", GAIN)
 	_assert_badge(card, "RankModifierBadge", "-2", LOSS)
 	_assert_badge(card, "TotalCPBadge", tr("STR_PB_TOTAL_CP_BADGE").format({"N": "+4000"}), Color(0.3, 0.6, 1.0, 1))
@@ -159,7 +161,7 @@ func test_badges_sit_in_their_bands() -> void:
 	var bands := {
 		"ModifierBadge": [0.4, 0.72, 0.95, 0.84], "ThreatModifierBadge": [0.4, 0.72, 0.95, 0.84],
 		"RankModifierBadge": [0.05, 0.04, 0.5, 0.16], "TotalCPBadge": [0.02, 0.60, 0.98, 0.72],
-		"MonsterCPBadge": [0.15, 0.52, 0.7, 0.64],
+		"MonsterCPBadge": [0.15, 0.52, 0.7, 0.64], "UnderBadge": [0.04, 0.04, 0.95, 0.18],
 	}
 	for badge_name: String in bands:
 		var badge := _badge(card, badge_name)
@@ -221,7 +223,7 @@ func test_covered_badges_come_back_whatever_a_sync_did() -> void:
 
 func test_every_badge_is_scaled_by_its_board() -> void:
 	_badges().show(_card(), _every_mark())
-	assert_dict(_scaled).is_equal({"StackBadge": 14, "ModifierBadge": 12, "RankModifierBadge": 12,
+	assert_dict(_scaled).is_equal({"StackBadge": 14, "UnderBadge": 14, "ModifierBadge": 12, "RankModifierBadge": 12,
 		"TotalCPBadge": 10, "ThreatModifierBadge": 12, "MonsterCPBadge": 12})
 
 
@@ -234,7 +236,7 @@ func test_the_total_badge_shrinks_to_its_card_and_grows_with_the_board() -> void
 	var badge := _badge(card, "TotalCPBadge")
 	assert_int(badge.get_theme_font_size("font_size")).is_equal(10)
 
-	CardBadges.resize_total(badge, 15)
+	CardBadges.resize_fitted(badge, 15)
 	assert_int(badge.get_theme_font_size("font_size")).is_equal(15)
 
 	card.size = Vector2(43, 63)

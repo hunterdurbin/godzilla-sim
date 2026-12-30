@@ -174,6 +174,8 @@ var _discard_card: Control = null
 var _discard_empty_label: Label = null
 var _discard_last_id: String = ""  # Track last shown card to avoid redundant updates
 var _discard_count_badge: Label = null
+## How many monster cards the pile holds, over the total (on hover too).
+var _discard_monster_count: Label = null
 var _monster_deck_card_backs: Array[Control] = []
 var _monster_deck_count_badge: Label = null
 
@@ -720,7 +722,7 @@ func _apply_label_size(label: Label) -> void:
 	var base: int = label.get_meta(_META_TEXT_BASE)
 	var size_px := BoardTextScale.px(base, _text_height)
 	if label.has_meta(CardBadges.META_FIT_MAX):
-		CardBadges.resize_total(label, size_px)
+		CardBadges.resize_fitted(label, size_px)
 	elif label.get_theme_font_size("font_size") != size_px or not label.has_theme_font_size_override("font_size"):
 		label.add_theme_font_size_override("font_size", size_px)
 
@@ -995,6 +997,13 @@ func _setup_references() -> void:
 
 		_discard_count_badge = _create_count_badge()
 		discard_display.add_child(_discard_count_badge)
+		_discard_monster_count = _create_count_badge()
+		_discard_monster_count.name = "DiscardMonsterCount"
+		_discard_monster_count.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		_discard_monster_count.offset_top = -46
+		_discard_monster_count.offset_bottom = -22
+		CardBadges.keep_fitted(_discard_monster_count, discard_display, COUNT_BADGE_FONT)
+		discard_display.add_child(_discard_monster_count)
 
 	# Monster deck: dynamic stack of face-down cards + hover count badge + player label
 	if monster_info_display:
@@ -1164,7 +1173,7 @@ func sync_to_display(display: MatchView.SeatDisplay) -> void:
 	_shown_monster_zone = player_state.monster_zone
 	_sync_zones(player_state, _zone_marks(player_state, display.zone_rank_mods))
 	_sync_strategy_zones(player_state)
-	_sync_monster(player_state, _monster_marks(player_state.player_id))
+	_sync_monster(player_state, _monster_marks(player_state))
 	_sync_hand(player_state)
 	_sync_hand_badges(player_state, display.hand_rank_mods, display.hand_power_mods)
 	_sync_info(display)
@@ -1179,10 +1188,11 @@ func show_monster_alone(player_state: PlayerState) -> void:
 
 
 ## What the monster card's badges say.
-func _monster_marks(seat: int) -> CardBadges.Marks:
+func _monster_marks(state: PlayerState) -> CardBadges.Marks:
 	var marks := CardBadges.Marks.new()
+	marks.under = state.monster_stack.size()
 	marks.threat_mod = TotalBreakdown.sum(_threat_shares) - TotalBreakdown.printed_threat(_threat_shares)
-	marks.threat_var_base = TotalBreakdown.variable_base(_threat_shares, BoardLocation.monster(seat), "threat_var_base")
+	marks.threat_var_base = TotalBreakdown.variable_base(_threat_shares, BoardLocation.monster(state.player_id), "threat_var_base")
 	marks.monster_cp_mod = TotalBreakdown.monster_cp_mod(_cp_shares)
 	return marks
 
@@ -1503,15 +1513,21 @@ func _sync_info(display: MatchView.SeatDisplay) -> void:
 		_shift_threat_row()
 
 
-## Discard: the top card face up and the count badge, as its flight place
-## shows the pile while flights play (`DiscardPlace.shown_pile`: the cards
-## still to take off it kept, those still flying to it left out;
+## Discard: the top card face up, the count badge and the number of monster
+## cards (CardUtils.count_monsters_in_discard; the pile is a public area,
+## 4.10.2), as its flight place shows the pile while flights play
+## (`DiscardPlace.shown_pile`: the cards still to take off it kept, those
+## still flying to it left out;
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
 func _render_discard() -> void:
 	var shown := discard_shown()
 	var discard_size: int = shown.size()
 	if _discard_count_badge:
 		_discard_count_badge.text = "%d" % discard_size
+	if _discard_monster_count:
+		var monsters := {"N": CardUtils.count_monsters_in_discard(shown)}
+		CardBadges.set_fitted_text(_discard_monster_count, tr("STR_PB_DISCARD_MONSTERS").format(monsters),
+				tr("STR_PB_DISCARD_MONSTERS_SHORT").format(monsters))
 	if discard_size > 0:
 		var top_card: Dictionary = shown.back()
 		var top_id: String = top_card.get("id", "")
@@ -2404,6 +2420,8 @@ func _create_deck_stack(parent: Control, stack_arr: Array[Control], max_layers: 
 func _on_discard_hover_started() -> void:
 	if _discard_count_badge:
 		_discard_count_badge.show()
+	if _discard_monster_count:
+		_discard_monster_count.show()
 	if _discard_card and _discard_card.visible and not _discard_card.card_data.is_empty():
 		card_preview_requested.emit(_discard_card.card_data, 0, 0)
 
@@ -2411,6 +2429,8 @@ func _on_discard_hover_started() -> void:
 func _on_discard_hover_ended() -> void:
 	if _discard_count_badge:
 		_discard_count_badge.hide()
+	if _discard_monster_count:
+		_discard_monster_count.hide()
 	card_preview_cleared.emit()
 
 
