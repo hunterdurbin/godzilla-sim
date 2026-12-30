@@ -1,10 +1,11 @@
 extends GdUnitTestSuite
 
-## All Together replays and saves in both kinds of build
-## (hunterdurbin/godzilla-sim-issue-tracker#406): a stable release, which does
-## not offer All Together, lists the files an unstable build left (desktop
-## builds of both kinds share one user://) as that build does, but opens no
-## match from one. A Head-to-head save opens in both.
+## All Together replays and saves by build kind
+## (hunterdurbin/godzilla-sim-issue-tracker#406,
+## hunterdurbin/godzilla-sim-issue-tracker#461): an exported build, stable or
+## unstable, does not offer All Together. It lists the files a run that does
+## left (desktop builds share one user://) as that run does, but opens no match
+## from one. A Head-to-head save opens in every kind.
 
 const BuildKind := preload("res://tests/fixtures/build_kind.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
@@ -16,7 +17,7 @@ var _extras: Control
 
 
 func before_test() -> void:
-	_build = BuildKind.enter(BuildKind.UNSTABLE)
+	_build = BuildKind.enter(BuildKind.EDITOR)
 	DirAccess.make_dir_recursive_absolute(DIR)
 	_extras = auto_free(load("res://scenes/menus/Extras.tscn").instantiate())
 	add_child(_extras)
@@ -70,11 +71,11 @@ func _listed_row(kind: SavedMatchKind, entries: Array[Dictionary]) -> String:
 	return kind.row_text(entries[0])
 
 
-func test_both_builds_list_an_all_together_replay_and_save() -> void:
+func test_every_build_lists_an_all_together_replay_and_save() -> void:
 	_write_save()
 	_write_replay()
-	for version: String in [BuildKind.UNSTABLE, BuildKind.STABLE]:
-		BuildKind.enter(version)
+	for build: String in [BuildKind.EDITOR, BuildKind.UNSTABLE, BuildKind.STABLE]:
+		BuildKind.enter(build)
 		var saves: Array[Dictionary] = []
 		GameSerializer._scan_save_subdir(DIR, false, saves)
 		var save: Array[Dictionary] = saves.filter(func(entry: Dictionary) -> bool:
@@ -89,8 +90,8 @@ func test_both_builds_list_an_all_together_replay_and_save() -> void:
 
 func test_only_a_build_that_offers_all_together_opens_its_saves() -> void:
 	var head_to_head := {"players": [{}, {}]}
-	for kind: Array in [[BuildKind.UNSTABLE, true], [BuildKind.STABLE, false],
-			[BuildKind.HOTFIX, false]]:
+	for kind: Array in [[BuildKind.EDITOR, true], [BuildKind.UNSTABLE, false],
+			[BuildKind.STABLE, false], [BuildKind.HOTFIX, false]]:
 		BuildKind.enter(kind[0])
 		assert_bool(AllTogetherSetup.can_open(_save_data())) \
 			.override_failure_message("All Together save, %s" % kind[0]).is_equal(kind[1])
@@ -99,7 +100,8 @@ func test_only_a_build_that_offers_all_together_opens_its_saves() -> void:
 
 ## The rows' own buttons: the disabled look, and no press by mouse, key or pad.
 func test_load_game_disables_the_row_of_a_save_it_cannot_open() -> void:
-	for kind: Array in [[BuildKind.UNSTABLE, false], [BuildKind.STABLE, true]]:
+	for kind: Array in [[BuildKind.EDITOR, false], [BuildKind.UNSTABLE, true],
+			[BuildKind.STABLE, true]]:
 		BuildKind.enter(kind[0])
 		var entries: Array[Dictionary] = [
 			GameSerializer.save_metadata(_save_data()),
@@ -119,17 +121,19 @@ func test_load_game_disables_the_row_of_a_save_it_cannot_open() -> void:
 		list.hide()
 
 
-func test_every_replay_row_can_be_chosen_in_a_stable_release() -> void:
-	BuildKind.enter(BuildKind.STABLE)
+func test_every_replay_row_can_be_chosen_in_an_exported_build(kind: String,
+		test_parameters := [[BuildKind.STABLE], [BuildKind.UNSTABLE]]) -> void:
+	BuildKind.enter(kind)
 	assert_bool(SavedMatchKind.replays().can_choose(
 			{"table": int(GameState.Table.ALL_TOGETHER)})).is_true()
 
 
 ## Whatever led here, the file itself is checked before it is staged for the
 ## board.
-func test_no_load_path_stages_an_all_together_save_in_a_stable_release() -> void:
+func test_no_load_path_stages_an_all_together_save_in_an_exported_build(kind: String,
+		test_parameters := [[BuildKind.STABLE], [BuildKind.UNSTABLE]]) -> void:
 	_write_save()
-	BuildKind.enter(BuildKind.STABLE)
+	BuildKind.enter(kind)
 	_extras._launch_load_game(DIR + "save.json")
 	assert_dict(GameSerializer.pending_load).is_empty()
 	_extras._host_online_with_save(DIR + "save.json")

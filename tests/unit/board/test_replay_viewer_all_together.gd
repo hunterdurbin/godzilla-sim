@@ -205,10 +205,12 @@ func test_play_from_here_is_offered_at_a_boundary() -> void:
 	assert_object(_viewer.get_node_or_null("VBoxContainer/TopBar/AllTogetherNotice")).is_null()
 
 
-## A stable release plays the replay but starts no match from it
-## (hunterdurbin/godzilla-sim-issue-tracker#406).
-func test_play_from_here_is_off_where_all_together_is_not_offered() -> void:
-	var build := BuildKind.enter(BuildKind.STABLE)
+## An exported build plays the replay but starts no match from it
+## (hunterdurbin/godzilla-sim-issue-tracker#406,
+## hunterdurbin/godzilla-sim-issue-tracker#461).
+func test_play_from_here_is_off_where_all_together_is_not_offered(kind: String,
+		test_parameters := [[BuildKind.STABLE], [BuildKind.UNSTABLE]]) -> void:
+	var build := BuildKind.enter(kind)
 	await _open(_at_replay())
 	assert_int(_viewer.player_boards.size()).is_equal(4)
 	var at_disabled: bool = _viewer.play_from_here_button.disabled
@@ -219,43 +221,44 @@ func test_play_from_here_is_off_where_all_together_is_not_offered() -> void:
 	var next_disabled: bool = _viewer.next_button.disabled
 	await _open(_h2h_replay())
 	var h2h_disabled: bool = _viewer.play_from_here_button.disabled
-	BuildKind.enter(BuildKind.UNSTABLE)
+	BuildKind.enter(BuildKind.EDITOR)
 	await _open(_at_replay())
-	var unstable_disabled: bool = _viewer.play_from_here_button.disabled
+	var editor_disabled: bool = _viewer.play_from_here_button.disabled
 	BuildKind.restore(build)
 	assert_bool(at_disabled).is_true()
 	assert_dict(staged).is_empty()
 	assert_bool(next_disabled).is_false()
 	assert_bool(h2h_disabled).is_false()
-	assert_bool(unstable_disabled).is_false()
+	assert_bool(editor_disabled).is_false()
 
 
 ## The tooltip says why, at every step; a button that is off only because an
 ## effect is pending has none (hunterdurbin/godzilla-sim-issue-tracker#415).
-func test_play_from_here_says_why_all_together_is_not_offered() -> void:
-	var build := BuildKind.enter(BuildKind.STABLE)
+func test_play_from_here_says_why_all_together_is_not_offered(kind: String,
+		test_parameters := [[BuildKind.STABLE], [BuildKind.UNSTABLE]]) -> void:
+	var build := BuildKind.enter(kind)
 	var locale := TranslationServer.get_locale()
-	var stable: Array[String] = []
+	var exported: Array[String] = []
 	for language: String in ["en", "ja"]:
 		TranslationServer.set_locale(language)
 		await _open(_at_replay())
-		stable.append(_viewer.play_from_here_button.tooltip_text)
+		exported.append(_viewer.play_from_here_button.tooltip_text)
 		_viewer._render_snapshot(1) # not a boundary
-		stable.append(_viewer.play_from_here_button.tooltip_text)
+		exported.append(_viewer.play_from_here_button.tooltip_text)
 	TranslationServer.set_locale(locale)
 	await _open(_h2h_replay())
 	var h2h: String = _viewer.play_from_here_button.tooltip_text
-	BuildKind.enter(BuildKind.UNSTABLE)
+	BuildKind.enter(BuildKind.EDITOR)
 	await _open(_at_replay())
-	var unstable: String = _viewer.play_from_here_button.tooltip_text
+	var editor: String = _viewer.play_from_here_button.tooltip_text
 	_viewer._render_snapshot(1)
-	unstable += _viewer.play_from_here_button.tooltip_text
+	editor += _viewer.play_from_here_button.tooltip_text
 	BuildKind.restore(build)
 	var en := "All Together matches can't be opened in this version yet."
 	var ja := "「みんなで！ゴジカ」の対戦は、このバージョンではまだ開けません。"
-	assert_array(stable).is_equal([en, en, ja, ja])
+	assert_array(exported).is_equal([en, en, ja, ja])
 	assert_str(h2h).is_empty()
-	assert_str(unstable).is_empty()
+	assert_str(editor).is_empty()
 
 
 func test_a_head_to_head_replay_keeps_two_boards_two_hands_and_no_picker() -> void:
