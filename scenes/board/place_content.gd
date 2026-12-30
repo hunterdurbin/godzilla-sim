@@ -20,7 +20,8 @@ var header: String = ""
 ##   it) when it stands in that zone, then the zone's stack, top first;
 ## - strategy `index`: the strategy card, the cards stacked under it, then
 ##   each battle-card stack placed under it (EBP05-058), each top first;
-## - discard: the pile, newest first (shown even when empty);
+## - discard: the pile, newest first (shown even when empty); the header
+##   also gives its monster cards (CardUtils.count_monsters_in_discard);
 ## - monster deck: the deck in order (shown even when empty).
 static func of(player: PlayerState, place: StringName, index: int = -1) -> PlaceContent:
 	if player == null:
@@ -58,7 +59,8 @@ static func of(player: PlayerState, place: StringName, index: int = -1) -> Place
 			content.cards = player.discard_pile.duplicate(true)
 			content.cards.reverse()
 			content.header = TranslationServer.translate("STR_GB_DISCARD_TITLE_FMT") % [
-				GameLog.player_name(player.player_id), content.cards.size()]
+				GameLog.player_name(player.player_id), content.cards.size(),
+				CardUtils.count_monsters_in_discard(content.cards)]
 		BoardIntent.PLACE_MONSTER_DECK:
 			content.cards = player.monster_deck.duplicate(true)
 			content.header = TranslationServer.translate("STR_GB_MONSTER_DECK_TITLE_FMT") % content.cards.size()

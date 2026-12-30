@@ -621,7 +621,10 @@ func _on_strategy_right_clicked(strategy_idx: int, pid: int) -> void:
 
 
 func _on_discard_clicked(pid: int) -> void:
-	_list_place(pid, BoardIntent.PLACE_DISCARD, -1, tr("STR_RV_DISCARD_TITLE_FMT") % _player_name(pid))
+	# Under the board's own title: it names the player and counts the monsters.
+	var content := _place_content(pid, BoardIntent.PLACE_DISCARD, -1)
+	if content != null:
+		card_list.show_cards(content.cards, content.header, true)
 
 
 func _on_monster_deck_clicked(pid: int) -> void:
@@ -644,8 +647,7 @@ func _on_deck_clicked(pid: int) -> void:
 func _list_place(pid: int, place: StringName, index: int, title: String) -> void:
 	var content := _place_content(pid, place, index)
 	if content != null:
-		_show_card_list(content.cards, title,
-				place in [BoardIntent.PLACE_DISCARD, BoardIntent.PLACE_MONSTER_DECK])
+		_show_card_list(content.cards, title, place == BoardIntent.PLACE_MONSTER_DECK)
 
 
 func _zoom_place(pid: int, place: StringName, index: int) -> void:
