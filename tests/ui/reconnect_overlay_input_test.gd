@@ -10,7 +10,10 @@ extends Node
 ##   - Return to Menu takes its click with a lit zone right under it, and
 ##     the pad's A;
 ##   - a prompt that opens meanwhile takes no pad input either;
-##   - an open chat field goes on taking keys, and the mobile bar presses;
+##   - an open chat field goes on taking keys; the mobile bar takes presses
+##     too, and is drawn over the overlay;
+##   - what is held as the link drops ends with its release: the fingers on a
+##     card zoom, a dragged hand card;
 ##   - a host's automatic steps go on;
 ##   - with the overlay gone the same clicks work again;
 ##   - the board can go with the overlay up, whatever holds the pad's focus.
@@ -48,6 +51,8 @@ func _ready() -> void:
 			await _check_pad(side)
 			await _check_opened_meanwhile(side)
 			await _check_chat(side)
+			await _check_zoom_fingers(side)
+			await _check_hand_drag(side)
 		await _check_auto_steps()
 		await _check_board_goes()
 	print("RECONNECT_OVERLAY_INPUT_TEST_PASS")
@@ -324,28 +329,72 @@ func _check_chat(side: NetworkManager.Mode) -> void:
 	await _return()
 
 
-## The bar is built only where there is an on-screen keyboard: a stand-in, as
-## MobileChatBar places its own.
+## The real bar, which build() leaves out where there is no on-screen keyboard.
 func _check_mobile_chat_bar(side: NetworkManager.Mode) -> void:
 	var chat := _board.mobile.chat_bar
-	var bar := PanelContainer.new()
-	var button := Button.new()
-	button.custom_minimum_size = Vector2(200, 60)
-	bar.add_child(button)
-	_board.mobile.add_child(bar)
-	bar.global_position = Vector2(500, 600)
-	var presses: Array[int] = [0]
-	button.pressed.connect(func() -> void: presses[0] += 1)
-	chat._bar = bar
+	if chat._bar == null:
+		chat._build_bar()
+	chat.open()
+	chat.set_process(false) # no keyboard to follow
+	await _press_key(KEY_H, "h".unicode_at(0))
+	assert(chat._field.text == "h", "fixture: the chat bar has '%s': %s" % [chat._field.text, _where])
 	await _drop(side)
-	await _click(_center(button))
-	assert(presses[0] == 1, "the open chat bar takes no presses: %s" % _where)
-	bar.visible = false
-	await _click(_center(button))
-	assert(presses[0] == 1, "fixture: a hidden bar was pressed: %s" % _where)
-	chat._bar = null
-	bar.queue_free()
+	var overlay := _board.reconnect.overlay
+	assert(chat._bar.z_index > overlay.z_index, "the overlay (z %d) is drawn over the open chat bar (z %d): %s" % [
+			overlay.z_index, chat._bar.z_index, _where])
+	assert(overlay.z_index > _board.card_zoom_overlay.z_index, "the overlay's z ties with the card zoom's: %s" % _where)
+	await _click(_center(chat._field))
+	await _press_key(KEY_I, "i".unicode_at(0))
+	assert(chat._field.text.length() == 2, "the open chat bar has '%s': %s" % [chat._field.text, _where])
+	await _click(Vector2(640, 200))
+	assert(not chat._bar.visible, "a press beside the chat bar left it open: %s" % _where)
 	await _return()
+
+
+func _touch(finger: int, at: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = finger
+	event.position = at
+	event.pressed = pressed
+	get_viewport().push_input(event, true)
+	await _tick(2)
+
+
+## Fingers on a card zoom as the link drops, lifted under the overlay: the
+## zoom is still there after the return, and one tap closes it.
+func _check_zoom_fingers(side: NetworkManager.Mode) -> void:
+	var zoom := _board.card_zoom_overlay
+	var places: Array[Vector2] = [Vector2(300, 300), Vector2(500, 300)]
+	for fingers: int in [1, 2]:
+		_board.look.show_card_zoom(StateCodec.id_to_card(_pool[0]))
+		await _tick(5)
+		for finger in range(fingers):
+			await _touch(finger, places[finger], true)
+		await _drop(side)
+		for finger in range(fingers):
+			await _touch(finger, places[finger], false)
+		await _return()
+		assert(zoom.visible, "the zoom closed under the overlay: %s" % _where)
+		await _touch(0, places[0], true)
+		await _touch(0, places[0], false)
+		assert(not zoom.visible, "a tap doesn't close the zoom, %d fingers were on it: %s" % [fingers, _where])
+
+
+## A hand card held as the link drops goes back to its hand.
+func _check_hand_drag(side: NetworkManager.Mode) -> void:
+	await _click(Vector2(2, 2)) # back to the mouse
+	var hand: CardManager = _board.board_for(_seat).hand_manager
+	var count := hand.managed_cards.size()
+	var card: Control = hand.managed_cards[0]
+	await _press_mouse(_center(card), true)
+	assert(card.is_dragging, "fixture: no card is dragged: %s" % _where)
+	await _drop(side)
+	await _press_mouse(_zone_at(2), false)
+	await _return()
+	assert(not card.is_dragging and hand.dragged_card == null and _board.play_drag.current == null,
+			"the dragged card is still held: %s" % _where)
+	assert(hand.managed_cards.size() == count, "the dragged card left the hand: %s" % _where)
+	_assert_untouched([], "a drag's end")
 
 
 ## A host's match goes on: its automatic steps are no input.

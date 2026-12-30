@@ -43,7 +43,10 @@ func build() -> void:
 	# floating input bar which docks just above the keyboard instead.
 	_board.chat_input.editable = false
 	_board.chat_input.gui_input.connect(_on_tray_chat_tapped)
+	_build_bar()
 
+
+func _build_bar() -> void:
 	_bar = PanelContainer.new()
 	var bar_bg := StyleBoxFlat.new()
 	bar_bg.bg_color = Color(0.08, 0.08, 0.12, 0.98)

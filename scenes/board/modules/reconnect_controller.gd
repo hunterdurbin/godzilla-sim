@@ -235,6 +235,7 @@ func _on_overlay_shown_or_hidden() -> void:
 	if not overlay.visible:
 		return
 	_board.move_child(_layer, -1)
+	_board.card_zoom_overlay.forget_touches()
 	if GamepadHelper.is_using_gamepad():
 		return
 	var focused := GamepadHelper.gui_focus_owner()

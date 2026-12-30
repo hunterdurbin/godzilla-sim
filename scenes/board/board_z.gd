@@ -33,7 +33,9 @@ extends RefCounted
 ## | 145 | MINIMIZE_CHIP | above the passive viewers, so it stays clickable |
 ## | 150 | BANNER | the active-ability banner: it labels a prompt overlay (140), so it sits over the prompts and so over the flights too |
 ## | 160 / 161 | MOBILE_MENU_BACKDROP / MOBILE_MENU | the open mobile "..." menu: its backdrop takes every press beside it, so it covers all a press could seem to reach |
-## | 200 | CARD_ZOOM, RECONNECT, MOBILE_CHAT | card zoom, reconnect overlay, mobile chat bar |
+## | 200 | CARD_ZOOM | card zoom |
+## | 210 | RECONNECT | the reconnect overlay: over all of the match, and clear of the zoomed card's adornments |
+## | 220 | MOBILE_CHAT | the open mobile chat bar, usable while the reconnect overlay is up (hunterdurbin/godzilla-sim-issue-tracker#412) |
 ## | 250 | NAV_DEBUG, PAD_HINT_ROW | the pad-nav debug overlay; the replay viewer's pad hints |
 ##
 ## Flights sit above the board, the hand, the HUD and a drag, and below
@@ -88,8 +90,8 @@ const BANNER := 150
 const MOBILE_MENU_BACKDROP := 160
 const MOBILE_MENU := 161
 const CARD_ZOOM := 200
-const RECONNECT := 200
-const MOBILE_CHAT := 200
+const RECONNECT := 210
+const MOBILE_CHAT := 220
 const NAV_DEBUG := 250
 ## The replay viewer's pad hint row.
 const PAD_HINT_ROW := 250
