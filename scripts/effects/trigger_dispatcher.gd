@@ -445,6 +445,13 @@ func _collect_monster_advance_entries(player_id: int, from_zone: int, to_zone: i
 			[from_zone, to_zone])
 
 
+func trigger_monster_reached_zone(player_id: int, zone: int) -> void:
+	## "When this card reaches zone X" abilities on this player's active cards
+	## enter standby: their monster arrived in `zone` (1-8) by a move, a step
+	## of an advance or a move straight there. Their "reached_zone" key is the
+	## trigger condition, checked now (TriggerGate).
+	var ev := _live_event("on_monster_reached_zone").for_master(player_id).at_zone(zone - 1)
+	check_timing.submit(_collect(ev, _active_cards(player_id), [zone]))
 
 
 func trigger_phase_start(phase: CardEnums.GamePhase) -> void:

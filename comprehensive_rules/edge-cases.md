@@ -249,3 +249,50 @@ Sources:
 - 5.8.1.2: "If information other than the number of cards is specified, there is no
   guarantee that there are cards with that information in the deck." It lets you
   search a deck that holds no such card; it is not about a zone.
+
+## EC-9: A vertical move into zone 8 and "when this card reaches zone 8"
+
+- **Status:** Open
+- **Cards:** EBP01-004 Godzilla(1954), with EBP03-068 Godzilla Flies or
+  EBP04-078 The Slithering Disaster
+- **Ask:** My Godzilla(1954) is in zone 3, and a card moves it vertically to
+  zone 8. Does "When this card reaches zone 8, <Destroy> all battle cards in each
+  player's zones" activate? And do "whenever this card advances" abilities
+  activate on such a move?
+- **Assumed:** Every move into zone 8 is reaching it, so it activates, once.
+  A vertical move is not an advance, so "advances" abilities do not activate.
+- **In the simulator:** as assumed (`MonsterMover.teleport`,
+  `CardEffect.on_monster_reached_zone`;
+  hunterdurbin/godzilla-sim-issue-tracker#450). The battle card in zone 8 is
+  crushed during the move, and the ability resolves after the card that moved the
+  monster.
+
+Sources:
+- EBP01-004: "When this card reaches zone 8, <Destroy> all battle cards in each
+  player's zones." Japanese: 「これがエリア８に到達した時、各プレイヤーの交戦カードを
+  すべて<破壊>する。（進攻の場合、前進をすべて終えてから発動）」 It says 到達 (reach),
+  not 前進 (advance), and its note about an invasion speaks of one way to get there.
+- EBP03-068: "Move your rank III or higher monster card in zone 3 vertically to
+  zone 8." Japanese: 「エリア３にいるあなたの等級Ⅲ以上の怪獣カードをエリア８に縦方向に
+  移動させる。(その際、エリア４～７にいるあなたの交戦カードは破壊されない)」
+- EBP04-078: "Move an opponent’s monster card in zones 3–5 vertically. (Move it from
+  zone 3 to zone 8, from zone 4 to zone 7, or from zone 5 to zone 6. Battle cards in
+  zones between them are not <Destroy>.)" Japanese: 「エリア３～５にいる
+  相手の怪獣カードを縦方向に移動させる。(エリア３→８、４→７、５→６に移動させ、その際、
+  間のエリアにいる相手の交戦カードは破壊されない)」
+- Q158 (EBP01-004, EBP01-011, EBP01-037): "Q: Do abilities like “When this
+  advances” or “When this reaches” also trigger during End Phase advancement or
+  advancement caused by card effects? A: Yes, they do." Japanese: 「Q: 「前進した時」や
+  「到達した時」は、エンドフェイズの前進やカード効果による前進でも発動しますか？ A: はい、
+  発動します。」
+- Q44: "Q: Do abilities such as "When this card advances" and "When this card
+  reaches" activate during the End Phase or movement due to an ability? A: Yes, they
+  do." Its Japanese is the same as Q158's: the "movement" is 前進, an advance.
+- Q222 (EBP01-004): "Q: If you play this card via 【Burst】 onto a monster in zone 8,
+  does “When this reaches zone 8” trigger? A: No, it will not." Japanese: 「Q: エリア８に
+  いる怪獣カードに対してこのカードを「強襲」で出現させました。「エリア８に到達した時」は
+  発動しますか？ A: いいえ、しません。」 Nothing moved there.
+- Rule 5.13.1: an advance puts the monster in "the zone with a zone number greater
+  than the zone number of the currently occupied zone by 1". From zone 3 to zone 8
+  is not that.
+- No ruling names a vertical move together with "reaches" or "advances".

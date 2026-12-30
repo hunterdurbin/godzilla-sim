@@ -57,8 +57,8 @@ SCAN_DIRS = ("scripts", "scenes")
 SKIP_FILES = {"scripts/effects/trigger_map.gd"}  # generated
 # The change reports: the trigger_* the kind table runs, the module's own.
 REPORTS = (
-    "trigger_when_invading", "trigger_monster_advance", "trigger_enter", "trigger_battle_card_played",
-    "trigger_monster_played",
+    "trigger_when_invading", "trigger_monster_advance", "trigger_monster_reached_zone",
+    "trigger_enter", "trigger_battle_card_played", "trigger_monster_played",
     "trigger_leave_play", "trigger_on_destroy", "trigger_crush_and_revenge", "trigger_zone_card_destroyed",
     "trigger_zone_changed", "trigger_strategy_discarded", "trigger_strategy_area_left",
     "trigger_hand_cards_discarded_batch", "trigger_card_returned_from_discard", "trigger_cards_drawn",

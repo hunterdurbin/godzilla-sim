@@ -189,7 +189,7 @@ func test_esd03_002_destroys_every_players_low_rank_battle_cards() -> void:
 
 func test_ebp01_004_destroys_every_players_battle_cards_at_zone_8() -> void:
 	await _assert_sweep("EBP01-004",
-			func(effect: CardEffect, ctx: EffectContext) -> void: await effect.on_monster_advance(ctx, 7, 8))
+			func(effect: CardEffect, ctx: EffectContext) -> void: await effect.on_monster_reached_zone(ctx, 8))
 
 
 func test_ebp01_004_advanced_by_another_players_effect_destroys_every_players_battle_cards() -> void:
