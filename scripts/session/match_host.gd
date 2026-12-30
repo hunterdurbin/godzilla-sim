@@ -623,5 +623,12 @@ func teardown() -> void:
 		_first_player_answered.emit(-1)
 
 
+## The session leaves the tree, after its last match: the global RNG is no
+## longer seeded for it (BotMatchSetup). Not part of teardown, which also runs
+## between a match's seeding and its build (start_host_session).
+func release_rng() -> void:
+	_bot_setup.release_rng()
+
+
 func _is_live() -> bool:
 	return _session.turn_manager != null and not _session.turn_manager.is_game_over
