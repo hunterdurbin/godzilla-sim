@@ -260,6 +260,118 @@ func test_a_later_flight_from_a_slot_stands_under_the_playing_groups_stand_ins()
 		assert_int(later[0].z_index).is_less(fly.z_index)
 
 
+# --- The monster's "cards under it" badge
+# (hunterdurbin/godzilla-sim-issue-tracker#454) ---
+
+## A rank-up's Showcase shows the old monster until the new one lands: the
+## number is the shown card's.
+func test_a_rank_up_counts_the_cards_under_the_monster_it_shows() -> void:
+	for seat: int in [0, 1]:
+		_queue.speed_override = 1.0
+		var old := Cards.monster(1, 5000, [], "OLD-%d" % seat)
+		var new := Cards.monster(2, 7000, [], "NEW-%d" % seat)
+		var old_state := _player(seat, {"current_monster": old})
+		old_state.monster_stack = [Cards.battle(1, 1000, "U1"), Cards.battle(1, 1000, "U2")]
+		_seats[seat].sync_to_state(old_state)
+		await get_tree().process_frame
+		assert_str(_under_badge(seat)).is_equal(_under(2))
+
+		var new_state := _player(seat, {"current_monster": new})
+		new_state.monster_stack = [old, Cards.battle(1, 1000, "U1"), Cards.battle(1, 1000, "U2")]
+		_seats[seat].sync_to_state(new_state)
+		_queue.enqueue(_flight([new["id"]], LogPlace.location(seat, LogPlace.AREA_MONSTER_DECK),
+				LogPlace.location(seat, LogPlace.AREA_MONSTER), CardFlight.CAUSE_PLAY_MONSTER, 1))
+		assert_str(str(_seats[seat].monster_card.card_data["id"])).is_equal(old["id"])
+		assert_str(_under_badge(seat)).is_equal(_under(2))
+		# Each frame: the number belongs to the card drawn.
+		_queue.speed_override = 4.0
+		for _i in range(480):
+			if not _queue.is_busy():
+				break
+			var is_old: bool = _seats[seat].monster_card.card_data["id"] == old["id"]
+			assert_str(_under_badge(seat)).is_equal(_under(2 if is_old else 3))
+			await get_tree().process_frame
+		await _drained()
+		assert_str(str(_seats[seat].monster_card.card_data["id"])).is_equal(new["id"])
+		assert_str(_under_badge(seat)).is_equal(_under(3))
+
+
+## The first rank-up: nothing is under the old monster, so no badge until
+## the new one lands. A client's flight comes before its state.
+func test_a_clients_first_rank_up_shows_the_badge_as_it_lands() -> void:
+	var old := Cards.monster(1, 5000, [], "OLD")
+	var new := Cards.monster(2, 7000, [], "NEW")
+	_seats[1].sync_to_state(_player(1, {"current_monster": old}))
+	await get_tree().process_frame
+	_queue.enqueue_all([_flight(["NEW"], LogPlace.location(1, LogPlace.AREA_HAND),
+			LogPlace.location(1, LogPlace.AREA_MONSTER), CardFlight.CAUSE_PLAY_MONSTER, 1)] as Array[Dictionary])
+	assert_str(_under_badge(1)).is_equal("")
+	var new_state := _player(1, {"current_monster": new})
+	new_state.monster_stack = [old]
+	_seats[1].sync_to_state(new_state)
+	assert_str(_under_badge(1)).is_equal("")
+	await _drained()
+	assert_str(_under_badge(1)).is_equal(_under(1))
+
+
+func test_cards_placed_under_the_monster_count_as_they_land() -> void:
+	var monster := Cards.monster(1, 5000, [], "MON")
+	var old_state := _player(0, {"current_monster": monster})
+	old_state.monster_stack = [Cards.battle(1, 1000, "U1")]
+	_seats[0].sync_to_state(old_state)
+	await get_tree().process_frame
+	var new_state := _player(0, {"current_monster": monster})
+	new_state.monster_stack = [Cards.battle(1, 1000, "U1"), Cards.battle(1, 1000, "A"), Cards.battle(1, 1000, "B")]
+	_seats[0].sync_to_state(new_state)
+	_queue.enqueue(_flight(["A", "B"], LogPlace.location(0, LogPlace.AREA_DISCARD),
+			LogPlace.location(0, LogPlace.AREA_MONSTER), CardFlight.CAUSE_PLACE_UNDER, 1))
+	assert_str(_under_badge(0)).is_equal(_under(1))
+	var seen: Array[String] = [_under_badge(0)]
+	for _i in range(480):
+		if not _queue.is_busy():
+			break
+		if seen.back() != _under_badge(0):
+			seen.append(_under_badge(0))
+		await get_tree().process_frame
+	await _drained()
+	if seen.back() != _under_badge(0):
+		seen.append(_under_badge(0))
+	assert_str(_under_badge(0)).is_equal(_under(3))
+	assert_array(seen).contains_exactly([_under(1), _under(2), _under(3)])
+
+
+## An effect's monster play, then a card placed under it, in one go; and a
+## Burst card going back at the end phase.
+func test_the_count_is_right_after_effects_change_the_monster() -> void:
+	var state := States.make_state({"p0": {"current_monster": Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "OLD"),
+			"monster_deck": [Cards.monster(2, 7000, [CardEnums.CardTrait.GODZILLA], "NEW")]}})
+	var p0 := state.players[0]
+	p0.discard_pile.append(Cards.battle(1, 1000, "PLACED"))
+	var session := States.make_session(state)
+	var handler: EffectHandler = session["effect_handler"]
+	var events: GameEvents = session["events"]
+	events.card_flight.connect(func(flight: Dictionary) -> void: _queue.enqueue(flight))
+	_seats[0].sync_to_state(p0)
+	await get_tree().process_frame
+
+	assert_bool(handler.enter_zone.play_monster(0, p0.monster_deck[0], EnterZone.MonsterSource.MONSTER_DECK)).is_true()
+	handler.place_cards_under_monster(0, [p0.discard_pile[0]] as Array[Dictionary])
+	_seats[0].sync_to_state(p0)
+	assert_bool(_queue.is_busy()).is_true()
+	assert_str(_under_badge(0)).is_equal("")
+	await _drained()
+	assert_str(_under_badge(0)).is_equal(_under(2))
+
+	p0.burst_monster = p0.current_monster
+	p0.pre_burst_monster = p0.monster_stack[0]
+	await session["action_handler"].phases.execute_end_phase_burst_discard(state)
+	_seats[0].sync_to_state(p0)
+	await _drained()
+	assert_str(str(_seats[0].monster_card.card_data["id"])).is_equal("OLD")
+	assert_str(_under_badge(0)).is_equal(_under(1))
+	handler.teardown()
+
+
 func test_flights_off_shows_the_moved_card_at_once() -> void:
 	_queue.speed_override = 0.0
 	_seats[0].sync_to_state(_player(0, {"monster_zone": 8, "zone_cards": {4: Cards.battle(1, 1000, "A")}}))
@@ -267,6 +379,16 @@ func test_flights_off_shows_the_moved_card_at_once() -> void:
 
 	assert_bool(_queue.is_busy()).is_false()
 	assert_bool(_shown(_zone_card(0, 4))).is_true()
+
+
+## The monster's "cards under it" badge on `seat`'s board ("" when hidden).
+func _under_badge(seat: int) -> String:
+	var badge := _seats[seat].monster_card.get_node_or_null("UnderBadge") as Label
+	return badge.text if badge and badge.visible else ""
+
+
+func _under(n: int) -> String:
+	return tr("STR_PB_UNDER_BADGE").format({"N": n})
 
 
 ## The stack badge a card shows ("" when hidden).

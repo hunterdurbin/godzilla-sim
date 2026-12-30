@@ -212,6 +212,65 @@ func test_the_monster_line_shows_and_hides_with_the_hover() -> void:
 	assert_bool(label.visible).is_false()
 
 
+## Both lines of the hover badge inside the pile, which clips its contents,
+## and clear of each other: every width test_board_text_scale.gd draws, and
+## the opponents' boards at a three- and a four-seat table.
+func test_both_discard_counts_stay_inside_the_pile() -> void:
+	var widths: Array[float] = [110.0, 164.0, 224.0, 282.0, 382.0, 456.0, 493.0, 640.0, 960.0, 1280.0]
+	for height: float in [40.0, 60.0, 130.0]:
+		widths.append(height * _aspect())
+	widths.append_array(_table_widths())
+	var player := States.make_state().players[0]
+	for i in range(12):
+		player.discard_pile.append(Cards.monster(1, 5000, [GODZILLA], "M%d" % i))
+	for language: String in ["en", "ja"]:
+		TranslationServer.set_locale(language)
+		for mirrored: bool in [false, true]:
+			var board := _board(mirrored)
+			board.set_anchors_preset(Control.PRESET_TOP_LEFT)
+			for width: float in widths:
+				board.size = Vector2(width, width / board.VISIBLE_ASPECT)
+				board.sync_to_state(player)
+				await await_idle_frame()
+				await await_idle_frame()
+				var clip := Rect2(Vector2.ZERO, board.discard_display.size).grow(0.01)
+				var monsters: Rect2 = board.discard_display.get_node("DiscardMonsterCount").get_rect()
+				var total: Rect2 = board._discard_count_badge.get_rect()
+				var where := "%s, %.0f wide, mirrored %s: pile %s, monsters %s, total %s" \
+						% [language, width, mirrored, clip, monsters, total]
+				assert_bool(clip.encloses(monsters)).override_failure_message(where).is_true()
+				assert_bool(clip.encloses(total)).override_failure_message(where).is_true()
+				assert_bool(monsters.grow(-0.01).intersects(total)).override_failure_message(where).is_false()
+				if width >= 164.0: # no board is drawn narrower
+					for label: Label in [board._discard_monster_count, board._discard_count_badge]:
+						var text := BoardTextScale.text_width(label, label.get_theme_font_size("font_size"))
+						assert_float(text).override_failure_message("%s: '%s' %.1f" % [where, label.text, text]) \
+								.is_less_equal(clip.size.x)
+	TranslationServer.set_locale("en")
+
+
+## The widths the opponents' boards are drawn at in a 1280x720 window, on
+## your turn and on an opponent's: the board's row (the same with the mobile
+## setting: a table has the desktop layout only) and the replay viewer's,
+## whose column is 704 wide and draws the smallest boards there are.
+func _table_widths() -> Array[float]:
+	var out: Array[float] = []
+	for seats: int in [3, 4]:
+		var order: Array[int] = []
+		order.assign(range(1, seats))
+		for table: Array in [[1280.0, 720.0 * AllTogetherLayout.ROW_SHARE, AllTogetherLayout.RIGHT_INSET],
+				[704.0, 640.0 * ReplayTableLayout.ROW_SHARE, ReplayTableLayout.RIGHT_INSET]]:
+			var height := AllTogetherLayout.needed_row_height(order, table[0], table[1], table[2])
+			for turn: int in [0, 1]:
+				for rect: Rect2 in AllTogetherLayout.row_rects(order, turn, Vector2(table[0], height), table[2]).values():
+					out.append(minf(rect.size.x, rect.size.y * _aspect()))
+	return out
+
+
+func _aspect() -> float:
+	return load("res://scenes/board/player_board.gd").VISIBLE_ASPECT
+
+
 # --- A multiplayer client -------------------------------------------------
 
 ## Each seat's state over the wire (JSON), read by either client: the same

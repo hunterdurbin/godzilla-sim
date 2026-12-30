@@ -86,6 +86,8 @@ const _META_TEXT_BASE := &"text_base"
 const AUTOFIT_MIN_FONT := BoardTextScale.FLOOR
 ## Font sizes at the reference height (the cards' badges: CardBadges).
 const COUNT_BADGE_FONT := 14
+## The height of a pile's count line, where its pile and font leave it.
+const COUNT_LINE_HEIGHT := 24.0
 const DISCARD_LABEL_FONT := 9
 ## The drawn playmat's height the labels are sized for (`_apply_text_scale`).
 var _text_height: float = BoardTextScale.REFERENCE_HEIGHT
@@ -218,6 +220,10 @@ var _monster_deck_place: MonsterDeckPlace = null
 ## the last synced state (EBP05-058): its stack badge leaves out the ones
 ## still flying there (FieldHolds, LogPlace.AREA_STRATEGY).
 var _strategy_under_ids: Array[Array] = [[], [], []]
+## The invading monster and the cards under it, top first, in the last synced
+## state (ids; empty when no badge is drawn): what `_shown_under_monster`
+## counts.
+var _monster_ids: Array[String] = []
 ## Rage cards (GLOSSARY; hunterdurbin/godzilla-sim-issue-tracker#247): the
 ## rage in the last synced state, and the stack of rage-card faces showing
 ## it in the Rage slot (`_render_rage`).
@@ -590,7 +596,9 @@ func _apply_text_scale(drawn_height: float) -> void:
 		choices.append(choice)
 		key.append(choice)
 	if key == _text_key:
-		_fit_totals() # their room follows the board's size, whatever the fonts
+		# Their room follows the board's size, whatever the fonts.
+		_fit_totals()
+		_fit_discard_counts()
 		return
 	_text_key = key
 	for node: Node in find_children("*", "Label", true, false):
@@ -600,6 +608,27 @@ func _apply_text_scale(drawn_height: float) -> void:
 		_apply_title(_titles[i], choices[i])
 	_target_value_font_size = BoardTextScale.px(_value_font_base, drawn_height)
 	_fit_totals()
+	_fit_discard_counts()
+
+
+## The discard pile's two hover counts, one line over the other at its
+## bottom. The pile clips its contents and shrinks with the board, so each
+## line gets at most half its height, and there both take a smaller font than
+## the floor (hunterdurbin/godzilla-sim-issue-tracker#454).
+func _fit_discard_counts() -> void:
+	if _discard_monster_count == null or discard_display.size.y <= 0.0:
+		return
+	var font := _discard_count_badge.get_theme_font("font")
+	var half := discard_display.size.y / 2.0
+	var size_px := text_px(COUNT_BADGE_FONT)
+	while size_px > 1 and font.get_height(size_px) > half:
+		size_px -= 1
+	var line := minf(maxf(COUNT_LINE_HEIGHT, font.get_height(size_px)), half)
+	for count: Label in [_discard_count_badge, _discard_monster_count]:
+		CardBadges.resize_fitted(count, size_px)
+	_discard_count_badge.offset_top = -line
+	_discard_monster_count.offset_top = -2.0 * line
+	_discard_monster_count.offset_bottom = -line
 
 
 ## Whether the board is drawn under the reference height, where text held at
@@ -999,11 +1028,12 @@ func _setup_references() -> void:
 		discard_display.add_child(_discard_count_badge)
 		_discard_monster_count = _create_count_badge()
 		_discard_monster_count.name = "DiscardMonsterCount"
-		_discard_monster_count.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		_discard_monster_count.offset_top = -46
-		_discard_monster_count.offset_bottom = -22
-		CardBadges.keep_fitted(_discard_monster_count, discard_display, COUNT_BADGE_FONT)
 		discard_display.add_child(_discard_monster_count)
+		for count: Label in [_discard_count_badge, _discard_monster_count]:
+			count.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+			count.clip_text = true
+		discard_display.resized.connect(_fit_discard_counts)
+		_fit_discard_counts()
 
 	# Monster deck: dynamic stack of face-down cards + hover count badge + player label
 	if monster_info_display:
@@ -1184,13 +1214,15 @@ func sync_to_display(display: MatchView.SeatDisplay) -> void:
 ## starting monster while the first player is chosen (FirstPlayerUI), before
 ## there is a seat to draw.
 func show_monster_alone(player_state: PlayerState) -> void:
+	_monster_ids.clear()
 	_sync_monster(player_state, CardBadges.Marks.new())
 
 
 ## What the monster card's badges say.
 func _monster_marks(state: PlayerState) -> CardBadges.Marks:
 	var marks := CardBadges.Marks.new()
-	marks.under = state.monster_stack.size()
+	_monster_ids.assign(StateCodec.cards_to_ids([state.current_monster] + state.monster_stack))
+	marks.under = _shown_under_monster()
 	marks.threat_mod = TotalBreakdown.sum(_threat_shares) - TotalBreakdown.printed_threat(_threat_shares)
 	marks.threat_var_base = TotalBreakdown.variable_base(_threat_shares, BoardLocation.monster(state.player_id), "threat_var_base")
 	marks.monster_cp_mod = TotalBreakdown.monster_cp_mod(_cp_shares)
@@ -1524,6 +1556,7 @@ func _render_discard() -> void:
 	var discard_size: int = shown.size()
 	if _discard_count_badge:
 		_discard_count_badge.text = "%d" % discard_size
+		CardBadges.fit_width(_discard_count_badge)
 	if _discard_monster_count:
 		var monsters := {"N": CardUtils.count_monsters_in_discard(shown)}
 		CardBadges.set_fitted_text(_discard_monster_count, tr("STR_PB_DISCARD_MONSTERS").format(monsters),
@@ -1627,10 +1660,10 @@ func reset_flight_places() -> void:
 		place.reset()
 
 
-## How many of `under` (ids under a strategy card) are shown: not still
-## flying there.
-func _shown_under_count(under: Array[String]) -> int:
-	var flying := _field_flight_holds().ids_flying_to(LogPlace.AREA_STRATEGY)
+## How many of `under` (ids under a strategy card, or the monster: `area`)
+## are shown: not still flying there.
+func _shown_under_count(under: Array[String], area: String = LogPlace.AREA_STRATEGY) -> int:
+	var flying := _field_flight_holds().ids_flying_to(area)
 	var n := 0
 	for id in under:
 		var k := flying.find(id)
@@ -1639,6 +1672,16 @@ func _shown_under_count(under: Array[String]) -> int:
 		else:
 			n += 1
 	return n
+
+
+## How many cards are under the monster card drawn now: those still flying
+## there are left out, and while a Showcase's play shows the monster under
+## the new one (`_render_field_holds`), the ones under that monster.
+func _shown_under_monster() -> int:
+	if _monster_ids.size() < 2:
+		return 0
+	var first_under := 2 if _field_flight_holds().shows_under(LogPlace.AREA_MONSTER, -1, _monster_ids[0]) else 1
+	return _shown_under_count(_monster_ids.slice(first_under), LogPlace.AREA_MONSTER)
 
 
 func _render_strategy_badges() -> void:
@@ -1717,10 +1760,12 @@ func _field_flight_holds() -> FieldHolds:
 
 
 ## Redraw what the field's flight holds show: the held cards, the strategy
-## badges.
+## badges, the monster's under badge.
 func _render_field_flights() -> void:
 	_render_field_holds()
 	_render_strategy_badges()
+	if is_instance_valid(monster_card):
+		_card_badges.show_under(monster_card, _shown_under_monster())
 
 
 ## Zone or strategy zone `index`'s flight place (`flight_place`; -1 the
@@ -2181,6 +2226,7 @@ func reset_visuals() -> void:
 	# Reset discard card display
 	_discard_pile.clear()
 	_strategy_under_ids = [[], [], []]
+	_monster_ids.clear()
 	if _discard_card:
 		_discard_card.visible = false
 		_discard_last_id = ""
@@ -2443,7 +2489,7 @@ func _create_count_badge() -> Label:
 	badge.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
 	badge.add_theme_constant_override("outline_size", 4)
 	badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	badge.offset_top = -24
+	badge.offset_top = -COUNT_LINE_HEIGHT
 	badge.offset_bottom = 0
 	badge.offset_left = -20
 	badge.offset_right = 20

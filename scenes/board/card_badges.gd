@@ -58,8 +58,8 @@ class Marks:
 	## The cards in its stack, itself included; shown from 2.
 	var stack: int = 1
 	## A monster card: the cards under it, itself not counted, as "N or more
-	## cards under this card" counts them (PlayerState.monster_stack; hidden
-	## at 0).
+	## cards under this card" counts them (PlayerState.monster_stack, less the
+	## cards still flying there; hidden at 0).
 	var under: int = 0
 	## Its counter power modifier, a resolved variable base included.
 	var cp_mod: int = 0
@@ -96,7 +96,7 @@ func _init(scale_label: Callable) -> void:
 ## Draws `marks` on `card`: every badge shown with its value or hidden.
 func show(card: Control, marks: Marks) -> void:
 	show_stack(card, marks.stack)
-	_show_under(card, marks.under)
+	show_under(card, marks.under)
 	_show_cp(card, marks)
 	_set_stat(_badge(card, RANK, marks.rank_mod != 0), marks.rank_mod, -1)
 	_show_total(card, marks.total_bonus)
@@ -129,7 +129,8 @@ static func resize_fitted(label: Label, max_size: int) -> void:
 	fit_width(label)
 
 
-func _show_under(card: Control, count: int) -> void:
+## Draws the under badge alone (a card landing on or under the monster).
+func show_under(card: Control, count: int) -> void:
 	var badge := _badge(card, UNDER, count > 0)
 	if badge:
 		set_fitted_text(badge, tr("STR_PB_UNDER_BADGE").format({"N": count}),
