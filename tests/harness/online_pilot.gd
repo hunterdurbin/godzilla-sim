@@ -66,6 +66,12 @@ extends Node
 ##   --drill=load-return        --listen over the relay with --freeze: the
 ##                              joiner's link drops while its board loads; it
 ##                              reconnects and the match is played
+##   --drill=link-return        --listen over the relay: twice, right after an
+##                              action, the joiner stands still for
+##                              DRILL_STANDSTILL_MS and its link closes with
+##                              what came meanwhile unread; it reconnects and
+##                              the match is played
+##                              (hunterdurbin/godzilla-sim-issue-tracker#448)
 ##   --drill=load-rejoin        as load-drop over the relay, but another joiner
 ##                              (a new process, run without the drill) comes
 ##                              back by the room code, or with --reconnect by
@@ -122,6 +128,11 @@ const TURN_CAP := 100
 ## have invaded across all eight zones.
 const DRILL_DROP_ACTIONS := 1
 const DRILL_DROP_TIMEOUT_S := 120.0
+## link-return: the joiner's action counts after which its link drops, and how
+## long it stands still before that.
+const DRILL_LINK_DROPS: Array[int] = [1, 3]
+const DRILL_STANDSTILL_MS := 3000
+const MatchLogFile := preload("res://tests/harness/match_log_file.gd")
 ## claimwin-return: how long the dropped joiner waits for the creator's
 ## claim, and the creator for the joiner's return.
 const DRILL_RETURN_TIMEOUT_S := 80.0
@@ -149,7 +160,7 @@ var server_port := DEFAULT_PORT
 var rematches_target := 2
 var creator_leaves := false
 var code_file := DEFAULT_CODE_FILE
-var drill := "" # --drill=: "claimwin", "claimwin-return", "drop", "load-drop", "load-rejoin", "load-return", "nodraw", "rejoin", "choice-rejoin" or none
+var drill := "" # --drill=: "claimwin", "claimwin-return", "drop", "load-drop", "load-rejoin", "load-return", "link-return", "nodraw", "rejoin", "choice-rejoin" or none
 var lang := "" # --lang=: the language every prompt must read in
 var listen_mode := false
 var relay_port := 0 # --relay-port=: 0 = LAN
@@ -194,6 +205,7 @@ var _nodraw_done := false
 var _lobby_step := LobbyStep.ENTER
 var _lobby_deck := ""
 var _load_drop_done := false
+var _link_drops := 0 # link-return: how many the joiner has had
 var _rematch_wait_logged := 0 # the match whose "asks second" line is out
 var _awaiting_rematch_state := false # a client's reset seen, its next state not yet
 var _decks_logged_for := 0 # the TurnManager whose seats' decks are logged
@@ -596,6 +608,20 @@ func _drop_while_loading() -> void:
 	(multiplayer.multiplayer_peer as RelayMultiplayerPeer)._ws.close()
 
 
+## link-return, joiner side, just after an action of DRILL_LINK_DROPS: the
+## process stands still while the host's messages come in, then the link closes
+## with them unread, as when an app hangs or sleeps. The board's own loop
+## reconnects.
+func _drop_link_unread() -> void:
+	if _link_drops >= DRILL_LINK_DROPS.size() or _actions_total < DRILL_LINK_DROPS[_link_drops]:
+		return
+	_link_drops += 1
+	_log("drill: the link drops after %d actions, the log at %d entries" % [
+			_actions_total, board.log_chat.log_tokens.size()])
+	OS.delay_msec(DRILL_STANDSTILL_MS)
+	(multiplayer.multiplayer_peer as RelayMultiplayerPeer)._ws.close(-1)
+
+
 func _send_lobby_deck(lobby: Node) -> void:
 	var deck := _pick_valid_deck("")
 	if deck.is_empty():
@@ -920,7 +946,7 @@ func _ladder() -> void:
 	if reconnect and reconnect.is_overlay_active():
 		await _shot("reconnect_overlay")
 		if reconnect._claim_btn and reconnect._claim_btn.visible and not _claim_pressed \
-				and not drill.ends_with("rejoin"):
+				and not drill.ends_with("rejoin") and drill != "link-return":
 			_claim_pressed = true
 			_log("pressing Claim Win")
 			reconnect._claim_btn.pressed.emit()
@@ -1066,6 +1092,8 @@ func _ladder() -> void:
 			return
 		_at("take_action")
 		await _take_action()
+		if drill == "link-return" and not is_creator:
+			_drop_link_unread()
 		return
 
 
@@ -1751,9 +1779,35 @@ func _find_deck_list_view(root: Node, exclude: Node) -> Node:
 
 
 func _exit_to_menu() -> void:
+	if not _check_match_log():
+		return
 	_exiting = true
 	_log("leaving to main menu")
 	board.btn_end_menu.pressed.emit()
+
+
+## Before leaving: the match's log goes to the shots dir as match_log.txt, for
+## the runner to compare the two sides', and the connection lines in it must be
+## this screen's own, and no row may call the opponent by the name a board has
+## before the host's names come. A player-hosted match's host tells only of its opponent's
+## link and its client only of its own; a dedicated server's client of both.
+func _check_match_log() -> bool:
+	var entries: Array = board.log_chat.log_tokens
+	if not shot_dir.is_empty():
+		MatchLogFile.save(shot_dir.path_join("match_log.txt"), entries)
+	var own := MatchLogFile.count(entries, MatchLogFile.OWN_CONNECTION_TYPES)
+	var opponents := MatchLogFile.count(entries, MatchLogFile.OPPONENT_CONNECTION_TYPES)
+	_log("match log: %d entries, connection lines: own %d, opponent's %d" % [entries.size(), own, opponents])
+	if listen_mode and (own if is_creator else opponents) > 0:
+		_fail("the log holds the other screen's connection lines")
+		return false
+	var opponent: int = session.table.head_to_head_opponent_seat()
+	var placeholder := "Player %d" % (opponent + 1)
+	for line: String in board.log_view.plain_lines():
+		if placeholder in line and not placeholder in GameLog.player_name(opponent):
+			_fail("a log row calls the opponent '%s', not '%s': %s" % [placeholder, GameLog.player_name(opponent), line])
+			return false
+	return true
 
 
 # --- Screenshots / exit ------------------------------------------------------

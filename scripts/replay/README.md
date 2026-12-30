@@ -69,6 +69,7 @@ log_message.emit(token)                  # TurnManager / EffectHandler primitive
     LogPlaces (scripts/effects/)         # origin / dest / at per named card (LogPlace format)
   LogChat.append_message (board) / HeadlessBoard
     GameLog.for_broadcast                # host blanks hidden→hidden ids, then the state envelope
+                                         # (after a reconnect: scripts/session/README.md § Resync requests)
   ReplayRecorder.on_log_message          # keeps the full token
                                          # (and MatchHost.log_message's: seed, coin flip, first player)
 GameLogView (scenes/board/hud/)          # GameLogLayout depth, GameLog.render(token, viewer_seat)

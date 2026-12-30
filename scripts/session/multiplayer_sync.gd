@@ -72,6 +72,10 @@ var _state_version: int = 0 # Incremented on each broadcast (host only)
 var _broadcast_pending: bool = false # Debounce flag for frame-based coalescing
 var _last_sent_states: Dictionary = {} # Host: peer_id -> last serialized state sent
 var _last_sent_versions: Dictionary = {} # Host: peer_id -> version of that peer's last state
+# Host: the match's log as broadcast so far (tokens blanked by queue_log_token).
+# A full state carries all of it, for a client that missed some
+# (hunterdurbin/godzilla-sim-issue-tracker#448).
+var _sent_log: Array = []
 # Host: the finished match's result as it went out (send_game_ended),
 # re-sent to a client that resyncs after game over (resync_client).
 # _game_ended is false while the match is live.
@@ -97,6 +101,7 @@ var _held_sends: Array[Array] = []
 # Client receive state
 var _client_state_version: int = 0 # Last received version (client only)
 var _client_full_state: Dictionary = {} # Client: accumulated full state from deltas
+var _client_log_count: int = 0 # Client: how many of the match's log entries it has
 var _last_resync_request_ms: int = 0 # Client: rate-limit resync requests
 # Client: who may send a host -> client RPC (_from_authority).
 var _sender_guard: RpcSenderGuard = RpcSenderGuard.new()
@@ -166,9 +171,13 @@ func _do_broadcast() -> void:
 				continue
 			envelope = {"v": _state_version, "bv": _last_sent_versions.get(peer_id, 0), "d": delta}
 
-		# Piggyback buffered log tokens on the envelope (dicts + legacy strings)
-		if not pending_log_tokens.is_empty():
-			envelope["log"] = pending_log_tokens.duplicate()
+		# Piggyback the log on the envelope: the buffered tokens, on a full
+		# state after everything sent before them. "ln" is the first one's
+		# place in the match's log (_take_log).
+		var log_entries := _sent_log + pending_log_tokens if is_full else pending_log_tokens
+		if not log_entries.is_empty():
+			envelope["log"] = log_entries
+			envelope["ln"] = 0 if is_full else _sent_log.size()
 
 		# Piggyback buffered sound events on the envelope
 		if not pending_sound_events.is_empty():
@@ -189,14 +198,13 @@ func _do_broadcast() -> void:
 			# Telemetry, not a fault — keep out of the warning channel.
 			print("[BROADCAST] Large state packet: %d bytes (v=%d, full=%s)" % [
 				raw_bytes.size(), _state_version, str(is_full)])
-		var wire_bytes := StateCodec.wrap_state_payload(raw_bytes)
-		RpcLogger.log_send("receive_state", wire_bytes.size())
-		_rpc_receive_state.rpc_id(peer_id, wire_bytes)
+		send_to_peer(peer_id, _rpc_receive_state, [StateCodec.wrap_state_payload(raw_bytes)])
 	if not sent_any:
 		# Nothing went out to anyone (skips only happen with empty log/sfx/
 		# flight buffers) — reclaim the version so idle frames don't churn it.
 		_state_version -= 1
 		return
+	_sent_log.append_array(pending_log_tokens)
 	pending_log_tokens.clear()
 	pending_sound_events.clear()
 	pending_flights.clear()
@@ -342,6 +350,8 @@ func reset_for_rematch() -> void:
 	_last_sent_states = {}
 	_last_sent_versions = {}
 	_client_full_state = {}
+	_sent_log.clear()
+	_client_log_count = 0
 	prompts.clear()
 	_game_ended = false
 	_game_end_winner_id = -1
@@ -350,7 +360,7 @@ func reset_for_rematch() -> void:
 
 ## Client: reset the delta stream so the next broadcast must be a full state
 ## (used after a reconnect re-established the peer), and a prompt answered
-## before it may be shown again.
+## before it may be shown again. The log it has stays, and stays counted.
 func reset_client_stream() -> void:
 	_client_full_state = {}
 	_client_state_version = 0
@@ -791,10 +801,11 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	if envelope.is_empty():
 		return
 
-	# Extract piggybacked log entries (tokens rendered in local locale)
-	if envelope.has("log"):
-		for entry in envelope["log"]:
-			client_board.append_log_entry(entry)
+	# A log row is drawn once, with the names known then: a full state's come
+	# before its log (a new process knows none yet).
+	if int(envelope.get("bv", -1)) == -1:
+		_take_player_names(envelope.get("d", {}))
+	_take_log(envelope)
 
 	# Play piggybacked sound events from host
 	if envelope.has("sfx"):
@@ -851,10 +862,7 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 		RpcLogger.log_send("send_player_name", GameSettings.player_name.length())
 		_rpc_send_player_name.rpc_id(net.host_peer_id, GameSettings.player_name)
 
-	# Sync player names from host (disambiguate from client's perspective)
-	var names_data: Variant = data.get("player_names", [])
-	if names_data is Array and names_data.size() == 2:
-		client_board.set_player_names(_received_names(names_data))
+	_take_player_names(data)
 
 	# Desync detection: compare state hash from host with locally reconstructed state
 	if data.has("state_hash"):
@@ -890,6 +898,29 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	# First successful apply: session is ready for client-side module binding
 	_session.mark_client_started()
 	_session.client_state_applied.emit()
+
+
+## Client: hand a state's player names to the ClientBoard port, which tells two
+## equal ones apart from this seat's side.
+func _take_player_names(data: Dictionary) -> void:
+	var names_data: Variant = data.get("player_names", [])
+	if names_data is Array and names_data.size() == 2:
+		client_board.set_player_names(_received_names(names_data))
+
+
+## Client: hand a state envelope's log entries (`log`, tokens rendered in the
+## local locale) to the ClientBoard port, each once: `ln` is the first one's
+## place in the match's log, and those this client has are skipped. When entries
+## before it are missing, an envelope was lost: none is taken, as the resync its
+## delta asks for brings them all in order.
+func _take_log(envelope: Dictionary) -> void:
+	var entries: Array = envelope.get("log", [])
+	var first := int(envelope.get("ln", _client_log_count))
+	if first > _client_log_count:
+		return
+	for i in range(_client_log_count - first, entries.size()):
+		client_board.append_log_entry(entries[i])
+	_client_log_count = maxi(_client_log_count, first + entries.size())
 
 
 ## Client: hand a state envelope's card flights (`fl`, CardFlight wire form,

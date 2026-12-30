@@ -21,6 +21,9 @@ signal rematch_executed
 ## (GameSession.bind_seated_table); -1 until then.
 var table: TableView
 
+## The match's log as received.
+var log_entries: Array = []
+
 
 ## The stub's ClientBoard adapter: every decoded prompt becomes
 ## prompt_received(kind, typed args); the lifecycle events a driver needs get
@@ -108,6 +111,7 @@ class Port extends ClientBoard:
 					flight[CardFlight.KEY_CAUSE], ids.size()])
 
 	func append_log_entry(entry: Variant) -> void:
+		_board.log_entries.append(entry)
 		if entry is Dictionary and GameLog.has_hidden(entry) and GameLog.hidden_ids_kept(entry):
 			print("DESYNC: hidden card id in a broadcast log token: %s" % str(entry))
 

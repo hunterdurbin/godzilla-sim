@@ -700,6 +700,18 @@ under the same peer id. A client asks after a reconnect, when its board has
 loaded (an app restart asks twice), and at most every 2 s when a state does
 not apply.
 
+**The log after a reconnect** (hunterdurbin/godzilla-sim-issue-tracker#448).
+The host keeps the match's log as it was broadcast (`_sent_log`, hidden cards'
+ids blanked, so the same for every seat) until the rematch. A delta carries the
+new entries, a full state the whole log; `ln` in the envelope is the first
+one's place in it. The client counts the entries it has (`_take_log`), across a
+reconnect too, and takes only those after them: a returning client gets what it
+missed, a new process everything, and one that missed nothing no entry twice.
+Entries that come ahead of missing ones are left to the resync's answer. Missed
+entries follow the client's own "Reconnected!" line. A screen's connection lines
+are its own (`LogChat.append_local_entry`) and are never sent, and chat said
+while a player was away is not sent again.
+
 ## The send port (`MatchCommands`)
 
 Every game action (GLOSSARY) and engine-choice answer the board side sends

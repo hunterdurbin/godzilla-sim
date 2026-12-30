@@ -22,6 +22,7 @@
 # concurrent run takes it first). Only the processes this run starts are
 # killed (tests/harness/lib.sh).
 #
+# Both sides must end with the same match log (not claimwin).
 # Pass contract: each pilot that must finish prints `[Pilot <role>] PASS`
 # (both for a match run and claimwin-return; the creator for claimwin), the
 # joiner of claimwin-return logs `drill: end panel after reconnect`, no log
@@ -105,6 +106,11 @@ main() {
       echo "  [b] no 'drill: end panel after reconnect' line"
       FAIL=1
     fi
+  fi
+
+  # (claimwin's joiner is gone before the end.)
+  if [ "$DRILL" != "claimwin" ]; then
+    harness_compare_match_logs "$LOGDIR/shots_creator/match_log.txt" "$LOGDIR/shots_joiner/match_log.txt" || FAIL=1
   fi
 
   harness_log_errors "$LOGDIR" "drill=${DRILL:-none} rematches=$REMATCHES" "logs + shots" || FAIL=1
