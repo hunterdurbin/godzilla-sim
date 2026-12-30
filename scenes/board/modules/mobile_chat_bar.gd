@@ -11,6 +11,8 @@ extends Node
 ## The board members it may touch are capped
 ## (scripts/tools/check_board_member_caps.py).
 
+const BAR_HEIGHT := 64.0
+
 var _board: Node
 var _layout: MobileLayout
 var _bar: PanelContainer = null
@@ -43,7 +45,10 @@ func build() -> void:
 	# floating input bar which docks just above the keyboard instead.
 	_board.chat_input.editable = false
 	_board.chat_input.gui_input.connect(_on_tray_chat_tapped)
+	_build_bar()
 
+
+func _build_bar() -> void:
 	_bar = PanelContainer.new()
 	var bar_bg := StyleBoxFlat.new()
 	bar_bg.bg_color = Color(0.08, 0.08, 0.12, 0.98)
@@ -59,7 +64,7 @@ func build() -> void:
 	_bar.anchor_bottom = 1.0
 	_bar.offset_left = 0.0
 	_bar.offset_right = 0.0
-	_bar.offset_top = -64.0
+	_bar.offset_top = -BAR_HEIGHT
 	_bar.offset_bottom = 0.0
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_bar.z_index = BoardZ.MOBILE_CHAT
@@ -107,8 +112,7 @@ func open() -> void:
 	set_process(true) # Track the keyboard height while open
 	_field.text = ""
 	_char_count.text = str(_field.max_length)
-	_lift = 0.0
-	_bar.position.y = 0.0
+	_set_lift(0.0)
 	_bar.visible = true
 	_field.grab_focus()  # triggers the OS keyboard
 
@@ -146,17 +150,33 @@ func _on_text_changed(new_text: String) -> void:
 func _follow_keyboard() -> void:
 	if _bar == null or not _bar.visible:
 		return
-	var kb_native := DisplayServer.virtual_keyboard_get_height()
+	var kb_native := _keyboard_height()
 	var kb_view := 0.0
 	if kb_native > 0:
 		var viewport_size := get_viewport().get_visible_rect().size
-		var screen_size := DisplayServer.screen_get_size()
+		var screen_size := _screen_size()
 		kb_view = float(kb_native)
 		if screen_size.y > 0:
 			kb_view = kb_native * (viewport_size.y / float(screen_size.y))
-	# The bar is anchored to the bottom edge; lift it by the keyboard height.
 	if absf(_lift - kb_view) < 1.0:
-		_lift = kb_view
+		_set_lift(kb_view)
 	else:
-		_lift = lerpf(_lift, kb_view, 0.3)
-	_bar.position.y = -_lift
+		_set_lift(lerpf(_lift, kb_view, 0.3))
+
+
+## Puts the bar's lower edge `lift` above the screen's bottom edge. By the
+## offsets, which count from the anchors there; `position` counts from the top.
+func _set_lift(lift: float) -> void:
+	_lift = lift
+	_bar.offset_top = -BAR_HEIGHT - lift
+	_bar.offset_bottom = -lift
+
+
+## The on-screen keyboard's height and the display's size, in the display's
+## own pixels (tests stand in for a phone here: headless has neither).
+func _keyboard_height() -> int:
+	return DisplayServer.virtual_keyboard_get_height()
+
+
+func _screen_size() -> Vector2i:
+	return DisplayServer.screen_get_size()

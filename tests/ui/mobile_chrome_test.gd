@@ -4,7 +4,9 @@ extends Node
 ## (hunterdurbin/godzilla-sim-issue-tracker#310): the order it sits in (GUI
 ## picking is tree order), the FAB grid opening and closing, the log / CP /
 ## tracker trays and the log tab's unread badge, the floating chat bar's
-## field, and where everything goes once the safe-area insets arrive late.
+## field, where everything goes once the safe-area insets arrive late, and
+## where the open chat bar sits, with and without an on-screen keyboard
+## (hunterdurbin/godzilla-sim-issue-tracker#451).
 ## The controller's side of the same chrome is GamepadBoardNavMobileTest.
 ##
 ## Run:
@@ -13,6 +15,13 @@ extends Node
 const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 ## Longer than any tray or FAB tween.
 const SETTLE_SEC := 0.6
+const ReportedKeyboard := preload("res://tests/ui/reported_keyboard.gd")
+## Canvas size and a phone's display that shows it: 16:9 and a wide 19.5:9.
+const PHONES: Dictionary[Vector2i, Vector2i] = {
+	Vector2i(1280, 720): Vector2i(1920, 1080),
+	Vector2i(1560, 720): Vector2i(2532, 1170),
+}
+const CHAT_BAR_HEIGHT := 64.0
 
 var _settings: Dictionary = {} # SettingsOverride snapshot
 var _board: Node
@@ -25,6 +34,7 @@ func _ready() -> void:
 	GameSettings.use_mobile_layout = true
 	await get_tree().process_frame
 	_board = load("res://scenes/board/GameBoard.tscn").instantiate()
+	_board.get_node("MobileLayout/MobileChatBar").set_script(ReportedKeyboard)
 	get_tree().root.add_child(_board)
 	for i in range(40):
 		await get_tree().process_frame
@@ -37,6 +47,7 @@ func _ready() -> void:
 	await _check_tracker_tray()
 	_check_chat_field()
 	await _check_late_safe_area()
+	await _check_chat_bar_place()
 	print("MOBILE_CHROME_TEST_PASS")
 	AppQuit.quit(get_tree())
 
@@ -248,3 +259,62 @@ func _check_late_safe_area() -> void:
 	_mobile.trays.set_log_open(false)
 	await _settle()
 	assert(_mobile.trays.log_toggle_button().offset_left == 50.0, "the closed log's tab is not clear of the inset")
+
+
+## The real bar: along the bottom edge with no keyboard, on the keyboard's top
+## while one is up, whatever its height, and never off the screen on the way.
+## The safe area `_check_late_safe_area` set stands: a keyboard's height
+## counts from the screen's edge, so the inset adds nothing.
+func _check_chat_bar_place() -> void:
+	assert(_mobile.safe_area.bottom == 40.0, "fixture: no safe area")
+	var chat: ReportedKeyboard = _mobile.chat_bar
+	chat._build_bar()
+	for canvas: Vector2i in PHONES:
+		get_window().content_scale_size = canvas
+		chat.screen = PHONES[canvas]
+		chat.keyboard = 0
+		await get_tree().process_frame
+		assert(not chat._bar.visible, "the chat bar starts open")
+		chat.open()
+		await _expect_chat_bar(0.0, "with no keyboard")
+		for share: float in [0.4, 0.55, 0.3, 0.0, 0.4]:
+			chat.keyboard = roundi(chat.screen.y * share)
+			await _expect_chat_bar(share, "with a keyboard of %d%%" % roundi(share * 100))
+
+		_press_screen_at(chat._bar.get_global_rect().get_center())
+		assert(chat._bar.visible, "a press on the chat bar closed it")
+		_press_screen_at(chat._bar.get_global_rect().get_center() - Vector2(0, CHAT_BAR_HEIGHT))
+		assert(not chat._bar.visible, "a press above the chat bar left it open")
+		chat.keyboard = 0
+		chat.open()
+		await _expect_chat_bar(0.0, "opened again")
+		# The screen changes size under the open bar.
+		get_window().content_scale_size = canvas + Vector2i(0, 240)
+		await get_tree().process_frame
+		await _expect_chat_bar(0.0, "on a taller screen")
+		chat._close()
+	get_window().content_scale_size = PHONES.keys()[0]
+
+
+func _press_screen_at(at: Vector2) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = at
+	press.global_position = at
+	_mobile.chat_bar.close_on_outside_press(press)
+
+
+## Waits out the bar's slide to `share` of the screen's height from the bottom.
+func _expect_chat_bar(share: float, when: String) -> void:
+	var screen := _board.get_viewport().get_visible_rect() as Rect2
+	var bar: Control = _mobile.chat_bar._bar
+	for i in range(40):
+		await get_tree().process_frame
+		assert(screen.encloses(bar.get_global_rect()),
+				"%s at %s: the chat bar at %s is off the screen" % [when, screen.size, bar.get_global_rect()])
+	var bottom := screen.end.y * (1.0 - share)
+	var want := Rect2(0.0, bottom - CHAT_BAR_HEIGHT, screen.size.x, CHAT_BAR_HEIGHT)
+	var rect := bar.get_global_rect()
+	assert(rect.position.distance_to(want.position) < 1.0 and rect.size.distance_to(want.size) < 1.0,
+			"%s at %s: the chat bar is at %s, not %s" % [when, screen.size, rect, want])
