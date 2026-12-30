@@ -37,8 +37,9 @@ func test_restricted_1_single_copy_is_fine() -> void:
 
 func test_restricted_1_two_copies_is_an_error() -> void:
 	var entries := [{"card_number": "EBP01-077", "quantity": 2}]
-	assert_array(_errors("rumble_east", entries)).has_size(1)
-	assert_dict(_invalid("rumble_east", entries)).contains_keys(["EBP01-077"])
+	for format_id: String in ["rumble_west", "rumble_east", "bulkzilla"]:
+		assert_array(_errors(format_id, entries)).override_failure_message(format_id).has_size(1)
+		assert_dict(_invalid(format_id, entries)).contains_keys(["EBP01-077"])
 
 
 func test_bulkzilla_bans_restricted_0_cards() -> void:
@@ -119,8 +120,8 @@ func test_every_listed_card_limit_matches_validate() -> void:
 
 
 func test_out_of_format_card_has_limit_zero() -> void:
-	assert_bool(FormatValidator.is_card_valid_for_format("EPR-014", "rumble_west")).is_false()
-	assert_dict(_limit("rumble_west", "EPR-014")).is_equal({"limit": 0, "partner": ""})
+	assert_bool(FormatValidator.is_card_valid_for_format("EBP01-004", "bulkzilla")).is_false()
+	assert_dict(_limit("bulkzilla", "EBP01-004")).is_equal({"limit": 0, "partner": ""})
 	# Errata-replaced numbers are banned in every format.
 	assert_int(_limit("unrestricted", "ESD01-016")["limit"]).is_equal(0)
 
