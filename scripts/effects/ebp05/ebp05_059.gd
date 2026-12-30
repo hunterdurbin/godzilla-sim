@@ -1,9 +1,8 @@
 extends CardEffect
 
-## EBP05-059: Persistent Threat - Strategy Rank 5 (Blue)
-## <Opponent's Turn> When a battle card with <《Destoroyah》> is discarded from
-## your hand by your opponent's effect, you may play it. (Its rank can be
-## ignored.)
+## EBP05-059: Relentless Menace - Strategy Rank 5 (Blue)
+## <Opponent’s Turn> When you discard a 《Destoroyah》 battle card from your
+## hand by your opponent's effect, you may play it. (Rank can be ignored.)
 ##
 ## Tested: Yes
 ## Known issues: None

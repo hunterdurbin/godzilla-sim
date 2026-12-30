@@ -1205,42 +1205,42 @@ STR_EFF_EBP04_063_PROMPT,Return a Godzilla Earth battle card from your discard t
 STR_EFF_EBP04_073_PROMPT,Gaira: Return 1 card from your discard to hand (or skip):,「ガイラ」: 捨て札からカードを1枚手札に戻す (またはスキップ):
 STR_EFF_EBP04_043_PROMPT,Choose an Invade 2 strategy card to place under this:,この下に置く<足2>の戦略カードを選ぶ:
 STR_EFF_EBP04_043_CONFIRM,Place an Invade 2 strategy card under this card?,<足2>の戦略カードをこのカードの下に置きますか?
-STR_EFF_EBP04_086_PROMPT,Play a Valkyrie from your discard pile:,捨て札から「ヴァルキリー」を出す:
+STR_EFF_EBP04_086_PROMPT,Play a Vulture from your discard pile:,捨て札から「ヴァルチャー」を出す:
 STR_EFF_EBP04_087_PROMPT,Choose a battle card to destroy (one per remaining color; skip when done):,<破壊>する交戦カードを選ぶ (残りの色ごとに1枚; 終わるならスキップ):
 STR_EFF_EBP04_088_PROMPT,Return up to 2 non-green battle cards from your discard pile to your hand:,捨て札から緑以外の交戦カードを最大2枚手札に戻す:
-STR_EFF_EBP05_001_CONFIRM,Decrease this card's Rage by 1 to advance your opponent's monster card by 1 zone?,このカードの<怒り>を1減らして、相手の怪獣カードを1エリア前進させますか？
-STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《-0.0》を持つカード1枚を手札に加える:
+STR_EFF_EBP05_001_CONFIRM,Reduce this card's Rage by 1 to advance your opponent's monster card by 1 zone?,このカードの<怒り>を1減らして、相手の怪獣カードを1エリア前進させますか？
+STR_EFF_EBP05_002_SELECT,Add 1 MINUS ZERO card to your hand:,《-0.0》を持つカード1枚を手札に加える:
 STR_EFF_EBP05_002_COPY_VARIANT,step into zone 6,エリア6への進攻
 STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるエリアの数字と同じ枚数、山札の上からカードを公開しますか？
-STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<足2>を持つカード1枚を手札に加える:
-STR_EFF_EBP05_008_PROMPT,Play 1 Evolution battle card with Baby Godzilla or Little Godzilla from your discard pile:,捨て札から【進化】と《ベビーゴジラ》か《リトルゴジラ》を持つ交戦カード1枚を出現させる:
+STR_EFF_EBP05_003_SELECT,Add 1 Step 2 card to your hand:,<足2>を持つカード1枚を手札に加える:
+STR_EFF_EBP05_008_PROMPT,Play 1 Baby Godzilla or Little Godzilla battle card with Evolution from your discard pile:,捨て札から【進化】と《ベビーゴジラ》か《リトルゴジラ》を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_011_PROMPT,Choose up to 1 'Godzilla vs. Destoroyah' strategy card from your discard pile to play:,捨て札から「ゴジラVSデストロイア」の戦略カードを最大1枚選んで出現させる:
-STR_EFF_EBP05_014_PROMPT,Send 1 card with King Ghidorah from your deck to your discard pile:,山札から《キングギドラ》を持つカード1枚を捨て札に置く:
+STR_EFF_EBP05_014_PROMPT,Send up to 1 King Ghidorah card from your deck to your discard pile (or skip):,山札から《キングギドラ》を持つカードを最大1枚捨て札に置く (またはスキップ):
 STR_EFF_EBP05_016_PROMPT,Play 1 battle card with Revenge from your discard pile:,捨て札から【逆襲】を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_019_DESTROY,Destroy 3 of your opponent's battle cards:,相手の交戦カード3枚を<破壊>する:
-STR_EFF_EBP05_019_PLACE,Place 3 MINUS ZERO cards from your discard pile underneath this card (or skip):,捨て札から《-0.0》を持つカード3枚をこのカードの下に置く (またはスキップ):
+STR_EFF_EBP05_019_PLACE,Place 3 MINUS ZERO cards from your discard pile under this card (or skip):,捨て札から《-0.0》を持つカード3枚をこのカードの下に置く (またはスキップ):
 STR_EFF_EBP05_019_PLAY,Play up to 3 King Ghidorah battle cards from your discard pile:,捨て札から《キングギドラ》を持つ交戦カードを最大3枚出現させる:
 STR_EFF_EBP05_019_PLAY_PICK,Choose the next King Ghidorah battle card to play:,次に出現させる《キングギドラ》を持つ交戦カードを選ぶ:
-STR_EFF_EBP05_021_PROMPT,Place 1 King Ghidorah monster card from your discard pile underneath this card (or skip):,捨て札から《キングギドラ》を持つ怪獣カード1枚をこのカードの下に置く (またはスキップ):
+STR_EFF_EBP05_021_PROMPT,Place 1 King Ghidorah monster card from your discard pile under this card (or skip):,捨て札から《キングギドラ》を持つ怪獣カード1枚をこのカードの下に置く (またはスキップ):
 STR_EFF_EBP05_024_PROMPT,Look at the top 3 cards: keep any on top in any order and send the rest to your discard pile:,山札の上から3枚を見る: 好きな枚数を好きな順番で山札の上に置き、残りを捨て札に置く:
 STR_EFF_EBP05_025_CONFIRM,Send the top card of your deck to your discard pile?,山札の一番上のカードを捨て札に置きますか？
 STR_EFF_EBP05_034_SEARCH,Search your deck for up to 1 card identical to this card (or skip):,山札からこのカードと同じカードを最大1枚探す (またはスキップ):
 STR_EFF_EBP05_034_ZONE,Choose a zone 1–5 to play it in:,出現させるエリア1〜5を選ぶ:
-STR_EFF_EBP05_035_CONFIRM,Send all cards underneath this card to your discard pile to decrease your opponent's Rage by 3?,このカードの下にあるカードをすべて捨て札に置き、相手の<怒り>を3減らしますか？
-STR_EFF_EBP05_035_PLACE,Place 1 「Operation Freezing Maser!」 from your hand underneath this card (or skip):,手札から「冷凍メーサー作戦！」1枚をこのカードの下に置く (またはスキップ):
-STR_EFF_EBP05_042_PROMPT,Return 1 other battle card with 23rd century from your discard pile to your hand:,捨て札からこのカード以外の《23世紀》を持つ交戦カード1枚を手札に戻す:
+STR_EFF_EBP05_035_CONFIRM,Discard all cards under this card to reduce your opponent's Rage by 3?,このカードの下にあるカードをすべて捨て札に置き、相手の<怒り>を3減らしますか？
+STR_EFF_EBP05_035_PLACE,Place 1 “Operation Freezing Maser!” from your hand under this card (or skip):,手札から「冷凍メーサー作戦！」1枚をこのカードの下に置く (またはスキップ):
+STR_EFF_EBP05_042_PROMPT,Return 1 other 23rd century battle card from your discard pile to your hand:,捨て札からこのカード以外の《23世紀》を持つ交戦カード1枚を手札に戻す:
 STR_EFF_EBP05_043_DISCARD,Discard 1 card from your hand to return a green MINUS ZERO card (or skip):,手札を1枚捨てて、緑の《-0.0》を持つカードを手札に戻す (またはスキップ):
-STR_EFF_EBP05_043_PROMPT,Return 1 other green card with MINUS ZERO from your discard pile to your hand:,捨て札からこのカード以外の《-0.0》を持つ緑のカード1枚を手札に戻す:
+STR_EFF_EBP05_043_PROMPT,Return 1 other green MINUS ZERO card from your discard pile to your hand:,捨て札からこのカード以外の《-0.0》を持つ緑のカード1枚を手札に戻す:
 STR_EFF_EBP05_053_REVEAL,Revealed from your monster deck,怪獣デッキから公開
-STR_EFF_EBP05_056_PROMPT,Choose 1 battle card with Rodan in your zones:,自分のエリアにある《ラドン》を持つ交戦カード1枚を選ぶ:
+STR_EFF_EBP05_056_PROMPT,Choose 1 Rodan battle card in your zones:,自分のエリアにある《ラドン》を持つ交戦カード1枚を選ぶ:
 STR_EFF_EBP05_057_CHOICE,Choose 1:,1つを選ぶ:
 STR_EFF_EBP05_057_DESTOROYAH,Destroy 1 of your opponent's Destoroyah battle cards,相手の《デストロイア》を持つ交戦カード1枚を<破壊>する
 STR_EFF_EBP05_057_DESTOROYAH_PROMPT,Destroy 1 of your opponent's Destoroyah battle cards:,相手の《デストロイア》を持つ交戦カード1枚を<破壊>する:
 STR_EFF_EBP05_057_ZONE,Destroy the rank 4 or lower battle cards in an opponent's zone and adjacent zones,相手のエリア1つとその隣接エリアにある等級4以下の交戦カードを<破壊>する
 STR_EFF_EBP05_057_ZONE_PROMPT,Choose an opponent's zone (rank 4 or lower cards there and in adjacent zones are destroyed):,相手のエリアを選ぶ (そこと隣接エリアの等級4以下の交戦カードを<破壊>する):
-STR_EFF_EBP05_059_PROMPT_FMT,Persistent Threat: play %s? Choose a zone (or skip).,%sを出現させる？エリアを選ぶ（スキップ可）
+STR_EFF_EBP05_059_PROMPT_FMT,Relentless Menace: play %s? Choose a zone (or skip).,%sを出現させる？エリアを選ぶ（スキップ可）
 STR_EFF_EBP05_061_PROMPT,Play 1 King Ghidorah battle card from your discard pile:,捨て札から《キングギドラ》を持つ交戦カード1枚を出現させる:
-STR_EFF_EBP05_063_PROMPT,Destroy 1 of your opponent's lowest-rank battle cards:,相手の最も等級が低い交戦カード1枚を<破壊>する:
+STR_EFF_EBP05_063_PROMPT,Destroy 1 of your opponent's lowest ranked battle cards:,相手の最も等級が低い交戦カード1枚を<破壊>する:
 STR_EFF_ESD02_003_DISCARD_PROMPT,Search discard pile for a rank 4 or lower battle card with Evolution to play:,捨て札から<進化>を持つ等級4以下の交戦カードを出す:
 STR_EFF_EBP02_062_PROMPT,Return a SpaceGodzilla monster card to your hand:,<スペースゴジラ>の怪獣カードを手札に戻す:
 STR_EFF_EBP02_059_DISCARD_PROMPT,Choose a Godzilla(1991) battle card to return to your hand:,手札に戻す「ゴジラ(1991)」の交戦カードを選ぶ:

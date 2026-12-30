@@ -1,10 +1,10 @@
 extends CardEffect
 
 ## EBP05-049: Mecha-King Ghidorah - Battle Rank 23 (Green)
-## You may play this card from your hand with its rank reduced by 2 for each
-## card with <《King Ghidorah》> in your discard pile that is not rank 23.
-## (After being played, this card is rank 23.)
-## <Awakening 6> This card gains +5,000 counter power. (Active if your monster
+## You can play this card from your hand with its rank reduced by 2 for each
+## non-rank 23 《King Ghidorah》 card in your discard pile. (After being
+## played, this card is rank 23.)
+## <Awakening 6> This card gains +5000 counter power. (Active if your monster
 ## card is in zone 6 or beyond.)
 ##
 ## Tested: Yes

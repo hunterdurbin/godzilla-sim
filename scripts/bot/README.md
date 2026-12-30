@@ -166,11 +166,11 @@ Three engine hooks are read generically, with no bot hint:
   in the hand or deck, its zone is kept for it — `_pick_battle_zone` and
   KAIJU's cycling dump overwrite another zone when one will do
   (`BotZonePicker._is_zone_kept_for_hosted`).
-- `get_hand_play_rank_modifier` (EBP05-023 Mothra Larva): `_score_card`
+- `get_hand_play_rank_modifier` (EBP05-023 Mothra(larva)): `_score_card`
   adds `hand_unlock_bonus` per hand battle card the play brings within the
   rank cost (`BotScoring._hand_unlock_count`, via
   `EffectQueries.get_hand_play_rank_modifier_from`).
-- `get_opponent_battle_hand_rank_modifier` (EBP05-065 Hunter Nebula):
+- `get_opponent_battle_hand_rank_modifier` (EBP05-065 Aliens' Trap):
   KAIJU's projection of the opponent's next-turn counter power unlocks that
   many fewer of their hand ranks (`KaijuEvaluator._opp_hand_rank_raise`).
 

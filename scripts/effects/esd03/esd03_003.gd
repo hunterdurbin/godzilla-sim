@@ -1,11 +1,12 @@
 extends CardEffect
 
 ## ESD03-003: Godzilla(2026) - Monster Rank 3 (Red)
-## <Enter> Reveal the top card of your deck. If it's a monster card, add it to
-## your hand. Otherwise, discard it.
-## <Opponent's Turn> <Dominate> At the beginning of the counter phase,
-## <Destroy> all of your opponent's rank 6 or lower battle cards in the same
-## column as this card.
+## <Enter> Reveal the top card of your deck. If it is a monster card, add it
+## to your hand. Otherwise, send it to your discard pile.
+## <Opponent’s Turn> <Dominate> At the beginning of the counter phase,
+## <Destroy> all of your opponent’s rank 6 or lower battle cards in the same
+## column as this card. (Active if this card is in the same zone as or a zone
+## ahead of your opponent's monster card.)
 ##
 ## Tested: Yes
 ## Known issues: None

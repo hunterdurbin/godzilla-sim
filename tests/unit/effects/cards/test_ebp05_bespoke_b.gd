@@ -364,7 +364,7 @@ func test_ebp05_010_enter_even_zone_lowers_rage_per_blue_battle_card() -> void:
 	assert_int(state.players[1].rage).is_equal(1)
 
 
-# --- EBP05-014: <Enter> search the deck for 1 King Ghidorah card, send it to
+# --- EBP05-014: <Enter> search the deck for up to 1 King Ghidorah card, send it to
 # --- the discard pile, shuffle ---
 
 
@@ -404,6 +404,22 @@ func test_ebp05_014_found_discards_it_and_shuffles_q799() -> void:
 	var state: GameState = r["state"]
 	assert_array(_ids(state.players[0].discard_pile)).is_equal(["KG"])
 	assert_int(state.players[0].main_deck.size()).is_equal(1)
+	assert_int(r["shuffles"]).is_equal(1)
+
+
+## "up to 1" / 「１枚まで」: the player may take none; the deck is shuffled.
+func test_ebp05_014_may_take_no_card() -> void:
+	var kg := Cards.battle(2, 2000, "KG", [CardEnums.CardTrait.KING_GHIDORAH])
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"search_cards": [{}]}
+	var r := await _enter_014_counting_shuffles([Cards.battle(1, 1000, "A"), kg], input)
+	var state: GameState = r["state"]
+	var picks := input.calls_of("search_cards")
+	assert_int(picks.size()).is_equal(1)
+	if picks.size() == 1:
+		assert_bool(picks[0]["allow_skip"]).is_true()
+	assert_array(state.players[0].discard_pile).is_empty()
+	assert_int(state.players[0].main_deck.size()).is_equal(2)
 	assert_int(r["shuffles"]).is_equal(1)
 
 
@@ -672,3 +688,58 @@ func test_ebp05_020_other_sources_still_return_the_discard_pile() -> void:
 
 		assert_array(state.players[0].discard_pile).is_empty()
 		assert_int(state.players[0].main_deck.size()).is_equal(1)
+
+
+# --- EBP05-018: <Enter> 5+ MINUS ZERO cards in your discard pile: the
+# --- opponent discards down to 2 cards, their choice (Q788) ---
+
+
+func _enter_018(minus_zero: int, opponent_hand: int, input: ScriptedPlayerInput, pid: int = 0) -> GameState:
+	var hand: Array = range(opponent_hand).map(func(i: int) -> Dictionary: return Cards.battle(1, 1000, "H%d" % i))
+	var me := {"current_monster": Real.instance("EBP05-018")}
+	var state := States.make_state({"p%d" % pid: me, "p%d" % (1 - pid): {"hand": hand}})
+	for i in range(minus_zero):
+		state.players[pid].discard_pile.append(_mz("MZ%d" % i))
+	state.players[pid].discard_pile.append(Cards.battle(2, 2000, "PLAIN"))
+	await _enter(_handler(state, input), pid)
+	return state
+
+
+## Q788 "Q: When an effect makes the opponent discard cards, who chooses which
+## cards are discarded? A: The opponent chooses."
+func test_ebp05_018_the_opponent_chooses_what_they_discard_q788(pid: int, test_parameters := [[0], [1]]) -> void:
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_hand_discards": [[0, 2, 3]]}
+	var state := await _enter_018(5, 5, input, pid)
+
+	var picks := input.calls_of("choose_hand_discards")
+	assert_int(picks.size()).is_equal(1)
+	if picks.size() == 1:
+		assert_int(picks[0]["player_id"]).is_equal(1 - pid)
+		assert_int(picks[0]["count"]).is_equal(3)
+	assert_array(_ids(state.players[1 - pid].hand)).is_equal(["H1", "H4"])
+	assert_array(_ids(state.players[1 - pid].discard_pile)).contains_exactly_in_any_order(["H0", "H2", "H3"])
+
+
+func test_ebp05_018_does_nothing_with_4_minus_zero_cards() -> void:
+	var input := ScriptedPlayerInput.new()
+	var state := await _enter_018(4, 5, input)
+	assert_int(state.players[1].hand.size()).is_equal(5)
+	assert_int(input.count_calls("choose_hand_discards")).is_equal(0)
+
+
+func test_ebp05_018_a_hand_of_2_or_fewer_is_left_alone(cards: int, test_parameters := [[2], [1], [0]]) -> void:
+	var input := ScriptedPlayerInput.new()
+	var state := await _enter_018(6, cards, input)
+	assert_int(state.players[1].hand.size()).is_equal(cards)
+	assert_int(input.count_calls("choose_hand_discards")).is_equal(0)
+
+
+func test_ebp05_018_bot_hint_needs_the_minus_zero_cards_and_a_hand_to_cut(minus_zero: int, hand: int, expected: bool,
+		test_parameters := [[5, 3, true], [4, 3, false], [5, 2, false]]) -> void:
+	var state := States.make_state({"p1": {"hand": range(hand).map(func(_i: int) -> Dictionary: return Cards.battle(1, 1000))}})
+	for i in range(minus_zero):
+		state.players[0].discard_pile.append(_mz("MZ%d" % i))
+	var effect: CardEffect = load("res://scripts/effects/ebp05/ebp05_018.gd").new()
+	assert_bool(effect.bot_can_fulfill_on_enter(state.players[0], state.players[1])).is_equal(expected)
+	assert_array(effect.get_bot_tags()).is_equal(["disrupts_hand"])

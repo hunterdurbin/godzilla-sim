@@ -166,7 +166,7 @@ func test_ebp05_013_used_this_turn_survives_a_save_round_trip() -> void:
 	assert_bool(restored.ability_activated_in_turn(key, 4)).is_false()
 
 
-# --- EBP05-022: Chuo Ward Ginza Forbidden Zone — a strategy card with a
+# --- EBP05-022: RESTRICTED ZONE GINZA, TOKYO — a strategy card with a
 # --- trait in play: +4,000 to your total ---
 
 
@@ -178,6 +178,13 @@ func test_ebp05_022_adds_4000_to_the_total_with_a_traited_strategy() -> void:
 	assert_int(_total_cp(handler)).is_equal(4000)
 	# The bonus is the total's, not this card's counter power.
 	assert_int(_zone_cp(handler, 2)).is_equal(0)
+
+
+func test_ebp05_022_does_not_count_the_aliens_trap_which_has_no_trait() -> void:
+	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")},
+		"strategy_zones": [Real.instance("EBP05-065")]}})
+
+	assert_int(_total_cp(_handler(state))).is_equal(0)
 
 
 func test_ebp05_022_no_bonus_without_a_traited_strategy() -> void:

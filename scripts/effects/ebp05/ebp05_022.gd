@@ -1,8 +1,8 @@
 extends CardEffect
 
-## EBP05-022: Chuo Ward Ginza Forbidden Zone - Battle Rank 2 (Red)
-## If you have a strategy card with a trait in play, add +4,000 counter power
-## to your total.
+## EBP05-022: RESTRICTED ZONE GINZA, TOKYO - Battle Rank 2 (Red)
+## If you have a strategy card with a trait in play, increase your total
+## counter power by +4,000.
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -23,7 +23,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 13000,
 		"invasion_icon": 1,
-		"description": "<Burst1> (You can play this card from rank I. If you do, send this card to your discard pile at the beginning of your next end phase.)\n<When Invading> Send the top card of your deck to your discard pile. If it is a monster card, <Destroy> 1 of your opponent’s rank 5 or lower battle cards.",
+		"description": "<Burst 1> (You can play this card from rank I. If you do, send this card to your discard pile at the beginning of that turn’s end phase.)\n<When Invading> Send the top card of your deck to your discard pile. If it is a monster card, <Destroy> 1 of your opponent’s rank 5 or lower battle cards. (If you invaded 2 zones, activate this effect 2 times.)",
 		"effect_script": "res://scripts/effects/ebp01/ebp01_002.gd"
 	},
 	{
@@ -107,7 +107,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 22000,
 		"invasion_icon": 1,
-		"description": "<Burst2> (You can play this card from rank II. If you do, send this card to your discard pile at the beginning of your next end phase.)\n<When Invading> If this card has 2 or more <Rage> , <Destroy> 1 of your opponent’s rank 6 or lower battle cards.",
+		"description": "<Burst 2> (You can play this card from rank II. If you do, send this card to your discard pile at the beginning of that turn's end phase.)\n<When Invading> If this card has 2 or more <Rage>, <Destroy> 1 of your opponent’s rank 6 or lower battle cards. (If you invaded 2 zones, activate this effect 2 times)",
 		"effect_script": "res://scripts/effects/ebp01/ebp01_009.gd"
 	},
 	{
@@ -341,7 +341,7 @@ var CARDS: Array[Dictionary] = [
 		"rank": 3,
 		"colors": [CardEnums.CardColor.RED],
 		"invasion_icon": 1,
-		"description": "Choose 1 of your opponent’s zones. <Destroy> all of your opponent’s rank 5 or lower battle cards in that zone and zones adjacent to it.",
+		"description": "Choose 1 of your opponent’s zones. <Destroy> all of your opponent’s rank 5 or lower battle cards in that zone and zones adjacent to it. (For example, if you choose zone 7, <Destroy> the battle cards in zones 4, 6, 7, and 8.)",
 		"effect_script": "res://scripts/effects/ebp01/ebp01_029.gd"
 	},
 	{
@@ -578,7 +578,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"counter_power": 3000,
 		"invasion_icon": 1,
-		"description": "<Evolution6> <《Destoroyah》> (At the beginning of your main phase, you may play a rank 6 or lower <《Destoroyah》> battle card from your deck by placing it on top of this card.)",
+		"description": "<Evolution 6> 《Destoroyah》 (At the beginning of your main phase, you may search your deck for a rank 6 or lower 《Destoroyah》 battle card and play it by stacking it on top of this card. Search for \"Destoroyah Flying Form\" rank 6 counter power 4000 and you may place it on top of this card.)",
 		"evolution_rank": 6,
 		"evolution_trait": CardEnums.CardTrait.DESTOROYAH,
 		"effect_script": "res://scripts/effects/ebp01/ebp01_049.gd"
@@ -734,7 +734,7 @@ var CARDS: Array[Dictionary] = [
 		"rank": 3,
 		"colors": [CardEnums.CardColor.BLUE],
 		"invasion_icon": 2,
-		"description": "<Your Turn> If you have a <《Destoroyah》> battle card in your zones, increase your total counter power by +10,000.",
+		"description": "<Your Turn> If you have a 《Destoroyah》 battle card in your zones, increase your total counter power by +10,000. (If you have 2 of this card in play, increase by +20,000.)",
 		"effect_script": "res://scripts/effects/ebp01/ebp01_062.gd"
 	},
 	{
@@ -906,7 +906,7 @@ var CARDS: Array[Dictionary] = [
 		"rank": 4,
 		"colors": [CardEnums.CardColor.WHITE],
 		"invasion_icon": 1,
-		"description": "If your opponent has 2 or fewer <Rage> , move your opponent's monster card as though it were countered. (Do not play the next monster card from your monster deck.)",
+		"description": "If your opponent has 2 or fewer <Rage>, move your opponent's monster card as though it were countered. (Do not play the next Monster Card from your monster deck. This is a Restricted card and you can only have 1 copy in your deck.)",
 		"effect_script": "res://scripts/effects/ebp01/ebp01_077.gd"
 	},
 	{
@@ -931,7 +931,7 @@ var CARDS: Array[Dictionary] = [
 	},
 	{
 		"id": "EBP01-080",
-		"name": "Godzilla and its son on Monster Island",
+		"name": "Godzilla and Little Godzilla on Birth Island",
 		"common_names": ["GAISOMI"],
 		"card_type": CardEnums.CardType.STRATEGY,
 		"rank": 6,

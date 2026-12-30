@@ -129,7 +129,7 @@ func test_queries_alone_note_nothing() -> void:
 
 
 func test_play_action_notes_the_rank_modifiers_it_used() -> void:
-	# EBP05-023 Mothra Larva lowers the red Godzilla's rank by 1.
+	# EBP05-023 Mothra(larva) lowers the red Godzilla's rank by 1.
 	var red_gz := Cards.battle(5, 5000, "RED-GZ", [CardEnums.CardTrait.GODZILLA])
 	var state := States.make_state({
 		"p0": {"zone_cards": {1: Real.instance("EBP05-023")}, "hand": [red_gz]},

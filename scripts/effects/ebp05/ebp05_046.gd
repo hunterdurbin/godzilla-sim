@@ -1,9 +1,9 @@
 extends CardEffect
 
 ## EBP05-046: King Ghidorah(2026) - Battle Rank 5 (Green)
-## If this card is in zone 8, each time your opponent draws cards with a
-## battle card effect, increase your monster card's <Rage> by 1 for each card
-## drawn. (For example, if they draw 2 and discard 2, increase <Rage> by 2.)
+## If this card is in zone 8, whenever your opponent draws cards by a battle
+## card's effect, increase your monster card's <Rage> by 1. (For example, if
+## they draw 2 cards and discard 2 cards, increase <Rage> by 2.)
 ##
 ## Tested: Yes
 ## Known issues: None

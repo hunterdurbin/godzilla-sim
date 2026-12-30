@@ -1,9 +1,8 @@
 extends CardEffect
 
-## EBP05-061: King Ghidorah Appears - Strategy Rank 3 (Green)
-## Play 1 battle card with <《King Ghidorah》> from your discard pile whose
-## rank is less than or equal to the number of the zone your monster card is
-## in.
+## EBP05-061: King Ghidorah Emerges - Strategy Rank 3 (Green)
+## Play 1 《King Ghidorah》 battle card from your discard pile whose rank is
+## equal to or lower than the number of the zone your monster card occupies.
 ##
 ## Tested: Yes
 ## Known issues: None

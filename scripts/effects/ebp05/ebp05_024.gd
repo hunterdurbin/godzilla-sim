@@ -1,9 +1,9 @@
 extends CardEffect
 
 ## EBP05-024: Anguirus(1972) - Battle Rank 3 (Red)
-## Each time you play a battle card with <《Godzilla》>, look at the top 3
-## cards of your deck. Place any number of them on top of your deck in any
-## order, and send the rest to your discard pile.
+## Whenever your 《Godzilla》 battle card is played, look at the top 3 cards of
+## your deck, send any number of them to your discard pile, and place the
+## rest on top of your deck in any order.
 ##
 ## Tested: Yes
 ## Known issues: None

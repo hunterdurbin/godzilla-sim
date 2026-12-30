@@ -1,11 +1,11 @@
 extends CardEffect
 
 ## EBP05-010: Godzilla(1995) - Monster Rank 4 (Blue)
-## If this card is in zones 6–8, this card gets -30,000 threat.
-## If this card is in an odd-numbered zone, all of your battle cards with
-## <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in zones
-## adjacent to this card gain +5,000 counter power.
-## <Enter> If this card is in an even-numbered zone, decrease your opponent's
+## If this card is in zones 6-8, this card loses -30,000 threat level.
+## If this card is in an odd-numbered zone, all of your 《Baby Godzilla》,
+## 《Little Godzilla》, or 《Godzilla Jr.》 battle cards in zones adjacent to
+## this card gain +5000 counter power.
+## <Enter> If this card is in an even-numbered zone, reduce your opponent's
 ## <Rage> by 1 for each blue battle card in your zones.
 ##
 ## Tested: Yes

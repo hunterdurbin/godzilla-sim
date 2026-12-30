@@ -1,10 +1,13 @@
 extends CardEffect
 
 ## ESC01-001: Godzilla(1954) - Battle Rank 8 (Red)
-## When playing this from your hand, if you discard a <Godzilla> card from your hand
-## you can play this card at a -4 rank. (Afterwards it's a Rank 8).
-## If this is in the same column as your opponent's Monster card this gains +3000 counter power.
-## When you successfully counter your opponent's Monster card, place this at the bottom of your deck.
+## When playing this card from your hand, you may discard 1 《Godzilla》 card
+## from your hand. If you do, you can play this card with its rank reduced by
+## 4. (After being played, this card's rank becomes 8.)
+## If this card is in the same column as your opponent's monster card, this
+## card gains +3000 counter power.
+## When you successfully counter your opponent's monster card, place this
+## card on the bottom of your deck.
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -1,9 +1,9 @@
 extends CardEffect
 
 ## EBP05-029: Godzilla(1964) - Battle Rank 6 (Red)
-## If there is no battle card with <《Mothra》> in your zones, this card does
-## not engage your opponent's monster card. (Its counter power is not added
-## to your total in the counter phase.)
+## If you do not have a 《Mothra》 battle card in your zones, this card cannot
+## engage with your opponent's monster card. (This card's counter power is
+## not included in the total counter power during the counter phase.)
 ##
 ## Tested: Yes
 ## Known issues: None

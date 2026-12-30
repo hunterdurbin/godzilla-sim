@@ -231,7 +231,7 @@ func test_the_bot_counts_the_cards_the_three_stacks_send_to_the_discard_pile() -
 	assert_bool(_bot_casts(tied, [six], 5)).is_true()
 
 
-# --- EBP05-051 Find the Anomaly!: the milled card, mandatory ---
+# --- EBP05-051 Investigate the Anomaly!: the milled card, mandatory ---
 
 func _anomaly(monster_zone: int) -> Dictionary:
 	var state := States.make_state({"p0": {"monster_zone": monster_zone,

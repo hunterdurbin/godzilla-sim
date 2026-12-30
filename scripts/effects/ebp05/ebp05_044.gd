@@ -1,11 +1,11 @@
 extends CardEffect
 
 ## EBP05-044: Godzilla Tower - Battle Rank 4 (Green)
-## This card cannot be moved. (It can still be destroyed.)
+## This card does not move. (It can still be <Destroy>.)
 ## If this card is in the same column as your opponent's monster card, this
-## card gains +3,000 counter power.
-## <Your Turn> Add the counter power of the nearest opponent's battle card in
-## the same column as this card to this card's counter power.
+## card gains +3000 counter power.
+## <Your Turn> Add the counter power of the closest opponent's battle card in
+## the same column to this card's counter power.
 ##
 ## Tested: Yes
 ## Known issues: None

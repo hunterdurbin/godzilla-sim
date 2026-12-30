@@ -1,9 +1,9 @@
 extends CardEffect
 
-## EBP05-023: Mothra Larva(1964) - Battle Rank 2 (Red)
-## You may play red battle cards with <《Godzilla》> and red battle cards with
-## <《Rodan》> from your hand with their rank reduced by 1. (After being
-## played, they return to their original rank.)
+## EBP05-023: Mothra(larva)(1964) - Battle Rank 2 (Red)
+## All red 《Godzilla》 battle cards and red 《Rodan》 battle cards in your hand
+## can be played with their rank reduced by 1. (They return to their original
+## rank after being played.)
 ##
 ## Tested: Yes
 ## Known issues: None

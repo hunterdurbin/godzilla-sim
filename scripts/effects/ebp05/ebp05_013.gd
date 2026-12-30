@@ -1,9 +1,10 @@
 extends CardEffect
 
 ## EBP05-013: Ghidorah - Monster Rank 1 (Green)
-## When this card's <Rage> increases, send the top 2 cards of your deck to
-## your discard pile. This ability can only activate once per turn. (If
-## <Rage> increases by 2 or more at once, you still only send 2 cards.)
+## When this card's <Rage> is increased, send the top 2 cards of your deck to
+## your discard pile. This ability activates only once per turn. (Even if
+## <Rage> is increased by 2 or more at the same time, you still send 2
+## cards.)
 ##
 ## Tested: Yes
 ## Known issues: None

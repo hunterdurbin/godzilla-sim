@@ -1,10 +1,11 @@
 extends CardEffect
 
 ## EBP05-009: Godzilla(1995) - Monster Rank 3 (Blue)
-## If this card is in an odd-numbered zone, add +5,000 threat.
-## If this card is in an even-numbered zone, add +5,000 counter power to your
-## total.
-## <Enter> If this card is in zones 1–5, decrease your opponent's <Rage> by 1.
+## If this card is in an odd-numbered zone, this card gains +5000 threat
+## level.
+## If this card is in an even-numbered zone, increase your total counter
+## power by +5000.
+## <Enter> If this card is in zones 1-5, reduce your opponent's <Rage> by 1.
 ##
 ## Tested: Yes
 ## Known issues: None

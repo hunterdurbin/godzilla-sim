@@ -2,8 +2,7 @@ extends CardEffect
 
 ## EBP05-041: MOTHER - Battle Rank 1 (Green)
 ## <Awakening 4> All green battle cards in zones adjacent to this card gain
-## +3,000 counter power. (Active if your monster card is in zone 4 or
-## beyond.)
+## +3000 counter power. (Active if your monster card is in zone 4 or beyond.)
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -1,8 +1,8 @@
 extends CardEffect
 
 ## EBP05-037: Destoroyah Flying Form - Battle Rank 6 (Blue)
-## If there is another battle card with <《Destoroyah》> in your zones, this
-## card gains +3,000 counter power.
+## If there is another 《Destoroyah》 battle card in your zones, this card
+## gains +3000 counter power.
 ##
 ## Tested: Yes
 ## Known issues: None

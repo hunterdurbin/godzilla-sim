@@ -1,11 +1,12 @@
 extends CardEffect
 
 ## EBP05-042: KIDS - Battle Rank 3 (Green)
-## <Revenge> Return 1 other battle card with <《23rd century》> from your
-## discard pile to your hand. (Activates when destroyed by a card effect or
-## monster card movement. This card cannot be returned.)
-## <Dominate> This card gains +3,000 counter power. (Active if your monster
-## card is in the same zone as or ahead of your opponent's monster card.)
+## <Revenge> Return 1 other 《23rd century》 battle card from your discard pile
+## to your hand. (Activates when destroyed by a card effect or monster card
+## movement. You cannot return this card.)
+## <Dominate> This card gains +3000 counter power. (Active if your monster
+## card is in the same zone as or a zone ahead of your opponent's monster
+## card.)
 ##
 ## Tested: Yes
 ## Known issues: None

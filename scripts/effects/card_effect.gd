@@ -495,7 +495,7 @@ func stacks_on_play(_ctx: EffectContext, _zone_index: int) -> bool:
 
 func get_hand_play_rank_modifier(_ctx: EffectContext, _card: Dictionary) -> int:
 	## Rank adjustment this battle card, on top of one of its master's zones,
-	## gives `_card` played from their hand (EBP05-023 Mothra Larva: -1 for
+	## gives `_card` played from their hand (EBP05-023 Mothra(larva): -1 for
 	## red Godzilla / Rodan battle cards). Asked of every zone top card by
 	## EffectQueries.get_play_rank_breakdown. A card's rank change for
 	## itself is get_play_rank_modifier_for_card instead.
@@ -664,17 +664,17 @@ func can_be_advanced_by_opponent(_ctx: EffectContext) -> bool:
 
 func can_be_moved(_ctx: EffectContext) -> bool:
 	## Return false if this battle card cannot be moved to another zone
-	## (EBP05-044: "This card cannot be moved. (It can still be
-	## destroyed.)"). Asked of a zone's top card (EffectQueries.can_zone_card_move)
+	## (EBP05-044: "This card does not move. (It can still be
+	## <Destroy>.)"). Asked of a zone's top card (EffectQueries.can_zone_card_move)
 	## by the Moves: EnterZone.move_stack / move_under and CardMover.swap_zones.
 	return true
 
 
 func hosts_play_on_top(_ctx: EffectContext, _card: Dictionary) -> bool:
 	## Return true if `_card` may be played from its master's hand on top of
-	## this battle card, ignoring its rank (EBP05-031 Baby Godzilla: "You may
-	## play battle cards with <《Little Godzilla》> from your hand on top of
-	## this card, ignoring their rank."). Asked of a zone's top card
+	## this battle card, ignoring its rank (EBP05-031 Baby Godzilla: "You can
+	## play 《Little Godzilla》 battle cards from your hand by ignoring their
+	## rank and placing them on top of this card."). Asked of a zone's top card
 	## (EffectQueries.is_play_on_top_hosted): RulesEngine skips the rank cost
 	## for that zone and EnterZone stacks the card instead of overloading.
 	return false

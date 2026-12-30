@@ -1028,7 +1028,7 @@ func test_ebp01_079_enter_discards_opponent_down_to_3() -> void:
 	assert_int(input2.count_calls("choose_hand_discards")).is_equal(0)
 
 
-# --- EBP01-080: Godzilla and its son on Monster Island — rank -2 if opponent
+# --- EBP01-080: Godzilla and Little Godzilla on Birth Island — rank -2 if opponent
 # --- has a strategy; protects own rank<=5 cards in zones 1-5 from opp effects ---
 
 

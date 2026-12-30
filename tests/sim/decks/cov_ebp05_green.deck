@@ -11,7 +11,7 @@
 # cards: EBP05-041 MOTHER, -044 Godzilla Tower (column counter power; its
 # "cannot be moved" needs a mover: cov_ebp05_mover.deck), -045
 # Gigan(1972) (strategy lock), -049 Mecha-King Ghidorah (cheaper per King
-# Ghidorah card in the discard pile); EBP05-067 Operation Hachiman.
+# Ghidorah card in the discard pile); EBP05-067 Operation Yahata.
 # Opponent: EBP05-020 needs one whose battle cards return the discard pile
 # to the deck (EBP02-035: cov_biollante_discard_return.deck); -045 needs one
 # holding strategy cards (cov_ebp05_blue_destoroyah.deck).

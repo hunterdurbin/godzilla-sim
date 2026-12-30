@@ -1,10 +1,11 @@
 extends CardEffect
 
 ## ESD04-004: Destoroyah Perfect Form - Monster Rank 4 (Blue)
-## <Enter> You may discard a strategy card from your hand to decrease your
-## opponent's <Rage> by 1.
-## <Dominate> If you have a 「Godzilla vs. Destoroyah」 card in play, add
-## +10,000 counter power to your total.
+## <Enter> You may discard 1 strategy card from your hand. If you do, reduce
+## your opponent's <Rage> by 1.
+## <Dominate> If you have a strategy card named "Godzilla vs. Destoroyah" in
+## play, increase your total counter power by +10,000. (Active if this card
+## is in the same zone as or a zone ahead of your opponent's monster card.)
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -1,12 +1,12 @@
 extends CardEffect
 
 ## EBP05-050: Godzilla(2026) - Battle Rank 8 (White)
-## This card gains +5,000 counter power for each 「Heat Ray」 you have in
-## play.
-## <Dominate> If there are 5 or more cards with <《MINUS ZERO》> in your
-## discard pile, you may play this card from your hand with its rank reduced
-## by 2. (Active if your monster card is in the same zone as or ahead of your
-## opponent's monster card. After being played, this card is rank 8.)
+## For each card named “Heat Ray” you have in play, this card gains +5000
+## counter power.
+## <Dominate> If you have 5 or more cards with 《MINUS ZERO》 in your discard
+## pile, you can play this card from your hand with its rank reduced by 2.
+## (Active if your monster card is in the same zone as or a zone ahead of
+## your opponent's monster card. After being played, this card is rank 8.)
 ##
 ## Tested: Yes
 ## Known issues: None

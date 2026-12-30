@@ -1,8 +1,9 @@
 extends CardEffect
 
 ## EBP01-062: Godzilla vs. Destoroyah - Strategy Rank 3 (Blue)
-## <Your Turn> If you have a <《Destoroyah》> battle card in your zones, increase your
-## total counter power by +10,000.
+## <Your Turn> If you have a 《Destoroyah》 battle card in your zones, increase
+## your total counter power by +10,000. (If you have 2 of this card in play,
+## increase by +20,000.)
 ##
 ## Tested: Yes
 ## Known issues: None

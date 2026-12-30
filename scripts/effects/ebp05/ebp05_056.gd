@@ -1,8 +1,8 @@
 extends CardEffect
 
-## EBP05-056: Uranium Heat Ray - Strategy Rank 2 (Blue)
-## Choose 1 battle card with <《Rodan》> in your zones. <Destroy> all of your
-## opponent's battle cards in the same column as it.
+## EBP05-056: Uranium Heat Beam - Strategy Rank 2 (Blue)
+## Choose 1 《Rodan》 battle card in your zones. <Destroy> all of your
+## opponent's battle cards in the same column as that card.
 ##
 ## Tested: Yes
 ## Known issues: None

@@ -1,9 +1,9 @@
 extends CardEffect
 
-## EBP05-051: Find the Anomaly! - Strategy Rank 1 (Red)
+## EBP05-051: Investigate the Anomaly! - Strategy Rank 1 (Red)
 ## Send the top card of your deck to your discard pile. If it is a battle
-## card whose rank is less than or equal to the number of the zone your
-## monster card is in, play it.
+## card with a rank equal to or lower than the number of the zone your
+## monster card occupies, play it.
 ##
 ## Tested: Yes
 ## Known issues: None

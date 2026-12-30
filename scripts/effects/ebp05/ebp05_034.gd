@@ -2,8 +2,8 @@ extends CardEffect
 
 ## EBP05-034: Destoroyah Aggregate Form - Battle Rank 4 (Blue)
 ## When this card is <Destroy> by your opponent's effect, search your deck
-## for up to 1 card identical to this card, play it in any of zones 1–5,
-## then shuffle your deck.
+## for up to 1 card with the same name as this card, play it in any zone from
+## 1 to 5, then shuffle your deck.
 ##
 ## Tested: Yes
 ## Known issues: None
@@ -13,14 +13,15 @@ extends CardEffect
 ##   shuffled (Q799).
 ##   The text has no "you may": you always search and shuffle, and may take
 ##   no card.
-## Rules: "Identical" = the same card (base id).
-##   Official Q&A: Q798 "Q: If a valid card exists in the deck when searching,
-##   can you choose not to find it? A: Yes, you may." Q799: with no valid
-##   target left in the deck, nothing happens: shuffle the deck and continue.
+## Rules: "The same name" = the same card number (base id), by Q800: the
+##   other cards named Destoroyah Aggregate Form are not found.
 ##   Q800 "Q: Does “same card” mean cards with the same card name? A: No.
 ##   “Same card” refers to cards with the same card number. Cards with
 ##   identical card numbers count as the same card regardless of their name
 ##   variations."
+##   Q798 "Q: If a valid card exists in the deck when searching,
+##   can you choose not to find it? A: Yes, you may." Q799: with no valid
+##   target left in the deck, nothing happens: shuffle the deck and continue.
 ## Interactions: Fuels EBP05-011's strategy recursion deck plan.
 ## Implementation notes: The engine resolves
 ##   an effect destroy's on_destroy at once (DestructionEngine), gated by

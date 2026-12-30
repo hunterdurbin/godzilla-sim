@@ -1,11 +1,12 @@
 extends CardEffect
 
 ## EBP05-058: Crystal Prison - Strategy Rank 5 (Blue)
-## <Your Turn> At the beginning of the end phase, place all rank 4 or lower
-## battle cards in your zones underneath this card, keeping them stacked.
-## When this card leaves the strategy card area, play each battle card
-## underneath it, keeping them stacked. (Evolved cards and the like move
-## while stacked. You choose the zones they are played in.)
+## <Your Turn> At the beginning of the end phase, place all of your rank 4 or
+## lower battle cards in your zones under this card, keeping their stacked
+## cards as they are.
+## When this card leaves the strategy zone, play each battle card under this
+## card, keeping their stacked cards as they are. (Evolutions, etc. move
+## while stacked. You can choose which zones to play them in.)
 ##
 ## Tested: Yes
 ## Known issues: None

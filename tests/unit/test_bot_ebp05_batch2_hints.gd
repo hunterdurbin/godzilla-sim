@@ -86,7 +86,7 @@ func test_057_zone_pick_centres_where_it_destroys_most_even_on_an_empty_zone() -
 	assert_int(out["pick"]).is_equal(1)
 
 
-# --- EBP05-056 Uranium Heat Ray: the Rodan whose column holds most cards ----
+# --- EBP05-056 Uranium Heat Beam: the Rodan whose column holds most cards ----
 
 
 ## The bot's own-zone pick for -056's Rodan prompt while it resolves.
@@ -186,7 +186,7 @@ func test_kaiju_counts_on_fewer_opponent_plays_under_a_hand_rank_raise() -> void
 	assert_float(_evaluate(trapped)).is_greater(_evaluate(plain))
 
 
-# --- EBP05-053 Beat of Destruction: its destroy needs a rank III+ MINUS ZERO
+# --- EBP05-053 Pulse of Destruction: its destroy needs a rank III+ MINUS ZERO
 
 
 func test_053_destroy_counts_as_fulfillable_only_when_it_would_fire() -> void:

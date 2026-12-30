@@ -58,6 +58,22 @@ func test_a_keyword_is_found_with_and_without_its_marks_in_japanese() -> void:
 	assert_bool(_finds("!<破壊>", NO_KEYWORD)).is_true()
 
 
+## Some cards print a keyword and its number with a space between them, some
+## without: either way of typing it finds them all.
+func test_a_numbered_keyword_is_found_with_and_without_its_space() -> void:
+	for pair: Array in [["burst 1", "burst1"], ["burst 2", "Burst2"], ["evolution 5", "evolution5"],
+			["awakening 6", "<Awakening6>"]]:
+		var with_space := _ids_found(pair[0])
+		assert_array(with_space).override_failure_message(str(pair)).is_not_empty()
+		assert_array(_ids_found(pair[1])).override_failure_message(str(pair)).is_equal(with_space)
+	assert_array(_ids_found("burst 1")).contains(["EBP01-002", "ESD01-005"])
+	assert_array(_ids_found("burst 2")).contains(["EBP01-009", "ESD01-006", "EBP05-006"])
+
+
+func test_a_trait_finds_the_card_that_has_it() -> void:
+	assert_array(_ids_found("minus zero")).contains(["EBP05-064", "EBP05-022", "EBP05-014"])
+
+
 func test_a_mark_alone_finds_the_same_cards_in_both_languages() -> void:
 	for query: String in ["<", ">", "<>"]:
 		TranslationServer.set_locale("en")

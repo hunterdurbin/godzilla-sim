@@ -3,8 +3,8 @@ extends CardEffect
 ## EBP05-006: Godzilla(2023) - Monster Rank 3 (Red)
 ## <Burst 2> (You can play this card from rank II. If you do, send this card
 ## to your discard pile at the beginning of that turn's end phase.)
-## At the beginning of your counter phase, if this card has 2 or more
-## <Rage>, increase its <Rage> by 1.
+## At the beginning of your counter phase, if this card has 2 or more <Rage>,
+## increase this card's <Rage> by 1.
 ##
 ## Tested: Yes
 ## Known issues: None

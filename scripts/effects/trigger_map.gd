@@ -347,6 +347,7 @@ const TRIGGERS: Dictionary = {
 	"res://scripts/effects/ebp05/ebp05_015.gd": ["on_when_invading"],
 	"res://scripts/effects/ebp05/ebp05_016.gd": ["on_enter"],
 	"res://scripts/effects/ebp05/ebp05_017.gd": ["on_when_invading"],
+	"res://scripts/effects/ebp05/ebp05_018.gd": ["on_enter"],
 	"res://scripts/effects/ebp05/ebp05_019.gd": ["on_when_invading"],
 	"res://scripts/effects/ebp05/ebp05_020.gd": ["prevents_discard_return"],
 	"res://scripts/effects/ebp05/ebp05_021.gd": ["on_rage_changed"],
