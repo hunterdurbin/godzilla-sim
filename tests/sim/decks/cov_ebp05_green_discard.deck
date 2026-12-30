@@ -1,0 +1,31 @@
+# Coverage deck: EBP05-018 King Ghidorah(2026), rank IV (<Enter>: with 5+
+# MINUS ZERO cards in the discard pile the opponent discards down to 2).
+# Monster line EBP05-013 Ghidorah (mills 2 on its first Rage increase each
+# turn) -> EBP05-014 (a King Ghidorah card, deck to discard pile) ->
+# EBP05-017 -> EBP05-018. Nearly every main-deck card has MINUS ZERO, so
+# mills, invasion costs and crushed cards all count. EBP05-018 is in the
+# main deck too: it enters again on top of the rank IV monster.
+# Opponent: one that holds cards in hand (cov_ebp05_blue_maser.deck draws).
+[monster deck]
+1 EBP05-013
+1 EBP05-014
+1 EBP05-017
+1 EBP05-018
+
+[main deck]
+3 EBP05-013
+3 EBP05-014
+3 EBP05-015
+3 EBP05-016
+3 EBP05-017
+3 EBP05-018
+4 EBP05-043
+4 EBP05-046
+4 EBP05-048
+3 EBP05-049
+2 EBP05-041
+3 EBP05-061
+3 EBP05-062
+3 EBP05-063
+3 EBP05-064
+3 EBP05-065

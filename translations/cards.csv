@@ -1041,6 +1041,8 @@ CARD_EBP05-016_NAME,King Ghidorah(2026),キングギドラ(2026)
 CARD_EBP05-016_DESC,<Enter> Play 1 battle card with <Revenge> from your discard pile in a zone adjacent to this card.,<出現時>あなたの捨て札から<逆襲>を持つ交戦カードを１枚、これの隣接エリア１つに出現させる。
 CARD_EBP05-017_NAME,King Ghidorah(2026),キングギドラ(2026)
 CARD_EBP05-017_DESC,"<When Invading> If you discarded a 《MINUS ZERO》 card from your hand for this card's invade action, reduce your opponent's <Rage> by 1. (If you invaded 2 zones, activate this effect 2 times.)",<進攻時>これの進攻で<《-0.0》>を持つカードを手札から捨てていたら、相手の<怒り>を１減らす。(２エリア進攻したら２回発動)
+CARD_EBP05-018_NAME,King Ghidorah(2026),キングギドラ(2026)
+CARD_EBP05-018_DESC,"<Enter> If there are 5 or more 《MINUS ZERO》 cards in your discard pile, your opponent discards cards until they have 2 cards remaining in their hand.",<出現時>あなたの捨て札に<《-0.0》>を持つカードが５枚以上あるなら、相手は自分の手札が２枚になるよう捨てる。
 CARD_EBP05-019_NAME,King Ghidorah(2026),キングギドラ(2026)
 CARD_EBP05-019_DESC,"<Overlord> (Can only be placed in your monster deck. Monsters cannot be played on top of this card.)
 <When Invading> You may place 3 cards with 《MINUS ZERO》 from your discard pile under this card. If you do, <Destroy> 3 of your opponent's battle cards, send the top 3 cards of your deck to your discard pile, and play up to 3 《King Ghidorah》 battle cards from your discard pile.","<君臨>（怪獣デッキにのみ入れられる。これの上に怪獣は出現できない）

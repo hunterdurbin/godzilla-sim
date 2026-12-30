@@ -363,6 +363,7 @@ const CARDS: Dictionary = {
 	"EBP05-015": {"scope": Scope.PICK_ANY, "status": Status.WORKS},
 	"EBP05-016": {"scope": Scope.NONE, "status": Status.WORKS},
 	"EBP05-017": {"scope": Scope.SINGLE, "status": Status.WORKS},
+	"EBP05-018": {"scope": Scope.SINGLE, "status": Status.WORKS},
 	"EBP05-019": {"scope": Scope.PICK_ANY, "status": Status.WORKS},
 	"EBP05-020": {"scope": Scope.EACH, "status": Status.WORKS},
 	"EBP05-021": {"scope": Scope.NONE, "status": Status.WORKS},

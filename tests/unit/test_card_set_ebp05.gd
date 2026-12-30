@@ -3,13 +3,14 @@ extends GdUnitTestSuite
 ## EBP05 card data (hunterdurbin/godzilla-sim-issue-tracker#53): the cards
 ## revealed on api.godzillatcg.com load as templates with their printed stats.
 ## Later reveals append to REVEALED (batch 2,
-## hunterdurbin/godzilla-sim-issue-tracker#66: all but EBP05-018).
+## hunterdurbin/godzilla-sim-issue-tracker#66; EBP05-018, the last one,
+## hunterdurbin/godzilla-sim-issue-tracker#463).
 
 const REVEALED := [
 	"EBP05-001", "EBP05-002", "EBP05-003", "EBP05-004", "EBP05-005",
 	"EBP05-006", "EBP05-007", "EBP05-008", "EBP05-009", "EBP05-010",
 	"EBP05-011", "EBP05-012", "EBP05-013", "EBP05-014", "EBP05-015",
-	"EBP05-016", "EBP05-017", "EBP05-019", "EBP05-020", "EBP05-021",
+	"EBP05-016", "EBP05-017", "EBP05-018", "EBP05-019", "EBP05-020", "EBP05-021",
 	"EBP05-022", "EBP05-023", "EBP05-024", "EBP05-025", "EBP05-026",
 	"EBP05-027", "EBP05-028", "EBP05-029", "EBP05-030", "EBP05-031",
 	"EBP05-032", "EBP05-033", "EBP05-034", "EBP05-035", "EBP05-036",
@@ -39,6 +40,18 @@ func test_monster_stats() -> void:
 	assert_array(card["colors"]).contains_exactly([CardEnums.CardColor.RED])
 	assert_array(card["traits"]).contains_exactly(
 		[CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO])
+
+
+func test_king_ghidorah_rank_4_stats() -> void:
+	var card: Dictionary = CardData.CARD_TEMPLATES["EBP05-018"]
+	assert_str(card["name"]).is_equal("King Ghidorah(2026)")
+	assert_int(card["card_type"]).is_equal(CardEnums.CardType.MONSTER)
+	assert_int(card["rank"]).is_equal(4)
+	assert_int(card["threat_level"]).is_equal(37000)
+	assert_int(card["invasion_icon"]).is_equal(1)
+	assert_array(card["colors"]).contains_exactly([CardEnums.CardColor.GREEN])
+	assert_array(card["traits"]).contains_exactly(
+		[CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO])
 
 
 func test_battle_stats() -> void:

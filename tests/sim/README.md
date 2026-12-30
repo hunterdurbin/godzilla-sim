@@ -398,7 +398,7 @@ Keep them byte-identical to those decklists, illegal sizes included (42 and
 46 main-deck cards): editing one changes every baseline that uses it.
 `decks_with_cards.sh` lists a user decklist with a committed copy once,
 under the committed spec.
-EBP05 cards: the `cov_ebp05_*.deck` decks hold all 66 revealed ones
+EBP05 cards: the `cov_ebp05_*.deck` decks hold all 67
 (`*_minus_zero` and `blue_maser` carry the second reveal batch;
 `test_sim_coverage_decks.gd` fails when one is in no deck). Run KAIJU: the
 HARD bot reads every one as a COUNTER deck and invades only for its

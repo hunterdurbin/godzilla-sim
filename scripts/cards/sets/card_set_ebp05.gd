@@ -209,6 +209,18 @@ var CARDS: Array[Dictionary] = [
 		"effect_script": "res://scripts/effects/ebp05/ebp05_017.gd"
 	},
 	{
+		"id": "EBP05-018",
+		"name": "King Ghidorah(2026)",
+		"card_type": CardEnums.CardType.MONSTER,
+		"rank": 4,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
+		"threat_level": 37000,
+		"invasion_icon": 1,
+		"description": "<Enter> If there are 5 or more 《MINUS ZERO》 cards in your discard pile, your opponent discards cards until they have 2 cards remaining in their hand.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_018.gd"
+	},
+	{
 		"id": "EBP05-019",
 		"name": "King Ghidorah(2026)",
 		"card_type": CardEnums.CardType.MONSTER,
