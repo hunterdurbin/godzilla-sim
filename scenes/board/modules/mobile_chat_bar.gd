@@ -126,6 +126,11 @@ func _close() -> void:
 		_field.release_focus()
 
 
+## Whether the open bar is at `point`.
+func covers(point: Vector2) -> bool:
+	return _bar != null and _bar.visible and _bar.get_global_rect().has_point(point)
+
+
 ## Closes the floating chat bar when `event` is a press outside it; asked
 ## of every board input event. The press itself goes on.
 func close_on_outside_press(event: InputEvent) -> void:

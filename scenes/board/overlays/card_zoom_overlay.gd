@@ -302,6 +302,15 @@ func _refresh_hints() -> void:
 	move_child(_hints, get_child_count() - 1)
 
 
+## Forgets the fingers on the zoom: their release won't come here (the
+## reconnect overlay takes the board's input).
+func forget_touches() -> void:
+	_pinch_touches.clear()
+	_pinch_active = false
+	_pinch_used = false
+	_dragging = false
+
+
 func hide_zoom() -> void:
 	visible = false
 	_container.scale = Vector2.ONE
@@ -310,10 +319,7 @@ func hide_zoom() -> void:
 		_rotation_tween.kill()
 	_rotation_deg = 0.0
 	_container.rotation_degrees = 0.0
-	_pinch_touches.clear()
-	_pinch_active = false
-	_pinch_used = false
-	_dragging = false
+	forget_touches()
 	_zoomed_card = null
 	_badge_toggle.visible = false
 	for child in _container.get_children():

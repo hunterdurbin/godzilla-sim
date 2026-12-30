@@ -21,6 +21,17 @@ extends Node
 
 const CLAIM_WIN_SECONDS: float = 10.0
 
+
+## The overlay's backdrop: takes every press on the board but one on the open
+## mobile chat bar.
+class Cover extends ColorRect:
+	var chat_bar: MobileChatBar
+
+	func _has_point(point: Vector2) -> bool:
+		return Rect2(Vector2.ZERO, size).has_point(point) \
+				and not (chat_bar != null and chat_bar.covers(get_global_transform() * point))
+
+
 var _board: Node
 var _session: GameSession
 var _table: TableView
@@ -41,6 +52,8 @@ var _standing_down: bool = false
 
 # Overlay nodes (built in code)
 var overlay: ColorRect = null
+var _layer: Node = null # holds the overlay
+var _taking_the_pad: bool = false # _keep_the_pad's own change is under way
 var _label: Label = null
 var _timer_label: Label = null
 var _claim_btn: Button = null
@@ -153,7 +166,9 @@ func process_tick() -> void:
 
 
 func _build_overlay() -> void:
-	overlay = ColorRect.new()
+	var cover := Cover.new()
+	cover.chat_bar = _board.mobile.chat_bar
+	overlay = cover
 	overlay.color = Color(0, 0, 0, 0.75)
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.z_index = BoardZ.RECONNECT
@@ -196,16 +211,64 @@ func _build_overlay() -> void:
 	vbox.add_child(_menu_btn)
 
 	overlay.add_child(vbox)
-	_board.add_child(overlay)
-	GamepadHelper.register_modal(overlay, func() -> Control:
-		return _claim_btn if _claim_btn.visible else _menu_btn)
+	# Under a plain Node, last in the tree: Controls under the modules (the
+	# choice panel, the mobile action buttons) are picked ahead of the board's
+	# own children, whatever their z_index.
+	_layer = Node.new()
+	_layer.name = "ReconnectLayer"
+	_layer.add_child(overlay)
+	_board.add_child(_layer)
+	overlay.visibility_changed.connect(_on_overlay_shown_or_hidden)
+	GamepadHelper.register_modal(overlay, _overlay_button)
+	GamepadHelper.context_stack_changed.connect(_keep_the_pad)
+
+
+## Where the pad goes on the overlay.
+func _overlay_button() -> Control:
+	return _claim_btn if _claim_btn.visible else _menu_btn
+
+
+## Shown: in front of everything added since, and a button the mouse left
+## focused loses the keyboard. A text field keeps it (the chat); the pad's focus
+## moves by itself, and comes back (GamepadHelper).
+func _on_overlay_shown_or_hidden() -> void:
+	if not overlay.visible:
+		return
+	_board.move_child(_layer, -1)
+	_board.card_zoom_overlay.forget_touches()
+	if GamepadHelper.is_using_gamepad():
+		return
+	var focused := GamepadHelper.gui_focus_owner()
+	if focused != null and not focused is LineEdit:
+		focused.release_focus()
+
+
+## A prompt that opens while the overlay is up (a host's engine goes on) takes
+## the pad's focus context: the overlay takes it back, and the prompt has it
+## once the overlay goes. A dialog keeps it. Taking it back is itself a change
+## of the contexts, so it is tried once per change; not at all once the overlay
+## has left the tree with the board, where a context doesn't last.
+func _keep_the_pad() -> void:
+	if _taking_the_pad or not is_overlay_active() or not overlay.is_inside_tree():
+		return
+	var top := GamepadHelper.top_context()
+	if top == overlay or top is Window:
+		return
+	_taking_the_pad = true
+	GamepadHelper.push_focus_context(overlay, _overlay_button)
+	_taking_the_pad = false
 
 
 ## Locks the action buttons; after a normal game end, also hides Rematch and
-## its deck select (no one left to rematch). True when the game was over.
+## its deck select (no one left to rematch). True when the game was over. An
+## engine prompt open here outlives the drop: the actions are locked under it
+## already, and its own Confirm or Skip must work when the overlay goes
+## (hunterdurbin/godzilla-sim-issue-tracker#412).
 func _lock_board() -> bool:
-	_board.action_offers.disable_action_buttons()
-	if not _board.end_game_panel.visible:
+	var over: bool = _board.end_game_panel.visible
+	if over or not _board.asks.is_prompt_open():
+		_board.action_offers.disable_action_buttons()
+	if not over:
 		return false
 	_board.end_game.withdraw_rematch()
 	return true
@@ -271,6 +334,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 
 
 func _handle_final_disconnect() -> void:
+	_board.action_offers.disable_action_buttons() # an open prompt's too: the match is over
 	stand_down()
 	_board.end_game.end_by_disconnect()
 
@@ -297,9 +361,8 @@ func _attempt_client_reconnect() -> void:
 				return
 			# The host begins, or goes on, once it hears the board is ready.
 			NetworkManager.announce_board_ready()
-			# Re-send player name and request full state resync from host.
-			# The host already tried to resync during the relay handshake,
-			# but those RPCs may have arrived before the connection was fully ready.
+			# The host sends the state and the open prompt when asked for
+			# them, not by itself.
 			_sync.send_to_host(_sync._rpc_send_player_name, [GameSettings.player_name])
 			_sync.send_to_host(_sync._rpc_request_resync)
 			return

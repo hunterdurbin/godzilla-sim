@@ -58,8 +58,16 @@ class StubLogChat extends RefCounted:
 
 ## The ActionOffers methods the modules call.
 class StubActionOffers extends RefCounted:
+	var locked: int = 0
 	func disable_action_buttons() -> void:
-		pass
+		locked += 1
+
+
+## The BoardAsks query ReconnectController makes.
+class StubAsks extends RefCounted:
+	var prompt_open: bool = false
+	func is_prompt_open() -> bool:
+		return prompt_open
 
 
 ## The CardPreviews method the modules call.
@@ -87,6 +95,7 @@ class StubBoard extends Node:
 	var reconnect: ReconnectController
 	var log_chat := StubLogChat.new()
 	var action_offers := StubActionOffers.new()
+	var asks := StubAsks.new()
 	var card_previews := StubPreviews.new()
 
 	func _init() -> void:
@@ -356,6 +365,22 @@ func test_a_drop_while_the_board_loaded_is_caught_up() -> void:
 
 	assert_bool(_board.end_game_panel.visible).is_true()
 	assert_bool(_end_game.game_ended_by_disconnect).is_true()
+
+
+## An engine prompt open here is still to be answered once the opponent is back:
+## its Confirm stays (hunterdurbin/godzilla-sim-issue-tracker#412). Not when the
+## drop ends the match, as on LAN.
+func test_a_drop_locks_the_buttons_unless_a_prompt_outlives_it() -> void:
+	_opponent_drops()
+	assert_int(_board.action_offers.locked).is_equal(1)
+
+	_board.asks.prompt_open = true
+	_opponent_drops()
+	assert_int(_board.action_offers.locked).is_equal(1)
+
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	_reconnect._on_opponent_disconnected(2)
+	assert_int(_board.action_offers.locked).is_equal(2)
 
 
 func _overlay_shows() -> bool:
