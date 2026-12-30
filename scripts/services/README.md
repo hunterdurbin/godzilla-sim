@@ -8,7 +8,7 @@ telemetry, updates, input mode.
 | `artwork_downloader.gd` | **Autoload `ArtworkDownloader`** — downloads per-locale card art from `https://api.godzillatcg.com` (single `GET /media/by-number/<n>?locale=` or batch-zip `POST /media/by-number/batch`) into `user://CardContent/Artwork/<locale>/<set>/`; cache counting/clearing; `apply_fix_pool()` invalidates stale art via `CardArtworkFixPool` (`scripts/cards/pools/`); signals `progress_updated`, `download_complete` |
 | `stats_uploader.gd` | **Autoload `StatsUploader`** — POSTs the full game-result payload (players, decks, final board) to `https://api.godzillatcg.com/game-results` after online matches, one retry. MatchHost is its one caller (once per match, where the board reports it: `scripts/session/README.md` § The host's match flow) and hands it everything the game state does not hold (`details`: format, visibility, reporter, decks). `win_condition` is `disconnect`, `invasion`, `counter`, `counter_point`, `concede`, `no_strategies`, `inherited_life` or, for any other reason, the raw `STR_LOG_REASON_*` key; the schema is godzilla-api `cards/design/game_results.go`, which lacks `counter_point` so far (hunterdurbin/godzilla-sim-issue-tracker#236 tracks it) |
 | `update_checker.gd` | **Autoload `UpdateChecker`** — GitHub Releases check on startup; `find_offers()` builds `pending_update` = `{current, same_channel, channel_switch}` (see Channels below), each offer carrying `url`/`size`/`sha256` (from the asset `digest`); `skip_key()` for "Skip This Version"; `recheck()` after the opt-in toggle changes; signal `update_available(update)`; `is_unstable_build()` is the one answer to "may this build offer a mode that is not ready" (an `-unstable.N` version, or any run from the editor); `offers_developer_tools()` is the one answer to "are the developer tools (F4 board editor, F3 nav overlay) offered" (runs from the editor only, never an export; not `OS.is_debug_build()`, true in a debug export too); boots `UpdateInstaller.cleanup_leftovers()` |
-| `update_installer.gd` | **`UpdateInstaller`** (not an autoload; the main-menu update dialog creates it) — in-app updater for desktop zip builds. See below |
+| `update_installer.gd` | **`UpdateInstaller`** (not an autoload; the main-menu update dialog creates it) — in-app updater for desktop zip builds and the Android `.apk`. See below |
 | `touch_helper.gd` | **Autoload `TouchHelper`** — `is_touch_device()` (runtime touch-vs-mouse tracking, forced on mobile, `--mobile` CLI override); bridges Android back button to `ui_cancel` |
 
 These talk to `GameSettings` for preferences (locales, applied fixes,
@@ -48,7 +48,9 @@ Tags look like `v<major>.<minor>.<patch>-unstable.N`, `-release`, or
 
 "Update Now" installs in place when `UpdateInstaller.can_self_update()` is
 true. That means an exported Windows/macOS/Linux zip build, outside Flatpak,
-whose install dir is writable. Every other case (Flatpak, mobile, editor,
+whose install dir is writable, or an exported Android build (§ Android).
+`can_install(offer)` adds the offer: on Android the other channel is a separate
+app, so it stays in the browser. Every other case (Flatpak, iOS, editor,
 read-only dir, or any install failure) falls back to opening the download in
 the browser.
 
@@ -82,6 +84,28 @@ refuse, and the update goes through the browser.
 The swap waits until the restart click on purpose. Godot reads the PCK lazily
 by path, so once the running exe or bundle has been replaced, any resource that
 isn't cached yet would load from the wrong file.
+
+**Android.** Steps 1, 2 and 5 are the same, with `user://.update_staging/update.apk`
+as the file; there is no extract or swap. "Install" (`open_package()`) hands the
+file to Android's installer, which asks the player, and the game keeps running:
+the dialog stays, and "Install" opens the same file again after a cancel there.
+If Android opens nothing for it, the dialog offers the browser download. What it
+rests on (Godot 4.6):
+
+- `OS.shell_open()` with an absolute path goes through Godot's own FileProvider
+  (`GodotIO.openURI`), which covers the app's files folder (`user://`) and takes
+  the MIME type from the `.apk` extension.
+  The exported manifest gives a second provider (androidx.startup) the same
+  authority; Android uses the first one listed, which is Godot's FileProvider.
+- Both Android presets ask for `android.permission.REQUEST_INSTALL_PACKAGES`
+  (`permissions/custom_permissions`). Without it Android's installer closes at
+  once and reports nothing to the game. The preset's own `install_packages` is
+  another permission, for system apps only.
+- The first time, Android asks the player to allow installs from the game. Some
+  versions close the game when that is allowed; the installer works from its own
+  copy of the file.
+- The new `.apk` must carry the installed one's key
+  (`docs/agents/releasing.md` § Android signing key).
 
 Flatpak users still update through the browser. Flathub distribution (which
 handles updates itself) is a planned follow-up.

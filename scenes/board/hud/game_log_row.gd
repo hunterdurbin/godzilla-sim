@@ -2,7 +2,7 @@ class_name GameLogRow
 extends MarginContainer
 
 ## One row of the GameLogView: a log entry (indent rails, kind icon, text
-## with card chips, optional `⤷ from` caption and depth badge), a turn
+## with card chips, optional `from` caption and depth badge), a turn
 ## banner or a phase divider (hunterdurbin/godzilla-sim-issue-tracker#123
 ## rows 11–15). Built in code by GameLogView; the decoration is drawn in
 ## `_draw` so a row is one text node plus a caption.
@@ -41,6 +41,8 @@ const CHIP_HIDDEN_INK := Color("6c7284")
 ## (hunterdurbin/godzilla-sim-issue-tracker#123 row 18): a dimmed chip with an eye-slash icon.
 const HIDDEN_META_PREFIX := GameLog.HIDDEN_META_PREFIX
 const HIDDEN_ICON := "res://assets/ui/log_kinds/hidden.svg"
+## The bent arrow before a `from` caption and a depth badge's number.
+const NESTED_ICON: Texture2D = preload("res://assets/ui/log_kinds/nested.svg")
 
 const KIND_ACCENTS: Dictionary[GameLog.Kind, Color] = {
 	GameLog.Kind.ACTION: Color("f2b84b"),
@@ -72,7 +74,7 @@ const KIND_ICONS: Dictionary[GameLog.Kind, String] = {
 const BANNER_MINE := Color("e6d279")
 const BANNER_THEIRS := Color("6fb3e0")
 
-const _CHIP_PATTERN := "\\[url=([^\\]]+)\\]❰(.*?)❱\\[/url\\]"
+const _CHIP_PATTERN := "\\[url=([^\\]]+)\\]‹(.*?)›\\[/url\\]"
 
 static var _chip_re: RegEx
 
@@ -105,7 +107,7 @@ static func _regex(pattern: String) -> RegEx:
 
 
 ## A log entry row. `bbcode` is GameLog.render output; `caption` the
-## `⤷ from` text ("" for none).
+## `from` text ("" for none).
 func setup_entry(layout_row: GameLogLayout.Row, entry_kind: GameLog.Kind, bbcode: String,
 		caption: String, font_size: int) -> void:
 	mode = Mode.ENTRY
@@ -150,7 +152,20 @@ func setup_entry(layout_row: GameLogLayout.Row, entry_kind: GameLog.Kind, bbcode
 		_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_caption.add_theme_font_size_override("font_size", maxi(8, font_size - 2))
 		_caption.add_theme_color_override("font_color", DIM)
-		box.add_child(_caption)
+		_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var arrow := TextureRect.new()
+		arrow.texture = NESTED_ICON
+		arrow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		arrow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		arrow.custom_minimum_size.x = maxi(8, font_size - 2)
+		arrow.modulate = DIM
+		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 3)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(arrow)
+		line.add_child(_caption)
+		box.add_child(line)
 	_render_text()
 
 
@@ -227,7 +242,7 @@ func plain_text() -> String:
 		return _title
 	var out := GameLog.to_plain_text(_bbcode)
 	if _caption:
-		out += "  " + _caption.text
+		out += "  " + GameLog.FROM_MARK + _caption.text
 	return out
 
 
@@ -321,13 +336,18 @@ func _draw_entry(font: Font) -> void:
 	if _icon and kind != GameLog.Kind.CHAT:
 		draw_texture_rect(_icon, Rect2(icon_pos, Vector2(ICON_SIZE, ICON_SIZE)), false, _accent)
 	if depth > GameLogLayout.MAX_INDENT:
-		var badge := TranslationServer.translate("STR_LOG_DEPTH_BADGE_FMT").replace("{N}", str(depth))
 		var small := maxi(7, _font_size - 3)
 		var w := float(BADGE_WIDTH) - 2.0
 		var r := Rect2(size.x - w - 2.0, 3, w, font.get_height(small) + 1)
 		draw_style_box(_pill(Color(1, 1, 1, 0.1)), r)
-		draw_string(font, Vector2(r.position.x, r.position.y + font.get_ascent(small) + 0.5), badge,
-				HORIZONTAL_ALIGNMENT_CENTER, w, small, DIM)
+		var number := str(depth)
+		var arrow_size := float(small)
+		var number_w := font.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+		var x := r.position.x + (w - arrow_size - number_w) * 0.5
+		draw_texture_rect(NESTED_ICON, Rect2(x, r.position.y + (r.size.y - arrow_size) * 0.5,
+				arrow_size, arrow_size), false, DIM)
+		draw_string(font, Vector2(x + arrow_size, r.position.y + font.get_ascent(small) + 0.5), number,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, small, DIM)
 
 
 func _draw_banner(font: Font) -> void:

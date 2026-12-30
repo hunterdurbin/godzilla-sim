@@ -271,7 +271,7 @@ func _add_folder_header(folder: String, collapsed: bool) -> void:
 	GamepadHelper.make_pad_focusable(arrow_btn)
 	arrow_btn.custom_minimum_size = Vector2(24, ROW_HEIGHT_FOLDER)
 	arrow_btn.add_theme_font_size_override("font_size", 14)
-	arrow_btn.text = "▾" if not collapsed else "▸"
+	arrow_btn.text = "▼" if not collapsed else "▶"
 	arrow_btn.pressed.connect(_on_folder_arrow_pressed.bind(folder))
 	row.add_child(arrow_btn)
 

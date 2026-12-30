@@ -394,7 +394,7 @@ func test_a_replaced_destroy_says_so_and_is_not_a_destroy() -> void:
 	# then the replacement naming the card whose effect applied.
 	var would: Array = _of("would_be_destroyed")
 	assert_int(would.size()).is_equal(1)
-	assert_str(GameLog.render_plain(would[0], 0)).is_equal("❰R❱ in Player 2's Zone 3 would be destroyed")
+	assert_str(GameLog.render_plain(would[0], 0)).is_equal("‹R› in Player 2's Zone 3 would be destroyed")
 	var replaced: Array = _of("destroy_replacement")
 	assert_int(replaced.size()).is_equal(1)
 	assert_str(str(replaced[0]["replacer_id"])).is_equal("R")

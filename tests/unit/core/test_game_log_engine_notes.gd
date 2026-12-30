@@ -21,7 +21,7 @@ func _json_round_trip(token: Dictionary) -> Dictionary:
 
 
 func _label(base_id: String) -> String:
-	return "❰%s❱" % GameLog.card_label(base_id)
+	return "‹%s›" % GameLog.card_label(base_id)
 
 
 func test_an_older_invade1_blocked_line_without_its_card_still_renders() -> void:

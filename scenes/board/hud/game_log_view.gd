@@ -3,7 +3,7 @@ extends Control
 
 ## The game log, one row per entry (hunterdurbin/godzilla-sim-issue-tracker#123
 ## row 11): the board's LogPanel (and with it the mobile tray) and the
-## ReplayViewer host one each. GameLogLayout decides depth, `⤷ from`
+## ReplayViewer host one each. GameLogLayout decides depth, `from`
 ## captions and phase-divider visibility; GameLogRow draws a row.
 ##
 ## - Rows nest under their cause with drawn rails; indentation stops at 4
@@ -138,7 +138,7 @@ func _add_row(layout_row: GameLogLayout.Row) -> void:
 		var text := str(entry)
 		if string_resolver.is_valid():
 			text = str(string_resolver.call(text))
-		row.setup_entry(layout_row, GameLog.Kind.SYSTEM, text, "", font_size)
+		row.setup_entry(layout_row, GameLog.Kind.SYSTEM, OldLogMarks.replaced(text), "", font_size)
 	else:
 		var token: Dictionary = entry
 		match str(token.get("type", "")):
@@ -156,7 +156,7 @@ func _add_row(layout_row: GameLogLayout.Row) -> void:
 				var kind := GameLog.kind_of(token)
 				var bbcode := GameLog.render(token, viewer_seat, names_hidden)
 				if kind == GameLog.Kind.ABILITY:
-					bbcode = bbcode.trim_prefix("✦ ") # the kind icon is the ✦
+					bbcode = bbcode.trim_prefix(GameLog.ABILITY_MARK) # the kind icon stands for it
 				var caption := "" if layout_row.from_entry.is_empty() \
 						else GameLog.from_caption(layout_row.from_entry, viewer_seat, names_hidden)
 				row.setup_entry(layout_row, kind, bbcode, caption, font_size)

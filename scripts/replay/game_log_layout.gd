@@ -1,7 +1,7 @@
 class_name GameLogLayout
 extends RefCounted
 
-## Where each game-log entry sits: its depth, its kind, its `⤷ from` caption
+## Where each game-log entry sits: its depth, its kind, its `from` caption
 ## and whether it is shown yet. One per log being displayed; entries are
 ## added in order (the log is append-only, hunterdurbin/godzilla-sim-issue-tracker#123
 ## row 3) and `add` returns the rows that become visible. Shared by
@@ -39,7 +39,7 @@ class Row:
 
 ## eid → depth of every entry seen.
 var _depth_by_eid: Dictionary[int, int] = {}
-## eid → the entry, for `⤷ from` captions.
+## eid → the entry, for `from` captions.
 var _entry_by_eid: Dictionary[int, Dictionary] = {}
 ## A phase_start row waiting for its phase's first entry.
 var _held_phase: Row = null

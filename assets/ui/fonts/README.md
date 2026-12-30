@@ -7,16 +7,33 @@ draws every character with the first of these that has it:
 2. `NotoSansJP-Regular.otf` — Japanese text, and the arrows, shapes and Roman
    numerals (→ ▼ Ⅱ) Noto Sans lacks.
 3. The player's system fonts (`allow_system_fallback`): emoji and other scripts
-   in player names and chat, the few marks listed in `SYSTEM_FONT` of
-   `scripts/tools/check_font_glyphs.py`, and some marks written in scenes and
-   scripts, which that check does not read (► ▾ ⚙ ⛶ ✕ ❰ ❱ 🔍).
+   in player names and chat, nothing the game writes itself.
 
-The check fails when a translation or a card has a character neither font
-covers, and when the Japanese font's lines are taller than Noto Sans's.
+`scripts/tools/check_font_glyphs.py` fails when a translation, a scene, a
+lesson file or a string in a script has a character neither font covers, and
+when the Japanese font's lines are taller than Noto Sans's.
 
 Both fonts have one weight. Bold text takes
 `UiFont.emboldened(font, amount)` (`scripts/util/ui_font.gd`): a plain
 `FontVariation` would leave the Japanese characters thin.
+
+## Symbols
+
+A system without a symbol font shows an empty box for a character neither font
+has (hunterdurbin/godzilla-sim-issue-tracker#435). Use a symbol they have
+(▶ ▼ ◆ × └ ‹ ›), or an icon in the others' stroke style: `assets/icons/`
+(buttons, in the button text's `#dfdfdf`) or `assets/ui/log_kinds/` (game log,
+white, tinted when drawn).
+
+| Shown | Is |
+|---|---|
+| Kind of a log entry | an icon of `GameLogRow.KIND_ICONS` |
+| Bent arrow of a log caption and depth badge | `log_kinds/nested.svg` |
+| Bot settings, close, expand, search | `icons/settings.svg`, `close.svg`, `expand.svg`, `search.svg` |
+| Plain-text log (export, bug report) | `◆` ability, `└ from`, `‹card›` |
+
+`SYSTEM_FONT` in the check holds the one exception: `old_log_marks.gd` names the
+marks of older versions' logs (❰ ❱ ✦ ⤷) to replace them before they are drawn.
 
 ## Sources
 
