@@ -5,7 +5,8 @@ extends GdUnitTestSuite
 ## "monster advances" entries; only an advance from an invasion (5.13)
 ## submits <When invading> (12.3) and can move past zone 8 for victory
 ## through invasion (5.13.1.1.2). Retreat crushes per step without advance
-## triggers; teleport crushes only its destination.
+## triggers; teleport crushes only its destination. An advance step and a
+## teleport report the zone the monster reached; a retreat step does not.
 
 const States := preload("res://tests/fixtures/states.gd")
 const Cards := preload("res://tests/fixtures/cards.gd")
@@ -58,8 +59,8 @@ func test_an_advance_from_an_invasion_submits_when_invading_and_advance_per_step
 	assert_bool(victory).is_false()
 	assert_int(_p0(s).monster_zone).is_equal(4)
 	assert_array(await _resolve(s)).contains_exactly_in_any_order([
-			"invading:MON:2>3", "advance:MON:2>3",
-			"invading:MON:3>4", "advance:MON:3>4"])
+			"invading:MON:2>3", "advance:MON:2>3", "reached:MON:3",
+			"invading:MON:3>4", "advance:MON:3>4", "reached:MON:4"])
 	_teardown(s)
 
 
@@ -70,7 +71,7 @@ func test_an_advance_not_from_an_invasion_submits_no_when_invading() -> void:
 
 	assert_int(_p0(s).monster_zone).is_equal(4)
 	assert_array(await _resolve(s)).contains_exactly_in_any_order([
-			"advance:MON:2>3", "advance:MON:3>4"])
+			"advance:MON:2>3", "reached:MON:3", "advance:MON:3>4", "reached:MON:4"])
 	_teardown(s)
 
 
@@ -129,7 +130,7 @@ func test_an_advance_not_from_an_invasion_stops_at_zone_8() -> void:
 
 	assert_bool(victory).is_false()
 	assert_int(_p0(s).monster_zone).is_equal(8)
-	assert_array(await _resolve(s)).contains_exactly(["advance:MON:7>8"])
+	assert_array(await _resolve(s)).contains_exactly(["advance:MON:7>8", "reached:MON:8"])
 	_teardown(s)
 
 
@@ -140,7 +141,7 @@ func test_advance_to_zone_stops_at_the_target() -> void:
 
 	assert_int(_p0(s).monster_zone).is_equal(5)
 	assert_array(await _resolve(s)).contains_exactly_in_any_order([
-			"advance:MON:3>4", "advance:MON:4>5"])
+			"advance:MON:3>4", "reached:MON:4", "advance:MON:4>5", "reached:MON:5"])
 	_teardown(s)
 
 
@@ -241,7 +242,8 @@ func test_a_teleport_crushes_only_its_destination() -> void:
 	assert_int(_p0(s).monster_zone).is_equal(8)
 	assert_array(_p0(s).zones[4]).contains_exactly([crossed])
 	assert_bool(_p0(s).zone_has_cards(7)).is_false()
-	assert_array(await _resolve(s)).contains_exactly(["leave:LANDED:7"])
+	assert_array(await _resolve(s)).contains_exactly_in_any_order([
+			"reached:MON:8", "reached:CROSSED:8", "reached:LANDED:8", "leave:LANDED:7"])
 	_teardown(s)
 
 
@@ -255,7 +257,8 @@ func test_a_counter_retreat_moves_zone_8_back_to_zone_3_and_crushes_it() -> void
 	assert_int(_p0(s).monster_zone).is_equal(3)
 	assert_array(moves).is_equal([[0, 8, 3]])
 	assert_bool(_p0(s).zone_has_cards(2)).is_false()
-	assert_array(await _resolve(s)).contains_exactly(["leave:LANDED:2"])
+	assert_array(await _resolve(s)).contains_exactly_in_any_order([
+			"reached:MON:3", "reached:LANDED:3", "leave:LANDED:2"])
 	_teardown(s)
 
 
@@ -313,7 +316,8 @@ func test_an_invasion_settles_each_step_then_closes_the_fold() -> void:
 			"settle:ADVANCE_STEP", "flight:advance", "signal:8>9", "settled:ADVANCE_STEP",
 			"close_fold", "log:monster_moved"])
 	assert_array(await _resolve(s)).contains_exactly_in_any_order([
-			"invading:MON:7>8", "advance:MON:7>8", "advance:CROSSED:7>8", "leave:CROSSED:7",
+			"invading:MON:7>8", "advance:MON:7>8", "advance:CROSSED:7>8",
+			"reached:MON:8", "reached:CROSSED:8", "leave:CROSSED:7",
 			"invading:MON:8>9"])
 	_teardown_traced(s)
 

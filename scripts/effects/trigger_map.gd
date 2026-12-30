@@ -6,7 +6,7 @@ const TRIGGERS: Dictionary = {
 	"res://scripts/effects/ebp01/ebp01_001.gd": ["on_phase_start"],
 	"res://scripts/effects/ebp01/ebp01_002.gd": ["on_when_invading","get_burst_rank"],
 	"res://scripts/effects/ebp01/ebp01_003.gd": ["on_rage_changed"],
-	"res://scripts/effects/ebp01/ebp01_004.gd": ["on_monster_advance","get_burst_rank"],
+	"res://scripts/effects/ebp01/ebp01_004.gd": ["on_monster_reached_zone","get_burst_rank"],
 	"res://scripts/effects/ebp01/ebp01_005.gd": ["on_enter","get_burst_rank"],
 	"res://scripts/effects/ebp01/ebp01_006.gd": ["on_phase_start"],
 	"res://scripts/effects/ebp01/ebp01_007.gd": ["on_when_invading","get_burst_rank"],

@@ -122,9 +122,9 @@ static func validate(declarations: Dictionary, overrides: Array) -> PackedString
 	## keyword, once_per_turn) on a query virtual; more than one entry on a
 	## query virtual; a value of the wrong type for its key
 	## ("takes a value of type X, got Y"; TriggerEvent.KEY_TYPES: a bool, or
-	## an int for "awakening", "zone", "phase" and a trait; the per-turn
-	## "awakening" dict is gone, row 11); a
-	## value outside a key's closed set (TriggerEvent.KEY_VALUES).
+	## an int for "awakening", "zone", "reached_zone", "phase" and a trait;
+	## the per-turn "awakening" dict is gone, row 11); a value outside
+	## a key's closed set (TriggerEvent.KEY_VALUES).
 	## The registry runs it when it caches a script, and
 	## scripts/tools/check_ability_declarations.py over every effect script.
 	var errors := PackedStringArray()
@@ -237,6 +237,8 @@ func _key_passes(key: String, value: Variant, card: Dictionary, event: TriggerEv
 			return TriggerFilters.card_is_type(event.subject_card, str(value))
 		"zone":
 			return _zone_number(card, event.master_id) == int(value)
+		"reached_zone":
+			return event.zone_idx + 1 == int(value)
 		"column":
 			return TriggerFilters.in_monster_column(_game_state.players[event.master_id].monster_zone,
 					event.zone_idx, event.method == "on_opponent_zone_card_destroyed")
