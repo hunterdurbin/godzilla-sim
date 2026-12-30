@@ -8,6 +8,10 @@ extends Node
 ##   - the dpad walks the pool grid and exits into the pool header and the
 ##     filter row; text boxes (search, deck name) are meshed and land idle —
 ##     A starts editing, the editing escape keeps the cursor on the field;
+##   - after the mouse clicked a card or the search box, the first A or dpad
+##     press only wakes the cursor (as on every screen), and the next A acts
+##     on the focused card, once
+##     (hunterdurbin/godzilla-sim-issue-tracker#358);
 ##   - A adds a pool card (badge-only refresh keeps focus), X removes a copy
 ##     from the pool side;
 ##   - LB/RB cycle pool / deck / left panel, remembering the grid spot;
@@ -91,6 +95,8 @@ func _ready() -> void:
 	assert(w0 == OverlayGridUtil.grid_cards(builder.pool_grid)[0], "not the FIRST pool card")
 	assert(builder._pad_hint_row.visible, "hint row hidden in gamepad mode")
 	assert(builder._pad_hint_row.get_child_count() > 0, "hint row is empty")
+
+	await _check_first_press_after_the_mouse(builder)
 
 	# Grid mesh: right walks the row; up exits into the pool header, then the
 	# filter row; two downs re-enter the grid.
@@ -421,6 +427,53 @@ func _ready() -> void:
 
 	print("DECK_BUILDER_PAD_NAV_TEST_PASS")
 	get_tree().quit(0)
+
+
+## Leaves the deck empty and the cursor on the first pool card.
+func _check_first_press_after_the_mouse(builder: Node) -> void:
+	for wake: JoyButton in [JOY_BUTTON_A, JOY_BUTTON_DPAD_RIGHT]:
+		# The search box is left focused and editing: the press is not typing.
+		await _click(builder.search_edit)
+		assert(not GamepadHelper.is_using_gamepad(), "a click did not leave gamepad mode")
+		await _press_button(wake)
+		assert(_focus_owner() == OverlayGridUtil.grid_cards(builder.pool_grid)[0],
+			"waking after the search box did not land on the first pool card: %s" % str(_focus_owner()))
+		assert(builder._get_main_deck_total() == 0, "the waking press added a card")
+		await _press_button(JOY_BUTTON_A)
+		assert(builder._get_main_deck_total() == 1, "the first A on the focused pool card did not add one copy")
+
+		# Clicks add a second copy; the cursor then wakes on the deck's card.
+		await _click(OverlayGridUtil.grid_cards(builder.pool_grid)[0])
+		assert(builder._get_main_deck_total() == 2, "the click did not add one copy")
+		await _press_button(wake)
+		assert(_focus_owner() == OverlayGridUtil.grid_cards(builder.deck_grid)[0],
+			"waking with cards in the deck did not land on the first: %s" % str(_focus_owner()))
+		assert(builder._get_main_deck_total() == 2, "the waking press changed the deck")
+		await _press_button(JOY_BUTTON_A)
+		assert(builder._get_main_deck_total() == 1, "the first A on the focused deck card did not remove one copy")
+		await _press_button(JOY_BUTTON_A)
+		assert(builder._get_main_deck_total() == 0, "A did not remove the last copy")
+	await _press_button(JOY_BUTTON_RIGHT_SHOULDER)
+	assert(_focus_owner() == OverlayGridUtil.grid_cards(builder.pool_grid)[0],
+		"RB did not return to the first pool card: %s" % str(_focus_owner()))
+
+
+func _click(on: Control) -> void:
+	# Window pixels, as the OS sends them (headless opens a tiny window).
+	var at := get_viewport().get_final_transform() * on.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	Input.parse_input_event(motion)
+	await _tick(1)
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = at
+		event.global_position = at
+		Input.parse_input_event(event)
+		await _tick(2)
 
 
 func _find_inner_list(root: Node) -> DeckListView:
