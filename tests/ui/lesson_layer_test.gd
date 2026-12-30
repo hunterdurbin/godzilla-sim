@@ -4,6 +4,8 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## the fixture lesson (tests/fixtures/lessons/every_step_kind.json) played
 ## end to end through LessonScene with real pointer and joypad events.
 ##   - Dialog Back / Next (buttons, pad A / B) and the step counter.
+##   - Normal, bold and italic text are drawn at one size in the dialog and
+##     on the complete screen (hunterdurbin/godzilla-sim-issue-tracker#459).
 ##   - The LessonPolicy narrows the board (only the step's button lit).
 ##   - The pulse rule (maintainer decision, option (a)): a refused click, a
 ##     refused drag and an off-target pad A each pulse the dialog once; the
@@ -29,12 +31,40 @@ func _ready() -> void:
 	get_tree().root.add_child(_scene)
 	_check(_scene.start(FIXTURE, 5, 16), "the lesson did not start")
 	await _tick(30)
+	_text_sizes()
 	await _explain_steps()
 	await _action_step_pulses()
 	await _play_to_completion()
 	await _restart_and_exit()
 	print("LESSON LAYER TEST: PASS")
 	_finish(0)
+
+
+# --- Text styles ---
+
+## The size and weight each style's text is drawn with, measured on the text
+## itself: a style whose size is not set falls back to the theme's.
+func _text_sizes() -> void:
+	for text: RichTextLabel in [_scene.layer._body, _scene.layer._recap]:
+		var before := text.text
+		var wrap_mode := text.autowrap_mode
+		text.autowrap_mode = TextServer.AUTOWRAP_OFF # one line, whatever the panel's width
+		for sample: String in ["your own", "あなた自身の"]:
+			text.text = sample
+			var height := text.get_content_height()
+			var width := text.get_content_width()
+			for tag: String in ["b", "i", "bi"]:
+				var open := "[b][i]" if tag == "bi" else "[%s]" % tag
+				var close := "[/i][/b]" if tag == "bi" else "[/%s]" % tag
+				text.text = open + sample + close
+				_check(text.get_content_height() == height,
+						"[%s]%s is %d high, normal text is %d" % [tag, sample, text.get_content_height(), height])
+				# Bold strokes may add a little to the width; a smaller font
+				# takes far more away.
+				_check(absf(text.get_content_width() - width) <= width * 0.05,
+						"[%s]%s is %d wide, normal text is %d" % [tag, sample, text.get_content_width(), width])
+		text.text = before
+		text.autowrap_mode = wrap_mode
 
 
 # --- Explain steps: dialog, Back / Next, pad A / B ---
