@@ -113,11 +113,12 @@ func _on_progress_updated(current: int, total: int, card_number: String) -> void
 
 func _on_download_complete(downloaded: int, skipped: int, failed: int) -> void:
 	if downloaded == 0 and failed == 0:
+		# Nothing to report: no pause. The text stays up while the menu loads.
 		status_label.text = tr("STR_LS_UP_TO_DATE")
 	else:
 		status_label.text = tr("STR_LS_DONE_FMT") % [downloaded, skipped, failed]
-	# Brief pause so the user sees the final status
-	await get_tree().create_timer(0.5).timeout
+		# Brief pause so the user sees the final status
+		await get_tree().create_timer(0.5).timeout
 	_go_to_main_menu()
 
 

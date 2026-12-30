@@ -6,7 +6,8 @@ extends GdUnitTestSuite
 ## (hunterdurbin/godzilla-sim-issue-tracker#413), and hosting a saved match from
 ## Extras ends the same way (hunterdurbin/godzilla-sim-issue-tracker#427), also
 ## when a joiner's version differs, which closes the room
-## (hunterdurbin/godzilla-sim-issue-tracker#440).
+## (hunterdurbin/godzilla-sim-issue-tracker#440), or no relay answers
+## (hunterdurbin/godzilla-sim-issue-tracker#446).
 ## Hosted with the real button through a small relay in this suite.
 
 const LobbySetup := preload("res://tests/fixtures/lobby_setup.gd")
@@ -134,6 +135,65 @@ func test_hosting_a_saved_match_ends_when_the_versions_differ() -> void:
 	assert_int(_heard).is_equal(0) # one message, not two
 	await _assert_the_wait_ended(extras,
 			tr("STR_LAN_VERSION_MISMATCH_FMT") % [NetworkManager.GAME_VERSION, "0.0.1"])
+
+
+## No relay: the wait ends with the message, and the same save can be hosted
+## again.
+func test_hosting_a_saved_match_ends_when_no_relay_answers() -> void:
+	var port := NetworkManager.relay_port
+	_tcp.stop()
+	var extras: Control = auto_free((load(EXTRAS) as PackedScene).instantiate())
+	add_child(extras)
+	GameSerializer.pending_load = {"mode": "solo"}
+	extras._show_online_load_lobby()
+	await _until(func() -> bool: return not extras._online_load_popup.visible)
+	await _frames(3)
+
+	assert_int(_tcp.listen(port, "127.0.0.1")).is_equal(OK)
+	await _assert_the_wait_ended(extras, tr("STR_ONLINE_RELAY_FAILED_FMT") % ERR_CANT_CONNECT)
+
+
+## Cancelled while still connecting: the attempt that ends afterwards says
+## nothing either.
+func test_cancelling_while_connecting_says_nothing() -> void:
+	var extras: Control = auto_free((load(EXTRAS) as PackedScene).instantiate())
+	add_child(extras)
+	GameSerializer.pending_load = {"mode": "solo"}
+	extras._show_online_load_lobby()
+
+	extras._online_load_cancel_btn.pressed.emit()
+	await get_tree().create_timer(0.3).timeout # the attempt notices
+
+	assert_array(_open_popups(extras)).is_empty()
+	assert_int(NetworkManager.mode).is_equal(NetworkManager.Mode.SOLO)
+
+
+## Extras: the room outlives its joiner, and the status says why they are gone
+## as the lobbies do (hunterdurbin/godzilla-sim-issue-tracker#414).
+func test_a_joiner_leaving_a_saved_match(agreed: bool, _test_parameters := [[false], [true]]) -> void:
+	var extras: Control = auto_free((load(EXTRAS) as PackedScene).instantiate())
+	add_child(extras)
+	await _host_a_save(extras)
+	_host_ws.send_text("J")
+	await _until(func() -> bool: return NetworkManager.opponent_connected)
+	if agreed:
+		NetworkManager._rpc_exchange_version(NetworkManager.GAME_VERSION)
+
+	_host_ws.send_text("L")
+	await _until(func() -> bool: return not NetworkManager.opponent_connected)
+
+	assert_str(extras._online_load_status.text).is_equal(
+			tr("STR_EXTRAS_OPPONENT_DISCONNECTED_WAITING") if agreed
+			else tr("STR_LAN_OPPONENT_DIFFERENT_VERSION_FMT") % NetworkManager.GAME_VERSION
+			+ "\n" + tr("STR_EXTRAS_SHARE_CODE"))
+	assert_bool(extras._online_load_start_btn.visible).is_false()
+	assert_str(extras._online_load_code_label.text).is_equal(NetworkManager.get_game_code())
+	assert_array(_open_popups(extras)).has_size(1)
+
+	_host_ws.send_text("J")
+	await _until(func() -> bool: return NetworkManager.opponent_connected)
+	assert_str(extras._online_load_status.text).is_equal(tr("STR_EXTRAS_OPPONENT_CONNECTED_VERIFYING"))
+	extras._close_online_load_lobby()
 
 
 ## Cancel is the host's own way out: no message.
