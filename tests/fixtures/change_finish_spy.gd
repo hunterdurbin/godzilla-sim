@@ -49,6 +49,9 @@ class ReportSpy:
 	func trigger_monster_advance(player_id: int, from_zone: int, to_zone: int) -> void:
 		trace.append("report:monster_advance(%d,%d,%d)" % [player_id, from_zone, to_zone])
 
+	func trigger_monster_reached_zone(player_id: int, zone: int) -> void:
+		trace.append("report:monster_reached_zone(%d,%d)" % [player_id, zone])
+
 	## by_play is not traced: the finish never passes it (always its default).
 	func trigger_enter(player_id: int, card_data: Dictionary, from_effect: bool = false,
 			through_evolution: bool = false, _by_play: bool = true) -> void:

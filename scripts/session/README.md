@@ -14,7 +14,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
 | `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, match end, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
 | `presentation_gate.gd` | `PresentationGate` — whether the board is a Quiet board (GLOSSARY): named busy sources (`set_busy`, `watch` a `busy_changed(busy)` signal; one gate per board, a watch is never undone), `is_busy()`, `busy_changed`, and `wait_change(tree, seconds)` (a signal at the next change or the timeout, made leak-safe: only its timer holds the wait). GameBoard `_ready` builds one from FlightQueue (`card_flights`) and TurnToast (`turn_toast`) and sets `GameSession.presentation_gate` before MatchHost.prepare; `setup_bots` (`_make_bot`) hands it to every bot, which waits on it before each answer, at most about 3 s (`BotPlayer._delay`; ADR 0012; hunterdurbin/godzilla-sim-issue-tracker#256). No board (headless server, unit tests, sims): no gate, never waits. A new one-off board effect with a duration watches in on GameBoard; the bot never changes for it |
-| `bot_match_setup.gd` | `BotMatchSetup` — MatchHost's bot-game setup before a build: the RNG seed (`NetworkManager.bot_seed`, a save's) and, at Head-to-head, the bot seat's random deck on a rematch (an All Together table's bots keep their picked decks); `apply_saved_settings` puts the menu's saved bot settings on NetworkManager |
+| `bot_match_setup.gd` | `BotMatchSetup` — MatchHost's bot-game setup before a build: the RNG seed (`NetworkManager.bot_seed`, a save's) and, at Head-to-head, the bot seat's random deck on a rematch (an All Together table's bots keep their picked decks); the static half puts the match's bot on NetworkManager, with the player's action speed and playstyle, on every way into a bot game: `apply_saved_settings` (Solo v Bot, All Together setup, a lobby's bot game: the menu's difficulty and seed too) and `apply_save` (a loaded match: the save's difficulty, and its `bot_playstyle` when it names one; hunterdurbin/godzilla-sim-issue-tracker#452) |
 | `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, kept by the host only (not in the broadcast) |
 | `match_commands.gd` | `MatchCommands` — the send port for game actions and engine-choice answers (see § The send port) |
 | `local_match_commands.gd` / `remote_match_commands.gd` | Its adapters: host / solo (TurnManager, PlayerInput) and client (RPCs to the host) |
@@ -25,7 +25,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `match_view.gd` / `host_match_view.gd` / `client_match_view.gd` | `MatchView` — the match as this screen shows it, on `GameSession.match` — and its two adapters: `HostMatchView` (the engine) and `ClientMatchView` (the state broadcasts); see § The match view |
 | `seat_container.gd` | Seat/player-slot mapping helper for board layouts. `player_board_scene` is the path of the board it builds when it holds none (default PlayerBoard.tscn; cleared: the seat stays empty) |
 | `session_config.gd` / `net_context.gd` | Per-match configuration and network-context plumbing |
-| `local_table_setup.gd` | `LocalTableSetup` — a local All Together table as `scenes/menus/AllTogetherSetup` leaves it on `NetworkManager.local_table` (you plus 2–3 bots in the order added, each bot's difficulty, the format); `SessionConfig.from_singletons` seats it in Solo v Bot mode; `LocalTableSetup.apply_save(data)` parks the table a save was taken at (Extras Load Game, F4 Load/Turn…), decks from DecklistManager's per-seat selections (hunterdurbin/godzilla-sim-issue-tracker#234), which `apply_save` first restores from an All Together save's `deck_picks` (#342) |
+| `local_table_setup.gd` | `LocalTableSetup` — a local All Together table as `scenes/menus/AllTogetherSetup` leaves it on `NetworkManager.local_table` (you plus 2–3 bots in the order added, each bot's difficulty, the format); `SessionConfig.from_singletons` seats it in Solo v Bot mode; `LocalTableSetup.apply_save(data)` parks the table a save was taken at (Extras Load Game, Play From Here, F4 Load/Turn…) and, in Solo v Bot, its bot (`BotMatchSetup.apply_save`), decks from DecklistManager's per-seat selections (hunterdurbin/godzilla-sim-issue-tracker#234), which `apply_save` first restores from an All Together save's `deck_picks` (#342) |
 | `state_codec.gd` | State encode/decode helpers used by sync |
 | `bound_label.gd` / `session_bound_label.gd` | Label bindings that track session state values |
 
@@ -123,7 +123,10 @@ MatchHost stays for the next start.
   `prepare(config = null, loaded_save = {})` seeds the RNG (a save's
   `game_seed` > 0; at a bot table `NetworkManager.bot_seed`, drawn when
   unset and announced in the log — a seed the player or a save set is kept
-  for every rematch, a drawn one drawn afresh), re-picks the Head-to-head bot
+  for every rematch, a drawn one drawn afresh; the RNG is randomized again when
+  the session leaves the tree, or for a next match with no seed of its own, but
+  only if a match here seeded it, so a seed a runner sets before a match
+  without a bot stays), re-picks the Head-to-head bot
   seat's random deck on a rematch (both through `BotMatchSetup`,
   `bot_match_setup.gd`, in that order), builds the match through `start_host_session` (seen
   from `table.viewer()`; `config` null = `SessionConfig.from_singletons()`,

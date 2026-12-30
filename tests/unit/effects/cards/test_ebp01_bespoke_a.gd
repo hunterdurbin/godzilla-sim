@@ -28,7 +28,7 @@ func test_ebp01_004_reaching_zone_8_destroys_all_battle_cards() -> void:
 	var s := _session(state)
 	var handler: EffectHandler = s["effect_handler"]
 
-	handler.dispatcher.trigger_monster_advance(0, 7, 8)
+	handler.dispatcher.trigger_monster_reached_zone(0, 8)
 	await handler.check_timing.resolve()
 
 	assert_int(state.players[0].get_battle_card_zone_indices().size()).is_equal(0)
@@ -47,7 +47,7 @@ func test_ebp01_004_silent_below_zone_8() -> void:
 	var s := _session(state)
 	var handler: EffectHandler = s["effect_handler"]
 
-	handler.dispatcher.trigger_monster_advance(0, 6, 7)
+	handler.dispatcher.trigger_monster_reached_zone(0, 7)
 	await handler.check_timing.resolve()
 
 	assert_bool(state.players[0].zone_has_cards(1)).is_true()

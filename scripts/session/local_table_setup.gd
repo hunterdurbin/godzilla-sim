@@ -70,13 +70,17 @@ func is_full_enough() -> bool:
 ## Seats the table `data` (a save) was taken at for the load that follows:
 ## NetworkManager.local_table (SessionConfig.from_singletons reads it for the
 ## load and every rematch; local only, so a Solo v Bot game). A Head-to-head
-## save seats none, clears a stale one and leaves the mode as it is. Shared by
-## Extras' Load Game and the F4 board editor's Load / Turn…
+## save seats none, clears a stale one and leaves the mode as it is, which the
+## caller has set. A Solo v Bot game gets the save's bot
+## (BotMatchSetup.apply_save). Shared by
+## Extras' Load Game, Play From Here and the F4 board editor's Load / Turn…
 ## (hunterdurbin/godzilla-sim-issue-tracker#340).
 static func apply_save(data: Dictionary) -> void:
 	NetworkManager.local_table = GameSerializer.local_table_from_save(data)
 	if NetworkManager.local_table != null:
 		NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
+	if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:
+		BotMatchSetup.apply_save(data)
 	_restore_deck_picks(data)
 
 

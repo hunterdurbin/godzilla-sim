@@ -209,7 +209,8 @@ func _row_advance_step(s: Dictionary) -> Array:
 	# The step's log line is held by the fold (close_fold emits it).
 	return [ChangeFinish.Change.advance_step(0, 2, 3, true), [
 		"flight:advance", "signal:monster_advanced(0,2,3)",
-		"report:when_invading(0,2,3)", "report:monster_advance(0,2,3)", "crush:-1"]]
+		"report:when_invading(0,2,3)", "report:monster_advance(0,2,3)", "report:monster_reached_zone(0,3)",
+		"crush:-1"]]
 
 
 func _row_retreat_step(s: Dictionary) -> Array:
@@ -222,7 +223,8 @@ func _row_teleport(s: Dictionary) -> Array:
 	_p(s, 0).set_monster_zone(6)
 	# A whole move by itself (ends_fold): its held line is emitted before the crush.
 	return [ChangeFinish.Change.teleport(0, 2, 6, CardFlight.CAUSE_MONSTER_MOVE), [
-		"flight:monster_move", "signal:monster_advanced(0,2,6)", "log:monster_moved", "crush:0"]]
+		"flight:monster_move", "signal:monster_advanced(0,2,6)", "report:monster_reached_zone(0,6)",
+		"log:monster_moved", "crush:0"]]
 
 
 func _row_enter(s: Dictionary) -> Array:
@@ -383,7 +385,8 @@ func test_an_advance_not_from_an_invasion_reports_no_when_invading() -> void:
 	_spied(s).settle(ChangeFinish.Change.advance_step(0, 2, 3, false))
 
 	assert_array(s["trace"]).is_equal([
-		"flight:advance", "signal:monster_advanced(0,2,3)", "report:monster_advance(0,2,3)", "crush:-1"])
+		"flight:advance", "signal:monster_advanced(0,2,3)", "report:monster_advance(0,2,3)",
+		"report:monster_reached_zone(0,3)", "crush:-1"])
 	_teardown(s)
 
 
@@ -796,7 +799,8 @@ func test_settle_all_settles_a_teleport_batched_with_a_change_that_does_not_fold
 	_spied(s).settle_all(changes)
 
 	assert_array(s["trace"]).is_equal([
-		"flight:monster_move", "flight:reveal", "signal:monster_advanced(0,2,6)", "log:monster_moved",
+		"flight:monster_move", "flight:reveal", "signal:monster_advanced(0,2,6)",
+		"report:monster_reached_zone(0,6)", "log:monster_moved",
 		"crush:0"])
 	_teardown(s)
 

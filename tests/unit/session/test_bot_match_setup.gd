@@ -32,6 +32,7 @@ func before_test() -> void:
 
 
 func after_test() -> void:
+	_setup.release_rng()
 	NetworkManager.bot_seed = _bot_seed_before
 	GameSettings.bot_random_deck_enabled = _random_deck_before
 	GameSettings.bot_random_deck_on_rematch = _on_rematch_before
