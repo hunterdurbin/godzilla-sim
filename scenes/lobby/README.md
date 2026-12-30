@@ -58,14 +58,20 @@ and PublicLobby) is the lobbies' one deck exchange
   `_open_lobby(message)`, so every way out ends with the same open controls;
   PublicLobby judges the deck shown then. The message stays until the player
   hosts or joins again: a disconnect heard while the lobby is open is ignored.
-  Extras' online host has the same for a closed room or a version mismatch:
-  `_end_online_load_wait(message)` closes the wait, and the save can be hosted
-  again (hunterdurbin/godzilla-sim-issue-tracker#440).
+  Extras' online host has the same for a closed room, a version mismatch or no
+  relay: `_end_online_load_wait(message)` closes the wait, and the save can be
+  hosted again (hunterdurbin/godzilla-sim-issue-tracker#440,
+  hunterdurbin/godzilla-sim-issue-tracker#446).
 - **Which message:** a player who left after the versions agreed
   (`NetworkManager.version_verified`, still true while `player_disconnected`
   is emitted) disconnected; one whose version never came is read as a
   different version, since that build may not be able to send it
-  (hunterdurbin/godzilla-sim-issue-tracker#414).
+  (hunterdurbin/godzilla-sim-issue-tracker#414). Extras' online host follows
+  the same rule.
+- **How long a version may take:** `NetworkManager.VERSION_TIMEOUT`, counted
+  for each connection from its own start; then the room closes as on a
+  mismatch, the opponent's version "unknown". The wait ends with the
+  connection (hunterdurbin/godzilla-sim-issue-tracker#446).
 - **Locking** closes an open deck list or format list, so what the lobby
   shows is what is in use.
 - **Who sees what:** the owner reads the exact reason (`problem_text()`);
