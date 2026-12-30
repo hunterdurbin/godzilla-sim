@@ -60,6 +60,10 @@ func _show_save_list(entries: Array[Dictionary]) -> void:
 	_extras._show_saved_matches(SavedMatchKind.saves(), entries, _extras._load_save)
 
 
+func _show_online_list(entries: Array[Dictionary]) -> void:
+	_extras._show_saved_matches(SavedMatchKind.saves_to_host(), entries, _extras._host_save)
+
+
 func _last_popup() -> PopupPanel:
 	var popup: PopupPanel = null
 	for child in _extras.get_children():
@@ -67,6 +71,16 @@ func _last_popup() -> PopupPanel:
 			popup = child
 	assert_object(popup).override_failure_message("no popup opened").is_not_null()
 	return popup
+
+
+## The dialog open over `list`.
+func _dialog_over(list: PopupPanel) -> PopupPanel:
+	var dialog: PopupPanel = null
+	for child in list.get_children():
+		if child is PopupPanel:
+			dialog = child
+	assert_object(dialog).override_failure_message("no dialog over the list").is_not_null()
+	return dialog
 
 
 func _assert_buttons_meshed(root: Node) -> void:
@@ -86,6 +100,16 @@ func _press_pad_cancel(popup: PopupPanel) -> void:
 	twin.action = &"ui_cancel"
 	twin.pressed = true
 	popup.window_input.emit(twin)
+
+
+## The mirrored half of the press that closed a dialog reaches the list under it.
+func _assert_twin_keeps_open(list: SavedMatchList) -> void:
+	var twin := InputEventAction.new()
+	twin.action = &"ui_cancel"
+	twin.pressed = true
+	list.window_input.emit(twin)
+	assert_bool(list.visible) \
+		.override_failure_message("closing the dialog must not close the list").is_true()
 
 
 func test_replay_list_is_meshed_modal_and_pad_closable() -> void:
@@ -121,20 +145,27 @@ func test_save_list_is_meshed_modal_and_pad_closable() -> void:
 func test_confirm_dialog_pad_close_does_not_confirm() -> void:
 	var confirmed := [false]
 	_show_replay_list(_fake_replays(1))
-	(_last_popup() as SavedMatchList)._confirm("really?", func(): confirmed[0] = true)
-	var popup := _last_popup()
+	var list: SavedMatchList = _last_popup()
+	@warning_ignore("redundant_await")
+	await assert_error(func() -> void:
+		list._confirm("really?", func(): confirmed[0] = true)).is_success()
+	var popup := _dialog_over(list)
 	_assert_buttons_meshed(popup)
 	_press_pad_cancel(popup)
 	assert_bool(popup.visible) \
 		.override_failure_message("B did not close the confirm dialog").is_false()
 	assert_bool(confirmed[0]) \
 		.override_failure_message("pad B must never trigger the destructive confirm").is_false()
+	_assert_twin_keeps_open(list)
 
 
 func test_label_dialog_line_edit_is_meshed() -> void:
 	_show_replay_list(_fake_replays(1))
-	(_last_popup() as SavedMatchList)._ask_label("user://fake_replay_0.zst", "")
-	var popup := _last_popup()
+	var list: SavedMatchList = _last_popup()
+	@warning_ignore("redundant_await")
+	await assert_error(func() -> void:
+		list._ask_label("user://fake_replay_0.zst", "")).is_success()
+	var popup := _dialog_over(list)
 	var line_edit: LineEdit = popup.find_children("*", "LineEdit", true, false)[0]
 	assert_bool(GamepadHelper.has_focus_neighbors(line_edit)) \
 		.override_failure_message("label dialog LineEdit is not meshed").is_true()
@@ -148,6 +179,35 @@ func test_label_dialog_line_edit_is_meshed() -> void:
 	GamepadHelper._cancel_swallow_frame = -100  # fresh press
 	_press_pad_cancel(popup)
 	assert_bool(popup.visible).is_false()
+	_assert_twin_keeps_open(list)
+
+
+func test_online_save_list_is_meshed_with_a_star_per_row() -> void:
+	_show_online_list(_fake_saves(2))
+	var list: SavedMatchList = _last_popup()
+	_assert_buttons_meshed(list)
+	for row in list._rows._live_rows():
+		assert_int(PadRowList._buttons_of(row).size()).is_equal(2)
+	_press_pad_cancel(list)
+	assert_bool(list.visible).is_false()
+
+
+func test_no_save_to_host_says_so() -> void:
+	var locale := TranslationServer.get_locale()
+	var table_saves := _fake_saves(2)
+	for save in table_saves:
+		save["table"] = int(GameState.Table.ALL_TOGETHER)
+	for text: Array in [["en", "No saved games to host online."],
+			["ja", "オンラインでホストできるセーブが見つかりません。"]]:
+		TranslationServer.set_locale(text[0])
+		for entries: Array[Dictionary] in [table_saves, [] as Array[Dictionary]]:
+			_show_online_list(entries)
+			var popup := _last_popup()
+			assert_bool(popup is SavedMatchList).is_false()
+			assert_str((popup.find_children("*", "Label", true, false)[0] as Label).text) \
+				.is_equal(text[1])
+			popup.hide()
+	TranslationServer.set_locale(locale)
 
 
 func test_player_choice_dialog_is_meshed_and_pad_closable() -> void:

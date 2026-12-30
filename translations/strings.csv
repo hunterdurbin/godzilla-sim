@@ -574,6 +574,7 @@ STR_EXTRAS_LOAD_GAME,Load Game,ゲームを読み込む
 STR_EXTRAS_LOAD_GAME_ONLINE,Load Game Online,オンラインゲームを読み込む
 STR_EXTRAS_NO_REPLAYS,No replays found.,リプレイが見つかりません。
 STR_EXTRAS_NO_SAVES,No saved games found.,保存されたゲームが見つかりません。
+STR_EXTRAS_NO_SAVES_TO_HOST,No saved games to host online.,オンラインでホストできるセーブが見つかりません。
 STR_EXTRAS_SELECT_REPLAY,Select Replay,リプレイを選択
 STR_EXTRAS_SELECT_SAVE_HOST,Select a save to host as a private online game,プライベートオンラインゲームとしてホストするセーブを選択
 STR_EXTRAS_HOST_ONLINE_GAME,Host Online Game,オンラインゲームをホスト

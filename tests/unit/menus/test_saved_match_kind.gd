@@ -87,10 +87,29 @@ func test_hosting_online_leaves_all_together_saves_out() -> void:
 	assert_array(_labels(kind.shown(_mixed(), true, true))).is_empty()
 
 
-func test_the_count_covers_every_entry_whatever_is_left_out() -> void:
-	for kind: SavedMatchKind in [SavedMatchKind.replays(), SavedMatchKind.saves(),
-			SavedMatchKind.saves_to_host()]:
+func test_the_count_covers_every_entry_whatever_the_filters_hide() -> void:
+	for kind: SavedMatchKind in [SavedMatchKind.replays(), SavedMatchKind.saves()]:
 		assert_str(kind.count_text(_mixed(), 1)).is_equal("1 shown / 4 total (2 favorited)")
+
+
+func test_the_count_of_saves_to_host_covers_only_those() -> void:
+	assert_str(SavedMatchKind.saves_to_host().count_text(_mixed(), 1)) \
+		.is_equal("1 shown / 3 total (1 favorited)")
+
+
+func test_offered_leaves_out_only_what_can_never_be_listed() -> void:
+	assert_array(_labels(SavedMatchKind.saves().offered(_mixed()))) \
+		.is_equal(["new", "old favorite", "table favorite", "old"])
+	assert_array(_labels(SavedMatchKind.saves_to_host().offered(_mixed()))) \
+		.is_equal(["new", "old favorite", "old"])
+
+
+func test_saves_to_host_are_starred_but_not_managed() -> void:
+	var host := SavedMatchKind.saves_to_host().store
+	assert_bool(host.toggle_favorite == SavedMatchKind.saves().store.toggle_favorite).is_true()
+	assert_bool(host.manages).is_false()
+	for kind: SavedMatchKind in [SavedMatchKind.replays(), SavedMatchKind.saves()]:
+		assert_bool(kind.store.manages).is_true()
 
 
 # --- Row text ---

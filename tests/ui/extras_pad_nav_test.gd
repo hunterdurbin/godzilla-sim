@@ -11,17 +11,31 @@ extends Node
 ##     B closes on the leading pad_cancel and restores the opener focus;
 ##   - in a build that does not offer All Together, the save list with its
 ##     line under the title walks the same, greyed-out row included;
-##   - the confirm dialog lands on Cancel (never the destructive Confirm) and
+##   - the online save list walks star/info in a row, and A on the star toggles
+##     it with the cursor staying put;
+##   - over an open list, the confirm dialog lands on Cancel (never the destructive Confirm) and
 ##     B closes it without firing the callback;
 ##   - the label dialog lands on Cancel with its meshed LineEdit idle; A
 ##     starts editing, the editing escape keeps the cursor on the field, B
-##     closes.
-## Destructive row buttons are never pressed (real replay/save directories).
+##     closes; each time back to the list, and no engine error is logged.
+## Destructive row buttons are never pressed; the online list's files are a
+## list in memory.
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> ExtrasPadNavTest
 
 const BuildKind := preload("res://tests/fixtures/build_kind.gd")
+
+
+## The engine errors logged while it is registered.
+class ErrorLog extends Logger:
+	var errors: PackedStringArray = []
+
+	func _log_error(_function: String, _file: String, _line: int, code: String,
+			rationale: String, _editor_notify: bool, error_type: int,
+			_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type != ERROR_TYPE_WARNING:
+			errors.append(rationale if not rationale.is_empty() else code)
 
 
 func _tick(frames: int) -> void:
@@ -59,10 +73,10 @@ func _fake_replays(count: int) -> Array[Dictionary]:
 	return entries
 
 
-func _last_popup(extras: Control) -> PopupPanel:
+func _last_popup(extras: Node) -> PopupPanel:
 	var popup: PopupPanel = null
 	for child in extras.get_children():
-		if child is PopupPanel:
+		if child is PopupPanel and not child.is_queued_for_deletion():
 			popup = child
 	assert(popup != null, "no popup opened")
 	return popup
@@ -106,6 +120,38 @@ func _walk_save_list(extras: Control, kind: String, greyed: bool) -> void:
 	await _tick(3)
 	assert(not list.visible, "B did not close the save list")
 	BuildKind.restore(build)
+
+
+## Load Game Online over saves in memory: an All Together one is not listed, a
+## row is star and info, and A on the star toggles it in place.
+func _walk_online_list(extras: Control) -> void:
+	var files := _fake_replays(3)
+	files[0]["table"] = int(GameState.Table.ALL_TOGETHER)
+	var kind := SavedMatchKind.saves_to_host()
+	kind.store.read = func() -> Array[Dictionary]: return files.duplicate(true)
+	kind.store.toggle_favorite = func(path: String) -> void:
+		for file in files:
+			if file["path"] == path:
+				file["is_favorite"] = not file["is_favorite"]
+	extras._show_saved_matches(kind, files.duplicate(true), extras._host_save)
+	await _tick(4)
+	var list: SavedMatchList = _last_popup(extras)
+	assert(list._rows._live_rows().size() == 2, "online list rows")
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list, 0, 1),
+		"online list focus not on the first row: %s" % str(GamepadHelper.gui_focus_owner()))
+	await _press_button(JOY_BUTTON_DPAD_DOWN)
+	await _press_button(JOY_BUTTON_DPAD_LEFT)
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list, 1, 0), "dpad left did not reach the star")
+	await _press_button(JOY_BUTTON_A)
+	await _tick(2)
+	assert(files[2]["is_favorite"], "A did not toggle the favorite")
+	assert(_row_button(list, 1, 0).text == "*", "the star does not show the favorite")
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list, 1, 0), "the cursor left the star")
+	await _press_button(JOY_BUTTON_DPAD_LEFT)
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list, 1, 1), "dpad left did not wrap to the info button")
+	await _press_button(JOY_BUTTON_B)
+	await _tick(3)
+	assert(not list.visible, "B did not close the online list")
 
 
 func _ready() -> void:
@@ -189,24 +235,35 @@ func _ready() -> void:
 	await _walk_save_list(extras, BuildKind.STABLE, true)
 	await _walk_save_list(extras, BuildKind.UNSTABLE, true)
 
+	await _walk_online_list(extras)
+
+	# The dialogs open over an open list.
+	var error_log := ErrorLog.new()
+	OS.add_logger(error_log)
+	extras._show_saved_matches(SavedMatchKind.replays(), _fake_replays(3), extras._launch_replay)
+	await _tick(4)
+	list_popup = _last_popup(extras)
+
 	# Confirm dialog: lands on Cancel, B closes without confirming.
 	var confirmed := [false]
 	list_popup._confirm("really?", func(): confirmed[0] = true)
 	await _tick(4)
-	var confirm_popup := _last_popup(extras)
+	var confirm_popup := _last_popup(list_popup)
 	var confirm_cancel: Button = confirm_popup.find_children("*", "Button", true, false)[0]
 	assert(GamepadHelper.gui_focus_owner() == confirm_cancel,
 		"confirm dialog focus not on Cancel: %s" % str(GamepadHelper.gui_focus_owner()))
 	await _press_button(JOY_BUTTON_B)
 	await _tick(3)
-	assert(not confirm_popup.visible, "B did not close the confirm dialog")
+	assert(not is_instance_valid(confirm_popup), "B did not close the confirm dialog")
+	assert(list_popup.visible and GamepadHelper.is_top_context(list_popup),
+		"closing the confirm dialog did not return to the list")
 	assert(not confirmed[0], "pad B fired the destructive confirm callback")
 
 	# Label dialog: pad lands on Cancel; the meshed LineEdit sits idle above —
 	# A starts editing, the editing escape keeps the cursor on the field.
 	list_popup._ask_label("user://fake_replay_0.zst", "")
 	await _tick(4)
-	var label_popup := _last_popup(extras)
+	var label_popup := _last_popup(list_popup)
 	var line_edit: LineEdit = label_popup.find_children("*", "LineEdit", true, false)[0]
 	var label_cancel: Button = label_popup.find_children("*", "Button", true, false)[0]
 	assert(GamepadHelper.gui_focus_owner() == label_cancel,
@@ -223,9 +280,13 @@ func _ready() -> void:
 		"editing escape did not keep the cursor on the label field")
 	await _press_button(JOY_BUTTON_B)
 	await _tick(3)
-	assert(not label_popup.visible, "B did not close the label dialog")
-	assert(GamepadHelper.is_top_context(extras),
-		"closing the label dialog did not return the context to Extras")
+	assert(not is_instance_valid(label_popup), "B did not close the label dialog")
+	assert(list_popup.visible and GamepadHelper.is_top_context(list_popup),
+		"closing the label dialog did not return to the list")
+	assert(GamepadHelper.gui_focus_owner() == _row_button(list_popup, 0, 1),
+		"closing the dialogs did not restore the list focus: %s" % str(GamepadHelper.gui_focus_owner()))
+	OS.remove_logger(error_log)
+	assert(error_log.errors.is_empty(), "opening the dialogs logged: %s" % "; ".join(error_log.errors))
 
 	print("EXTRAS_PAD_NAV_TEST_PASS")
 	get_tree().quit(0)

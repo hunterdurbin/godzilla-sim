@@ -7,14 +7,15 @@ extends RefCounted
 ## (tests/unit/menus/test_saved_match_kind.gd).
 
 
-## The files behind a list the player manages: open folder, favorite, label,
-## delete. A kind without one offers its entries only for choosing.
+## The files behind a list. Every list stars its favorites; one that
+## `manages` its files opens their folder, labels and deletes them too.
 class Store:
 	extends RefCounted
 
 	var read: Callable  ## () -> Array[Dictionary]: every entry, read again
-	var folder: Callable  ## () -> String: the folder Open Folder shows
 	var toggle_favorite: Callable  ## (path)
+	var manages := false  ## Whether the fields below are set.
+	var folder: Callable  ## () -> String: the folder Open Folder shows
 	var set_label: Callable  ## (path, label)
 	var delete: Callable  ## (path)
 	var delete_all_recent: Callable  ## (): every entry that is no favorite
@@ -25,11 +26,11 @@ class Store:
 var title_key: String
 var subtitle_key: String = ""  ## Under the title; "" shows none.
 var empty_key: String  ## The message in place of a list with no entries.
-var store: Store = null
+var store := Store.new()
 
 ## (entry) -> String: the row's own line, between the label and the version.
 var _line: Callable
-## (entry) -> bool: an entry that never gets a row; the count still has it.
+## (entry) -> bool: an entry this list is not for: no row, not in the count.
 var _left_out: Callable = _never
 ## (entry) -> bool: an entry whose row can be chosen; a row that can't is
 ## listed disabled.
@@ -44,10 +45,10 @@ static func replays() -> SavedMatchKind:
 	kind.title_key = "STR_EXTRAS_SELECT_REPLAY"
 	kind.empty_key = "STR_EXTRAS_NO_REPLAYS"
 	kind._line = _replay_line
-	kind.store = Store.new()
 	kind.store.read = ReplayData.list_replays
-	kind.store.folder = ReplayData.get_replay_base_dir
 	kind.store.toggle_favorite = ReplayData.toggle_favorite
+	kind.store.manages = true
+	kind.store.folder = ReplayData.get_replay_base_dir
 	kind.store.set_label = ReplayData.update_label
 	kind.store.delete = ReplayData.delete_replay
 	kind.store.delete_all_recent = ReplayData.delete_all_recent
@@ -63,10 +64,10 @@ static func saves() -> SavedMatchKind:
 	kind._line = _save_line
 	kind._choosable = AllTogetherSetup.can_open
 	kind._explain = AllTogetherSetup.why_not_open
-	kind.store = Store.new()
 	kind.store.read = GameSerializer.list_saves
-	kind.store.folder = GameSerializer.get_save_base_dir
 	kind.store.toggle_favorite = GameSerializer.toggle_save_favorite
+	kind.store.manages = true
+	kind.store.folder = GameSerializer.get_save_base_dir
 	kind.store.set_label = GameSerializer.update_save_label
 	kind.store.delete = GameSerializer.delete_save
 	kind.store.delete_all_recent = GameSerializer.delete_all_recent_saves
@@ -75,29 +76,37 @@ static func saves() -> SavedMatchKind:
 	return kind
 
 
-## The saves offered for hosting an online game: chosen from, not managed.
+## The saves offered for hosting an online game: chosen from and starred, not
+## managed.
 static func saves_to_host() -> SavedMatchKind:
 	var kind := SavedMatchKind.new()
 	kind.title_key = "STR_EXTRAS_LOAD_GAME_ONLINE"
 	kind.subtitle_key = "STR_EXTRAS_SELECT_SAVE_HOST"
-	kind.empty_key = "STR_EXTRAS_NO_SAVES"
+	kind.empty_key = "STR_EXTRAS_NO_SAVES_TO_HOST"
 	kind._line = _save_line
+	kind.store.read = GameSerializer.list_saves
+	kind.store.toggle_favorite = GameSerializer.toggle_save_favorite
 	# Online All Together is hunterdurbin/godzilla-sim-issue-tracker#236:
 	# an All Together save is loaded locally only.
 	kind._left_out = GameSerializer.is_all_together_save
 	return kind
 
 
-## The entries that get a row under the two filters, in their given order.
+## The entries this list is for, in their given order. With none, there is no
+## list to open: `empty_key` says so.
+func offered(entries: Array[Dictionary]) -> Array[Dictionary]:
+	return entries.filter(func(entry: Dictionary) -> bool:
+		return not _left_out.call(entry))
+
+
+## The offered entries that get a row under the two filters.
 func shown(entries: Array[Dictionary], favorites_only: bool,
 		current_version_only: bool) -> Array[Dictionary]:
 	var current := _current_version()
-	return entries.filter(func(entry: Dictionary) -> bool:
+	return offered(entries).filter(func(entry: Dictionary) -> bool:
 		if favorites_only and not entry.get("is_favorite", false):
 			return false
-		if current_version_only and entry.get("game_version", "") != current:
-			return false
-		return not _left_out.call(entry))
+		return not current_version_only or entry.get("game_version", "") == current)
 
 
 ## Whether `entry`'s row can be chosen (SavedMatchList disables it if not).
@@ -116,11 +125,12 @@ func notice_key(shown_entries: Array[Dictionary]) -> String:
 
 
 ## "2 shown / 3 total (1 favorited)": the total and the favorites count every
-## entry, whatever the filters or the kind leave out.
+## offered entry, whatever the filters hide.
 func count_text(entries: Array[Dictionary], shown_count: int) -> String:
-	var favorites := entries.filter(func(entry: Dictionary) -> bool:
+	var total := offered(entries)
+	var favorites := total.filter(func(entry: Dictionary) -> bool:
 		return entry.get("is_favorite", false))
-	return tr("STR_EXTRAS_LIST_COUNT_FMT") % [shown_count, entries.size(), favorites.size()]
+	return tr("STR_EXTRAS_LIST_COUNT_FMT") % [shown_count, total.size(), favorites.size()]
 
 
 ## A row's text: its label, its line and, for another game version, that
