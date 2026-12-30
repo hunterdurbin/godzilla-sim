@@ -107,14 +107,22 @@ func ids_flying_to(area: String) -> Array[String]:
 
 
 ## Place `area` / `index`'s top card ({} for none) and the cards under it,
-## top first, in the last synced state.
-func note_cards(area: String, index: int, top: Dictionary, under: Array) -> void:
+## top first, in the last synced state, and what the top card's badges say.
+func note_cards(area: String, index: int, top: Dictionary, under: Array, marks: CardBadges.Marks) -> void:
 	var synced := _synced_at(area, index)
-	if synced:
-		synced.top = top
-		synced.under = under
-		return
-	_synced.append(SyncedCards.new(area, spot_index(area, index), top, under))
+	if synced == null:
+		synced = SyncedCards.new(area, spot_index(area, index))
+		_synced.append(synced)
+	synced.note(top, under, marks)
+
+
+## What card `card_id`'s badges said when it was last place `area` /
+## `index`'s top card, kept while it is there or under it; none for a card
+## no sync had on top.
+func marks_of(area: String, index: int, card_id: String) -> CardBadges.Marks:
+	var synced := _synced_at(area, index)
+	var marks: CardBadges.Marks = synced.marks.get(card_id) if synced else null
+	return marks if marks else CardBadges.Marks.new()
 
 
 ## Place `area` / `index`'s top card in the last synced state (a copy; {}
@@ -229,7 +237,8 @@ class Arrival:
 		return area == at_area and index == at_index
 
 
-## A place's synced cards: its top card and the cards under it, top first.
+## A place's synced cards: its top card and the cards under it, top first,
+## and what each one's badges said when it was last on top.
 class SyncedCards:
 	extends RefCounted
 
@@ -237,12 +246,23 @@ class SyncedCards:
 	var index: int
 	var top: Dictionary
 	var under: Array
+	var marks: Dictionary[String, CardBadges.Marks] = {}
 
-	func _init(at_area: String, at_index: int, on_top: Dictionary, beneath: Array) -> void:
+	func _init(at_area: String, at_index: int) -> void:
 		area = at_area
 		index = at_index
+
+	func note(on_top: Dictionary, beneath: Array, top_marks: CardBadges.Marks) -> void:
 		top = on_top
 		under = beneath
+		var kept: Dictionary[String, CardBadges.Marks] = {}
+		for card: Dictionary in under:
+			var id := str(card.get("id", ""))
+			if marks.has(id):
+				kept[id] = marks[id]
+		if not top.is_empty():
+			kept[str(top.get("id", ""))] = top_marks
+		marks = kept
 
 
 ## A stand-in a field place made: its place, its card (which may be

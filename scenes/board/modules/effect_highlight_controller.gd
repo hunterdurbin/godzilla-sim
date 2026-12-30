@@ -6,6 +6,11 @@ extends Node
 ## received highlights `apply_zone_highlight` / `apply_card_highlight`).
 ## On a host it binds each match's EffectHandler highlight signals itself
 ## (session_started) and mirrors them to the remote seats.
+## A card is found by the id it has in the state (`PlayerBoard.state_id`), so
+## a card just played onto another lights its place while it flies there.
+
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+const EFFECT_TINT := Color(1.2, 1.2, 0.6)
 
 var _board: GameBoard
 var _session: GameSession
@@ -71,7 +76,13 @@ func apply_zone_highlight(pid: int, zone_index: int, highlighted: bool) -> void:
 	if zone_index >= 0 and zone_index < board.zone_slots.size():
 		var slot: Slot = board.zone_slots[zone_index]
 		if slot and slot.held_card:
-			slot.held_card.modulate = Color(1.2, 1.2, 0.6, 1.0) if highlighted else Color.WHITE
+			_tint(slot.held_card, EFFECT_TINT if highlighted else Color.WHITE)
+
+
+## Colour `card`, leaving its alpha: a card still flying here stays hidden
+## until it lands (PlayerBoard.hide_for_flight).
+static func _tint(card: Control, color: Color) -> void:
+	card.modulate = Color(color, card.modulate.a)
 
 
 # --- Effect source card highlighting ---
@@ -95,21 +106,20 @@ func apply_card_highlight(pid: int, card_id: String, highlighted: bool) -> void:
 		# may have changed since highlight (e.g. evolution mutates the held node
 		# in place), so an id-based lookup can miss the original target.
 		if _highlighted_effect_card_node and is_instance_valid(_highlighted_effect_card_node):
-			_highlighted_effect_card_node.modulate = Color.WHITE
+			_tint(_highlighted_effect_card_node, Color.WHITE)
 		_highlighted_effect_card_node = null
 		return
 	var board: Control = _board.board_for(pid)
-	var color := Color(1.2, 1.2, 0.6, 1.0)
 	# Check zone slots (battle cards)
 	for slot in board.zone_slots:
-		if slot and slot.held_card and slot.held_card.card_data.get("id", "") == card_id:
-			slot.held_card.modulate = color
+		if slot and slot.held_card and PlayerBoardScript.state_id(slot.held_card) == card_id:
+			_tint(slot.held_card, EFFECT_TINT)
 			_highlighted_effect_card_node = slot.held_card
 			return
 	# Check strategy slots
 	for slot in board.strategy_slots:
-		if slot and slot.held_card and slot.held_card.card_data.get("id", "") == card_id:
-			slot.held_card.modulate = color
+		if slot and slot.held_card and PlayerBoardScript.state_id(slot.held_card) == card_id:
+			_tint(slot.held_card, EFFECT_TINT)
 			_highlighted_effect_card_node = slot.held_card
 			return
 
@@ -179,20 +189,20 @@ func _resolve_attention_card(loc: Dictionary) -> Control:
 			if index >= 0 and index < board.zone_slots.size():
 				var slot: Slot = board.zone_slots[index]
 				if slot and slot.held_card and (instance_id.is_empty() or loc.get("covered", false) \
-						or slot.held_card.card_data.get("id", "") == instance_id):
+						or PlayerBoardScript.state_id(slot.held_card) == instance_id):
 					return slot.held_card
 		"strategy":
 			if index >= 0 and index < board.strategy_slots.size():
 				var strat_slot: Slot = board.strategy_slots[index]
-				if strat_slot and strat_slot.held_card and (instance_id.is_empty() or strat_slot.held_card.card_data.get("id", "") == instance_id):
+				if strat_slot and strat_slot.held_card and (instance_id.is_empty() or PlayerBoardScript.state_id(strat_slot.held_card) == instance_id):
 					return strat_slot.held_card
 	if instance_id.is_empty():
 		return null
 	for slot in board.zone_slots:
-		if slot and slot.held_card and slot.held_card.card_data.get("id", "") == instance_id:
+		if slot and slot.held_card and PlayerBoardScript.state_id(slot.held_card) == instance_id:
 			return slot.held_card
 	for slot in board.strategy_slots:
-		if slot and slot.held_card and slot.held_card.card_data.get("id", "") == instance_id:
+		if slot and slot.held_card and PlayerBoardScript.state_id(slot.held_card) == instance_id:
 			return slot.held_card
 	return null
 

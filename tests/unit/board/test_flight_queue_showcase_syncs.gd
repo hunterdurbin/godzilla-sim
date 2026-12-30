@@ -5,8 +5,10 @@ extends GdUnitTestSuite
 ## showed before the play until the played card lands, however often its board
 ## syncs meanwhile — the old monster under a rank-up, the base card under an
 ## Evolve, nothing under a card played alone — and lets go of it when the
-## flight ends, is skipped or is dropped. On both seats' boards, as a host
-## (state, then flight) and as a client (flights, then state).
+## flight ends, is skipped or is dropped. That card keeps its own badges
+## meanwhile, and an effect's highlight finds the place by the card it holds in
+## the state. On both seats' boards, as a host (state, then flight) and as a
+## client (flights, then state).
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
@@ -23,6 +25,9 @@ const CAUSE_BY_AREA := {
 	STRATEGY: CardFlight.CAUSE_PLAY_STRATEGY,
 }
 
+## What modifies each card here: its counter power, or a monster's threat.
+const MODIFIERS := {"OLD": 1000, "NEW": 2000, "NEWER": 3000}
+
 const BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
 """
@@ -30,6 +35,8 @@ var player_boards: Array[Control] = []
 var _root: Control
 var _queue: FlightQueue
 var _seats: Array[Control] = []
+## The badges the place's card had before the plays (`_play`).
+var _base_badges: Dictionary[String, String] = {}
 
 
 func before_test() -> void:
@@ -141,6 +148,95 @@ func test_the_old_card_is_let_go_when_the_flight_stops(how: String, _test_parame
 			_assert_settled(0, area, stack)
 
 
+## The card under a play is drawn with the badges it had, not the new card's;
+## each card has its own once it lands (one a client never synced on top: none
+## until the last lands).
+func test_the_card_under_a_play_keeps_its_own_badges(area: String, _test_parameters := [[MONSTER], [ZONE]]) -> void:
+	var badge := CardBadges.THREAT if area == MONSTER else CardBadges.CP
+	for seat: int in [0, 1]:
+		for as_client: bool in [false, true]:
+			await _play(seat, area, ["OLD"], ["NEW", "NEWER"], as_client)
+			assert_str(_base_badges.get(badge, "")).is_equal("+1000")
+			var wrong: Array[String] = []
+			var seen_new := false
+			for frame in range(1200):
+				if not _queue.is_busy():
+					break
+				_sync(seat, area, ["OLD", "NEW", "NEWER"])
+				var got := _badges(seat, area)
+				match _drawn(seat, area):
+					"OLD":
+						if got != _base_badges:
+							wrong.append("frame %d, OLD: %s" % [frame, got])
+					"NEW":
+						seen_new = true
+						var stack := {} if area == MONSTER else {CardBadges.STACK: "x2"}
+						if got != ({} if as_client else stack.merged({badge: "+2000"})):
+							wrong.append("frame %d, NEW: %s" % [frame, got])
+				await get_tree().process_frame
+			assert_bool(seen_new).is_true()
+			assert_array(wrong.slice(0, 3)).override_failure_message("%s, seat %d, client %s: %s"
+					% [area, seat, as_client, wrong.slice(0, 3)]).is_empty()
+			assert_str(_badges(seat, area).get(badge, "")).is_equal("+3000")
+
+
+## An effect of the card just played lights the place it flies to, during its
+## Showcase and after it lands, until the effect ends.
+func test_an_effect_of_the_played_card_lights_its_place(area: String, _test_parameters := [[MONSTER], [ZONE]]) -> void:
+	var highlights := _highlights()
+	for seat: int in [0, 1]:
+		for as_client: bool in [false, true]:
+			await _play(seat, area, ["OLD"], ["NEW"], as_client)
+			_sync(seat, area, ["OLD", "NEW"])
+			highlights.apply_card_highlight(seat, "NEW", true)
+			var card := BoardReads.card_at(_seats[seat], area, 2)
+			assert_str(_drawn(seat, area)).is_equal("OLD")
+			assert_bool(_lit(card)).override_failure_message("not lit during the Showcase").is_true()
+			_sync(seat, area, ["OLD", "NEW"])
+			await _drained()
+			_assert_settled(seat, area, ["OLD", "NEW"])
+			assert_bool(_lit(card)).override_failure_message("not lit once landed").is_true()
+			highlights.apply_card_highlight(seat, "NEW", false)
+			assert_bool(_lit(card)).is_false()
+
+
+## The pulse a prompt's row gives its card, with the place it named and with
+## one the card has left since.
+func test_a_prompts_row_pulses_the_place_of_the_played_card(index: int, _test_parameters := [[2], [5]]) -> void:
+	var highlights := _highlights()
+	for as_client: bool in [false, true]:
+		await _play(0, ZONE, ["OLD"], ["NEW"], as_client)
+		_sync(0, ZONE, ["OLD", "NEW"])
+		var row := {"player_id": 0, "kind": "zone", "index": index, "instance_id": "NEW"}
+		highlights.set_card_attention(row, true)
+		var card := BoardReads.card_at(_seats[0], ZONE, 2)
+		assert_bool(_pulses(card)).override_failure_message("no pulse during the Showcase").is_true()
+		await _drained()
+		assert_bool(_pulses(card)).override_failure_message("no pulse once landed").is_true()
+		highlights.set_card_attention(row, false)
+		assert_bool(_pulses(card)).is_false()
+
+
+## A card played onto an empty place stays hidden while its effect runs, and
+## is lit as it lands.
+func test_a_highlight_does_not_show_a_card_still_flying(area: String, _test_parameters := [[ZONE], [STRATEGY]]) -> void:
+	var highlights := _highlights()
+	for as_client: bool in [false, true]:
+		await _play(0, area, [], ["NEW"], as_client)
+		_sync(0, area, ["NEW"])
+		var card := BoardReads.card_at(_seats[0], area, 2)
+		highlights.apply_card_highlight(0, "NEW", true)
+		assert_float(card.modulate.a).is_equal(0.0)
+		if area == ZONE:
+			highlights.apply_zone_highlight(0, 2, true)
+			assert_float(card.modulate.a).is_equal(0.0)
+		await _drained()
+		assert_float(card.modulate.a).is_equal(1.0)
+		assert_bool(_lit(card)).is_true()
+		highlights.apply_card_highlight(0, "NEW", false)
+		assert_that(card.modulate).is_equal(Color.WHITE)
+
+
 func test_a_play_with_flights_off_shows_its_card_at_once() -> void:
 	_queue.speed_override = 0.0
 	for area: String in [MONSTER, ZONE]:
@@ -170,6 +266,7 @@ func _play(seat: int, area: String, base: Array, played: Array, as_client: bool)
 	_queue.clear()
 	_seats[seat].reset_visuals()
 	_sync(seat, area, base)
+	_base_badges = _badges(seat, area)
 	await get_tree().process_frame
 	for k in range(played.size()):
 		if not as_client:
@@ -180,7 +277,8 @@ func _play(seat: int, area: String, base: Array, played: Array, as_client: bool)
 		_sync(seat, area, base + played)
 
 
-## Sync `seat`'s board with `ids` at `area`, bottom first.
+## Sync `seat`'s board with `ids` at `area`, bottom first, the top one
+## modified as MODIFIERS says.
 func _sync(seat: int, area: String, ids: Array) -> void:
 	var opts := {"monster_zone": 3 if area == MONSTER else 8}
 	var player: PlayerState = States.make_state({"p%d" % seat: opts}).players[seat]
@@ -196,7 +294,52 @@ func _sync(seat: int, area: String, ids: Array) -> void:
 			player.strategy_zones = [{}, {}, {}]
 			if not ids.is_empty():
 				player.strategy_zones[2] = Cards.strategy(1, ids.back())
-	_seats[seat].sync_to_state(player)
+	var display := MatchView.SeatDisplay.new()
+	display.player = player
+	if not ids.is_empty() and area != STRATEGY:
+		var top: Dictionary = player.current_monster if area == MONSTER else player.get_zone_top_card(2)
+		var loc := BoardLocation.monster(seat) if area == MONSTER else BoardLocation.zone(seat, 2)
+		var entries: Array = []
+		ModifierBreakdown.append(entries, "threat" if area == MONSTER else "cp", MODIFIERS.get(ids.back(), 0),
+				top, -1, seat, loc)
+		var shares := [TotalBreakdown.make(loc, TotalBreakdown.KIND_THREAT if area == MONSTER else TotalBreakdown.KIND_CP,
+				top, 1000, entries)]
+		if area == MONSTER:
+			display.threat_shares = shares
+		else:
+			display.cp_shares = shares
+	_seats[seat].sync_to_display(display)
+
+
+## The badges shown on the card at `area` of `seat`: their texts by name.
+func _badges(seat: int, area: String) -> Dictionary[String, String]:
+	var out: Dictionary[String, String] = {}
+	var card := BoardReads.card_at(_seats[seat], area, 2)
+	for badge_name: String in CardBadges.NAMES if card else ([] as Array[String]):
+		var badge := card.get_node_or_null(badge_name) as Label
+		if badge and badge.visible:
+			out[badge_name] = badge.text
+	return out
+
+
+## The highlight controller over these two boards. A GameBoard never added to
+## the tree holds them: the controller asks it for nothing else.
+func _highlights() -> EffectHighlightController:
+	var board: GameBoard = auto_free(GameBoard.new())
+	board.player_boards = _seats.duplicate()
+	var highlights := EffectHighlightController.new()
+	_root.add_child(highlights)
+	highlights._board = board
+	return highlights
+
+
+func _lit(card: Control) -> bool:
+	return card.modulate.r > 1.0
+
+
+func _pulses(card: Control) -> bool:
+	var overlay := card.get_node_or_null("AttentionOverlay") as Control
+	return overlay != null and overlay.visible
 
 
 ## The id of the card drawn at `area` of `seat`, "-" for none (or hidden).
