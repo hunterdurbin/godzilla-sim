@@ -31,15 +31,15 @@ const NAMES: Array[String] = [STACK, UNDER, CP, RANK, TOTAL_CP, THREAT, MONSTER_
 const FONT := 12
 const STACK_FONT := 14
 const TOTAL_FONT := 10
-## The size a fitted label (`resize_fitted`) shrinks to at most when its text
-## is too wide for its place (a last resort, under BoardTextScale.FLOOR).
+## The size a fitted badge (`resize_fitted`) shrinks to at most when its text
+## is too wide for the card (a last resort, under BoardTextScale.FLOOR).
 const FIT_MIN_FONT := 6
-## Meta on a fitted label: its scaled size, the most it is drawn at.
+## Meta on a fitted badge: its scaled size, the most it is drawn at.
 const META_FIT_MAX := &"text_fit_max"
-## Metas on a fitted label with a short form (`set_fitted_text`): both texts.
+## Metas on a fitted badge with a short form (`_set_fitted_text`): both texts.
 const META_FIT_FULL := &"text_fit_full"
 const META_FIT_SHORT := &"text_fit_short"
-## Under this size a fitted label takes its short form (a mini board's cards
+## Under this size a fitted badge takes its short form (a mini board's cards
 ## are ~22px wide).
 const FIT_SHORT_UNDER := 9
 
@@ -121,19 +121,18 @@ static func set_covered(card: Control, covered: bool) -> void:
 			badge.modulate.a = 0.0 if covered else 1.0
 
 
-## A fitted label (the total and under badges, the discard pile's monster
-## count), scaled to at most `max_size`: the largest size up to it whose
-## text (and outline) fits the width its anchors give it on its parent.
-static func resize_fitted(label: Label, max_size: int) -> void:
-	label.set_meta(META_FIT_MAX, max_size)
-	fit_width(label)
+## A fitted badge (the total and under badges), scaled to at most `max_size`:
+## the largest size up to it whose text (and outline) fits the badge's width.
+static func resize_fitted(badge: Label, max_size: int) -> void:
+	badge.set_meta(META_FIT_MAX, max_size)
+	_fit_width(badge)
 
 
 ## Draws the under badge alone (a card landing on or under the monster).
 func show_under(card: Control, count: int) -> void:
 	var badge := _badge(card, UNDER, count > 0)
 	if badge:
-		set_fitted_text(badge, tr("STR_PB_UNDER_BADGE").format({"N": count}),
+		_set_fitted_text(badge, tr("STR_PB_UNDER_BADGE").format({"N": count}),
 				tr("STR_PB_UNDER_BADGE_SHORT").format({"N": count}))
 
 
@@ -180,7 +179,7 @@ func _show_total(card: Control, bonus: int) -> void:
 	if badge:
 		_set_text(badge, tr("STR_PB_TOTAL_CP_BADGE").format({"N": "%+d" % bonus}),
 				_signed_color(bonus, TO_TOTAL_COLOR))
-		fit_width(badge)
+		_fit_width(badge)
 
 
 func _show_monster_cp(card: Control, modifier: int) -> void:
@@ -235,7 +234,7 @@ func _create(card: Control, badge_name: String) -> Label:
 			base = STACK_FONT
 			badge.add_theme_color_override("font_color", Color.YELLOW)
 			_place(badge, HORIZONTAL_ALIGNMENT_RIGHT, 0.04, 0.04, 0.95, 0.18)
-			keep_fitted(badge, card, base)
+			_keep_fitted(badge, card, base)
 		CP, THREAT:
 			# The same low band, so a battle card's counter power lines up
 			# with a monster card's threat.
@@ -251,7 +250,7 @@ func _create(card: Control, badge_name: String) -> Label:
 			# ~43px wide), clipping is the last resort.
 			base = TOTAL_FONT
 			_place(badge, HORIZONTAL_ALIGNMENT_CENTER, 0.02, 0.60, 0.98, 0.72)
-			keep_fitted(badge, card, base)
+			_keep_fitted(badge, card, base)
 	_scale_label.call(badge, base)
 	card.add_child(badge)
 	return badge
@@ -266,39 +265,39 @@ static func _place(badge: Label, alignment: HorizontalAlignment, left: float, to
 	badge.anchor_bottom = bottom
 
 
-## Makes `label` a fitted label, drawn at most at `max_size`: refitted
-## whenever `area`, the parent it has or is about to get, resizes.
-static func keep_fitted(label: Label, area: Control, max_size: int) -> void:
-	label.clip_text = true
-	label.set_meta(META_FIT_MAX, max_size)
-	area.resized.connect(fit_width.bind(label))
+## Makes `badge` a fitted one, drawn at most at `max_size`: refitted
+## whenever `card`, the parent it is about to get, resizes.
+static func _keep_fitted(badge: Label, card: Control, max_size: int) -> void:
+	badge.clip_text = true
+	badge.set_meta(META_FIT_MAX, max_size)
+	card.resized.connect(_fit_width.bind(badge))
 
 
-## A fitted label's text, with the `short` one it takes where `full` would
+## A fitted badge's text, with the `short` one it takes where `full` would
 ## draw under FIT_SHORT_UNDER.
-static func set_fitted_text(label: Label, full: String, short: String) -> void:
-	label.set_meta(META_FIT_FULL, full)
-	label.set_meta(META_FIT_SHORT, short)
-	label.text = full
-	fit_width(label)
+static func _set_fitted_text(badge: Label, full: String, short: String) -> void:
+	badge.set_meta(META_FIT_FULL, full)
+	badge.set_meta(META_FIT_SHORT, short)
+	badge.text = full
+	_fit_width(badge)
 
 
-## `label`'s font (and form, `set_fitted_text`) for its parent's width (not the label's own size, which a
-## resize may not have laid out yet): run after its text changes. Static: the
-## parent's resized signal holds it, and a card can outlive the board that
-## badged it.
-static func fit_width(label: Label) -> void:
-	var area := label.get_parent() as Control
-	if area == null or area.size.x <= 0.0:
+## A fitted badge's font (and form, `_set_fitted_text`) for the card's width
+## (not the label's own size, which a resize may not have laid out yet).
+## Static: the card's resized signal holds it, and a card can outlive the
+## board that badged it.
+static func _fit_width(badge: Label) -> void:
+	var card := badge.get_parent() as Control
+	if not badge.visible or card == null or card.size.x <= 0.0:
 		return
-	var available := area.size.x * (label.anchor_right - label.anchor_left) \
-			- label.get_theme_constant("outline_size")
-	var max_size: int = label.get_meta(META_FIT_MAX, TOTAL_FONT)
-	if label.has_meta(META_FIT_FULL):
-		label.text = label.get_meta(META_FIT_FULL)
-	var size_px := BoardTextScale.fitting_font_size(label, available, max_size, FIT_MIN_FONT)
-	if size_px < FIT_SHORT_UNDER and label.has_meta(META_FIT_SHORT):
-		label.text = label.get_meta(META_FIT_SHORT)
-		size_px = BoardTextScale.fitting_font_size(label, available, max_size, FIT_MIN_FONT)
-	if size_px != label.get_theme_font_size("font_size"):
-		label.add_theme_font_size_override("font_size", size_px)
+	var available := card.size.x * (badge.anchor_right - badge.anchor_left) \
+			- badge.get_theme_constant("outline_size")
+	var max_size: int = badge.get_meta(META_FIT_MAX, TOTAL_FONT)
+	if badge.has_meta(META_FIT_FULL):
+		badge.text = badge.get_meta(META_FIT_FULL)
+	var size_px := BoardTextScale.fitting_font_size(badge, available, max_size, FIT_MIN_FONT)
+	if size_px < FIT_SHORT_UNDER and badge.has_meta(META_FIT_SHORT):
+		badge.text = badge.get_meta(META_FIT_SHORT)
+		size_px = BoardTextScale.fitting_font_size(badge, available, max_size, FIT_MIN_FONT)
+	if size_px != badge.get_theme_font_size("font_size"):
+		badge.add_theme_font_size_override("font_size", size_px)

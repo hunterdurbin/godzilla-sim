@@ -86,8 +86,6 @@ const _META_TEXT_BASE := &"text_base"
 const AUTOFIT_MIN_FONT := BoardTextScale.FLOOR
 ## Font sizes at the reference height (the cards' badges: CardBadges).
 const COUNT_BADGE_FONT := 14
-## The height of a pile's count line, where its pile and font leave it.
-const COUNT_LINE_HEIGHT := 24.0
 const DISCARD_LABEL_FONT := 9
 ## The drawn playmat's height the labels are sized for (`_apply_text_scale`).
 var _text_height: float = BoardTextScale.REFERENCE_HEIGHT
@@ -176,8 +174,6 @@ var _discard_card: Control = null
 var _discard_empty_label: Label = null
 var _discard_last_id: String = ""  # Track last shown card to avoid redundant updates
 var _discard_count_badge: Label = null
-## How many monster cards the pile holds, over the total (on hover too).
-var _discard_monster_count: Label = null
 var _monster_deck_card_backs: Array[Control] = []
 var _monster_deck_count_badge: Label = null
 
@@ -596,9 +592,7 @@ func _apply_text_scale(drawn_height: float) -> void:
 		choices.append(choice)
 		key.append(choice)
 	if key == _text_key:
-		# Their room follows the board's size, whatever the fonts.
-		_fit_totals()
-		_fit_discard_counts()
+		_fit_totals() # their room follows the board's size, whatever the fonts
 		return
 	_text_key = key
 	for node: Node in find_children("*", "Label", true, false):
@@ -608,27 +602,6 @@ func _apply_text_scale(drawn_height: float) -> void:
 		_apply_title(_titles[i], choices[i])
 	_target_value_font_size = BoardTextScale.px(_value_font_base, drawn_height)
 	_fit_totals()
-	_fit_discard_counts()
-
-
-## The discard pile's two hover counts, one line over the other at its
-## bottom. The pile clips its contents and shrinks with the board, so each
-## line gets at most half its height, and there both take a smaller font than
-## the floor (hunterdurbin/godzilla-sim-issue-tracker#454).
-func _fit_discard_counts() -> void:
-	if _discard_monster_count == null or discard_display.size.y <= 0.0:
-		return
-	var font := _discard_count_badge.get_theme_font("font")
-	var half := discard_display.size.y / 2.0
-	var size_px := text_px(COUNT_BADGE_FONT)
-	while size_px > 1 and font.get_height(size_px) > half:
-		size_px -= 1
-	var line := minf(maxf(COUNT_LINE_HEIGHT, font.get_height(size_px)), half)
-	for count: Label in [_discard_count_badge, _discard_monster_count]:
-		CardBadges.resize_fitted(count, size_px)
-	_discard_count_badge.offset_top = -line
-	_discard_monster_count.offset_top = -2.0 * line
-	_discard_monster_count.offset_bottom = -line
 
 
 ## Whether the board is drawn under the reference height, where text held at
@@ -1026,14 +999,6 @@ func _setup_references() -> void:
 
 		_discard_count_badge = _create_count_badge()
 		discard_display.add_child(_discard_count_badge)
-		_discard_monster_count = _create_count_badge()
-		_discard_monster_count.name = "DiscardMonsterCount"
-		discard_display.add_child(_discard_monster_count)
-		for count: Label in [_discard_count_badge, _discard_monster_count]:
-			count.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-			count.clip_text = true
-		discard_display.resized.connect(_fit_discard_counts)
-		_fit_discard_counts()
 
 	# Monster deck: dynamic stack of face-down cards + hover count badge + player label
 	if monster_info_display:
@@ -1545,22 +1510,15 @@ func _sync_info(display: MatchView.SeatDisplay) -> void:
 		_shift_threat_row()
 
 
-## Discard: the top card face up, the count badge and the number of monster
-## cards (CardUtils.count_monsters_in_discard; the pile is a public area,
-## 4.10.2), as its flight place shows the pile while flights play
-## (`DiscardPlace.shown_pile`: the cards still to take off it kept, those
-## still flying to it left out;
+## Discard: the top card face up and the count badge, as its flight place
+## shows the pile while flights play (`DiscardPlace.shown_pile`: the cards
+## still to take off it kept, those still flying to it left out;
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
 func _render_discard() -> void:
 	var shown := discard_shown()
 	var discard_size: int = shown.size()
 	if _discard_count_badge:
 		_discard_count_badge.text = "%d" % discard_size
-		CardBadges.fit_width(_discard_count_badge)
-	if _discard_monster_count:
-		var monsters := {"N": CardUtils.count_monsters_in_discard(shown)}
-		CardBadges.set_fitted_text(_discard_monster_count, tr("STR_PB_DISCARD_MONSTERS").format(monsters),
-				tr("STR_PB_DISCARD_MONSTERS_SHORT").format(monsters))
 	if discard_size > 0:
 		var top_card: Dictionary = shown.back()
 		var top_id: String = top_card.get("id", "")
@@ -2466,8 +2424,6 @@ func _create_deck_stack(parent: Control, stack_arr: Array[Control], max_layers: 
 func _on_discard_hover_started() -> void:
 	if _discard_count_badge:
 		_discard_count_badge.show()
-	if _discard_monster_count:
-		_discard_monster_count.show()
 	if _discard_card and _discard_card.visible and not _discard_card.card_data.is_empty():
 		card_preview_requested.emit(_discard_card.card_data, 0, 0)
 
@@ -2475,8 +2431,6 @@ func _on_discard_hover_started() -> void:
 func _on_discard_hover_ended() -> void:
 	if _discard_count_badge:
 		_discard_count_badge.hide()
-	if _discard_monster_count:
-		_discard_monster_count.hide()
 	card_preview_cleared.emit()
 
 
@@ -2489,7 +2443,7 @@ func _create_count_badge() -> Label:
 	badge.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
 	badge.add_theme_constant_override("outline_size", 4)
 	badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	badge.offset_top = -COUNT_LINE_HEIGHT
+	badge.offset_top = -24
 	badge.offset_bottom = 0
 	badge.offset_left = -20
 	badge.offset_right = 20
