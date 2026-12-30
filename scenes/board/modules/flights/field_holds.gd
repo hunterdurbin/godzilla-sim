@@ -8,14 +8,13 @@ extends RefCounted
 ## the card under it in the last synced state. The board draws it on
 ## `changed`: a place hides its top card while that card is held there
 ## (or shows the card under it, for a Showcase's play), and a strategy
-## card's stack badge and the monster's under badge leave out the cards
-## still flying under them.
+## card's stack badge leaves out the cards still flying under it.
 ##
 ## Shared because the state crosses places: a zone or strategy flight with
 ## no index (-1, the wildcard: a play from under a strategy card whose
 ## zone is unknown) holds every place of its area; the monster is one
-## place, whatever zone a flight names (`spot_index`); the strategy and
-## monster badges count the whole area (`ids_flying_to`); a stand-in at the whole
+## place, whatever zone a flight names (`spot_index`); the strategy badge
+## counts the whole area (`ids_flying_to`); a stand-in at the whole
 ## area (-1: the strategy card it was under has left) stands over every
 ## place of the area, so stand-in depth counts across it (`depth`). The
 ## places are FieldPlace (a zone, a strategy zone) and MonsterPlace (the

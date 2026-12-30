@@ -5,9 +5,13 @@ extends GdUnitTestSuite
 ## PlayerState per place — a zone's stack with the monster and its monster
 ## stack when it stands there, a strategy card with its stacked cards and
 ## the battle-card stacks under it (EBP05-058), the discard pile newest
-## first, the monster deck — and the viewer's header.
+## first, the monster deck — and the viewer's header, which for the discard
+## pile also counts its monster cards
+## (hunterdurbin/godzilla-sim-issue-tracker#454).
 
 const Cards := preload("res://tests/fixtures/cards.gd")
+const Real := preload("res://tests/fixtures/real_cards.gd")
+const States := preload("res://tests/fixtures/states.gd")
 
 
 func _ids(content: PlaceContent) -> Array[String]:
@@ -19,6 +23,10 @@ func _ids(content: PlaceContent) -> Array[String]:
 
 func _tr(key: String) -> String:
 	return TranslationServer.translate(key)
+
+
+func _discard_title(player: PlayerState, total: int, monsters: int) -> String:
+	return _tr("STR_GB_DISCARD_TITLE_FMT") % [GameLog.player_name(player.player_id), total, monsters]
 
 
 func test_an_empty_zone_shows_nothing() -> void:
@@ -128,7 +136,7 @@ func test_the_discard_pile_shows_newest_first_and_leaves_the_pile_alone() -> voi
 
 	assert_array(_ids(content)).contains_exactly(["D-NEWEST", "D-MID", "D-OLDEST"])
 	assert_str(str(player.discard_pile[0].get("id"))).is_equal("D-OLDEST")
-	assert_str(content.header).is_equal(_tr("STR_GB_DISCARD_TITLE_FMT") % [GameLog.player_name(1), 3, 0])
+	assert_str(content.header).is_equal(_discard_title(player, 3, 0))
 
 
 func test_an_empty_discard_pile_still_shows() -> void:
@@ -136,6 +144,64 @@ func test_an_empty_discard_pile_still_shows() -> void:
 
 	assert_object(content).is_not_null()
 	assert_array(content.cards).is_empty()
+	assert_str(content.header).is_equal(_discard_title(PlayerState.new(0), 0, 0))
+
+
+func test_the_discard_piles_title_counts_its_monsters() -> void:
+	for seat: int in [0, 1]:
+		for monsters: int in [0, 1, 12]:
+			var player := PlayerState.new(seat)
+			for i in range(4):
+				player.discard_pile.append(Cards.battle(1, 5000, "B-%d" % i))
+			for i in range(monsters):
+				player.discard_pile.append(Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "M-%d" % i))
+
+			assert_str(PlaceContent.of(player, BoardIntent.PLACE_DISCARD).header) \
+					.is_equal(_discard_title(player, 4 + monsters, monsters))
+
+
+## The whole title, in both languages.
+func test_the_discard_piles_title_reads_in_both_languages() -> void:
+	var player := PlayerState.new(1)
+	player.discard_pile = [Cards.battle(1, 5000, "B"), Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "M")]
+	var titles := {"en": "%s Discard Pile (2, Monsters: 1)", "ja": "%s の捨て札 (2、怪獣: 1)"}
+	for language: String in titles:
+		TranslationServer.set_locale(language)
+		assert_str(PlaceContent.of(player, BoardIntent.PLACE_DISCARD).header).is_equal(titles[language] % GameLog.player_name(1))
+	TranslationServer.set_locale("en")
+
+
+## EBP03-071 is a battle card that counts as a monster card in the discard
+## pile, as the card texts count it (CardUtils.count_monsters_in_discard).
+func test_ebp03_071_counts_as_a_monster_in_the_discard_pile() -> void:
+	var player := PlayerState.new(0)
+	player.discard_pile = [Real.instance("ESD01-008"), Real.instance("EBP03-071"), Real.instance("ESD01-001")]
+
+	assert_bool(CardUtils.is_monster(player.discard_pile[1])).is_false()
+	assert_str(PlaceContent.of(player, BoardIntent.PLACE_DISCARD).header).is_equal(_discard_title(player, 3, 2))
+
+
+func test_a_monster_leaving_the_discard_pile_is_counted_out() -> void:
+	var state := States.make_state()
+	var player := state.players[0]
+	player.discard_pile.assign([Real.instance("ESD01-008"), Real.instance("ESD01-001")])
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	assert_str(PlaceContent.of(player, BoardIntent.PLACE_DISCARD).header).is_equal(_discard_title(player, 2, 1))
+
+	handler.place_cards_under_monster(0, [player.discard_pile[1]])
+
+	assert_str(PlaceContent.of(player, BoardIntent.PLACE_DISCARD).header).is_equal(_discard_title(player, 1, 0))
+	handler.teardown()
+
+
+## A client reads each seat's state off the wire (JSON): the host's title.
+func test_a_client_reads_the_hosts_discard_title() -> void:
+	for player: PlayerState in States.make_state().players:
+		player.discard_pile.assign([Real.instance("ESD01-008"), Real.instance("EBP03-071"), Real.instance("ESD01-001")])
+		var wire: Variant = JSON.parse_string(JSON.stringify(StateCodec.serialize_player_state(player)))
+		for is_local: bool in [true, false]:
+			var seen := StateCodec.dict_to_player_state(wire, is_local)
+			assert_str(PlaceContent.of(seen, BoardIntent.PLACE_DISCARD).header).is_equal(_discard_title(player, 3, 2))
 
 
 func test_the_monster_deck_shows_in_order() -> void:

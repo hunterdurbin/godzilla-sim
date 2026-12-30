@@ -140,20 +140,6 @@ func test_a_monster_sharing_its_zone_shows_with_the_battle_card() -> void:
 	_assert_zoomed(_monster)
 
 
-## The monster's badge: the cards under it, not counting it
-## (hunterdurbin/godzilla-sim-issue-tracker#454).
-func test_the_monster_shows_how_many_cards_are_under_it() -> void:
-	var player := PlayerState.new(0)
-	player.monster_zone = 3
-	player.current_monster = _card(_monster)
-	player.monster_stack = [_card(_under_monster), _card(BATTLE_A)]
-	await _open(player)
-
-	var badge: Label = _viewer.board_for(0).monster_card.get_node("UnderBadge")
-	assert_bool(badge.visible).is_true()
-	assert_str(badge.text).is_equal(TranslationServer.translate("STR_PB_UNDER_BADGE").format({"N": 2}))
-
-
 func test_a_battle_card_stack_lists_and_its_top_card_zooms() -> void:
 	var player := PlayerState.new(0)
 	player.zones[4] = [_card(BATTLE_A), _card(BATTLE_B)]

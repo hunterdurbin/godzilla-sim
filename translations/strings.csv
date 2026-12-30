@@ -339,8 +339,6 @@ STR_PB_RAGE_ZONE_SHORT,Rage,怒り
 STR_PB_CP,CP:,撃退力:
 STR_PB_NO_ENGAGE_TIP,"Does not engage: its counter power ({CP}) is not added to your total in the counter phase.",戦闘できない：この撃退力（{CP}）は撃退フェイズの合計撃退力に加算されません。
 STR_PB_TOTAL_CP_BADGE,Total {N},合計{N}
-STR_PB_UNDER_BADGE,{N} under,下に{N}枚
-STR_PB_UNDER_BADGE_SHORT,↓{N},↓{N}
 STR_TB_CP_PILL,CP,撃退力
 STR_TB_THREAT_PILL,Threat,脅威度
 STR_TB_CANT_ENGAGE,can't engage,戦闘できない

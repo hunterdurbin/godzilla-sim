@@ -216,10 +216,6 @@ var _monster_deck_place: MonsterDeckPlace = null
 ## the last synced state (EBP05-058): its stack badge leaves out the ones
 ## still flying there (FieldHolds, LogPlace.AREA_STRATEGY).
 var _strategy_under_ids: Array[Array] = [[], [], []]
-## The invading monster and the cards under it, top first, in the last synced
-## state (ids; empty when no badge is drawn): what `_shown_under_monster`
-## counts.
-var _monster_ids: Array[String] = []
 ## Rage cards (GLOSSARY; hunterdurbin/godzilla-sim-issue-tracker#247): the
 ## rage in the last synced state, and the stack of rage-card faces showing
 ## it in the Rage slot (`_render_rage`).
@@ -724,7 +720,7 @@ func _apply_label_size(label: Label) -> void:
 	var base: int = label.get_meta(_META_TEXT_BASE)
 	var size_px := BoardTextScale.px(base, _text_height)
 	if label.has_meta(CardBadges.META_FIT_MAX):
-		CardBadges.resize_fitted(label, size_px)
+		CardBadges.resize_total(label, size_px)
 	elif label.get_theme_font_size("font_size") != size_px or not label.has_theme_font_size_override("font_size"):
 		label.add_theme_font_size_override("font_size", size_px)
 
@@ -1168,7 +1164,7 @@ func sync_to_display(display: MatchView.SeatDisplay) -> void:
 	_shown_monster_zone = player_state.monster_zone
 	_sync_zones(player_state, _zone_marks(player_state, display.zone_rank_mods))
 	_sync_strategy_zones(player_state)
-	_sync_monster(player_state, _monster_marks(player_state))
+	_sync_monster(player_state, _monster_marks(player_state.player_id))
 	_sync_hand(player_state)
 	_sync_hand_badges(player_state, display.hand_rank_mods, display.hand_power_mods)
 	_sync_info(display)
@@ -1179,17 +1175,14 @@ func sync_to_display(display: MatchView.SeatDisplay) -> void:
 ## starting monster while the first player is chosen (FirstPlayerUI), before
 ## there is a seat to draw.
 func show_monster_alone(player_state: PlayerState) -> void:
-	_monster_ids.clear()
 	_sync_monster(player_state, CardBadges.Marks.new())
 
 
 ## What the monster card's badges say.
-func _monster_marks(state: PlayerState) -> CardBadges.Marks:
+func _monster_marks(seat: int) -> CardBadges.Marks:
 	var marks := CardBadges.Marks.new()
-	_monster_ids.assign(StateCodec.cards_to_ids([state.current_monster] + state.monster_stack))
-	marks.under = _shown_under_monster()
 	marks.threat_mod = TotalBreakdown.sum(_threat_shares) - TotalBreakdown.printed_threat(_threat_shares)
-	marks.threat_var_base = TotalBreakdown.variable_base(_threat_shares, BoardLocation.monster(state.player_id), "threat_var_base")
+	marks.threat_var_base = TotalBreakdown.variable_base(_threat_shares, BoardLocation.monster(seat), "threat_var_base")
 	marks.monster_cp_mod = TotalBreakdown.monster_cp_mod(_cp_shares)
 	return marks
 
@@ -1618,10 +1611,10 @@ func reset_flight_places() -> void:
 		place.reset()
 
 
-## How many of `under` (ids under a strategy card, or the monster: `area`)
-## are shown: not still flying there.
-func _shown_under_count(under: Array[String], area: String = LogPlace.AREA_STRATEGY) -> int:
-	var flying := _field_flight_holds().ids_flying_to(area)
+## How many of `under` (ids under a strategy card) are shown: not still
+## flying there.
+func _shown_under_count(under: Array[String]) -> int:
+	var flying := _field_flight_holds().ids_flying_to(LogPlace.AREA_STRATEGY)
 	var n := 0
 	for id in under:
 		var k := flying.find(id)
@@ -1630,16 +1623,6 @@ func _shown_under_count(under: Array[String], area: String = LogPlace.AREA_STRAT
 		else:
 			n += 1
 	return n
-
-
-## How many cards are under the monster card drawn now: those still flying
-## there are left out, and while a Showcase's play shows the monster under
-## the new one (`_render_field_holds`), the ones under that monster.
-func _shown_under_monster() -> int:
-	if _monster_ids.size() < 2:
-		return 0
-	var first_under := 2 if _field_flight_holds().shows_under(LogPlace.AREA_MONSTER, -1, _monster_ids[0]) else 1
-	return _shown_under_count(_monster_ids.slice(first_under), LogPlace.AREA_MONSTER)
 
 
 func _render_strategy_badges() -> void:
@@ -1718,12 +1701,10 @@ func _field_flight_holds() -> FieldHolds:
 
 
 ## Redraw what the field's flight holds show: the held cards, the strategy
-## badges, the monster's under badge.
+## badges.
 func _render_field_flights() -> void:
 	_render_field_holds()
 	_render_strategy_badges()
-	if is_instance_valid(monster_card):
-		_card_badges.show_under(monster_card, _shown_under_monster())
 
 
 ## Zone or strategy zone `index`'s flight place (`flight_place`; -1 the
@@ -2184,7 +2165,6 @@ func reset_visuals() -> void:
 	# Reset discard card display
 	_discard_pile.clear()
 	_strategy_under_ids = [[], [], []]
-	_monster_ids.clear()
 	if _discard_card:
 		_discard_card.visible = false
 		_discard_last_id = ""
