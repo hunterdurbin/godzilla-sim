@@ -6,7 +6,8 @@ extends Node
 ## tracker trays and the log tab's unread badge, the floating chat bar's
 ## field, where everything goes once the safe-area insets arrive late, and
 ## where the open chat bar sits, with and without an on-screen keyboard, and
-## that it takes every tap on it, whatever lies under it
+## that it takes every tap on it, whatever lies under it, the first one after
+## a controller opened it included
 ## (hunterdurbin/godzilla-sim-issue-tracker#451).
 ## The controller's side of the same chrome is GamepadBoardNavMobileTest.
 ##
@@ -50,6 +51,7 @@ func _ready() -> void:
 	await _check_late_safe_area()
 	await _check_chat_bar_place()
 	await _check_chat_bar_picking()
+	await _check_chat_bar_after_pad()
 	print("MOBILE_CHROME_TEST_PASS")
 	AppQuit.quit(get_tree())
 
@@ -474,3 +476,108 @@ func _tap(at: Vector2, touch: bool) -> void:
 			finger.pressed = pressed
 			get_viewport().push_input(finger, true)
 		await get_tree().process_frame
+
+
+## A bar the controller opened: the first tap on it, or the pointer or a
+## finger moving over it, makes the pointer the active device, which takes the
+## focus from whatever holds it. The bar stays, its text and focus with it, and
+## what lies under it takes nothing: neither End Main nor the open action
+## grid's backdrop, which reads the press itself (a Button takes only one it
+## was hovered for). A tap beside it, and the controller's own
+## way out of a text field, still close it.
+func _check_chat_bar_after_pad() -> void:
+	var chat: ReportedKeyboard = _mobile.chat_bar
+	var warps := GamepadHelper._warp_allowed
+	GamepadHelper._warp_allowed = false # as on a phone
+	var presses: Array[String] = []
+	_board.btn_end_main.disabled = false
+	_board.btn_end_main.pressed.connect(func() -> void: presses.append("End Main"))
+	var end_main: Vector2 = _board.btn_end_main.get_global_rect().get_center()
+	chat.keyboard = maxi(0, int(720.0 - end_main.y - CHAT_BAR_HEIGHT / 2.0))
+	for touch: bool in [false, true]:
+		await _open_chat_by_pad()
+		var strip := chat._bar.get_global_rect()
+		assert(strip.has_point(end_main), "fixture: End Main is not under the strip")
+		for at: Vector2 in [end_main, chat._field.get_global_rect().get_center(),
+				chat._char_count.get_global_rect().get_center(), strip.position + Vector2(2, 2)]:
+			await _open_chat_by_pad()
+			await _tap(at, touch)
+			assert(presses.is_empty(), "the first tap on the chat bar pressed %s, touch %s" % [presses, touch])
+			_expect_chat_kept("a tap at %s, touch %s" % [at, touch])
+	for event: InputEvent in _moves_at(end_main):
+		await _open_chat_by_pad()
+		get_viewport().push_input(event, true)
+		assert(not GamepadHelper.is_using_gamepad(), "fixture: %s left the controller active" % event)
+		_expect_chat_kept("%s" % event)
+		await _tap(end_main, false)
+		_expect_chat_kept("a tap after %s" % event)
+	assert(presses.is_empty(), "a tap on the chat bar pressed %s" % [presses])
+
+	_mobile.fab.main_button().pressed.emit()
+	await _settle()
+	for touch: bool in [false, true]:
+		await _open_chat_by_pad()
+		await _tap(Vector2(500.0, end_main.y), touch)
+		assert(_mobile.fab.is_expanded(), "the first tap on the chat bar closed the action grid, touch %s" % touch)
+		_expect_chat_kept("a tap over the action grid, touch %s" % touch)
+	_mobile.fab.collapse_instant()
+
+	var beside := _mobile.trays.log_toggle_button().get_global_rect().get_center()
+	await _open_chat_by_pad()
+	await _tap(beside, true)
+	assert(not chat._bar.visible, "a tap beside the bar a controller opened left it open")
+	assert(_mobile.trays.is_log_open(), "that tap did not reach the log tab")
+	_mobile.trays.set_log_open(false)
+	await _settle()
+
+	# The pointer over the bar, then the controller again: its way out holds.
+	await _open_chat_by_pad()
+	get_viewport().push_input(_moves_at(end_main)[0], true)
+	await _press_dpad()
+	await get_tree().process_frame
+	assert(not chat._bar.visible, "the controller did not leave the chat bar")
+	await _tap(beside, false) # back to the pointer
+	_mobile.trays.set_log_open(false)
+	await _settle()
+	GamepadHelper._warp_allowed = warps
+
+
+func _expect_chat_kept(after: String) -> void:
+	var chat := _mobile.chat_bar
+	assert(chat._bar.visible, "%s closed the chat bar" % after)
+	assert(chat._field.text == "hello", "%s left '%s' in the chat bar" % [after, chat._field.text])
+	assert(chat._field.has_focus() and chat._field.is_editing(), "%s took the caret from the chat bar" % after)
+
+
+## The pointer moving on purpose, and a finger dragging, at `at`.
+func _moves_at(at: Vector2) -> Array[InputEvent]:
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	motion.relative = Vector2(5, 0)
+	motion.velocity = Vector2(300, 0)
+	var drag := InputEventScreenDrag.new()
+	drag.position = at
+	drag.relative = Vector2(5, 0)
+	return [motion, drag]
+
+
+func _open_chat_by_pad() -> void:
+	_mobile.chat_bar._close()
+	await _press_dpad()
+	assert(GamepadHelper.is_using_gamepad(), "fixture: the controller is not the active device")
+	_board.log_chat.focus_chat()
+	_mobile.chat_bar._field.text = "hello"
+	_mobile.chat_bar._set_lift((_mobile.chat_bar as ReportedKeyboard).keyboard)
+	for i in range(2):
+		await get_tree().process_frame
+
+
+func _press_dpad() -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = JOY_BUTTON_DPAD_DOWN
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		for i in range(2):
+			await get_tree().process_frame

@@ -359,9 +359,39 @@ func _check_mobile_chat_bar(side: NetworkManager.Mode) -> void:
 		await _click_bar_over(_center(button))
 	assert(_menu_presses == 0, "a press on the chat bar pressed Return to Menu: %s" % _where)
 	_board.reconnect._claim_btn.visible = false
+	await _check_bar_after_pad()
 	await _click(Vector2(640, 60))
 	assert(not chat._bar.visible, "a press beside the chat bar left it open: %s" % _where)
 	await _return()
+
+
+## The first tap on a bar the controller opened, over Return to Menu.
+func _check_bar_after_pad() -> void:
+	await _tick(2) # the overlay lays its buttons out
+	var warps := GamepadHelper._warp_allowed
+	GamepadHelper._warp_allowed = false # as on a phone
+	var chat := _board.mobile.chat_bar
+	var at := _center(_board.reconnect._menu_btn)
+	for touch: bool in [false, true]:
+		chat._close()
+		await _press_pad(JOY_BUTTON_DPAD_DOWN)
+		assert(GamepadHelper.is_using_gamepad(), "fixture: no gamepad mode: %s" % _where)
+		chat.open()
+		chat.set_process(false)
+		chat._field.text = "hello"
+		chat._set_lift(get_viewport().get_visible_rect().end.y - at.y - MobileChatBar.BAR_HEIGHT / 2.0)
+		await _tick(3)
+		_menu_presses = 0
+		await _press_mouse(at, true)
+		if touch:
+			await _touch(0, at, true)
+		await _press_mouse(at, false)
+		if touch:
+			await _touch(0, at, false)
+		assert(_menu_presses == 0, "the first tap on the chat bar pressed Return to Menu: %s" % _where)
+		assert(chat._bar.visible and chat._field.has_focus() and chat._field.text == "hello",
+				"the first tap on the chat bar closed it: %s" % _where)
+	GamepadHelper._warp_allowed = warps
 
 
 ## Puts the open bar's strip over `at` and clicks there: the bar takes it.

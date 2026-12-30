@@ -22,6 +22,9 @@ var _bar_bg := StyleBoxFlat.new()
 var _field: LineEdit = null
 var _char_count: Label = null
 var _lift: float = 0.0
+## The controller was the active device as the input event now on its way,
+## a pointer's on the open bar, came in (close_on_outside_press).
+var _pointer_takes_over: bool = false
 
 
 func _ready() -> void:
@@ -31,6 +34,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_pointer_takes_over = false # that event is over
 	_follow_keyboard()
 
 
@@ -80,7 +84,7 @@ func _build_bar() -> void:
 	_field.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_field.text_submitted.connect(_on_submitted)
 	_field.text_changed.connect(_on_text_changed)
-	_field.focus_exited.connect(_close)
+	_field.focus_exited.connect(_on_focus_exited)
 	row.add_child(_field)
 
 	_char_count = Label.new()
@@ -129,9 +133,21 @@ func covers(point: Vector2) -> bool:
 	return _bar != null and _bar.visible and _bar.get_global_rect().has_point(point)
 
 
+## The bar closes with the field's focus, but not where a press or a move on
+## the bar itself makes the pointer the active device: GamepadHelper then takes
+## the focus from whatever holds it, and the field takes it back.
+func _on_focus_exited() -> void:
+	if _pointer_takes_over and _bar.visible and not GamepadHelper.is_using_gamepad():
+		_pointer_takes_over = false
+		_field.grab_focus()
+		return
+	_close()
+
+
 ## Closes the floating chat bar when `event` is a press outside it; asked
-## of every board input event. The press itself goes on.
+## of every board input event, ahead of GamepadHelper. The press itself goes on.
 func close_on_outside_press(event: InputEvent) -> void:
+	_pointer_takes_over = GamepadHelper.is_using_gamepad() and _is_pointer_on_bar(event)
 	if _bar == null or not _bar.visible:
 		return
 	if event is InputEventMouseButton and event.pressed \
@@ -142,16 +158,22 @@ func close_on_outside_press(event: InputEvent) -> void:
 ## Whether `event` is a press on the open bar, by mouse or finger: the board
 ## leaves those alone, since it hit-tests some presses ahead of GUI picking.
 func takes_press(event: InputEvent) -> bool:
-	if event is InputEventMouseButton:
-		return event.pressed and covers(event.global_position)
-	return event is InputEventScreenTouch and event.pressed and covers(event.position)
+	return (event is InputEventMouseButton or event is InputEventScreenTouch) \
+			and event.pressed and _is_pointer_on_bar(event)
+
+
+func _is_pointer_on_bar(event: InputEvent) -> bool:
+	if event is InputEventMouse:
+		return covers(event.global_position)
+	return (event is InputEventScreenTouch or event is InputEventScreenDrag) and covers(event.position)
 
 
 func _on_submitted(text: String) -> void:
 	_board.log_chat.dispatch_chat(text)
 	_field.clear()
 	_char_count.text = str(_field.max_length)
-	# Keep focus so the player can send several messages without re-tapping.
+	# The field keeps the focus, so the bar stays open; submitting ends its
+	# editing, which hides the on-screen keyboard.
 
 
 func _on_text_changed(new_text: String) -> void:
