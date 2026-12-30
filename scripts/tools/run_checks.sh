@@ -98,6 +98,7 @@ CHECKS=(
 	'check_prompt_texts.py'
 	'check_rank_up_rule_owner.py'
 	'check_flight_place_methods.py'
+	'check_main_menu_load.py'
 	'check_ui_test_flight_mode.py'
 	'check_settings_override_saves.py'
 	'check_game_board_forwarders.py'
