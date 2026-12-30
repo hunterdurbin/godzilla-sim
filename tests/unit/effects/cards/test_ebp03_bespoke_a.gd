@@ -758,7 +758,7 @@ func test_ebp03_014_skip_or_no_battle_means_no_draw() -> void:
 	assert_int(state.players[0].hand.size()).is_equal(1)
 	assert_int(state.players[0].main_deck.size()).is_equal(1)
 
-	# Only strategies in hand: no prompt at all.
+	# Only strategies in hand: the prompt offers only Skip.
 	var card2 := Real.instance("EBP03-014", 1)
 	var state2 := States.make_state({"p0": {
 		"current_monster": card2, "hand": [Cards.strategy(2, "S")],
@@ -766,11 +766,14 @@ func test_ebp03_014_skip_or_no_battle_means_no_draw() -> void:
 	}})
 	state2.current_phase = CardEnums.GamePhase.END
 	var input2 := ScriptedPlayerInput.new()
+	input2.answers = {"select_hand_card": [-1]}
 	var s2 := States.make_session(state2, input2)
 	var handler2: EffectHandler = s2["effect_handler"]
 	handler2.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
 	await handler2.check_timing.resolve()
-	assert_int(input2.count_calls("select_hand_card")).is_equal(0)
+	assert_array(input2.calls_of("select_hand_card").map(func(c: Dictionary) -> Array: return c["valid"])).is_equal([[]])
+	assert_int(state2.players[0].hand.size()).is_equal(1)
+	assert_int(state2.players[0].main_deck.size()).is_equal(1)
 
 
 # --- EBP03-017: Godzilla(2003) R4 — battle discard → rage drain; enter discard → destroy ≤6 ---
@@ -1357,18 +1360,20 @@ func test_ebp03_034_enter_discards_strategy_to_drain_rage() -> void:
 
 
 func test_ebp03_034_enter_without_strategy_or_skipped_is_silent() -> void:
-	# No strategy in hand: no prompt.
+	# No strategy in hand: the prompt offers only Skip.
 	var card := Real.instance("EBP03-034")
 	var state := States.make_state({
 		"p0": {"zone_cards": {2: card}, "hand": [Cards.battle(2, 2000, "BTL")]},
 		"p1": {"rage": 1},
 	})
 	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_hand_card": [-1]}
 	var s := States.make_session(state, input)
 	var handler: EffectHandler = s["effect_handler"]
 	handler.dispatcher.trigger_enter(0, card)
 	await handler.check_timing.resolve()
-	assert_int(input.count_calls("select_hand_card")).is_equal(0)
+	assert_array(input.calls_of("select_hand_card").map(func(c: Dictionary) -> Array: return c["valid"])).is_equal([[]])
+	assert_int(state.players[0].hand.size()).is_equal(1)
 	assert_int(state.players[1].rage).is_equal(1)
 
 	# Skipped: rage untouched.

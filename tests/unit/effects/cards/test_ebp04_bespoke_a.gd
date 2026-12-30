@@ -1130,7 +1130,7 @@ func test_ebp04_027_opponent_pays_on_their_turn_and_may_decline() -> void:
 	assert_str(str(state.players[0].current_monster.get("id"))).is_equal(str(monster.get("id")))
 
 
-func test_ebp04_027_no_prompt_without_step2_card_in_hand() -> void:
+func test_ebp04_027_without_step2_card_in_hand_offers_only_skip() -> void:
 	var monster := Real.instance("EBP04-027")
 	var state := States.make_state({"p0": {
 		"current_monster": monster,
@@ -1138,10 +1138,13 @@ func test_ebp04_027_no_prompt_without_step2_card_in_hand() -> void:
 	}})
 	state.current_phase = CardEnums.GamePhase.MAIN
 	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_hand_card": [-1]}
 	var s := States.make_session(state, input)
 	s["effect_handler"].dispatcher.trigger_phase_start(CardEnums.GamePhase.MAIN)
 	await s["effect_handler"].check_timing.resolve()
-	assert_int(input.count_calls("select_hand_card")).is_equal(0)
+	assert_array(input.calls_of("select_hand_card").map(func(c: Dictionary) -> Array: return c["valid"])).is_equal([[]])
+	assert_int(state.players[0].hand.size()).is_equal(1)
+	assert_str(str(state.players[0].current_monster.get("id"))).is_equal(str(monster.get("id")))
 
 
 # --- EBP04-028: opp turn → opp hand strategies +3 rank; deck-play → discard 1 ---

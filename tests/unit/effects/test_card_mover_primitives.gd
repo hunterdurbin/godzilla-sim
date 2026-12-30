@@ -417,14 +417,35 @@ func test_choose_hand_card_returns_pick_without_moving_it() -> void:
 		assert_array(calls[0]["valid"]).is_equal([1])
 
 
-func test_choose_hand_card_empty_on_skip_or_no_match() -> void:
+func test_choose_hand_card_empty_on_skip_or_no_match_and_asks_both_times() -> void:
 	var a := Cards.battle(1, 1000, "A")
 	var state := States.make_state({"p0": {"hand": [a]}})
 	var input := ScriptedPlayerInput.new()
-	input.answers = {"select_hand_card": [-1]}
+	input.answers = {"select_hand_card": [-1, -1]}
 	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
 
 	assert_dict(await handler.choose_hand_card(0, func(_c: Dictionary) -> bool: return true, "p", true)).is_empty()
 	assert_dict(await handler.choose_hand_card(0, func(_c: Dictionary) -> bool: return false, "p", true)).is_empty()
-	assert_int(input.count_calls("select_hand_card")).is_equal(1)
+	assert_array(input.calls_of("select_hand_card").map(func(c: Dictionary) -> Array: return [c["valid"], c["allow_skip"]])) \
+			.is_equal([[[0], true], [[], true]])
 	assert_int(state.players[0].hand.size()).is_equal(1)
+
+
+## An optional pick asks whenever the hand holds a card
+## (hunterdurbin/godzilla-sim-issue-tracker#441); a card not on offer is not taken.
+func test_a_hand_pick_never_takes_a_card_not_on_offer() -> void:
+	for pick: String in ["select_hand_card", "take_hand_card", "choose_hand_card"]:
+		var state := States.make_state({"p0": {"hand": [Cards.battle(1, 1000, "A")]}})
+		var input := ScriptedPlayerInput.new()
+		input.answers = {"select_hand_card": [0]}
+		var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
+		var none := func(_c: Dictionary) -> bool: return false
+
+		assert_dict(await handler.call(pick, 0, none, "p", true)).is_empty()
+		assert_int(input.count_calls("select_hand_card")).is_equal(1)
+		assert_int(state.players[0].hand.size()).is_equal(1)
+		# With a mandatory pick no Skip could answer it: not asked.
+		assert_dict(await handler.call(pick, 0, none, "p", false)).is_empty()
+		state.players[0].hand.clear()
+		assert_dict(await handler.call(pick, 0, none, "p", true)).is_empty()
+		assert_int(input.count_calls("select_hand_card")).is_equal(1)

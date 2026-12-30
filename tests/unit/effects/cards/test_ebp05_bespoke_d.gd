@@ -394,13 +394,13 @@ func test_ebp05_043_declining_the_discard_returns_nothing() -> void:
 	assert_array(_ids(state.players[0].hand)).is_equal(["FODDER"])
 
 
-func test_ebp05_043_nothing_to_return_asks_nothing() -> void:
-	var r := await _ebp05_043_destroyed({}, [Cards.battle(1, 1000, "FODDER")],
+func test_ebp05_043_nothing_to_return_offers_only_skip() -> void:
+	var r := await _ebp05_043_destroyed({"select_hand_card": [-1]}, [Cards.battle(1, 1000, "FODDER")],
 			[Cards.battle(2, 2000, "RED-MZ", [CardEnums.CardTrait.MINUS_ZERO])])
 	var state: GameState = r["state"]
 	var input: ScriptedPlayerInput = r["input"]
 
-	assert_int(input.count_calls("select_hand_card")).is_equal(0)
+	assert_array(input.calls_of("select_hand_card").map(func(c: Dictionary) -> Array: return c["valid"])).is_equal([[]])
 	assert_array(_ids(state.players[0].hand)).is_equal(["FODDER"])
 
 
