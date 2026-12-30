@@ -85,6 +85,7 @@ func _authority_calls() -> Array:
 		[_sync._rpc_receive_action_context, ["[0]", "{}"]],
 		[_sync._rpc_receive_log, ["forged"]],
 		[_sync._rpc_ability_banner, ["EBP01-001", "forged"]],
+		[_sync._rpc_prompt_number, [7]],
 		[_sync._rpc_deck_search_requested, ["[]", "[]", "forged", true]],
 		[_sync._rpc_deck_arrange_requested, ["[]", "forged"]],
 		[_sync._rpc_card_select_requested, ["[]", "[]", "forged", 0, 1]],

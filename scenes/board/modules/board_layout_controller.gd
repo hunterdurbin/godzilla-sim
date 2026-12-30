@@ -4,6 +4,9 @@ extends Node
 ## hand positioning, button text fitting, the desktop hand button stacks and
 ## each hand's face. scenes/board/modules/README.md, `board_layout_controller.gd` row.
 
+## The styles a button's label is laid out in.
+const LABEL_STYLES: Array[StringName] = [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"]
+
 var _board: GameBoard
 ## The board's session (BoardModule.find_session, kept from _ready).
 var _session: GameSession
@@ -253,8 +256,48 @@ func reset_confirm_font() -> void:
 	_fit_desktop_confirm()
 
 
+## Desktop, once, from the board's _ready: from here on the action buttons'
+## labels stay clear of their controller glyphs, at every device switch
+## (hunterdurbin/godzilla-sim-issue-tracker#444). The buttons keep the place
+## they have without a controller; the mobile pills are wide enough as they are.
+func keep_labels_beside_glyphs() -> void:
+	for btn: Button in [_board.btn_cancel, _board.btn_end_main]:
+		btn.custom_minimum_size.x = btn.get_combined_minimum_size().x
+		btn.clip_text = true # that width holds whatever the label needs
+	GamepadHelper.gamepad_detected.connect(_fit_labels_beside_glyphs)
+	GamepadHelper.pointer_detected.connect(_fit_labels_beside_glyphs)
+	_fit_labels_beside_glyphs()
+
+
+func _fit_labels_beside_glyphs() -> void:
+	for btn: Button in [_board.btn_cancel, _board.btn_end_main]:
+		btn.remove_theme_font_size_override("font_size")
+		_leave_glyph_room(btn)
+		var base_size := btn.get_theme_font_size("font_size")
+		var width := btn.custom_minimum_size.x - btn.get_theme_stylebox("normal").get_minimum_size().x
+		var size := ButtonLabelFit.one_line_size(btn.atr(btn.text), width, btn.get_theme_font("font"), base_size)
+		if size != base_size:
+			btn.add_theme_font_size_override("font_size", maxi(size, ButtonLabelFit.MIN_SIZE))
+	if not confirm_text.is_empty(): # else it still has the scene's, disabled
+		_fit_desktop_confirm()
+
+
+## `btn`'s label is centred in what its glyph leaves of it: a left margin as
+## wide as the glyph's room, none of ours without a glyph.
+func _leave_glyph_room(btn: Button) -> void:
+	var room := ControllerGlyph.label_room(btn)
+	for style in LABEL_STYLES:
+		btn.remove_theme_stylebox_override(style)
+		var box := btn.get_theme_stylebox(style)
+		if room > box.get_margin(SIDE_LEFT):
+			box = box.duplicate()
+			box.content_margin_left = room
+			btn.add_theme_stylebox_override(style, box)
+
+
 func _fit_desktop_confirm() -> void:
 	var btn: Button = _board.btn_confirm
+	_leave_glyph_room(btn)
 	if _confirm_font_size == 0:
 		_confirm_font_size = btn.get_theme_font_size("font_size")
 	var font := btn.get_theme_font("font")

@@ -8,9 +8,10 @@ extends EffectModule
 ## outside play.) Every move goes through one of its operations:
 ##   * `advance` / `advance_to_zone` — step by step; per step the Crush rule
 ##     (11.3) runs through CheckTiming and the "when your monster advances"
-##     abilities enter standby. Only an advance `from_invasion` (5.13) fires
-##     <When invading> (12.3) and can move past zone 8 for victory through
-##     invasion (5.13.1.1.2); any other advance stops at zone 8. Rulings:
+##     and "when this card reaches zone X" abilities enter standby. Only an
+##     advance `from_invasion` (5.13) fires <When invading> (12.3) and can
+##     move past zone 8 for victory through invasion (5.13.1.1.2); any other
+##     advance stops at zone 8. Rulings:
 ##     Q679/Q753 "Q: Does 【When Invading】 also trigger from advancement during
 ##     the End Phase or from card effects? A: No, it does not. The monster card
 ##     must advance as a result of invading." Q694/Q748 "Q: If a monster card
@@ -19,10 +20,14 @@ extends EffectModule
 ##     occur as a result of manual advancing. In such a situation, the monster
 ##     card will remain in zone 8."
 ##   * `retreat_to_zone` — step by step with per-step Crush; no advance
-##     triggers.
+##     triggers, and no "reaches" report: it never ends in zone 8, the only
+##     zone a card's text names.
 ##   * `teleport` — straight to a zone without crossing the zones between;
-##     only the destination is crushed. `counter_retreat` (5.15.1.1) is built
-##     on it.
+##     only the destination is crushed. No advance (5.13.1), so no advance
+##     triggers, but the monster reaches the zone it lands in (EC-9,
+##     comprehensive_rules/edge-cases.md). `counter_retreat` (5.15.1.1, "move
+##     that monster to the zone behind") is built on it and reports the same,
+##     always for zone 3, 4 or 5.
 ##   * `place_at_start` — the starting zone at match setup (no move, no
 ##     events).
 ## Every operation writes the monster's zone, then ends each step (a
@@ -67,9 +72,9 @@ func place_at_start(player_id: int, zone: int) -> void:
 func advance(player_id: int, steps: int, from_invasion: bool) -> bool:
 	## Advance up to `steps` zones, one at a time. Per step, settle it
 	## (ChangeFinish): its log line, flight and monster_advanced, then
-	## <When invading> (only `from_invasion`) and the "monster advances"
-	## abilities to standby, then Crush (its abilities enter standby too);
-	## then stamp the step's <When invading> contexts with
+	## <When invading> (only `from_invasion`), the "monster advances" and the
+	## "reaches zone X" abilities to standby, then Crush (its abilities enter
+	## standby too); then stamp the step's <When invading> contexts with
 	## `crush_destroyed_battle_card` (that crush <Destroy>ed the invader's own
 	## battle card). A non-invasion advance stops at zone 8. An invasion
 	## at zone 8 moves past it when the opponent's zone 8 holds no battle
@@ -118,8 +123,8 @@ func _advance_steps(player_id: int, steps: int, from_invasion: bool) -> bool:
 		var old_zone: int = player.monster_zone
 		player.set_monster_zone(old_zone + 1)
 		# The step's log line, flight, monster_advanced, <When invading> (only
-		# from an invasion) and "monster advances" reports, then the Crush of
-		# every player (ChangeFinish).
+		# from an invasion), "monster advances" and "reached" reports, then the
+		# Crush of every player (ChangeFinish).
 		var step := change_finish.settle(ChangeFinish.Change.advance_step(
 				player_id, old_zone, player.monster_zone, from_invasion))
 		# "When this card <Destroy> your battle cards" (EBP01-007): this
@@ -165,8 +170,9 @@ func teleport(player_id: int, target_zone: int, cause: String = CardFlight.CAUSE
 	## Move straight to `target_zone` without crossing the zones between.
 	## Only the destination is crushed, right away — Crush is an interrupt
 	## rule action (11.1.2.1) — and the abilities it triggers enter standby
-	## (10.6.2). Crush checks the moved player only: no other monster moved,
-	## and no entry can put a card in a monster's zone. Emits
+	## (10.6.2), beside the "when this card reaches zone X" ones the move
+	## itself triggers. Crush checks the moved player only: no other monster
+	## moved, and no entry can put a card in a monster's zone. Emits
 	## GameEvents.monster_advanced and one card flight of `cause`. Its log
 	## entry is emitted before the crush (the TELEPORT row's `ends_fold`), so
 	## a crushed card's flight and line follow the move's.
@@ -229,8 +235,9 @@ func retreat_monster_to_zone(player_id: int, target_zone: int) -> void:
 func teleport_monster(player_id: int, target_zone: int) -> bool:
 	## Effect-driven "move vertically" (e.g. EBP03-068 Godzilla Flies,
 	## EBP04-078 The Slithering Disaster): a teleport to a zone 1-8 other
-	## than the current one. Blocked by `prevents_opponent_monster_move`
-	## (e.g. EBP04-076; `_move_blocked`). Returns true if the move happened.
+	## than the current one. "When this card reaches zone X" abilities enter
+	## standby, advance abilities don't (EC-9). Blocked by
+	## `prevents_opponent_monster_move` (e.g. EBP04-076; `_move_blocked`). Returns true if the move happened.
 	var player := game_state.players[player_id]
 	if target_zone == player.monster_zone or target_zone < 1 or target_zone > 8:
 		return false

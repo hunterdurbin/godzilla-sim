@@ -6,7 +6,7 @@ extends CardEffect
 ## use `card()` for the monster and the battle cards.
 
 const PATH := "test://monster_movement_probe"
-const HOOKS := ["on_when_invading", "on_monster_advance", "on_leave_play"]
+const HOOKS := ["on_when_invading", "on_monster_advance", "on_monster_reached_zone", "on_leave_play"]
 
 var seen: Array = []
 
@@ -33,6 +33,10 @@ func on_when_invading(ctx: EffectContext, from_zone: int, to_zone: int) -> void:
 
 func on_monster_advance(ctx: EffectContext, from_zone: int, to_zone: int) -> void:
 	seen.append("advance:%s:%d>%d" % [ctx.card_data.get("id"), from_zone, to_zone])
+
+
+func on_monster_reached_zone(ctx: EffectContext, zone: int) -> void:
+	seen.append("reached:%s:%d" % [ctx.card_data.get("id"), zone])
 
 
 func on_leave_play(ctx: EffectContext, zone_index: int) -> void:

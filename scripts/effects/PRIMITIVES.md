@@ -47,6 +47,7 @@ Primitives for the common intents:
 | "play each battle card underneath it, keeping them stacked (you choose the zones)" | `play_stacks_under_strategy` (`EnterZone.enter_stack`: rule legality only, the top card's own play condition and required zones included; its <Enter> fires; a stack with no legal zone goes to the discard pile) |
 | "you have N strategy zones" | `ensure_strategy_zone_count` |
 | "move your monster" | `advance_monster_to_zone`, `retreat_monster_to_zone`, `teleport_monster` |
+| "when / whenever this card advances" / "when this card reaches zone X" (到達) | `on_monster_advance` (each advance step; a vertical move is no advance, 5.13.1) / `on_monster_reached_zone` with `const ON_MONSTER_REACHED_ZONE_ABILITIES := [{"reached_zone": X}]` (an advance step or a vertical move into zone X; EBP01-004, EC-9 in `comprehensive_rules/edge-cases.md`) |
 | "reduce <player>'s <Rage> by N" (the effect controller is the reducer — prevention judges it, docs/adr/0008; a Rage floor stops it) | `reduce_rage` |
 | "halve <player>'s <Rage>, rounding up" (5.19.2: a decrease by half the Rage now, rounded down; 5.19.2.1: a Rage floor stops it there, prevention applies) | `reduce_rage_by_half` |
 | "set <player>'s <Rage> to 0" (5.19.3: a decrease by the Rage now — floors and prevention apply) | `set_rage_to_zero` |

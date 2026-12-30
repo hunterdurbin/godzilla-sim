@@ -131,6 +131,10 @@ func _cases() -> Dictionary:
 			"fail": func(f: Dictionary, _e: TriggerEvent) -> void:
 				var p0: PlayerState = f["state"].players[0]
 				p0.push_zone_card(PROBE_ZONE_IDX - 1, p0.clear_zone(PROBE_ZONE_IDX)[0])},
+		# The number of the zone the monster arrived in, 1-8.
+		"reached_zone": {"value": 8,
+			"pass": func(_f: Dictionary, e: TriggerEvent) -> void: e.at_zone(7),
+			"fail": func(_f: Dictionary, e: TriggerEvent) -> void: e.at_zone(6)},
 		# Player 0's monster is in zone 1 (index 0): its column is index 0 on
 		# its own board and indices 4 and 5 across.
 		"column": {"value": "monster",
@@ -569,6 +573,8 @@ func _bad_declarations() -> Array:
 		[{"on_rage_changed": [{"dominate": "true"}]}, ["on_rage_changed"], "dominate"],
 		[{"on_rage_changed": [{"once_per_turn": 1}]}, ["on_rage_changed"], "once_per_turn"],
 		[{"on_opponent_draw": [{"zone": "8"}]}, ["on_opponent_draw"], "zone"],
+		[{"on_monster_reached_zone": [{"reached_zone": "8"}]}, ["on_monster_reached_zone"], "reached_zone"],
+		[{"on_monster_advance": [{"reached_zone": 8}]}, ["on_monster_advance"], "unknown key"],
 		[{"on_phase_start": [{"phase": "main"}]}, ["on_phase_start"], "phase"],
 		[{"on_phase_start": [{"awakening": true}]}, ["on_phase_start"], "awakening"],
 	]

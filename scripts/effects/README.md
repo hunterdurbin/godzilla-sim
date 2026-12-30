@@ -382,7 +382,7 @@ moment) and the destroy submits the crushed card's leave-play, crush and
 operation that writes a player's zones or monster position ends with
 `crush_now(<that player>)` (a monster step: both players), right after reporting its own event to
 TriggerDispatcher (Crush is an interrupt, 11.1.2.1; the move's own abilities —
-"monster advances" — still see the zone before it), with or without an
+"monster advances", "reaches zone X" — still see the zone before it), with or without an
 ActionHandler. `crush_now` returns each crushed player's destroy `Outcome`;
 an invasion step stamps its <When invading> contexts with
 `crush_destroyed_battle_card` (destroyed, not replaced) from it. That covers monster movement
