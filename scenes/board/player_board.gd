@@ -222,7 +222,8 @@ var _strategy_under_ids: Array[Array] = [[], [], []]
 var _synced_rage: int = 0
 var _rage_stack: Control = null
 var _rage_cards: Array[TextureRect] = []
-## Meta on a field card control showing the card under its top card.
+## Meta on a field card control showing the card under its top card: the top
+## card's id (`state_id`).
 const _META_SHOWING_UNDER := &"showing_under"
 
 # Active-turn glow (pulsing border around the playmat, color from settings)
@@ -1232,14 +1233,11 @@ func _sync_zones(state: PlayerState, zone_marks: Array[CardBadges.Marks]) -> voi
 		var zone_data: Dictionary = state.get_zone_top_card(i)
 		var marks := zone_marks[i]
 		_note_field_card(LogPlace.AREA_ZONE, i, zone_data,
-				state.get_zone_stack(i)[1] if marks.stack > 1 else {})
-		# The tooltip of a card that does not engage (5.16.1) sits on the
-		# slot — a placed card ignores the mouse.
-		slot.tooltip_text = "" if zone_data.is_empty() or marks.engages \
-				else tr("STR_PB_NO_ENGAGE_TIP").format({"CP": NumberFormat.thousands(marks.whole_cp)})
+				state.get_zone_stack(i).slice(1), marks)
 
 		# Update card in slot
 		if zone_data.is_empty():
+			slot.tooltip_text = ""
 			if slot.has_card() and slot.get_card() != monster_card:
 				slot.remove_card(true)
 			continue
@@ -1250,8 +1248,19 @@ func _sync_zones(state: PlayerState, zone_marks: Array[CardBadges.Marks]) -> voi
 			slot.place_card(card, false)
 		elif card.has_method("set_card_data_dict"):
 			card.set_card_data_dict(zone_data)
-		_card_badges.show(card, marks)
+		_show_marks(slot, card, marks)
 		_clear_power_preview(card)
+
+
+## Draws `marks` on `card`, a zone's battle card (`slot`) or the monster
+## (null).
+func _show_marks(slot: Slot, card: Control, marks: CardBadges.Marks) -> void:
+	_card_badges.show(card, marks)
+	# The tooltip of a card that does not engage (5.16.1) sits on the slot —
+	# a placed card ignores the mouse.
+	if slot:
+		slot.tooltip_text = "" if marks.engages \
+				else tr("STR_PB_NO_ENGAGE_TIP").format({"CP": NumberFormat.thousands(marks.whole_cp)})
 
 
 func _sync_strategy_zones(state: PlayerState) -> void:
@@ -1267,7 +1276,7 @@ func _sync_strategy_zones(state: PlayerState) -> void:
 		if not slot:
 			continue
 		var sz_data: Dictionary = state.strategy_zones[i]
-		_note_field_card(LogPlace.AREA_STRATEGY, i, sz_data, {})
+		_note_field_card(LogPlace.AREA_STRATEGY, i, sz_data, [], CardBadges.Marks.new())
 		# Battle cards placed under it (EBP05-058): public to both players,
 		# shown as the stack size; clicking the slot lists them.
 		var under: Array[String] = []
@@ -1344,7 +1353,7 @@ func _restore_strategy_slot_anchors() -> void:
 func _sync_monster(state: PlayerState, marks: CardBadges.Marks) -> void:
 	var m: Dictionary = state.current_monster
 	var target_zone: int = mini(state.monster_zone - 1, zone_slots.size() - 1) # 0-indexed, clamped to zone 8
-	_note_field_card(LogPlace.AREA_MONSTER, -1, m, state.monster_stack[0] if not state.monster_stack.is_empty() else {})
+	_note_field_card(LogPlace.AREA_MONSTER, -1, m, state.monster_stack.duplicate(), marks)
 
 	if not m.is_empty():
 		# Create card if it doesn't exist yet
@@ -1368,7 +1377,7 @@ func _sync_monster(state: PlayerState, marks: CardBadges.Marks) -> void:
 					new_slot.place_card(monster_card, false)
 			monster_card_zone = target_zone
 
-		_card_badges.show(monster_card, marks)
+		_show_marks(null, monster_card, marks)
 
 	_synced_rage = state.rage
 	_render_rage()
@@ -1642,9 +1651,9 @@ func _render_strategy_badges() -> void:
 
 ## Hide each card on top of a field place (a zone, the monster, a strategy
 ## zone) whose id a flight to that place still holds (FieldHolds), or show
-## the card under it for a Showcase's play (`show_under`), and show the
-## others again: run after every sync, since a sync may make the card anew
-## or reuse its control for another card.
+## the card under it, with the badges it had, for a Showcase's play
+## (`show_under`), and show the others again: run after every sync, since a
+## sync may make the card anew or reuse its control for another card.
 func _render_field_holds() -> void:
 	var holds := _field_flight_holds()
 	for place: FieldPlace in _drawn_field_places():
@@ -1659,19 +1668,34 @@ func _render_field_holds() -> void:
 				else str(card.card_data.get("id", "")) if "card_data" in card else ""
 		var is_held := holds.is_held(area, index, id)
 		var shows_under := is_held and holds.shows_under(area, index, id) and not under.is_empty()
-		if shows_under and not card.has_meta(_META_SHOWING_UNDER):
-			card.set_card_data_dict(under)
-			card.set_meta(_META_SHOWING_UNDER, true)
-		elif not shows_under and card.has_meta(_META_SHOWING_UNDER):
+		if shows_under:
+			# Again after each sync: it gave the card its top card's data
+			# and badges.
+			var under_id := str(under.get("id", ""))
+			if str(card.card_data.get("id", "")) != under_id:
+				card.set_card_data_dict(under)
+			_show_marks(place.slot, card, holds.marks_of(area, index, under_id))
+			card.set_meta(_META_SHOWING_UNDER, id)
+		elif card.has_meta(_META_SHOWING_UNDER):
 			card.remove_meta(_META_SHOWING_UNDER)
 			if not top.is_empty():
 				card.set_card_data_dict(top)
+				_show_marks(place.slot, card, holds.marks_of(area, index, id))
 		if is_held and not shows_under:
 			hide_for_flight(card)
 			card.set_meta(_META_FIELD_HOLD, true)
 		elif card.has_meta(_META_FIELD_HOLD):
 			card.remove_meta(_META_FIELD_HOLD)
 			show_after_flight(card)
+
+
+## The id of the card `card` (any card control) stands for in the last synced
+## state: the one it draws, or its place's top card while it draws the card
+## under it for a Showcase's play (`_render_field_holds`). "" for none.
+static func state_id(card: Control) -> String:
+	if card == null or not "card_data" in card:
+		return ""
+	return str(card.get_meta(_META_SHOWING_UNDER, card.card_data.get("id", "")))
 
 
 ## Every field place whose card a flight hides (`_render_field_holds`):
@@ -1693,8 +1717,8 @@ func _all_field_places() -> Array[FieldPlace]:
 	return out
 
 
-func _note_field_card(area: String, index: int, top: Dictionary, under: Dictionary) -> void:
-	_field_flight_holds().note_cards(area, index, top, under)
+func _note_field_card(area: String, index: int, top: Dictionary, under: Array, marks: CardBadges.Marks) -> void:
+	_field_flight_holds().note_cards(area, index, top, under, marks)
 
 
 ## The field's flight holds (`_field_holds`), made on first use: the field

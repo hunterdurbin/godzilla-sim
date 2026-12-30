@@ -5,7 +5,7 @@ extends RefCounted
 ## (docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#266): the cards still flying to
 ## each zone, strategy zone and the monster, and each place's top card and
-## the card under it in the last synced state. The board draws it on
+## the cards under it in the last synced state. The board draws it on
 ## `changed`: a place hides its top card while that card is held there
 ## (or shows the card under it, for a Showcase's play), and a strategy
 ## card's stack badge leaves out the cards still flying under it.
@@ -106,15 +106,23 @@ func ids_flying_to(area: String) -> Array[String]:
 	return out
 
 
-## Place `area` / `index`'s top card and the card right under it in the
-## last synced state ({} for none).
-func note_cards(area: String, index: int, top: Dictionary, under: Dictionary) -> void:
+## Place `area` / `index`'s top card ({} for none) and the cards under it,
+## top first, in the last synced state, and what the top card's badges say.
+func note_cards(area: String, index: int, top: Dictionary, under: Array, marks: CardBadges.Marks) -> void:
 	var synced := _synced_at(area, index)
-	if synced:
-		synced.top = top
-		synced.under = under
-		return
-	_synced.append(SyncedCards.new(area, spot_index(area, index), top, under))
+	if synced == null:
+		synced = SyncedCards.new(area, spot_index(area, index))
+		_synced.append(synced)
+	synced.note(top, under, marks)
+
+
+## What card `card_id`'s badges said when it was last place `area` /
+## `index`'s top card, kept while it is there or under it; none for a card
+## no sync had on top.
+func marks_of(area: String, index: int, card_id: String) -> CardBadges.Marks:
+	var synced := _synced_at(area, index)
+	var marks: CardBadges.Marks = synced.marks.get(card_id) if synced else null
+	return marks if marks else CardBadges.Marks.new()
 
 
 ## Place `area` / `index`'s top card in the last synced state (a copy; {}
@@ -124,11 +132,20 @@ func top_card(area: String, index: int) -> Dictionary:
 	return synced.top.duplicate() if synced else {}
 
 
-## The card right under place `area` / `index`'s top card in the last
-## synced state (a copy; {} for none).
+## The card place `area` / `index` shows while a Showcase's play flies onto
+## it (`shows_under`): the first one under its top card, in the last synced
+## state, that is no such play itself (a copy). {} for none, or while that
+## card is in a flight of its own (away for its ability, or moving in): the
+## place shows nothing until it lands.
 func under_card(area: String, index: int) -> Dictionary:
 	var synced := _synced_at(area, index)
-	return synced.under.duplicate() if synced else {}
+	if synced == null:
+		return {}
+	for card: Dictionary in synced.under:
+		var id := str(card.get("id", ""))
+		if not shows_under(area, index, id):
+			return {} if is_held(area, index, id) else card.duplicate()
+	return {}
 
 
 ## Drop every card held and forget every synced card and stand-in (a
@@ -223,20 +240,32 @@ class Arrival:
 		return area == at_area and index == at_index
 
 
-## A place's synced cards: its top card and the card right under it.
+## A place's synced cards: its top card and the cards under it, top first,
+## and what each one's badges said when it was last on top.
 class SyncedCards:
 	extends RefCounted
 
 	var area: String
 	var index: int
 	var top: Dictionary
-	var under: Dictionary
+	var under: Array
+	var marks: Dictionary[String, CardBadges.Marks] = {}
 
-	func _init(at_area: String, at_index: int, on_top: Dictionary, beneath: Dictionary) -> void:
+	func _init(at_area: String, at_index: int) -> void:
 		area = at_area
 		index = at_index
+
+	func note(on_top: Dictionary, beneath: Array, top_marks: CardBadges.Marks) -> void:
 		top = on_top
 		under = beneath
+		var kept: Dictionary[String, CardBadges.Marks] = {}
+		for card: Dictionary in under:
+			var id := str(card.get("id", ""))
+			if marks.has(id):
+				kept[id] = marks[id]
+		if not top.is_empty():
+			kept[str(top.get("id", ""))] = top_marks
+		marks = kept
 
 
 ## A stand-in a field place made: its place, its card (which may be
