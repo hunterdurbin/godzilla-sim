@@ -254,6 +254,10 @@ func _dispatch_sweep(handler: EffectHandler, state: GameState, card: Dictionary,
 		handler.dispatcher.trigger_monster_advance(0, p0.monster_zone, p0.monster_zone + 1)
 		await handler.check_timing.resolve()
 
+	if "on_monster_reached_zone" in methods:
+		handler.dispatcher.trigger_monster_reached_zone(0, 8)
+		await handler.check_timing.resolve()
+
 	if "on_rage_changed" in methods or "on_opponent_rage_changed" in methods or "on_rage_reset" in methods:
 		# Each reduction is the opponent's effect (the effect controller,
 		# docs/adr/0008), so prevention (EBP03-004) is reached too.

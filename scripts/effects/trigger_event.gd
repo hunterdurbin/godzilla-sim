@@ -57,6 +57,7 @@ const KEY_TYPES := {
 	"awakening": TYPE_INT,
 	"once_per_turn": TYPE_BOOL,
 	"zone": TYPE_INT,
+	"reached_zone": TYPE_INT,
 	"subject_trait": TYPE_INT,
 	"played_from_hand": TYPE_BOOL,
 	"played_from_deck": TYPE_BOOL,
@@ -85,6 +86,7 @@ const SUPPORTED_KEYS := {
 	"on_opponent_draw": {"kind": Kind.AUTOMATIC,
 		"keys": {"source_card_type": "subject_card", "zone": "master_id"}},
 	"on_monster_advance": {"kind": Kind.AUTOMATIC, "keys": {}},
+	"on_monster_reached_zone": {"kind": Kind.AUTOMATIC, "keys": {"reached_zone": "zone_idx"}},
 	"on_phase_start": {"kind": Kind.AUTOMATIC, "keys": {}},
 	"on_phase_end": {"kind": Kind.AUTOMATIC, "keys": {}},
 	"on_monster_played": {"kind": Kind.AUTOMATIC, "keys": {}},
@@ -143,7 +145,8 @@ var subject_card: Dictionary = {}
 var played_from_effect: bool = false
 ## Whether the played battle card came from the deck.
 var played_from_deck: bool = false
-## The destroyed card's zone index (the zone-card-destroyed watchers).
+## The destroyed card's zone index (the zone-card-destroyed watchers), or the
+## one the monster arrived in (on_monster_reached_zone).
 var zone_idx: int = -1
 ## The player whose hand holds the modified strategy card.
 var target_player_id: int = -1

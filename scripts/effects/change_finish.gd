@@ -136,7 +136,7 @@ func _build_kinds() -> Dictionary[Kind, KindRow]:
 	var table: Dictionary[Kind, KindRow] = {
 		Kind.ADVANCE_STEP: _monster_row(_report_advance_step, _signal_monster_advanced, Crush.EVERY_PLAYER),
 		Kind.RETREAT_STEP: _monster_row(none, _signal_monster_advanced, Crush.EVERY_PLAYER),
-		Kind.TELEPORT: _ends_fold(_monster_row(none, _signal_monster_advanced, Crush.MOVER)),
+		Kind.TELEPORT: _ends_fold(_monster_row(_report_teleport, _signal_monster_advanced, Crush.MOVER)),
 		Kind.ENTER: _row(_report_enter, _signal_battle_card_played, Crush.MOVER),
 		Kind.MONSTER_PLAY: _row(_report_monster_play, _signal_monster_played, Crush.NONE),
 		Kind.STRATEGY_PLAY: _row(_report_enter, _signal_strategy_card_played, Crush.NONE),
@@ -402,11 +402,19 @@ func _signal_rage_gained_on_increase(change: Change) -> void:
 
 func _report_advance_step(change: Change) -> void:
 	## <When invading> for an invasion's step (12.3), then the "monster
-	## advances" watchers — none past zone 8, where there is no zone.
+	## advances" and "reaches a zone" watchers — none past zone 8, where
+	## there is no zone.
 	if change.invasion:
 		change.invading = dispatcher.trigger_when_invading(change.player_id, change.from_zone, change.to_zone)
 	if not change.past_zone_8:
 		dispatcher.trigger_monster_advance(change.player_id, change.from_zone, change.to_zone)
+		dispatcher.trigger_monster_reached_zone(change.player_id, change.to_zone)
+
+
+func _report_teleport(change: Change) -> void:
+	## A move straight to a zone is no advance (5.13.1), but the monster
+	## reaches the zone it lands in (EC-9, comprehensive_rules/edge-cases.md).
+	dispatcher.trigger_monster_reached_zone(change.player_id, change.to_zone)
 
 
 func _report_enter(change: Change) -> void:

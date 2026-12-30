@@ -90,6 +90,8 @@ extends RefCounted
 ##                on_opponent_draw; the drawing effect's card type and the zone
 ##                the watcher must be in, checked when the draw happens
 ##                (EBP05-046).
+##   "reached_zone": int (1–8) — on_monster_reached_zone; the zone the monster
+##                arrived in (EBP01-004 "when this card reaches zone 8").
 ##   "once_per_turn": bool — every automatic method; "this ability can only
 ##                activate once per turn" (EBP05-013): it does not trigger once
 ##                it has activated this turn, a pending copy ceases to exist
@@ -180,8 +182,19 @@ func on_opponent_draw(_ctx: EffectContext, _count: int, _source_card: Dictionary
 
 
 func on_monster_advance(_ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
-	## Called on active cards when the owner's monster advances zones.
-	## Covers "When this card advances" and "When this card reaches zone X" triggers.
+	## Called on active cards when the owner's monster advances, once per zone
+	## (5.13.1). Covers "When / whenever this card advances" triggers. A
+	## vertical move is no advance: see on_monster_reached_zone.
+	pass
+
+
+func on_monster_reached_zone(_ctx: EffectContext, _zone: int) -> void:
+	## Called on active cards when the owner's monster arrives in a zone (1-8)
+	## by a move: each step of an advance and a move straight to a zone
+	## (MonsterMover.teleport), not a play onto a monster already there (Q222).
+	## Covers "When this card reaches zone X" triggers (EC-9,
+	## comprehensive_rules/edge-cases.md). Declaration key "reached_zone": X
+	## (TriggerGate) states the trigger condition (EBP01-004).
 	pass
 
 
