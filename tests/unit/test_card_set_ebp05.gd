@@ -89,3 +89,17 @@ func test_overlord_cards_carry_the_template_flag() -> void:
 		assert_bool(CardUtils.is_overlord(CardData.CARD_TEMPLATES[id])) \
 			.override_failure_message("%s overlord flag should be %s" % [id, expected]) \
 			.is_equal(expected)
+
+
+## BULKZILLA takes the commons (C on the official card list; the set has no
+## uncommons): hunterdurbin/godzilla-sim-issue-tracker#466.
+func test_bulkzilla_takes_ebp05_commons_only() -> void:
+	for id: String in ["EBP05-001", "EBP05-020", "EBP05-066"]:
+		assert_bool(FormatValidator.is_card_valid_for_format(id, "bulkzilla")).override_failure_message(id).is_true()
+	for id: String in ["EBP05-002", "EBP05-003", "EBP05-005"]: # R, SR, GR
+		assert_bool(FormatValidator.is_card_valid_for_format(id, "bulkzilla")).override_failure_message(id).is_false()
+
+
+func test_bulkzilla_lists_only_known_cards() -> void:
+	for id: String in BulkzillaCardPool.CARDS + BulkzillaCardPool.STARTER_REPRINTS:
+		assert_bool(CardData.CARD_TEMPLATES.has(id)).override_failure_message("unknown id %s" % id).is_true()

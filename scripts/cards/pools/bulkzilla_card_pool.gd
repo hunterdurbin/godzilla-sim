@@ -223,6 +223,43 @@ const CARDS: Array[String] = [
 	"EBP04-086", # C
 	"EBP04-087", # C
 	"EBP04-088", # C
+	# EBP05
+	"EBP05-001", # C
+	"EBP05-006", # C
+	"EBP05-007", # C
+	"EBP05-008", # C
+	"EBP05-011", # C
+	"EBP05-013", # C
+	"EBP05-015", # C
+	"EBP05-017", # C
+	"EBP05-020", # C
+	"EBP05-021", # C
+	"EBP05-022", # C
+	"EBP05-023", # C
+	"EBP05-026", # C
+	"EBP05-027", # C
+	"EBP05-028", # C
+	"EBP05-029", # C
+	"EBP05-031", # C
+	"EBP05-032", # C
+	"EBP05-034", # C
+	"EBP05-035", # C
+	"EBP05-038", # C
+	"EBP05-041", # C
+	"EBP05-042", # C
+	"EBP05-044", # C
+	"EBP05-045", # C
+	"EBP05-046", # C
+	"EBP05-049", # C
+	"EBP05-051", # C
+	"EBP05-052", # C
+	"EBP05-056", # C
+	"EBP05-057", # C
+	"EBP05-058", # C
+	"EBP05-059", # C
+	"EBP05-061", # C
+	"EBP05-063", # C
+	"EBP05-066", # C
 	# EPR
 	"EPR-004", # Recognized as ESD01-016 (errata 2026.11.20: https://en.godzilla-cardgame.com/errata/982/)
 	"EPR-005", # Reprinted as common in EBP04
