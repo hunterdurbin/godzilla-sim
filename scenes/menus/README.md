@@ -4,7 +4,7 @@
 |---|---|
 | `LoadingScreen.tscn` | **Main scene** (project.godot `run/main_scene`). Boot: loads settings/locale, then → MainMenu |
 | `MainMenu.tscn` | Hub: deck pickers + Solo v Self / Solo v Bot / All Together / LAN / Online / Deck Builder / Tutorial / Extras / Options |
-| `AllTogetherSetup.tscn` | Local All Together table: you + 2–3 bots in the order added, a deck and difficulty per bot, the format → GameBoard (`LocalTableSetup` on `NetworkManager.local_table`; hidden on mobile and, until the mode is ready, in stable releases: `AllTogetherSetup.is_offered()`) |
+| `AllTogetherSetup.tscn` | Local All Together table: you + 2–3 bots in the order added, a deck and difficulty per bot, the format → GameBoard (`LocalTableSetup` on `NetworkManager.local_table`; hidden on mobile and, until the mode is ready, in every exported build, so only a run from the editor shows it: `AllTogetherSetup.is_offered()`) |
 | `Options.tscn` | Settings UI over `GameSettings` (locale change reloads via LoadingScreen) |
 | `Extras.tscn` | Watch replays (→ ReplayViewer), load a save (→ GameBoard), host a save online, read game logs |
 

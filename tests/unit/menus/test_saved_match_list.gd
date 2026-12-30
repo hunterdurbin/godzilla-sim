@@ -17,7 +17,7 @@ var _locale: String
 
 
 func before_test() -> void:
-	_build = BuildKind.enter(BuildKind.UNSTABLE)
+	_build = BuildKind.enter(BuildKind.EDITOR)
 	_locale = TranslationServer.get_locale()
 	GamepadHelper._cancel_swallow_frame = -100
 	_host = auto_free(Control.new())
@@ -191,10 +191,10 @@ func _line_under_title(list: SavedMatchList) -> String:
 	return "" if labels.size() == 1 else (labels[1] as Label).text
 
 
-func test_a_stable_release_says_why_all_together_saves_are_greyed_out() -> void:
+func test_an_exported_build_says_why_all_together_saves_are_greyed_out() -> void:
 	_with_an_all_together_save()
-	for version: String in [BuildKind.STABLE, BuildKind.HOTFIX]:
-		BuildKind.enter(version)
+	for build: String in [BuildKind.STABLE, BuildKind.HOTFIX, BuildKind.UNSTABLE]:
+		BuildKind.enter(build)
 		for text: Array in [["en", NOT_OFFERED_EN], ["ja", NOT_OFFERED_JA]]:
 			TranslationServer.set_locale(text[0])
 			var list := _open(_kind())

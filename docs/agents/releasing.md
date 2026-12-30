@@ -43,9 +43,10 @@ problem the player can work around, code tidy-ups, test-only problems.
 
 Judge only what a player can reach in that kind of build. A part that isn't
 built yet doesn't count, nor does the dedicated server while
-`USE_DEDICATED_SERVER` is false. All Together is meant for unstable builds only
-until it is ready (hunterdurbin/godzilla-sim-issue-tracker#406 hides it in
-stable releases), so its tickets are not critical unless they affect
+`USE_DEDICATED_SERVER` is false. No build offers All Together until it is ready
+(hunterdurbin/godzilla-sim-issue-tracker#406 hid it in stable releases,
+hunterdurbin/godzilla-sim-issue-tracker#461 in unstable builds too; only a run
+from the editor offers it), so its tickets are not critical unless they affect
 Head-to-head.
 
 ## Who decides
