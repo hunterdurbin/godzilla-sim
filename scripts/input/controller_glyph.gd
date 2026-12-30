@@ -15,6 +15,8 @@ extends TextureRect
 ## ControllerGlyph.new() and set `action` in code — same behavior.
 
 const DEFAULT_SIZE := Vector2(28.0, 28.0)
+## Between a glyph on a button's left edge and the button's label.
+const LABEL_GAP := 2.0
 
 ## Logical pad_* action this glyph shows the binding for.
 @export var action: StringName = &"pad_confirm":
@@ -85,6 +87,18 @@ func _should_show() -> bool:
 	if _parent_button and _parent_button.disabled:
 		return false
 	return always_visible or GamepadHelper.is_using_gamepad()
+
+
+## How much of `button`'s left side its glyph takes from the label: 0 with no
+## glyph on it, or none shown on this device. The same while `button` is
+## disabled, so its label stays put when that changes. GamepadHelper's
+## gamepad_detected / pointer_detected say when to ask again.
+static func label_room(button: BaseButton) -> float:
+	for child in button.get_children():
+		var glyph := child as ControllerGlyph
+		if glyph and (glyph.always_visible or GamepadHelper.is_using_gamepad()):
+			return maxf(0.0, glyph.get_rect().end.x + LABEL_GAP)
+	return 0.0
 
 
 func _on_type_changed(_type: String) -> void:

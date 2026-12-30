@@ -435,6 +435,7 @@ func _ready() -> void:
 		mobile.apply_mobile_layout.call_deferred()
 	else:
 		layout.apply_desktop_hand_button_stacks()
+		layout.keep_labels_beside_glyphs()
 
 	# Action buttons stay disabled until the engine first awaits an action
 	# (GameBoardLocalSeats.prompt_action enables the valid ones), so nothing looks
