@@ -134,14 +134,17 @@ func top_card(area: String, index: int) -> Dictionary:
 
 ## The card place `area` / `index` shows while a Showcase's play flies onto
 ## it (`shows_under`): the first one under its top card, in the last synced
-## state, that is no such play itself (a copy; {} for none).
+## state, that is no such play itself (a copy). {} for none, or while that
+## card is in a flight of its own (away for its ability, or moving in): the
+## place shows nothing until it lands.
 func under_card(area: String, index: int) -> Dictionary:
 	var synced := _synced_at(area, index)
 	if synced == null:
 		return {}
 	for card: Dictionary in synced.under:
-		if not shows_under(area, index, str(card.get("id", ""))):
-			return card.duplicate()
+		var id := str(card.get("id", ""))
+		if not shows_under(area, index, id):
+			return {} if is_held(area, index, id) else card.duplicate()
 	return {}
 
 

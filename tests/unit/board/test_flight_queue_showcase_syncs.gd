@@ -148,6 +148,91 @@ func test_the_old_card_is_let_go_when_the_flight_stops(how: String, _test_parame
 			_assert_settled(0, area, stack)
 
 
+## Two or three flights on one place, queued in one go: what it draws before
+## the first takes off, while each one plays, and at the end ("-" for nothing:
+## a card away, or not there yet, is never drawn in its place as well).
+## `steps`: "play X", "activate X" (its ability: it leaves for the middle and
+## comes back), "in X …" (a move, or a monster's step, of a stack, top first),
+## "under X" (put at the bottom of the stack) and "out X" (X leaves the top).
+## Throughout, the card control answers for the top card in the state.
+func test_flights_queued_onto_one_place(area: String, base: Array, steps: Array, seen: Array,
+		_test_parameters := [
+	[ZONE, ["OLD"], ["activate OLD", "play NEW"], ["OLD", "-", "OLD", "NEW"]],
+	[MONSTER, ["OLD"], ["activate OLD", "play NEW"], ["OLD", "-", "OLD", "NEW"]],
+	[ZONE, ["OLD"], ["activate OLD", "play NEW", "play NEWER"], ["OLD", "-", "OLD", "NEW", "NEWER"]],
+	[ZONE, ["OLD"], ["play NEW", "activate NEW", "play NEWER"], ["OLD", "OLD", "-", "NEW", "NEWER"]],
+	[MONSTER, ["OLD"], ["play NEW", "activate NEW", "play NEWER"], ["OLD", "OLD", "-", "NEW", "NEWER"]],
+	[ZONE, ["OLD"], ["play NEW", "activate OLD", "play NEWER"], ["OLD", "OLD", "NEW", "NEW", "NEWER"]],
+	[ZONE, [], ["in OLD", "play NEW"], ["-", "-", "OLD", "NEW"]],
+	[ZONE, [], ["in OLD U1", "play NEW"], ["-", "-", "OLD", "NEW"]],
+	[ZONE, [], ["in OLD U1", "play NEW", "play NEWER"], ["-", "-", "OLD", "NEW", "NEWER"]],
+	[ZONE, [], ["in OLD", "activate OLD", "play NEW"], ["-", "-", "-", "OLD", "NEW"]],
+	[MONSTER, ["OLD"], ["in OLD", "play NEW"], ["-", "-", "OLD", "NEW"]],
+	[MONSTER, ["U1", "OLD"], ["in OLD U1", "in OLD U1", "play NEW"], ["-", "-", "-", "OLD", "NEW"]],
+	[MONSTER, ["OLD"], ["play NEW", "in NEW OLD"], ["-", "-", "-", "NEW"]],
+	[ZONE, ["OLD"], ["under P1", "play NEW"], ["OLD", "OLD", "OLD", "NEW"]],
+	[ZONE, ["OLD"], ["play NEW", "under P1"], ["OLD", "OLD", "NEW", "NEW"]],
+	[ZONE, [], ["play NEW", "under P1"], ["-", "-", "NEW", "NEW"]],
+	[MONSTER, ["OLD"], ["play NEW", "under P1"], ["OLD", "OLD", "NEW", "NEW"]],
+	[MONSTER, ["OLD"], ["play NEW", "out NEW"], ["OLD", "OLD", "OLD", "OLD"]],
+	[STRATEGY, [], ["play NEW", "under P1"], ["-", "-", "NEW", "NEW"]],
+	[STRATEGY, [], ["play NEW", "activate NEW"], ["-", "-", "-", "NEW"]],
+]) -> void:
+	for seat: int in [0, 1]:
+		for as_client: bool in [false, true]:
+			var stack := await _run_steps(seat, area, base, steps, as_client)
+			var wrong: Array[String] = []
+			for frame in range(1800):
+				if not _queue.is_busy():
+					break
+				var want: String = seen[steps.size() - _queue.waiting()]
+				for when: String in ["", " synced"]:
+					if _drawn(seat, area) != want:
+						wrong.append("frame %d%s: %s, not %s" % [frame, when, _drawn(seat, area), want])
+					var state_id := PlayerBoardScriptRef.state_id(BoardReads.card_at(_seats[seat], area, 2))
+					if state_id != stack.back():
+						wrong.append("frame %d%s: stands for %s" % [frame, when, state_id])
+					# A client's board never had some of them on top: no badges
+					# (nor has a strategy card here).
+					var badge := CardBadges.THREAT if area == MONSTER else CardBadges.CP
+					var modifier := "%+d" % MODIFIERS.get(want, 0)
+					if want != "-" and not as_client and area != STRATEGY and _badges(seat, area).get(badge, "") != modifier:
+						wrong.append("frame %d%s: %s with %s" % [frame, when, want, _badges(seat, area)])
+					_sync(seat, area, stack)
+				await get_tree().process_frame
+			assert_bool(_queue.is_busy()).is_false()
+			assert_array(wrong.slice(0, 3)).override_failure_message("%s %s, seat %d, client %s: %s"
+					% [area, steps, seat, as_client, wrong.slice(0, 3)]).is_empty()
+			assert_str(_drawn(seat, area)).is_equal(str(seen.back()))
+			_assert_settled(seat, area, stack)
+
+
+## An effect of the played card, begun while the card under it is away: that
+## card comes back lit, and the played card lands lit.
+func test_a_highlight_begun_on_a_hidden_place_shows_as_its_cards_land() -> void:
+	var highlights := _highlights()
+	for as_client: bool in [false, true]:
+		await _run_steps(0, ZONE, ["OLD"], ["activate OLD", "play NEW"], as_client)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_sync(0, ZONE, ["OLD", "NEW"])
+		assert_str(_drawn(0, ZONE)).is_equal("-")
+		highlights.apply_card_highlight(0, "NEW", true)
+		var card := BoardReads.card_at(_seats[0], ZONE, 2)
+		assert_float(card.modulate.a).is_equal(0.0)
+		for id: String in ["OLD", "NEW"]:
+			for _i in range(1200):
+				if _drawn(0, ZONE) == id:
+					break
+				await get_tree().process_frame
+			assert_str(_drawn(0, ZONE)).is_equal(id)
+			assert_bool(_lit(card)).is_true()
+			assert_float(card.modulate.a).is_equal(1.0)
+		await _drained()
+		highlights.apply_card_highlight(0, "NEW", false)
+		assert_that(card.modulate).is_equal(Color.WHITE)
+
+
 ## The card under a play is drawn with the badges it had, not the new card's;
 ## each card has its own once it lands (one a client never synced on top: none
 ## until the last lands).
@@ -275,6 +360,55 @@ func _play(seat: int, area: String, base: Array, played: Array, as_client: bool)
 				LogPlace.location(seat, area, 2), CAUSE_BY_AREA[area], k + 1))
 	if as_client:
 		_sync(seat, area, base + played)
+
+
+## Queue `steps` (test_flights_queued_onto_one_place) on `base` at `area` of
+## `seat`, each its own flight group, in a host's or a client's order. Returns
+## the place's stack after them, bottom first.
+func _run_steps(seat: int, area: String, base: Array, steps: Array, as_client: bool) -> Array:
+	_queue.clear()
+	_seats[seat].reset_visuals()
+	_sync(seat, area, base)
+	await get_tree().process_frame
+	var here := LogPlace.location(seat, area, 2)
+	var stack := base.duplicate()
+	var flights: Array[Dictionary] = []
+	for k in range(steps.size()):
+		var ids := Array((steps[k] as String).split(" ")).slice(1)
+		var from := LogPlace.location(seat, LogPlace.AREA_HAND)
+		var to := here
+		var cause: String = CAUSE_BY_AREA[area]
+		match (steps[k] as String).get_slice(" ", 0):
+			"play":
+				stack.append(ids[0])
+			"activate":
+				from = here
+				cause = CardFlight.CAUSE_ACTIVATE
+			"in":
+				# Steps in a row go zone by zone: the last one ends here.
+				var more := steps.slice(k + 1).filter(func(step: String) -> bool: return step.begins_with("in ")).size()
+				from = LogPlace.location(seat, area, 1 - more)
+				to = LogPlace.location(seat, area, 2 - more)
+				cause = CardFlight.CAUSE_ADVANCE if area == MONSTER else CardFlight.CAUSE_MOVE
+				stack = ids.duplicate()
+				stack.reverse()
+			"under":
+				from = LogPlace.location(seat, LogPlace.AREA_DISCARD)
+				cause = CardFlight.CAUSE_PLACE_UNDER
+				stack.push_front(ids[0])
+			"out":
+				from = here
+				to = LogPlace.location(seat, LogPlace.AREA_DISCARD)
+				cause = CardFlight.CAUSE_BURST_DISCARD
+				stack.pop_back()
+		flights.append(CardFlight.make(ids, from, to, cause, k + 1))
+		if not as_client:
+			_sync(seat, area, stack)
+			_queue.enqueue(flights.back())
+	if as_client:
+		_queue.enqueue_all(flights)
+		_sync(seat, area, stack)
+	return stack
 
 
 ## Sync `seat`'s board with `ids` at `area`, bottom first, the top one
