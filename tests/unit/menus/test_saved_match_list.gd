@@ -48,7 +48,11 @@ func _file(path: String) -> Dictionary:
 
 ## The saves kind over `_files`.
 func _kind() -> SavedMatchKind:
-	var kind := SavedMatchKind.saves()
+	return _over_files(SavedMatchKind.saves())
+
+
+## `kind` with a store that reads and changes `_files`.
+func _over_files(kind: SavedMatchKind) -> SavedMatchKind:
 	kind.store.read = func() -> Array[Dictionary]: return _files.duplicate(true)
 	kind.store.toggle_favorite = func(path: String) -> void:
 		_file(path)["is_favorite"] = not _file(path)["is_favorite"]
@@ -68,13 +72,16 @@ func _open(kind: SavedMatchKind) -> SavedMatchList:
 	return list
 
 
-## The popup in front, null when none is open.
-func _top() -> PopupPanel:
+## The popup in front, null when none is open: a dialog is a child of its list.
+func _top(under: Node = _host) -> PopupPanel:
 	var top: PopupPanel = null
-	for child in _host.get_children():
+	for child in under.get_children():
 		if child is PopupPanel and (child as PopupPanel).visible:
 			top = child
-	return top
+	if top == null:
+		return null
+	var over := _top(top)
+	return top if over == null else over
 
 
 func _press(key: String, index := 0) -> void:
@@ -157,23 +164,64 @@ func test_a_filter_that_hides_every_row_leaves_the_list_open_on_cancel() -> void
 	assert_object(list._rows.landing()).is_same(list._cancel)
 
 
-func test_a_kind_without_a_store_only_chooses_and_filters() -> void:
-	var list := _open(SavedMatchKind.saves_to_host())
-	assert_int(_row_buttons(list, 0).size()).is_equal(1)
-	assert_object(list._rows.landing()).is_same(_row_buttons(list, 0)[0])
-	# It keeps the entries it was opened with: a filter reads nothing again.
-	_files = []
+func test_saves_to_host_have_a_star_and_no_label_or_delete() -> void:
+	var list := _open(_over_files(SavedMatchKind.saves_to_host()))
+	var stars := range(3).map(func(row: int) -> String:
+		return (_row_buttons(list, row)[0] as Button).text)
+	assert_array(stars).is_equal([".", "*", "."])
+	for row in range(3):
+		assert_int(_row_buttons(list, row).size()).is_equal(2)
+	assert_object(list._rows.landing()).is_same(_row_buttons(list, 0)[1])
+	assert_int(list._rows._toolbar.size()).is_equal(2)
+	(_row_buttons(list, 2)[1] as Button).pressed.emit()
+	assert_array(_chosen).is_equal([["c", true]])
+
+
+func test_the_star_of_a_save_to_host_toggles_the_favorite() -> void:
+	var list := _open(_over_files(SavedMatchKind.saves_to_host()))
+	(_row_buttons(list, 0)[0] as Button).pressed.emit()
+	assert_bool(_file("a")["is_favorite"]).is_true()
 	_toggle(list, "STR_EXTRAS_FAVORITES_ONLY")
-	assert_int(list._rows._live_rows().size()).is_equal(1)
-	_toggle(list, "STR_EXTRAS_FAVORITES_ONLY")
-	assert_int(list._rows._live_rows().size()).is_equal(3)
-	assert_int(_emptied).is_equal(0)
+	assert_int(list._rows._live_rows().size()).is_equal(2)
+	assert_str(list._count.text).is_equal(tr("STR_EXTRAS_LIST_COUNT_FMT") % [2, 3, 2])
+
+
+func test_a_list_whose_last_save_to_host_is_gone_closes_and_says_so() -> void:
+	var list := _open(_over_files(SavedMatchKind.saves_to_host()))
+	_files = [_entry("table")]
+	_files[0]["table"] = int(GameState.Table.ALL_TOGETHER)
+	_toggle(list, "STR_EXTRAS_CURRENT_VERSION")
+	assert_object(_top()).is_null()
+	assert_int(_emptied).is_equal(1)
 
 
 func _toggle(list: SavedMatchList, key: String) -> void:
 	for button: Button in list.find_children("*", "Button", true, false):
 		if button.text == tr(key):
 			button.button_pressed = not button.button_pressed
+
+
+# --- Dialogs over the list ---
+
+## One window can't have two exclusive children: the engine logs an error.
+func test_the_dialogs_open_over_the_list_without_an_error() -> void:
+	var list := _open(_kind())
+	for key: String in ["STR_EXTRAS_LABEL", "X", "STR_EXTRAS_DELETE_ALL_RECENT"]:
+		@warning_ignore("redundant_await")
+		await assert_error(func() -> void: _press(key)).is_success()
+		assert_object(_top()).is_not_same(list)
+		_press("STR_COMMON_CANCEL")
+		assert_object(_top()).is_same(list)
+	assert_int(_files.size()).is_equal(3)
+
+
+func test_a_closed_dialog_is_freed() -> void:
+	var list := _open(_kind())
+	_press("STR_EXTRAS_LABEL")
+	var dialog := _top()
+	_press("STR_COMMON_CANCEL")
+	assert_bool(dialog.is_queued_for_deletion()).is_true()
+	assert_bool(list.visible).is_true()
 
 
 # --- The line saying why rows are greyed out ---
