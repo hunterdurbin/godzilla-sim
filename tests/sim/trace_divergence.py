@@ -8,7 +8,8 @@ resolutions and passive applications (`passive:<kind>`), in order. Log token
 types and passive kinds that only one log has (a token or kind the change
 added or removed, or a base tree older than passive tracing) are dropped
 before comparing, so the first difference is a behaviour change, not the
-new line itself.
+new line itself. The marks of an older base's log lines read as today's
+(scripts/replay/old_log_marks.gd).
 
 Prints the shared lines just before the split, then each side's next lines.
 
@@ -19,12 +20,13 @@ import re
 import sys
 
 TRACE_RE = re.compile(r"^\[SimTrace\] game=\d+ (t=\d+ .*)$")
+OLD_MARKS = str.maketrans("❰❱✦⤷", "‹›◆└")
 LOG_TYPE_RE = re.compile(r"^t=\d+ ((?:log|passive):\w+) ")
 
 
 def traces(path):
     with open(path, encoding="utf-8", errors="replace") as fh:
-        return [m.group(1) for m in map(TRACE_RE.match, (l.rstrip("\n") for l in fh)) if m]
+        return [m.group(1).translate(OLD_MARKS) for m in map(TRACE_RE.match, (l.rstrip("\n") for l in fh)) if m]
 
 
 def log_types(lines):

@@ -328,7 +328,7 @@ func _build_standings() -> void:
 
 
 ## The standings and the greyed-out boards at `snap` (ReplaySeats.standings):
-## ► the turn seat (* the first player), the counter points out of the 10
+## ▶ the turn seat (* the first player), the counter points out of the 10
 ## that win (AT-3.2.1), the counter opponent's VS (AT-5.4.1) and every
 ## isolated seat dimmed, its board greyed out (AT-5.4.2). The watched
 ## seat's name is marked ●.

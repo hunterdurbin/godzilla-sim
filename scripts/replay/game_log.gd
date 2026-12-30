@@ -85,6 +85,10 @@ const KEY_BY_EFFECT := "by_effect"
 const KEY_SHUFFLE_LINE := "shuffle_line"
 ## The card-link meta prefix GameLogRow draws as a dimmed hidden chip.
 const HIDDEN_META_PREFIX := "hidden:"
+## What opens an ability resolution entry and, in plain text, a `from`
+## caption; the log view shows an icon for each (GameLogRow).
+const ABILITY_MARK := "◆ "
+const FROM_MARK := "└ "
 
 ## continuous_stop lines by GameEvents stop kind.
 const STOP_KEYS: Dictionary[String, String] = {
@@ -336,7 +340,7 @@ static func card_link(raw_id: String, meta_prefix: String = "") -> String:
 	## hidden card. "" for an id that is not _is_meta_safe.
 	if _strip_card_id(raw_id).is_empty() or not _is_meta_safe(raw_id):
 		return ""
-	return "[url=%s%s]❰%s❱[/url]" % [meta_prefix, raw_id, card_label(raw_id)]
+	return "[url=%s%s]‹%s›[/url]" % [meta_prefix, raw_id, card_label(raw_id)]
 
 
 ## A block line's text (hunterdurbin/godzilla-sim-issue-tracker#123 row
@@ -431,7 +435,7 @@ static func turn_end(turn_number: int, player_id: int) -> Dictionary:
 
 static func ability_resolved(player_id: int, card_id: String, ability: String,
 		keywords: Dictionary = {}) -> Dictionary:
-	## An ability resolution entry ("✦ A · Enter", GLOSSARY): `ability` is the
+	## An ability resolution entry ("◆ A · Enter", GLOSSARY): `ability` is the
 	## CardEffect method that resolves ("on_enter", "on_revenge", …; methods
 	## joined by ABILITY_JOIN for one entry that plays several). `keywords`
 	## are the condition keywords its declaration gated it with
@@ -1423,7 +1427,7 @@ static func turn_banner_text(token: Dictionary, viewer_seat: int = NO_VIEWER) ->
 		.replace("{PLAYER}", to_plain_text(_who(int(token.get("player_id", 0)), viewer_seat)))
 
 
-## The `⤷ from "<entry>"` caption of an automatic ability's resolution entry
+## The `from "<entry>"` caption of an automatic ability's resolution entry
 ## (hunterdurbin/godzilla-sim-issue-tracker#123 row 2): `from_entry` is the entry that made it trigger.
 static func from_caption(from_entry: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
 	return TranslationServer.translate("STR_LOG_FROM_FMT") \
@@ -1432,8 +1436,8 @@ static func from_caption(from_entry: Dictionary, viewer_seat: int = NO_VIEWER, n
 
 ## The whole log as plain-text lines, laid out like the game log view
 ## (GameLogLayout): 2 spaces per depth, turn banners, phase dividers only
-## for phases where something happened, and `⤷ from` captions at the end
-## of the line (hunterdurbin/godzilla-sim-issue-tracker#123 row 19). The shared path of the log export and the bug
+## for phases where something happened, and `from` captions after a
+## FROM_MARK at the end of the line (hunterdurbin/godzilla-sim-issue-tracker#123 row 19). The shared path of the log export and the bug
 ## report. String entries (legacy / system lines) go through
 ## `string_resolver` (the board's, as in GameLogView) and lose their BBCode.
 static func render_plain_lines(entries: Array, viewer_seat: int = NO_VIEWER,
@@ -1449,12 +1453,12 @@ static func render_plain_lines(entries: Array, viewer_seat: int = NO_VIEWER,
 static func _plain_row(row: GameLogLayout.Row, viewer_seat: int, string_resolver: Callable) -> String:
 	if typeof(row.entry) != TYPE_DICTIONARY:
 		var text := str(row.entry)
-		return to_plain_text(str(string_resolver.call(text)) if string_resolver.is_valid() else text)
+		return to_plain_text(OldLogMarks.replaced(str(string_resolver.call(text)) if string_resolver.is_valid() else text))
 	if str((row.entry as Dictionary).get("type", "")) == "turn_start":
 		return "=== %s ===" % turn_banner_text(row.entry, viewer_seat) # the view's banner wording
 	var line := "  ".repeat(row.depth) + render_plain(row.entry, viewer_seat)
 	if not row.from_entry.is_empty():
-		line += "  " + from_caption(row.from_entry, viewer_seat)
+		line += "  " + FROM_MARK + from_caption(row.from_entry, viewer_seat)
 	return line
 
 

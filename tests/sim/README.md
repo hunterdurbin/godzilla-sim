@@ -130,7 +130,7 @@ logs), give the base log the head's name as the trace prints it, truncation
 included, and compare again:
 
 ```bash
-sed 's/❰Destoroyah Juve\.\.\.❱/❰Destoroyah Larv...❱/g' base.log > base_renamed.log
+sed 's/Destoroyah Juve\.\.\./Destoroyah Larv.../g' base.log > base_renamed.log
 python3 tests/sim/trace_divergence.py base_renamed.log head.log
 ```
 

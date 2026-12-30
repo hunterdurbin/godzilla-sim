@@ -67,7 +67,7 @@ func test_a_name_with_markup_renders_literally_as_a_possessive() -> void:
 func test_a_card_id_with_brackets_makes_no_link() -> void:
 	for raw_id: String in ["x][img]res://icon.svg[/img", "[b]X", "X]", "EBP01-001_0]"]:
 		assert_str(GameLog.card_link(raw_id)).override_failure_message(raw_id).is_empty()
-	assert_str(GameLog.card_link("EBP01-001_0_1")).starts_with("[url=EBP01-001_0_1]❰")
+	assert_str(GameLog.card_link("EBP01-001_0_1")).starts_with("[url=EBP01-001_0_1]‹")
 
 
 func test_an_unknown_cards_label_is_escaped() -> void:

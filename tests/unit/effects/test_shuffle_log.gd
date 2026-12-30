@@ -72,7 +72,7 @@ func _resolve(body: Callable, pid: int = 0) -> void:
 func _lines(tokens: Array = _tokens) -> Array[String]:
 	var out: Array[String] = []
 	for line in GameLog.render_plain_lines(tokens):
-		out.append(line.replace("❰", "").replace("❱", ""))
+		out.append(line.replace("‹", "").replace("›", ""))
 	return out
 
 
@@ -100,20 +100,20 @@ func test_a_search_that_finds_a_card_logs_the_shuffle_after_its_result() -> void
 	_start(States.make_state({"p0": {"main_deck": _deck(3)}}), {"search_cards": [{"id": "D1"}]})
 	await _resolve(func() -> void:
 		_handler.add_card_to_hand(0, await _handler.search_deck(0, _any, "")))
-	_assert_log(["✦ SRC · Enter", "  Player 1 added 1 card to hand", "  " + SHUFFLED])
+	_assert_log(["◆ SRC · Enter", "  Player 1 added 1 card to hand", "  " + SHUFFLED])
 
 
 func test_a_search_that_takes_nothing_logs_the_shuffle_alone(filter: Callable, picked: Dictionary,
 		test_parameters := [[_any, {}], [_none, {}]]) -> void:
 	_start(States.make_state({"p0": {"main_deck": _deck(3)}}), {"search_cards": [picked]})
 	await _resolve(func() -> void: await _handler.search_deck(0, filter, ""))
-	_assert_log(["✦ SRC · Enter", "  " + SHUFFLED])
+	_assert_log(["◆ SRC · Enter", "  " + SHUFFLED])
 
 
 func test_a_declined_search_logs_no_shuffle() -> void:
 	_start(States.make_state({"p0": {"main_deck": _deck(3)}}), {"choose_option": [1]})
 	await _resolve(func() -> void: await _handler.may_search_deck(0, _any, ""))
-	_assert_log(["✦ SRC · Enter (declined)"])
+	_assert_log(["◆ SRC · Enter (declined)"])
 
 
 ## EBP03-052 searches twice, each card going under it.
@@ -123,7 +123,7 @@ func test_each_of_two_searches_logs_its_shuffle_after_its_own_card() -> void:
 	await _resolve(func() -> void:
 		for i in range(2):
 			_handler.place_card_under_zone(_state.players[0], await _handler.search_deck(0, _any, ""), 3))
-	_assert_log(["✦ SRC · Enter",
+	_assert_log(["◆ SRC · Enter",
 			"  " + _under("D1"), "  " + SHUFFLED,
 			"  " + _under("D2"), "  " + SHUFFLED])
 
@@ -140,14 +140,14 @@ func test_a_second_search_before_the_first_card_is_put_down_loses_no_line() -> v
 		for i in range(2):
 			found.append(await _handler.search_deck(0, _any, ""))
 		_handler.add_cards_to_hand(0, found))
-	_assert_log(["✦ SRC · Enter", "  " + SHUFFLED, "  Player 1 added 2 cards to hand", "  " + SHUFFLED])
+	_assert_log(["◆ SRC · Enter", "  " + SHUFFLED, "  Player 1 added 2 cards to hand", "  " + SHUFFLED])
 
 
 ## The found card never reaches an area (its zone prompt went unanswered).
 func test_a_found_card_that_is_never_put_down_still_logs_the_shuffle() -> void:
 	_start(States.make_state({"p0": {"main_deck": _deck(3)}}), {"search_cards": [{"id": "D1"}]})
 	await _resolve(func() -> void: await _handler.search_deck(0, _any, ""))
-	_assert_log(["✦ SRC · Enter", "  " + SHUFFLED])
+	_assert_log(["◆ SRC · Enter", "  " + SHUFFLED])
 
 
 ## EBP03-036: the card found goes back when no zone was chosen. The search's
@@ -156,7 +156,7 @@ func test_a_found_card_shuffled_back_logs_both_shuffles_in_order() -> void:
 	_start(States.make_state({"p0": {"main_deck": _deck(3)}}), {"search_cards": [{"id": "D1"}]})
 	await _resolve(func() -> void:
 		_handler.shuffle_cards_into_deck(0, [await _handler.search_deck(0, _any, "")] as Array[Dictionary]))
-	_assert_log(["✦ SRC · Enter", "  " + SHUFFLED, "  Player 1 returned 1 card to the deck", "    " + SHUFFLED])
+	_assert_log(["◆ SRC · Enter", "  " + SHUFFLED, "  Player 1 returned 1 card to the deck", "    " + SHUFFLED])
 
 
 ## A found card played onto a stack: the play, the Overload inside it, the
@@ -250,12 +250,12 @@ func test_an_evolve_logs_the_shuffle_under_its_own_line() -> void:
 
 func test_an_evolve_that_takes_nothing_logs_the_shuffle_under_the_ability() -> void:
 	await _evolve({"choose_option": [0], "search_cards": [{}]})
-	_assert_log(["✦ SRC · Enter", "  " + SHUFFLED])
+	_assert_log(["◆ SRC · Enter", "  " + SHUFFLED])
 
 
 func test_a_declined_evolve_logs_no_shuffle() -> void:
 	await _evolve({"choose_option": [1]})
-	_assert_log(["✦ SRC · Enter (declined)"])
+	_assert_log(["◆ SRC · Enter (declined)"])
 
 
 # --- Cards going into the deck ---
@@ -265,7 +265,7 @@ func test_a_hand_returned_to_the_deck_logs_the_shuffle_under_it() -> void:
 	await _resolve(func() -> void:
 		_handler.shuffle_hand_into_deck(0)
 		_handler.shuffle_hand_into_deck(1))
-	_assert_log(["✦ SRC · Enter",
+	_assert_log(["◆ SRC · Enter",
 			"  Player 1 returned 4 cards from hand to the deck", "    " + SHUFFLED,
 			"  Player 2 returned 2 cards from hand to the deck", "    " + SHUFFLED_2])
 
@@ -273,21 +273,21 @@ func test_a_hand_returned_to_the_deck_logs_the_shuffle_under_it() -> void:
 func test_revealed_cards_returned_to_the_deck_log_the_shuffle_under_them() -> void:
 	_start(States.make_state({"p0": {"main_deck": _deck(4)}}), {"search_cards": [{"id": "D0"}]})
 	await _resolve(func() -> void: await _handler.reveal_deck_top_add_to_hand(0, 3, _any, ""))
-	_assert_log(["✦ SRC · Enter", "  Player 1 added D0 to hand", "  Player 1 returned D1, D2 to the deck",
+	_assert_log(["◆ SRC · Enter", "  Player 1 added D0 to hand", "  Player 1 returned D1, D2 to the deck",
 			"    " + SHUFFLED])
 
 
 func test_a_shuffle_with_no_cards_logs_the_shuffle_alone() -> void:
 	_start(States.make_state({"p0": {"main_deck": _deck(2)}}))
 	await _resolve(func() -> void: _handler.shuffle_cards_into_deck(0, [] as Array[Dictionary]))
-	_assert_log(["✦ SRC · Enter", "  " + SHUFFLED])
+	_assert_log(["◆ SRC · Enter", "  " + SHUFFLED])
 
 
 func test_a_discard_pile_returned_by_an_effect_logs_the_shuffle_under_it() -> void:
 	_start(States.make_state())
 	_state.players[0].add_cards_to_discard(_deck(3))
 	await _resolve(func() -> void: _handler.shuffle_discard_into_deck(0))
-	_assert_log(["✦ SRC · Enter", "  Player 1 returned the discard pile to the deck (3 cards)", "    " + SHUFFLED])
+	_assert_log(["◆ SRC · Enter", "  Player 1 returned the discard pile to the deck (3 cards)", "    " + SHUFFLED])
 
 
 ## A rule's refill, at no cause's depth: the shuffle is still under it.

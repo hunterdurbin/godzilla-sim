@@ -333,7 +333,7 @@ func _ready() -> void:
 	assert(GamepadHelper.is_top_context(overlay), "gallery did not take the focus context")
 	var inner := _find_inner_list(overlay)
 	assert(inner != null, "gallery has no inner DeckListView")
-	var close_btn := _find_button_with_text(overlay, "✕")
+	var close_btn := inner.extra_top_band[0] as Button
 	assert(close_btn != null, "gallery has no ✕ close button")
 	assert(_focus_owner() is DeckRow, "gallery focus did not land on a deck row: %s" % str(_focus_owner()))
 
@@ -428,16 +428,6 @@ func _find_inner_list(root: Node) -> DeckListView:
 		return root
 	for child in root.get_children():
 		var found := _find_inner_list(child)
-		if found != null:
-			return found
-	return null
-
-
-func _find_button_with_text(root: Node, text: String) -> Button:
-	if root is Button and (root as Button).text == text:
-		return root
-	for child in root.get_children():
-		var found := _find_button_with_text(child, text)
 		if found != null:
 			return found
 	return null

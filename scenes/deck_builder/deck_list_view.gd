@@ -8,6 +8,8 @@ signal deck_activated(deck_name: String)  ## Double-click / Enter — used by bu
 
 const STATE_PATH := "user://deck_list_state.cfg"
 const ROW_INDENT := 18
+const CLOSE_ICON: Texture2D = preload("res://assets/icons/close.svg")
+const EXPAND_ICON: Texture2D = preload("res://assets/icons/expand.svg")
 ## The selection key of the `from_save_deck` entry. Not the deck's name: a
 ## deck on disk may hold that name with other cards. No deck name holds "/".
 const FROM_SAVE_KEY := "/from-save"
@@ -227,7 +229,8 @@ func _build_picker_ui() -> void:
 	name_col.add_child(_picker_folder_label)
 
 	var chevron := Label.new()
-	chevron.text = "▾"
+	chevron.text = "▼"
+	chevron.add_theme_font_size_override("font_size", 12)
 	chevron.add_theme_color_override("font_color", Color(0.9, 0.5, 0.3, 1))
 	chevron.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chevron.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -291,7 +294,9 @@ func _build_full_ui() -> void:
 	GamepadHelper.make_pad_focusable(_expand_button)
 	_expand_button.custom_minimum_size.x = 32
 	_expand_button.tooltip_text = tr("STR_DLV_EXPAND")
-	_expand_button.text = "⛶"
+	_expand_button.icon = EXPAND_ICON
+	_expand_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_expand_button.add_theme_constant_override("icon_max_width", 16)
 	_expand_button.visible = allow_expand
 	_expand_button.pressed.connect(_on_expand_pressed)
 	top_row.add_child(_expand_button)
@@ -575,7 +580,7 @@ func _add_folder_header(folder: String, count: int, collapsed: bool) -> void:
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.add_theme_font_size_override("font_size", 14)
 	btn.add_theme_color_override("font_color", Color(0.85, 0.55, 0.35, 1))
-	var arrow := "▾" if not collapsed else "▸"
+	var arrow := "▼" if not collapsed else "▶"
 	var label := tr("STR_DLV_ROOT") if folder.is_empty() else folder
 	if collapsed:
 		btn.text = "%s %s (%d)" % [arrow, label, count]
@@ -782,7 +787,9 @@ func _open_expanded_overlay() -> void:
 	header_row.add_child(title)
 
 	var close_btn := Button.new()
-	close_btn.text = "✕"
+	close_btn.icon = CLOSE_ICON
+	close_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	close_btn.add_theme_constant_override("icon_max_width", 14)
 	close_btn.custom_minimum_size = Vector2(32, 32)
 	GamepadHelper.make_pad_focusable(close_btn)
 	close_btn.pressed.connect(overlay.queue_free)
