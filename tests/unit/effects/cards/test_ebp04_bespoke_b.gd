@@ -1086,6 +1086,17 @@ func test_ebp04_085_protects_void_ghidorah_in_zones_1_5_from_opp_effects() -> vo
 		assert_bool(handler.destruction.can_destroy_card(state.players[0], void_g)).is_true())
 
 
+func test_ebp04_085_does_not_protect_a_ghidorah_of_another_name() -> void:
+	var ghidorah := Real.instance("EBP05-043")
+	var state := States.make_state({
+		"current_player_id": 1,
+		"p0": {"zone_cards": {1: ghidorah}, "strategy_zones": [Real.instance("EBP04-085")]},
+	})
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	await handler.check_timing.run_effect(1, Cards.strategy(2, "OPP-FX"), func() -> void:
+		assert_bool(handler.destruction.can_destroy_card(state.players[0], ghidorah)).is_true())
+
+
 func test_ebp04_085_does_not_protect_void_ghidorah_in_zones_6_8() -> void:
 	var card := Real.instance("EBP04-085")
 	var void_g := Real.instance("EBP04-055")

@@ -68,7 +68,7 @@ var CARDS: Array[Dictionary] = [
 		"card_type": CardEnums.CardType.MONSTER,
 		"rank": 1,
 		"colors": [CardEnums.CardColor.RED],
-		"traits": [CardEnums.CardTrait.CHIBI, CardEnums.CardTrait.GODZILLA],
+		"traits": [CardEnums.CardTrait.CHIBI_GODZILLA_RAIDS_AGAIN, CardEnums.CardTrait.GODZILLA],
 		"threat_level": 6000,
 		"invasion_icon": 1
 	},
@@ -78,7 +78,7 @@ var CARDS: Array[Dictionary] = [
 		"card_type": CardEnums.CardType.MONSTER,
 		"rank": 2,
 		"colors": [CardEnums.CardColor.RED],
-		"traits": [CardEnums.CardTrait.CHIBI, CardEnums.CardTrait.GODZILLA],
+		"traits": [CardEnums.CardTrait.CHIBI_GODZILLA_RAIDS_AGAIN, CardEnums.CardTrait.GODZILLA],
 		"threat_level": 13000,
 		"invasion_icon": 1
 	},
@@ -88,7 +88,7 @@ var CARDS: Array[Dictionary] = [
 		"card_type": CardEnums.CardType.MONSTER,
 		"rank": 3,
 		"colors": [CardEnums.CardColor.RED],
-		"traits": [CardEnums.CardTrait.CHIBI, CardEnums.CardTrait.GODZILLA],
+		"traits": [CardEnums.CardTrait.CHIBI_GODZILLA_RAIDS_AGAIN, CardEnums.CardTrait.GODZILLA],
 		"threat_level": 23000,
 		"invasion_icon": 1
 	},
@@ -98,7 +98,7 @@ var CARDS: Array[Dictionary] = [
 		"card_type": CardEnums.CardType.MONSTER,
 		"rank": 4,
 		"colors": [CardEnums.CardColor.RED],
-		"traits": [CardEnums.CardTrait.CHIBI, CardEnums.CardTrait.GODZILLA],
+		"traits": [CardEnums.CardTrait.CHIBI_GODZILLA_RAIDS_AGAIN, CardEnums.CardTrait.GODZILLA],
 		"threat_level": 37000,
 		"invasion_icon": 1
 	},

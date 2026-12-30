@@ -180,11 +180,11 @@ func test_ebp05_022_adds_4000_to_the_total_with_a_traited_strategy() -> void:
 	assert_int(_zone_cp(handler, 2)).is_equal(0)
 
 
-func test_ebp05_022_counts_the_aliens_trap() -> void:
+func test_ebp05_022_does_not_count_the_aliens_trap_which_has_no_trait() -> void:
 	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")},
 		"strategy_zones": [Real.instance("EBP05-065")]}})
 
-	assert_int(_total_cp(_handler(state))).is_equal(4000)
+	assert_int(_total_cp(_handler(state))).is_equal(0)
 
 
 func test_ebp05_022_no_bonus_without_a_traited_strategy() -> void:

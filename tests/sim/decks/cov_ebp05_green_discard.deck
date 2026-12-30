@@ -2,7 +2,7 @@
 # MINUS ZERO cards in the discard pile the opponent discards down to 2).
 # Monster line EBP05-013 Ghidorah (mills 2 on its first Rage increase each
 # turn) -> EBP05-014 (a King Ghidorah card, deck to discard pile) ->
-# EBP05-017 -> EBP05-018. Nearly every main-deck card has MINUS ZERO, so
+# EBP05-017 -> EBP05-018. Most main-deck cards have MINUS ZERO, so
 # mills, invasion costs and crushed cards all count. EBP05-018 is in the
 # main deck too: it enters again on top of the rank IV monster.
 # Opponent: one that holds cards in hand (cov_ebp05_blue_maser.deck draws).
