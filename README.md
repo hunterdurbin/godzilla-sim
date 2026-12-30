@@ -71,7 +71,7 @@ Android requires sideloading since the app is not available on the Google Play S
 
 #### Updating
 
-**Update Now** in the game downloads the new version and opens Android's installer. The first time, Android asks you to allow installs from the game itself. If it can't install, the game offers the download in your browser.
+**Update Now** in the game downloads the new version and opens Android's installer. The first time, Android asks you to allow installs from the game itself. If the installer can't be opened, the game offers the download in your browser.
 
 ### iOS
 
