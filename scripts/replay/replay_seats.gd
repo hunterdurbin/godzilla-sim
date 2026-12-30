@@ -127,6 +127,7 @@ static func play_from_here_save(replay: ReplayData, snap: Dictionary, seat: int,
 			d = vacated_difficulty
 		difficulties.append(d)
 	data["mode"] = "solo_bot"
+	data["bot_difficulty"] = BotConfig.Difficulty.keys()[vacated_difficulty]
 	data["table"] = int(GameState.Table.ALL_TOGETHER)
 	data["counter_opponent_id"] = int(snap.get("counter_opponent_id", -1))
 	data["bot_difficulties"] = Array(difficulties)

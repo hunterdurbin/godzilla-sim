@@ -453,6 +453,12 @@ func _launch_load_game(path: String) -> void:
 	if data.is_empty() or not AllTogetherSetup.can_open(data):
 		_show_message(tr("STR_EXTRAS_LOAD_SAVE_FAILED"))
 		return
+	_stage_load(data)
+	NetworkManager.change_scene("res://scenes/board/GameBoard.tscn")
+
+
+## Set the match `data` (a save) goes on as, for the GameBoard that opens next.
+func _stage_load(data: Dictionary) -> void:
 	print("[Load] Loading save: mode=%s, game_seed=%s" % [data.get("mode", "?"), data.get("game_seed", "MISSING")])
 	GameSerializer.pending_load = data
 	# Restore seed for deterministic RNG on load
@@ -466,16 +472,8 @@ func _launch_load_game(path: String) -> void:
 	# An All Together save seats its table again, as the setup screen left it
 	# (seats, per-seat bot difficulties, format): SessionConfig.from_singletons
 	# reads it for the load and every rematch (local only, a Solo v Bot game).
-	# A Head-to-head save seats none.
+	# A Head-to-head save seats none. A Solo v Bot save's bot goes on as it was.
 	LocalTableSetup.apply_save(data)
-	if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:
-		var diff_str: String = data.get("bot_difficulty", "NORMAL")
-		var diff := BotConfig.Difficulty.NORMAL
-		match diff_str:
-			"EASY": diff = BotConfig.Difficulty.EASY
-			"HARD": diff = BotConfig.Difficulty.HARD
-		NetworkManager.set_bot_difficulty(diff)
-	NetworkManager.change_scene("res://scenes/board/GameBoard.tscn")
 
 
 func _show_game_log_list(logs: Array[Dictionary]) -> void:

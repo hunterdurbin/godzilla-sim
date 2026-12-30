@@ -8,18 +8,24 @@ extends GdUnitTestSuite
 var _mode_before: NetworkManager.Mode
 var _table_before: LocalTableSetup
 var _decks_before: Array
+var _bot_before: BotConfig
+var _difficulty_before: BotConfig.Difficulty
 
 
 func before_test() -> void:
 	_mode_before = NetworkManager.mode
 	_table_before = NetworkManager.local_table
 	_decks_before = DecklistManager._player_decks.duplicate()
+	_bot_before = NetworkManager.bot_config
+	_difficulty_before = NetworkManager.bot_difficulty
 
 
 func after_test() -> void:
 	NetworkManager.mode = _mode_before
 	NetworkManager.local_table = _table_before
 	DecklistManager._player_decks = _decks_before
+	NetworkManager.bot_config = _bot_before
+	NetworkManager.bot_difficulty = _difficulty_before
 
 
 func _table(difficulties: Array[BotConfig.Difficulty]) -> LocalTableSetup:

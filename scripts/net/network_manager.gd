@@ -104,6 +104,8 @@ var _client_board_is_ready: bool = false
 var _sender_guard: RpcSenderGuard = RpcSenderGuard.new()
 
 
+## The bare preset. A way into a bot match goes through BotMatchSetup, which
+## adds the player's action speed and playstyle.
 func set_bot_difficulty(difficulty: BotConfig.Difficulty) -> void:
 	bot_difficulty = difficulty
 	bot_config = BotConfig.from_difficulty(difficulty)
@@ -111,9 +113,10 @@ func set_bot_difficulty(difficulty: BotConfig.Difficulty) -> void:
 
 # --- Lobby-bot game (Play vs Bot While You Wait) ---
 
-## Switch to SOLO_BOT mode for an in-lobby bot match. The relay peer, room code,
-## and host state are intentionally preserved so the lobby keeps accepting joins.
-func enter_lobby_bot_game(difficulty: BotConfig.Difficulty) -> void:
+## Switch to SOLO_BOT mode for an in-lobby bot match, with the menu's bot as
+## Solo v Bot has it. The relay peer, room code, and host state are
+## intentionally preserved so the lobby keeps accepting joins.
+func enter_lobby_bot_game() -> void:
 	_lobby_resume_mode = mode
 	_lobby_resume_pid = local_player_id
 	_lobby_queued_deck_name = DecklistManager.get_player_deck_name(local_player_id)
@@ -121,7 +124,7 @@ func enter_lobby_bot_game(difficulty: BotConfig.Difficulty) -> void:
 	mode = Mode.SOLO_BOT
 	local_player_id = 0
 	local_table = null # a lobby's bot game is Head-to-head
-	set_bot_difficulty(difficulty)
+	BotMatchSetup.apply_saved_settings()
 	# Dedicated server: gate the room so the match can't start while we're away.
 	if server_peer != null:
 		server_peer.send_control({"type": "BUSY"})

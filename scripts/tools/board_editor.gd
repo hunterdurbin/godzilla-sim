@@ -584,6 +584,7 @@ static func lesson_snapshot(data: Dictionary, game_seed: int) -> Dictionary:
 	var out: Dictionary = data.duplicate(true)
 	out["mode"] = GameSerializer.MODE_LESSON
 	out["bot_difficulty"] = ""
+	out.erase("bot_playstyle")
 	out["game_seed"] = game_seed if game_seed > 0 else DEFAULT_LESSON_SEED
 	out["editor_snapshot"] = true
 	return out
