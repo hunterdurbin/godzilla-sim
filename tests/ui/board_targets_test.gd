@@ -8,6 +8,9 @@ extends Node
 ## rect, that `P1.*` / `P2.*` follow the seat (player id) whichever side it
 ## is drawn on, and that `press_target` answers the mobile "+" FAB while the
 ## FAB is collapsed (the #156 mobile stall).
+## The CP frame holds the CP text only, clear of every zone, and the mobile
+## ActionPanel frame its visible buttons only
+## (hunterdurbin/godzilla-sim-issue-tracker#460).
 ##
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> BoardTargetsTest
@@ -32,6 +35,10 @@ const TRACKER_PHASES: Array[String] = ["P1Start", "P1StartDraw", "P1StartDiscard
 ## Marks the wait part of a lesson step line; the scrape stops there.
 const WAITS_FOR := "*waits for:*"
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+## Counter power totals the CP frame is checked with, short to long.
+const CP_TOTALS: Array[int] = [0, 25000]
+## CPTitle's keys: the full title and the one a narrow row takes.
+const CP_TITLES: Array[String] = ["STR_PB_CP", "STR_PB_CP_SHORT"]
 ## Action-panel convention name -> GameBoard button property.
 const BUTTONS := {
 	"ActionPanel/Row1/PlayBattle": "btn_play_battle",
@@ -96,7 +103,9 @@ func _run_layout(label: String, mobile: bool, local_pid: int) -> void:
 		_check_seats(label, board, targets)
 		_check_buttons(label, board, targets, mobile)
 		_check_groups_and_cards(label, board, targets)
+		await _check_cp_frame(label, board, targets)
 		if mobile:
+			_check_fab_frame(label, board, targets)
 			await _check_mobile_reveal(label, board, targets)
 	board.queue_free()
 	await _tick(5)
@@ -232,6 +241,63 @@ func _check_groups_and_cards(label: String, board: Node, targets: BoardTargets) 
 		_check(false, "%s: P1's monster zone shows no card" % label)
 
 
+## The lesson's frame around the counter power, as LessonLayer draws it, for
+## both boards, in English and Japanese, with a short and a long total and
+## both forms of the title.
+func _check_cp_frame(label: String, board: Node, targets: BoardTargets) -> void:
+	var locale := TranslationServer.get_locale()
+	for language: String in ["en", "ja"]:
+		TranslationServer.set_locale(language)
+		await _tick(3)
+		for seat in [0, 1]:
+			var seat_board: Control = board.board_for(seat)
+			var value: Label = seat_board.cp_label
+			var row: HBoxContainer = value.get_parent()
+			var title: Label = row.get_node("CPTitle")
+			var title_before := title.text
+			var value_before := value.text
+			for title_key in CP_TITLES:
+				for total in CP_TOTALS:
+					title.text = title_key
+					seat_board._set_label_autofit(value, NumberFormat.thousands(total))
+					await _tick(3)
+					var what := "%s %s P%d.CPDisplay (%s %s)" % [label, language, seat + 1, tr(title_key), value.text]
+					_check_cp_text(what, targets.rect_of("P%d.CPDisplay" % (seat + 1)), row, title, value)
+					var frame := targets.rect_of("P%d.CPDisplay" % (seat + 1)).grow(LessonLayer.HOLE_GROW)
+					for slot: Control in seat_board.zone_slots:
+						_check(not frame.intersects(PlayerBoardScript.drawn_rect(slot).abs()),
+							"%s: frame %s covers part of %s" % [what, frame, slot.name])
+			title.text = title_before
+			seat_board._set_label_autofit(value, value_before)
+	TranslationServer.set_locale(locale)
+	await _tick(3)
+
+
+## `rect` is as wide as the two texts drawn next to each other, and inside
+## their row.
+func _check_cp_text(what: String, rect: Rect2, row: HBoxContainer, title: Label, value: Label) -> void:
+	var scale_x := row.get_global_transform().get_scale().x
+	var width := float(row.get_theme_constant("separation"))
+	for text_label: Label in [title, value]:
+		width += text_label.get_theme_font("font").get_string_size(tr(text_label.text),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, text_label.get_theme_font_size("font_size")).x
+	_check(absf(rect.size.x - width * scale_x) <= 3.0,
+		"%s: %.1f wide, its text is %.1f" % [what, rect.size.x, width * scale_x])
+	_check(PlayerBoardScript.drawn_rect(row).abs().grow(1.0).encloses(rect),
+		"%s: %s is not inside its row %s" % [what, rect, PlayerBoardScript.drawn_rect(row)])
+
+
+## The collapsed "+" with the pills above it: the ActionPanel frame is their
+## bounds, not the room the open grid takes.
+func _check_fab_frame(label: String, board: Node, targets: BoardTargets) -> void:
+	var expected := PlayerBoardScript.drawn_rect(board.mobile.fab.main_button())
+	for pill: Button in [board.btn_end_main, board.btn_confirm, board.btn_cancel]:
+		if pill.is_visible_in_tree():
+			expected = expected.merge(PlayerBoardScript.drawn_rect(pill))
+	var rect := targets.rect_of("ActionPanel")
+	_check(rect.is_equal_approx(expected), "%s: ActionPanel frame is %s, its buttons are %s" % [label, rect, expected])
+
+
 ## Opened, the FAB and the trays give way to the elements themselves.
 func _check_mobile_reveal(label: String, board: Node, targets: BoardTargets) -> void:
 	var mobile: MobileLayout = board.mobile
@@ -244,6 +310,12 @@ func _check_mobile_reveal(label: String, board: Node, targets: BoardTargets) -> 
 	await _tick(30)
 	_check(targets.press_target("ActionPanel/Row1/PlayBattle") == board.btn_play_battle,
 		"%s: expanded FAB: Play Battle press target is not the button" % label)
+	var open_panel := targets.rect_of("ActionPanel")
+	for target_name: String in BUTTONS:
+		if not targets.control_of(target_name).is_visible_in_tree():
+			continue # End Main gives way to the open grid
+		_check(open_panel.grow(0.5).encloses(targets.rect_of(target_name)),
+			"%s: expanded FAB: the ActionPanel frame misses %s" % [label, target_name])
 	var label_node := targets.control_of("TurnTracker/P1Main")
 	_check(targets.press_target("TurnTracker/P1Main") == label_node,
 		"%s: open tray: P1Main press target is not the label" % label)

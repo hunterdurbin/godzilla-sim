@@ -36,6 +36,10 @@ extends Node
 ## "+" FAB, and the tracker and the log sit in trays that start closed. `press_target` answers what the player presses NEXT to reach
 ## the element (the FAB, or the tray's tab), and `rect_of` lights that same
 ## control while the element itself is not drawn.
+##
+## `rect_of` lights an element's drawn bounds, but where its box takes more
+## room than what it shows (`_lit_rect`): the text of `CPDisplay`, and the
+## buttons on show of the mobile `ActionPanel`.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 ## The All Together row's side names: `top0`, `top1`, … (`row_side`).
@@ -113,7 +117,7 @@ func resolve_id(id: String) -> Dictionary:
 		"discard":
 			return {"kind": "discard", "control": board.discard_display, "idx": 0, "pid": pid}
 		"cp":
-			var cp: Control = board.get_node_or_null("LayoutContainer/CPDisplay")
+			var cp: Control = board.cp_row()
 			return {"kind": "cp", "control": cp, "idx": 0, "pid": pid} if cp else {}
 		# The totals themselves: the pad cursor on one opens its breakdown
 		# (TotalBreakdownBadges).
@@ -283,7 +287,7 @@ func controls_of(target_name: String) -> Array[Control]:
 	return out
 
 
-## The drawn bounds (PlayerBoard.drawn_rect) of everything `target_name`
+## The drawn bounds (`_lit_rect`) of everything `target_name`
 ## names, merged; Rect2() when nothing is drawn. An element hidden behind a
 ## collapsed mobile container lights the control that reveals it
 ## (`press_target`). Re-resolve every frame: hand fans, hover tweens and
@@ -294,7 +298,7 @@ func rect_of(target_name: String) -> Rect2:
 		var shown := _reachable(control)
 		if shown == null or not shown.is_visible_in_tree():
 			continue
-		var rect := PlayerBoardScript.drawn_rect(shown).abs()
+		var rect := _lit_rect(shown)
 		out = rect if not out.has_area() else out.merge(rect)
 	return out
 
@@ -309,6 +313,33 @@ func press_target(target_name: String) -> Control:
 
 
 # --- Internals ---------------------------------------------------------------
+
+## The bounds a spotlight on the visible `control` takes: its own, but the
+## mobile FAB's container is as large as its open grid and the counter power
+## row as wide as its box (hunterdurbin/godzilla-sim-issue-tracker#460), so
+## those give the bounds of the buttons and of the text they show.
+func _lit_rect(control: Control) -> Rect2:
+	var is_fab: bool = control == _board.mobile.fab.container()
+	if not is_fab and not _is_cp_row(control):
+		return PlayerBoardScript.drawn_rect(control).abs()
+	var out := Rect2()
+	for child: Control in control.get_children():
+		if not child.is_visible_in_tree():
+			continue
+		var rect := PlayerBoardScript.drawn_rect(child).abs() if is_fab \
+				else PlayerBoardScript.text_rect(child as Label)
+		if rect.has_area():
+			out = rect if not out.has_area() else out.merge(rect)
+	return out
+
+
+func _is_cp_row(control: Control) -> bool:
+	for pid in [0, 1]:
+		var board := _seat_board(pid)
+		if board and board.cp_row() == control:
+			return true
+	return false
+
 
 func _element(target_name: String) -> Control:
 	if target_name.length() > 3 and target_name[0] == "P" and target_name[2] == ".":
