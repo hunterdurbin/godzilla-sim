@@ -237,6 +237,24 @@ harness_server_ready() {
   return 1
 }
 
+# The two sides' match logs ($1 and $2, tests/harness/match_log_file.gd) must
+# be the same: print their length, or the first differences and return 1.
+harness_compare_match_logs() {
+  local lines
+  if [ ! -s "$1" ] || [ ! -s "$2" ]; then
+    echo "  match log: missing or empty: $1 or $2"
+    return 1
+  fi
+  lines=$(wc -l < "$1" | tr -d ' ')
+  if cmp -s "$1" "$2"; then
+    echo "  match log: the same $lines entries on both sides"
+    return 0
+  fi
+  echo "  match log: the sides differ ($lines and $(wc -l < "$2" | tr -d ' ') entries): $1 $2"
+  diff "$1" "$2" | cut -c1-200 | head -10 | sed 's/^/    /'
+  return 1
+}
+
 # An OnlinePilot's verdict line: `[Pilot creator] PASS (...)` / `... FAIL ...`.
 HARNESS_VERDICT_RE='^\[Pilot [a-z]+\] (PASS|FAIL)'
 

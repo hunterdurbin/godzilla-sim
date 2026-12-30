@@ -20,10 +20,14 @@ extends Node
 const STUB_BOARD := preload("res://tests/harness/stub_client_board.gd")
 const GAME_SESSION := preload("res://scripts/session/game_session.gd")
 const MULTIPLAYER_SYNC := preload("res://scripts/session/multiplayer_sync.gd")
+const MatchLogFile := preload("res://tests/harness/match_log_file.gd")
 const DEFAULT_CODE_FILE := "/tmp/godzilla_test_room_code.txt"
 const HANDSHAKE_TIMEOUT_S := 30.0
 const PLAY_TIMEOUT_S := 600.0
 const MAX_TURNS := 100
+## --drop-mid: how long the client stands still after its action, so the server
+## has answered it, before the connection closes with that unread.
+const DROP_MID_STANDSTILL_MS := 500
 ## The marker of a --malicious client's forged host -> client RPCs.
 const FORGED := "STR_FORGED_BY_PEER"
 ## A --malicious client sends a set of extra messages only while it has sent
@@ -83,6 +87,10 @@ var conceded := false
 
 # --drop-after=N: hard-drop the connection after N of our actions, then
 # reconnect with the seat token and resume (reconnect drill).
+# --drop-mid=N: hard-drop just after the N-th action, and again after the
+# 2N-th, with what the server sent since unread; reconnect and resume.
+# --match-log=PATH: write the last match's log there before passing
+# (MatchLogFile).
 # --drop-forever: drop and never return (claim-win drill — the opponent waits
 # out the grace period and claims; pass --grace=N to the server).
 # --malicious: interleave invalid/forged RPCs with normal play; the server
@@ -96,6 +104,8 @@ var conceded := false
 # have been played (bare --rematch = 1, i.e. two full games; both clients must
 # pass the same flag).
 var drop_after := 0
+var drop_mid := 0
+var match_log_path := ""
 var drop_forever := false
 var malicious := false
 var do_rematch := false
@@ -130,6 +140,10 @@ func _ready() -> void:
 			rng.seed = int(arg.get_slice("=", 1)) + (0 if is_creator else 1)
 		elif arg.begins_with("--drop-after="):
 			drop_after = int(arg.get_slice("=", 1))
+		elif arg.begins_with("--drop-mid="):
+			drop_mid = int(arg.get_slice("=", 1))
+		elif arg.begins_with("--match-log="):
+			match_log_path = arg.get_slice("=", 1)
 		elif arg == "--drop-forever":
 			drop_forever = true
 		elif arg == "--malicious":
@@ -228,6 +242,10 @@ func _on_control(msg: Dictionary) -> void:
 			if _reconnecting:
 				_reconnecting = false
 				print("[TestClient %s] RECONNECTED — requesting resync" % _tag())
+				var had: int = board.log_entries.size()
+				board.state_applied.connect(func() -> void:
+					print("[TestClient %s] Log after the return: %d entries, %d of them missed" % [
+							_tag(), board.log_entries.size(), board.log_entries.size() - had]), CONNECT_ONE_SHOT)
 				sync_node.reset_client_stream()
 				sync_node._rpc_request_resync.rpc_id.call_deferred(1)
 				return
@@ -426,6 +444,9 @@ func _on_action_context(actions: Array, playable: Dictionary) -> void:
 		_tag(), actions_submitted, session_node.match.turn_number(),
 		CardEnums.ActionType.keys()[action], str(params)])
 	sync_node._rpc_submit_action.rpc_id(1, action, JSON.stringify(params) if not params.is_empty() else "")
+	if drop_mid > 0 and actions_submitted in [drop_mid, 2 * drop_mid]:
+		OS.delay_msec(DROP_MID_STANDSTILL_MS)
+		_drop_and_reconnect()
 
 
 func _params_for(action: int, playable: Dictionary) -> Dictionary:
@@ -494,6 +515,7 @@ func _on_rematch_executed() -> void:
 	print("[TestClient %s] Rematch executing — resetting client state" % _tag())
 	session_node.client_match.reset()
 	sync_node.reset_for_rematch()
+	board.log_entries.clear()
 
 
 ## Survivor side of the claim-win drill: send the claim once (and a beat
@@ -595,6 +617,8 @@ func _run_watchdog() -> void:
 				await get_tree().create_timer(2.0).timeout
 				if malicious:
 					_print_extras()
+				if not match_log_path.is_empty():
+					MatchLogFile.save(match_log_path, board.log_entries)
 				print("[TestClient %s] PASS (full game, %d actions submitted)" % [_tag(), actions_submitted])
 				_quit_passed()
 				return

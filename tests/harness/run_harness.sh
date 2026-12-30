@@ -9,6 +9,11 @@
 # killed (tests/harness/lib.sh).
 # A client that fails ends its game at once: the other one is stopped, and the
 # server's reason is printed if it closed a connection.
+# Both clients of a game must end with the same match log.
+# DROP_MID=N: the joiner's connection drops just after its N-th action and
+# again after its 2N-th, the creator's after its (N+1)-th and (2N+2)-th; each
+# comes back 2 s later and must have missed log entries at least once in the
+# run (hunterdurbin/godzilla-sim-issue-tracker#448).
 # MALICIOUS=1: every joiner runs --malicious (extra and malformed messages to
 # the server and, through its relay, to the creator, paced below the server's
 # message limit; the sets sent and the busiest second are printed); each creator must log that it refused
@@ -35,13 +40,16 @@ main() {
 	for i in $(seq 1 "$GAMES"); do
 	  SEED=$((1000 + i))
 	  echo "=== Game $i (seed $SEED) ==="
-	  "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --create --play --seed=$SEED --codefile="$LOGDIR/code_$i" > "$LOGDIR/g${i}_a.log" 2>&1 &
+	  CREATE_FLAGS=(--match-log="$LOGDIR/g${i}_a.matchlog")
+	  [ -n "${DROP_MID:-}" ] && CREATE_FLAGS+=(--drop-mid=$((DROP_MID + 1)))
+	  "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --create --play --seed=$SEED --codefile="$LOGDIR/code_$i" "${CREATE_FLAGS[@]}" > "$LOGDIR/g${i}_a.log" 2>&1 &
 	  CA=$!
 	  harness_track $CA
 	  sleep 2
-	  JOIN_FLAGS=()
-	  [ "${MALICIOUS:-0}" = "1" ] && JOIN_FLAGS=(--malicious)
-	  "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --join --play --seed=$SEED --codefile="$LOGDIR/code_$i" "${JOIN_FLAGS[@]+"${JOIN_FLAGS[@]}"}" > "$LOGDIR/g${i}_b.log" 2>&1 &
+	  JOIN_FLAGS=(--match-log="$LOGDIR/g${i}_b.matchlog")
+	  [ "${MALICIOUS:-0}" = "1" ] && JOIN_FLAGS+=(--malicious)
+	  [ -n "${DROP_MID:-}" ] && JOIN_FLAGS+=(--drop-mid="$DROP_MID")
+	  "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --join --play --seed=$SEED --codefile="$LOGDIR/code_$i" "${JOIN_FLAGS[@]}" > "$LOGDIR/g${i}_b.log" 2>&1 &
 	  CB=$!
 	  harness_track $CB
 	  harness_wait_pair $CA $CB
@@ -52,6 +60,10 @@ main() {
 	    echo "  --- creator tail ---"; tail -6 "$LOGDIR/g${i}_a.log"
 	    echo "  --- joiner tail ---"; tail -6 "$LOGDIR/g${i}_b.log"
 	    harness_print_closes "$LOGDIR" "$LOGDIR/g${i}_a.log" "$LOGDIR/g${i}_b.log"
+	  fi
+	  harness_compare_match_logs "$LOGDIR/g${i}_a.matchlog" "$LOGDIR/g${i}_b.matchlog" || FAIL=1
+	  if [ -n "${DROP_MID:-}" ]; then
+	    grep -h "Log after the return" "$LOGDIR/g${i}_a.log" "$LOGDIR/g${i}_b.log" | sed 's/^/  /'
 	  fi
 	  if [ "${MALICIOUS:-0}" = "1" ]; then
 	    grep -h "Extras sent" "$LOGDIR/g${i}_b.log" | sed 's/^/  /'
@@ -67,6 +79,14 @@ main() {
 	  fi
 	done
 
+	if [ -n "${DROP_MID:-}" ]; then
+	  for SIDE in a b; do
+	    if ! grep -hE "Log after the return: [0-9]+ entries, [1-9]" "$LOGDIR"/g*_$SIDE.log > /dev/null; then
+	      echo "  drops: no $SIDE client (a creator, b joiner) came back to log entries it had missed"
+	      FAIL=1
+	    fi
+	  done
+	fi
 	harness_log_errors "$LOGDIR" "$GAMES games" "logs" || FAIL=1
 	[ "$FAIL" -eq 0 ] && echo "HARNESS PASS" || echo "HARNESS FAIL"
 	exit $FAIL

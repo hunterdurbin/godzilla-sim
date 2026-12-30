@@ -51,8 +51,14 @@ class StubDeckSelect extends VBoxContainer:
 ## The LogChat calls the modules make (`_board.log_chat`).
 class StubLogChat extends RefCounted:
 	var logged: Array[Dictionary] = []
+	## Those that also go to the opponent's log.
+	var broadcast: Array[Dictionary] = []
 
 	func append_message(token: Dictionary) -> void:
+		logged.append(token)
+		broadcast.append(token)
+
+	func append_local_entry(token: Dictionary) -> void:
 		logged.append(token)
 
 
@@ -470,6 +476,22 @@ func test_a_first_board_ready_logs_no_return() -> void:
 	_reconnect._on_client_board_ready()
 
 	assert_int(_board.log_chat.logged.size()).is_equal(logged)
+
+
+## Connection lines are told from this screen's side: they stay in its own log
+## (hunterdurbin/godzilla-sim-issue-tracker#448).
+func test_a_hosts_connection_lines_stay_on_its_own_screen() -> void:
+	_opponent_drops()
+	NetworkManager.opponent_connected = true
+	_reconnect._on_opponent_reconnected()
+	_opponent_drops()
+	_reconnect._on_claim_win()
+	_reconnect._on_opponent_reconnected()
+
+	var types := _board.log_chat.logged.map(func(token: Dictionary) -> String: return token["type"])
+	assert_array(types).is_equal(["opponent_disconnected_waiting", "opponent_reconnected",
+			"opponent_disconnected_waiting", "claimed_win_disconnect", "opponent_reconnected"])
+	assert_array(_board.log_chat.broadcast).is_empty()
 
 
 ## A match that ends while the reconnect overlay shows (the engine's own

@@ -14,6 +14,9 @@ extends Node
 ##   a PEER_PRESENT message with the server's grace window, and claim-win is
 ##   an RPC the server validates.
 ##
+## Its log lines tell the connection from this screen's side, so they stay in
+## this screen's log (LogChat.append_local_entry).
+##
 ## Public as `GameBoard.reconnect`: setup() once per multiplayer board and
 ## catch_up() at the end of its _ready;
 ## process_tick() each frame; is_overlay_active() while the overlay blocks
@@ -288,7 +291,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 	# token reconnect loop.
 	if NetworkManager.mode == NetworkManager.Mode.ONLINE:
 		_board.auto_steps.drop() # the resync asks the open step again
-		_board.log_chat.append_message(GameLog.connection_lost_reconnecting())
+		_board.log_chat.append_local_entry(GameLog.connection_lost_reconnecting())
 		waiting_for_reconnect = true
 		_current_start_ms = Time.get_ticks_msec()
 		_grace_deadline_ms = 0
@@ -312,7 +315,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 	if NetworkManager.is_host():
 		if waiting_for_reconnect:
 			return # someone who never had a board left again: still waiting
-		_board.log_chat.append_message(GameLog.opponent_disconnected_waiting())
+		_board.log_chat.append_local_entry(GameLog.opponent_disconnected_waiting())
 		waiting_for_reconnect = true
 		_current_start_ms = Time.get_ticks_msec()
 		_label.text = tr("STR_GB_OPPONENT_DISCONNECTED_WAIT")
@@ -323,7 +326,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 
 	# Online CLIENT side: attempt to reconnect to the host via relay
 	_board.auto_steps.drop() # the resync asks the open step again
-	_board.log_chat.append_message(GameLog.connection_lost_reconnecting())
+	_board.log_chat.append_local_entry(GameLog.connection_lost_reconnecting())
 	waiting_for_reconnect = true
 	_current_start_ms = Time.get_ticks_msec()
 	_label.text = tr("STR_GB_CONNECTION_LOST_RECONNECTING")
@@ -356,7 +359,7 @@ func _attempt_client_reconnect() -> void:
 			# Reset delta state so next broadcast is treated as full state
 			_sync.reset_client_stream()
 			_board.clear_action_pending()
-			_board.log_chat.append_message(GameLog.reconnected())
+			_board.log_chat.append_local_entry(GameLog.reconnected())
 			# Wait a frame for the connection to stabilize before sending RPCs
 			await get_tree().process_frame
 			if not is_inside_tree():
@@ -388,7 +391,7 @@ func _attempt_server_reconnect() -> void:
 			overlay.visible = false
 			_sync.reset_client_stream()
 			_board.clear_action_pending()
-			_board.log_chat.append_message(GameLog.reconnected())
+			_board.log_chat.append_local_entry(GameLog.reconnected())
 			await get_tree().process_frame
 			if not is_inside_tree():
 				return
@@ -412,11 +415,11 @@ func _on_peer_present(player_id: int, connected: bool, grace_s: float) -> void:
 		waiting_for_reconnect = false
 		_grace_deadline_ms = 0
 		overlay.visible = false
-		_board.log_chat.append_message(GameLog.opponent_reconnected())
+		_board.log_chat.append_local_entry(GameLog.opponent_reconnected())
 		return
 	if _lock_board():
 		return
-	_board.log_chat.append_message(GameLog.opponent_disconnected_waiting())
+	_board.log_chat.append_local_entry(GameLog.opponent_disconnected_waiting())
 	waiting_for_reconnect = true
 	_current_start_ms = Time.get_ticks_msec()
 	_grace_deadline_ms = Time.get_ticks_msec() + int(grace_s * 1000.0)
@@ -454,14 +457,14 @@ func _on_opponent_reconnected() -> void:
 		overlay.visible = false
 
 	if _session.is_match_over():
-		_board.log_chat.append_message(GameLog.opponent_reconnected())
+		_board.log_chat.append_local_entry(GameLog.opponent_reconnected())
 		_board.end_game.reoffer_rematch()
 		return
 	if not was_waiting:
 		return
 
 	# Still in progress: the returning client asks for the state itself.
-	_board.log_chat.append_message(GameLog.opponent_reconnected())
+	_board.log_chat.append_local_entry(GameLog.opponent_reconnected())
 
 
 func _on_claim_win() -> void:
@@ -482,5 +485,5 @@ func _on_claim_win() -> void:
 	# negotiated as after any other end.
 	waiting_for_reconnect = false
 	overlay.visible = false
-	_board.log_chat.append_message(GameLog.claimed_win_disconnect())
+	_board.log_chat.append_local_entry(GameLog.claimed_win_disconnect())
 	_session.match_host.claim_win(_table.viewer())

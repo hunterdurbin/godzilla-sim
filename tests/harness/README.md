@@ -20,6 +20,11 @@ GameBoard hosts a listen-server match (`run_listen.sh`).
 # (§ Extra messages and the message limit):
 MALICIOUS=1 ./tests/harness/run_harness.sh 1 <godot>
 
+# The same with dropped links: each client's connection closes just after two
+# of its actions, and it reconnects 2 s later. Each side must have come back at
+# least once to log entries it had missed:
+DROP_MID=2 ./tests/harness/run_harness.sh 3 <godot>
+
 # N concurrent games against one server (room-code isolation):
 ./tests/harness/run_concurrency.sh 5 <godot>
 
@@ -97,6 +102,15 @@ followed by `HARNESS PASS`. Any non-zero count = failure; read the named
 log dir. (The trailing `Terminated: 15` line is the runner killing the
 server — normal.) `run_pilot.sh` ends `PILOT PASS`, `run_listen.sh`
 `LISTEN PASS` (contracts in each script's header).
+
+**The match log.** Both sides of a game must end with the same game log of the
+last match (hunterdurbin/godzilla-sim-issue-tracker#448). Each writes the
+entries the host sends, one JSON line each and without its own screen's lines
+(`match_log_file.gd`), and the runner prints `match log: the same N entries on
+both sides` or the first differences, which fail the run. `run_concurrency.sh`
+and the drills that leave one side alone (`claimwin`, `drop`, `load-drop`) don't
+compare. A pilot also FAILs when a player-hosted match's log holds the other
+screen's connection lines.
 
 ### Extra messages and the message limit
 
@@ -301,7 +315,8 @@ a LAN or relay match:
 | drill `load-drop` | `FREEZE_CLIENT_S=4 ... run_listen.sh 0 <godot> load-drop`: the client's process dies in place of loading its board. The host must reach the end panel with no first player chosen: by itself on LAN (once ENet gives the client up; the panel is the disconnect's own, with no Rematch, and no replay is saved), by Claim Win over a relay. One game. |
 | drill `load-return` | With `FREEZE_CLIENT_S` and `RELAY_DIR`: the client's link drops while its board loads; the board reconnects and the games are played. |
 | drill `load-rejoin` | With `FREEZE_CLIENT_S` and `RELAY_DIR`: the client's process dies in place of loading its board, a new client process joins by the room code, and the games are played. |
-| drill `rejoin` | With `RELAY_DIR`: the same with the process dying after its first action, mid-match. |
+| drill `link-return` | With `RELAY_DIR`: twice, just after an action, the client's process stands still for 3 s and its link closes with the host's messages unread; the board reconnects and the games are played (hunterdurbin/godzilla-sim-issue-tracker#448). |
+| drill `rejoin` | With `RELAY_DIR`: as `load-rejoin`, with the process dying after its first action, mid-match. |
 | drill `choice-rejoin` | With `RELAY_DIR`: the same with the process dying while the first player is chosen (hunterdurbin/godzilla-sim-issue-tracker#420). The new process must be asked again; with `FIRST_CHOOSER=host` the host chooses once it is back. |
 
 **Leak baseline (`LEAK_MAX`).** The host runs with `--verbose`, so Godot
@@ -321,8 +336,8 @@ verify skill's `leak_check.sh` shares (rematches on one board, no network:
 
 | File | Role |
 |---|---|
-| `HeadlessTestClient.tscn` / `headless_test_client.gd` | Headless client; flags: `--port=N --create\|--join [--play] [--seed=N] [--codefile=F] [--rematch[=N]]` (`--rematch=N` plays N rematches — N+1 full games; both clients must pass it) |
-| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog, claim-win, claim-win-return, drop-out and not-drawing drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin\|claimwin-return\|drop\|nodraw] [--shots=DIR] [--listen] [--creator-leaves] [--freeze=S] [--first-chooser=host] [--relay-port=N] [--public-room] [--settings=FILE] [--reconnect]`, and with `--listen` also `--drill=load-drop\|load-rejoin\|load-return\|rejoin\|choice-rejoin` (`run_listen.sh`) (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
+| `HeadlessTestClient.tscn` / `headless_test_client.gd` | Headless client; flags: `--port=N --create\|--join [--play] [--seed=N] [--codefile=F] [--rematch[=N]] [--drop-mid=N] [--match-log=F]` (`--rematch=N` plays N rematches — N+1 full games; both clients must pass it) |
+| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog, claim-win, claim-win-return, drop-out and not-drawing drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin\|claimwin-return\|drop\|nodraw] [--shots=DIR] [--listen] [--creator-leaves] [--freeze=S] [--first-chooser=host] [--relay-port=N] [--public-room] [--settings=FILE] [--reconnect]`, and with `--listen` also `--drill=load-drop\|load-rejoin\|load-return\|link-return\|rejoin\|choice-rejoin` (`run_listen.sh`) (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
 | `stub_client_board.gd` | Headless stand-in for GameBoard — its inner `Port` is the harness's `ClientBoard` adapter (prompts and lifecycle events become signals for the driver). **Port changes must be mirrored here** (with `scenes/board/` and `scripts/server/headless_board.gd`). |
 | `RealClientSmoke.tscn` / `real_client_smoke.gd` | Smoke test driving the real client scene flow |
 | `BranchRpcSpike.tscn` / `branch_rpc_spike.gd` + `spike_sync.gd` | RPC branching spike (historical repro scene) |

@@ -31,7 +31,12 @@
 #              and RELAY_DIR), then a new client process joins by the room
 #              code and the games are played. The lost process logs to
 #              client_lost.log.
-#              rejoin — the same, with the client's process dying after its
+#              link-return — mid-match, twice: right after an action the
+#              client's process stands still for 3 s, then its link closes
+#              with all the host sent meanwhile unread; its board reconnects
+#              and the games are played (needs RELAY_DIR;
+#              hunterdurbin/godzilla-sim-issue-tracker#448).
+#              rejoin — as load-rejoin, with the client's process dying after its
 #              first action (needs RELAY_DIR). The host chooses first, so that
 #              the choice is counted.
 #              choice-rejoin — the same, with the client's process dying while
@@ -75,7 +80,8 @@
 # lines, the coin flips add up (one first-player choice per match, by
 # whichever side won it) and with 2+ games both sides chose (the host seeds
 # each flip), every changed rematch deck is the deck its seat starts the
-# next match with on the host, the host exits leaking at most $LEAK_MAX
+# next match with on the host, both sides end with the same log of the last
+# match, the host exits leaking at most $LEAK_MAX
 # instances besides suspended coroutines, no log has DESYNC or SCRIPT ERROR, and the runner ends with
 # `LISTEN PASS` (else `LISTEN FAIL`).
 # On macOS the run holds `caffeinate -dimsu` (why: harness_keep_awake in tests/harness/lib.sh).
@@ -151,7 +157,7 @@ main() {
 			[ -z "$RELAY_DIR" ] || { echo "FAIL: the drop drill is LAN only: unset RELAY_DIR" >&2; exit 1; }
 			;;
 		load-drop) REMATCHES=0 ;;
-		load-return|load-rejoin|rejoin|choice-rejoin)
+		load-return|load-rejoin|link-return|rejoin|choice-rejoin)
 			[ -n "$RELAY_DIR" ] || { echo "FAIL: the $DRILL drill needs RELAY_DIR" >&2; exit 1; }
 			[ "$DRILL" = "rejoin" ] && FIRST_CHOOSER=host
 			;;
@@ -369,6 +375,12 @@ main() {
 		FAIL=1
 	elif [ "$LEAKED" -gt "$LEAK_MAX" ]; then
 		listen_host_leaked
+	fi
+
+	harness_compare_match_logs "$LOGDIR/shots_host/match_log.txt" "$LOGDIR/shots_client/match_log.txt" || FAIL=1
+	if [ "$DRILL" = "link-return" ] && [ "$(grep -c "drill: the link drops" "$LOGDIR/client.log")" -ne 2 ]; then
+		echo "  drill: the client's link did not drop twice"
+		FAIL=1
 	fi
 
 	harness_log_errors "$LOGDIR" "listen host, $GAMES games" "logs + shots" || FAIL=1
