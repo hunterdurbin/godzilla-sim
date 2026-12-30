@@ -72,11 +72,11 @@ func _row_button(list: SavedMatchList, row_idx: int, col: int) -> Button:
 	return PadRowList._buttons_of(list._rows._live_rows()[row_idx])[col]
 
 
-## Load Game with an All Together save in the first row, in a `version` build:
+## Load Game with an All Together save in the first row, in a `kind` build:
 ## the same landing and the same way from the toolbar to Cancel, with or
 ## without the line under the title. A on a greyed-out row does nothing.
-func _walk_save_list(extras: Control, version: String, greyed: bool) -> void:
-	var build := BuildKind.enter(version)
+func _walk_save_list(extras: Control, kind: String, greyed: bool) -> void:
+	var build := BuildKind.enter(kind)
 	var entries := _fake_replays(2)
 	entries[0]["table"] = int(GameState.Table.ALL_TOGETHER)
 	var chosen: Array[Dictionary] = []
@@ -85,8 +85,8 @@ func _walk_save_list(extras: Control, version: String, greyed: bool) -> void:
 	await _tick(4)
 	var list: SavedMatchList = _last_popup(extras)
 	var row_button := _row_button(list, 0, 1)
-	assert(list._notice.visible == greyed, "line under the title, %s" % version)
-	assert(row_button.disabled == greyed, "All Together row, %s" % version)
+	assert(list._notice.visible == greyed, "line under the title, %s" % kind)
+	assert(row_button.disabled == greyed, "All Together row, %s" % kind)
 	assert(GamepadHelper.gui_focus_owner() == row_button,
 		"save list focus not on the first row: %s" % str(GamepadHelper.gui_focus_owner()))
 	if greyed:
@@ -185,8 +185,9 @@ func _ready() -> void:
 	assert(extras.back_button.has_focus(),
 		"close did not restore the opener focus: %s" % str(get_viewport().gui_get_focus_owner()))
 
-	await _walk_save_list(extras, BuildKind.UNSTABLE, false)
+	await _walk_save_list(extras, BuildKind.EDITOR, false)
 	await _walk_save_list(extras, BuildKind.STABLE, true)
+	await _walk_save_list(extras, BuildKind.UNSTABLE, true)
 
 	# Confirm dialog: lands on Cancel, B closes without confirming.
 	var confirmed := [false]

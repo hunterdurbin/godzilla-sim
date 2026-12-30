@@ -13,8 +13,8 @@ the board's policy seam is `scenes/board/modules/board_input_router.gd`.
 | `LessonLayer.tscn` / `lesson_layer.gd` | The CanvasLayer over the board: step dialog, dim + spotlight, card callouts, refusal pulse, Lesson complete, controller A / B / Y |
 | `lesson_targets.gd` | `LessonTargets`: the BoardTargets names a step lets the player press (spotlight + the action's button, card, zone, the prompt's controls), and the looking / chrome names that never pulse |
 | `lesson_dialog_placement.gd` | `LessonDialogPlacement`: the dialog's rect, the step's preference moved off the spotlights |
-| `card_callout_view.gd` | `CardCalloutView`: one card enlarged with labelled callouts |
-| `card_anatomy.gd` | `CardAnatomy`: callout anchors per card frame (monster, battle, strategy) and their label keys |
+| `card_callout_view.gd` | `CardCalloutView`: one card enlarged with labelled callouts; drawn in this order: the card, the lines with their end marks, the labels |
+| `card_anatomy.gd` | `CardAnatomy`: callout anchors per card frame (monster, battle, strategy), the bends of a line that must go round another field, and their label keys. A new or moved anchor: its mark sits beside the print, never on it (`test_card_callout_view.gd`) |
 | `spotlight_dim.gdshader` | The dim with up to 16 feathered holes |
 
 ## Starting a lesson (for the menu, hunterdurbin/godzilla-sim-issue-tracker#159)
@@ -98,6 +98,9 @@ twin would press them again).
 
 - `tests/unit/tutorial/test_lesson_policy.gd`, `test_lesson_targets.gd`,
   `test_lesson_dialog_placement.gd`.
+- `tests/unit/tutorial/test_card_callout_view.gd`: the callouts of every
+  shipped lesson and every callout of each frame: draw order, marks on their
+  anchors, lines clear of the printed fields, each other and the labels.
 - `tests/unit/tutorial/test_lesson_progress.gd` (completion saved and
   reloaded, an exit partway saves nothing), `test_lesson_course.gd`.
 - `tests/ui/LessonSelectPadNavTest.tscn`: lesson select with the controller

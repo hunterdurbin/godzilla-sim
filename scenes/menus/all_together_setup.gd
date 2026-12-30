@@ -63,11 +63,14 @@ var _hint_row: OverlayHintRow
 @onready var start_button: Button = $Margin/VBox/Footer/StartButton
 
 
-## Whether this build offers All Together: not in a stable release until the
-## mode is ready (hunterdurbin/godzilla-sim-issue-tracker#406). `return true`
-## here offers it in every build (hunterdurbin/godzilla-sim-issue-tracker#211).
+## Whether this build offers All Together: no exported build until the mode is
+## ready, only a run from the editor
+## (hunterdurbin/godzilla-sim-issue-tracker#406,
+## hunterdurbin/godzilla-sim-issue-tracker#461). Showing it again is one line
+## here: `UpdateChecker.is_unstable_build()` for unstable builds, `true` for
+## every build (hunterdurbin/godzilla-sim-issue-tracker#211).
 static func is_offered() -> bool:
-	return UpdateChecker.is_unstable_build()
+	return UpdateChecker.offers_developer_tools()
 
 
 ## Whether this build may start the match in `save` (a save, or its

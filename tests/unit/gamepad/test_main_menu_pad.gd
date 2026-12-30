@@ -6,8 +6,8 @@ extends GdUnitTestSuite
 ## the corner buttons — and
 ## pressing Patreon/Discord prompts a leave-the-game confirmation instead of
 ## opening the browser directly. All Together is in the mesh only where it is
-## offered: not in a stable release
-## (hunterdurbin/godzilla-sim-issue-tracker#406), nor on the mobile layout.
+## offered: in a run from the editor, never in an exported build
+## (hunterdurbin/godzilla-sim-issue-tracker#461), nor on the mobile layout.
 
 const BuildKind := preload("res://tests/fixtures/build_kind.gd")
 const SettingsOverride := preload("res://tests/ui/settings_override.gd")
@@ -24,7 +24,7 @@ func before_test() -> void:
 	var opened: Array = []
 	_opened = opened
 	ExternalConfirm._shell_open = func(target: String) -> void: opened.append(target)
-	_build = BuildKind.enter(BuildKind.UNSTABLE)
+	_build = BuildKind.enter(BuildKind.EDITOR)
 	_settings = SettingsOverride.enter_memory_only()
 	GameSettings.use_mobile_layout = false
 	_open_menu()
@@ -35,11 +35,10 @@ func _open_menu() -> void:
 	add_child(_menu)
 
 
-## The menu as a `version` build shows it, in place of the one before_test
-## opened.
-func _reopen(version: String, mobile: bool = false) -> void:
+## The menu as a `build` kind shows it, in place of the one open.
+func _reopen(build: String, mobile: bool = false) -> void:
 	_menu.free()
-	BuildKind.enter(version)
+	BuildKind.enter(build)
 	GameSettings.use_mobile_layout = mobile
 	_open_menu()
 
@@ -79,7 +78,8 @@ func test_full_menu_mesh() -> void:
 
 func test_without_all_together_the_stack_closes_up() -> void:
 	for kind: Array in [[BuildKind.STABLE, false], [BuildKind.HOTFIX, false],
-			[BuildKind.STABLE, true], [BuildKind.UNSTABLE, true]]:
+			[BuildKind.UNSTABLE, false], [BuildKind.STABLE, true],
+			[BuildKind.UNSTABLE, true], [BuildKind.EDITOR, true]]:
 		_reopen(kind[0], kind[1])
 		assert_bool(_menu.all_together_button.is_visible_in_tree()) \
 			.override_failure_message("All Together shown: %s" % [kind]).is_false()
@@ -88,8 +88,9 @@ func test_without_all_together_the_stack_closes_up() -> void:
 
 ## Tab and Shift+Tab walk every focusable control; neither they nor the
 ## arrows may land on the hidden button.
-func test_no_key_reaches_all_together_in_a_stable_release() -> void:
-	_reopen(BuildKind.STABLE)
+func test_no_key_reaches_all_together_in_an_exported_build(kind: String, test_parameters := [
+		[BuildKind.STABLE], [BuildKind.UNSTABLE]]) -> void:
+	_reopen(kind)
 	var seen: Array[Control] = [_menu.solo_bot_button]
 	while not seen.is_empty():
 		var from: Control = seen.pop_back()
@@ -105,10 +106,11 @@ func test_no_key_reaches_all_together_in_a_stable_release() -> void:
 	assert_bool(_menu.lan_button.has_meta(&"_walked")).is_true()
 
 
-func test_a_stable_release_leaves_no_gap_in_the_stack() -> void:
+func test_an_exported_build_leaves_no_gap_in_the_stack(kind: String, test_parameters := [
+		[BuildKind.STABLE], [BuildKind.UNSTABLE]]) -> void:
 	await get_tree().process_frame
 	var step: float = _menu.online_button.global_position.y - _menu.lan_button.global_position.y
-	_reopen(BuildKind.STABLE)
+	_reopen(kind)
 	await get_tree().process_frame
 	assert_float(_menu.lan_button.global_position.y - _menu.solo_bot_button.global_position.y) \
 		.is_equal_approx(step, 1.0)

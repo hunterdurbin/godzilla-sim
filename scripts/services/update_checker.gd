@@ -41,17 +41,20 @@ func is_release_build() -> bool:
 	return parse_version(_current_version).get("channel", "") == "release"
 
 
-## True for an -unstable.N build and for any run from the editor: what may
-## offer modes that are not ready. A version the updater can't read is a stable
-## release, as release.yml publishes it (docs/agents/releasing.md).
+## True for an -unstable.N build and for any run from the editor. A version the
+## updater can't read is a stable release, as release.yml publishes it
+## (docs/agents/releasing.md). Nothing in the game asks it now; it is kept for
+## offering a mode that is not ready in unstable builds again
+## (AllTogetherSetup.is_offered).
 func is_unstable_build() -> bool:
 	return _from_editor or parse_version(_current_version).get("channel", "") == "unstable"
 
 
 ## True for a run from the editor only, never in an exported build: the one
 ## answer to whether the developer tools (the F4 board editor, the F3 nav
-## overlay) are offered. Not OS.is_debug_build(): that is true in a debug
-## export too (hunterdurbin/godzilla-sim-issue-tracker#416).
+## overlay) are offered, and All Together while no export shows it
+## (AllTogetherSetup.is_offered). Not OS.is_debug_build(): that is true in a
+## debug export too (hunterdurbin/godzilla-sim-issue-tracker#416).
 func offers_developer_tools() -> bool:
 	return _from_editor
 
