@@ -15,7 +15,7 @@ Primitives for the common intents:
 | "both players" / "each player" on an `EACH` card (AT-6.2.1) | `ctx.you_and_opponents()` (every player on anyone's turn, seat order; less the isolated players in a counter phase, AT-5.4.2), or your own cards and then `ctx.swept_opponents()` (the same opponents, clockwise from your left); "each of your opponents": `ctx.opponents` |
 | "up to X" where the card fixes which ones (e.g. "starting with the lowest-numbered zone") — rule 1.3.6, 0 is legal | `choose_up_to_count` (a `select_choice` of "N" … "0"; the bot takes the most), then act on that many. Up to X *chosen* targets: the `up_to` of `destroy_zone_targets` |
 | "play ... from your discard pile / hand / deck" (overloads, fires <Enter>) | `play_from_discard`, `play_battle_card_from_hand`, `play_battle_card_from_deck` (`stack_on_top` for "play it on top of") |
-| "choose a card in your hand" (card stays put) / take it / discard it | `choose_hand_card` / `take_hand_card` / `select_hand_card` |
+| "choose a card in your hand" (card stays put) / take it / discard it | `choose_hand_card` / `take_hand_card` / `select_hand_card`. Optional ("you may", `allow_skip`): asks whenever the hand holds a card, with only Skip when none fits, so never look at the hand first (hunterdurbin/godzilla-sim-issue-tracker#441) |
 | "choose a card in your discard pile" (card stays put) / take it out | `choose_discard_card` / `search_discard` |
 | "move this card / a battle card to a zone" | `move_zone_stack` (overloads), `swap_zones` |
 | "place <card> under this card" (from the discard pile too: "if you sent …, place it underneath this card") | `place_card_under_zone` |

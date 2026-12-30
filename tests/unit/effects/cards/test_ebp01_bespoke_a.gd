@@ -688,14 +688,16 @@ func test_ebp01_037_skip_or_no_strategy_in_hand_gains_nothing() -> void:
 	assert_int(state.players[0].rage).is_equal(0)
 	assert_int(state.players[0].hand.size()).is_equal(1)
 
-	# No strategy in hand: no prompt at all.
+	# No strategy in hand: the prompt offers only Skip.
 	var monster2 := Real.instance("EBP01-037", 1)
 	var state2 := States.make_state({"p0": {"current_monster": monster2, "hand": [Cards.battle(1, 2000, "B")]}})
 	var input2 := ScriptedPlayerInput.new()
+	input2.answers = {"select_hand_card": [-1]}
 	var s2 := States.make_session(state2, input2)
 	s2["effect_handler"].dispatcher.trigger_monster_advance(0, 1, 2)
 	await s2["effect_handler"].check_timing.resolve()
-	assert_int(input2.count_calls("select_hand_card")).is_equal(0)
+	assert_array(input2.calls_of("select_hand_card").map(func(c: Dictionary) -> Array: return c["valid"])).is_equal([[]])
+	assert_int(state2.players[0].hand.size()).is_equal(1)
 	assert_int(state2.players[0].rage).is_equal(0)
 
 

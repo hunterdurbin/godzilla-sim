@@ -68,6 +68,9 @@ asks before an optional deck search, by mouse and by controller: an Evolve,
 one in a refused zone (no question, a "blocked" log line) and a "you may
 search your deck"
 (hunterdurbin/godzilla-sim-issue-tracker#418); read its `RESULT` line.
+`scenarios/hand_pick_only_skip.gd` (`SCENARIO_LOCALE=en|ja`,
+`SCENARIO_MOBILE=1`) opens an optional hand pick no card fits and clicks its
+Skip (hunterdurbin/godzilla-sim-issue-tracker#441); read its `RESULT` line.
 `scenarios/at_choose_opponent.gd` (`SCENARIO_SEATS=4`) drives the All
 Together choose-opponent prompt: a PICK_ANY pick across three opponents by
 mouse and by controller, a SINGLE pick and a counter tie.

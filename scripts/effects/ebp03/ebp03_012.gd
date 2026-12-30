@@ -37,18 +37,6 @@ func on_enter(ctx: EffectContext) -> void:
 	if not ctx.owner.has_empty_strategy_zone():
 		return
 
-	# Find blue R6- strategy cards in hand
-	var valid_indices: Array[int] = []
-	for i in range(ctx.owner.hand.size()):
-		var card: Dictionary = ctx.owner.hand[i]
-		if CardUtils.is_strategy(card) \
-			and CardUtils.has_color(card, CardEnums.CardColor.BLUE) \
-			and CardUtils.rank_at_most(card, 6):
-			valid_indices.append(i)
-
-	if valid_indices.is_empty():
-		return
-
 	var selected := await ctx.effect_handler.choose_hand_card(
 		ctx.owner.player_id,
 		func(card): return CardUtils.is_strategy(card) \
