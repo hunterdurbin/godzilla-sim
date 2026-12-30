@@ -11,8 +11,9 @@ func test_legacy_no_rules_id_maps_to_unrestricted() -> void:
 	assert_str(FormatValidator.get_format("no_rules").get("id", "")).is_equal("unrestricted")
 
 
+## EXX01 stands for a newly spoiled set: no Rumble format names it yet.
 func test_spoiled_sets_are_unrestricted_only() -> void:
-	for card in ["ESD03-005", "ESD04-004", "ESD05-002"]:
+	for card in ["EXX01-005", "EXX01-007"]:
 		assert_bool(FormatValidator.is_card_valid_for_format(card, "unrestricted")).is_true()
 		assert_bool(FormatValidator.is_card_valid_for_format(card, "rumble_west")).is_false()
 		assert_bool(FormatValidator.is_card_valid_for_format(card, "rumble_east")).is_false()
@@ -34,5 +35,5 @@ func test_unrestricted_enforces_copy_limit_and_deck_rules() -> void:
 
 
 func test_spoiled_sets_lists_sets_outside_every_rumble_pool() -> void:
-	var ids := ["EBP01-001", "ESD02-004", "ESD03-005", "ESD03-007", "ESD05-002", "RAGE-001"]
-	assert_array(FormatValidator.get_spoiled_sets(ids)).contains_exactly(["ESD03", "ESD05"])
+	var ids := ["EBP01-001", "ESD02-004", "EXX01-005", "EXX01-007", "EXX03-002", "RAGE-001"]
+	assert_array(FormatValidator.get_spoiled_sets(ids)).contains_exactly(["EXX01", "EXX03"])

@@ -1,7 +1,10 @@
 class_name BulkzillaCardPool
 ## Individual commons (C) and uncommons (UC) allowed in the BULKZILLA format,
-## in addition to the full ESD01 and ESD02 starter sets declared in the mode's
+## in addition to the full starter sets (ESD01 to ESD05) declared in the mode's
 ## `include_sets`. Rarity is noted as a trailing comment for reference.
+## STARTER_REPRINTS: the other cards the starter decks play
+## (DecklistManager.default_decklist_texts), allowed whatever their rarity
+## (hunterdurbin/godzilla-sim-issue-tracker#466).
 ##
 ## Edit this list (add/remove lines) to update the BULKZILLA pool — the
 ## deck builder picks up changes the next time `_apply_filters` runs.
@@ -223,4 +226,24 @@ const CARDS: Array[String] = [
 	# EPR
 	"EPR-004", # Recognized as ESD01-016 (errata 2026.11.20: https://en.godzilla-cardgame.com/errata/982/)
 	"EPR-005", # Reprinted as common in EBP04
+]
+
+const STARTER_REPRINTS: Array[String] = [
+	# ESD03
+	"EBP01-003",
+	"EBP01-030",
+	"EBP01-075",
+	# ESD04
+	"EBP01-054",
+	"EBP01-060",
+	"EBP01-062",
+	"EBP01-064",
+	"EBP01-077", # restricted to 1 copy
+	"EBP02-037",
+	# ESD05
+	"EBP02-049",
+	"EBP02-065",
+	"EBP02-068",
+	"EBP02-071",
+	"EPR-014",
 ]

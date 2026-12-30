@@ -73,11 +73,13 @@ func test_little_godzilla_evolves_into_godzilla_jr() -> void:
 	assert_int(card["evolution_trait"]).is_equal(CardEnums.CardTrait.GODZILLA_JR)
 
 
-func test_ebp05_is_unrestricted_only() -> void:
-	for format_id: String in ["rumble_west", "rumble_east", "bulkzilla"]:
-		assert_bool(FormatValidator.is_card_valid_for_format("EBP05-001", format_id)) \
-			.override_failure_message("EBP05 legal in %s before release" % format_id).is_false()
-	assert_bool(FormatValidator.is_card_valid_for_format("EBP05-001", "unrestricted")).is_true()
+## Legal in both Rumble formats since 2026-12-30
+## (hunterdurbin/godzilla-sim-issue-tracker#466).
+func test_ebp05_is_legal_in_rumble() -> void:
+	for format_id: String in ["rumble_west", "rumble_east", "unrestricted"]:
+		for id: String in REVEALED:
+			assert_bool(FormatValidator.is_card_valid_for_format(id, format_id)) \
+				.override_failure_message("%s is not legal in %s" % [id, format_id]).is_true()
 
 
 func test_overlord_cards_carry_the_template_flag() -> void:

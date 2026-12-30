@@ -35,9 +35,10 @@ const FORMATS: Array[Dictionary] = [
 		# West format tracks the Western release. Update `include_sets`
 		# below as new sets reach the Western release.
 		"card_pool": {
-			"include_sets": ["EBP01", "EBP02", "EBP03", "EBP04", "EFC01", "ESD01", "ESD02", "EPR", "ESC01"],
+			"include_sets": ["EBP01", "EBP02", "EBP03", "EBP04", "EBP05", "EFC01", "ESD01", "ESD02",
+					"ESD03", "ESD04", "ESD05", "EPR", "ESC01"],
 			"include_cards": [],
-			"exclude_cards": ["EPR-014"],
+			"exclude_cards": [],
 			"restricted_0": ["EBP01-079", "EBP03-016"],
 			"restricted_1": ["EBP01-077"],
 			"choice_restricted": [["EBP02-003", "EBP03-035"]],
@@ -50,7 +51,8 @@ const FORMATS: Array[Dictionary] = [
 		# East format tracks the latest Japanese release. Contains every
 		# currently-implemented set.
 		"card_pool": {
-			"include_sets": ["EBP01", "EBP02", "EBP03", "EBP04", "EFC01", "ESD01", "ESD02", "EPR", "ESC01"],
+			"include_sets": ["EBP01", "EBP02", "EBP03", "EBP04", "EBP05", "EFC01", "ESD01", "ESD02",
+					"ESD03", "ESD04", "ESD05", "EPR", "ESC01"],
 			"include_cards": [],
 			"exclude_cards": [],
 			"restricted_0": ["EBP01-079", "EBP03-016"],
@@ -72,16 +74,17 @@ const FORMATS: Array[Dictionary] = [
 		"id": "bulkzilla",
 		"label": "STR_FORMAT_BULKZILLA",
 		"desc": "STR_FORMAT_BULKZILLA_DESC",
-		# BULKZILLA: starter decks plus any common/uncommon booster cards.
+		# BULKZILLA: every starter deck card, reprints of booster cards and
+		# promos included, plus any common/uncommon booster cards.
 		# The individual allow list lives in `scripts/cards/pools/bulkzilla_card_pool.gd`
 		# (rarity-annotated for readability) and is spliced in at runtime
 		# via `_get_resolved_formats`. Keep this `include_cards` slot empty.
 		"card_pool": {
-			"include_sets": ["ESD01", "ESD02"],
+			"include_sets": ["ESD01", "ESD02", "ESD03", "ESD04", "ESD05"],
 			"include_cards": [],
 			"exclude_cards": [],
 			"restricted_0": ["EBP01-079", "EBP03-016"],
-			"restricted_1": [],
+			"restricted_1": ["EBP01-077"],
 			"choice_restricted": [],
 		},
 	},
@@ -118,14 +121,14 @@ static var _formats_resolved: Array[Dictionary] = []
 
 static func _get_resolved_formats() -> Array[Dictionary]:
 	## Returns FORMATS with any dynamic pool data injected. Currently this
-	## means splicing BulkzillaCardPool.CARDS into the BULKZILLA entry's
-	## `include_cards`. Cached on first access; the data files are loaded
-	## at project start so cache invalidation isn't a concern.
+	## means splicing BulkzillaCardPool's CARDS and STARTER_REPRINTS into the
+	## BULKZILLA entry's `include_cards`. Cached on first access; the data files
+	## are loaded at project start so cache invalidation isn't a concern.
 	if _formats_resolved.is_empty():
 		_formats_resolved = FORMATS.duplicate(true)
 		for m in _formats_resolved:
 			if m.get("id") == "bulkzilla":
-				m.card_pool.include_cards = _BULKZILLA_POOL.CARDS.duplicate()
+				m.card_pool.include_cards = _BULKZILLA_POOL.CARDS + _BULKZILLA_POOL.STARTER_REPRINTS
 	return _formats_resolved
 
 
