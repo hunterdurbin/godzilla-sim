@@ -51,3 +51,11 @@ func test_a_long_label_takes_two_lines() -> void:
 func test_a_label_too_wide_for_two_lines_stops_at_the_floor() -> void:
 	var fitted := _fit("Incomprehensibilities")
 	assert_dict(fitted).is_equal({"text": "Incomprehensibilities", "size": ButtonLabelFit.MIN_SIZE})
+
+
+func test_one_line_size_is_the_largest_that_fits_or_none() -> void:
+	assert_int(ButtonLabelFit.one_line_size("Skip", WIDTH, _font, BASE)).is_equal(BASE)
+	var size := ButtonLabelFit.one_line_size("キャンセル", WIDTH, _font, 16)
+	assert_int(size).is_between(ButtonLabelFit.MIN_SIZE, 15)
+	assert_float(ButtonLabelFit.text_width("キャンセル", _font, size + 1)).is_greater(WIDTH)
+	assert_int(ButtonLabelFit.one_line_size("Discard Strategies", WIDTH, _font, BASE)).is_equal(0)

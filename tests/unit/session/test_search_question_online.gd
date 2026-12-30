@@ -159,7 +159,8 @@ func test_a_resync_during_the_question_asks_it_again() -> void:
 	_assert_only_the_question("resync")
 	assert_array(_api.sent.filter(func(row: Array) -> bool: return row[0] == PEER_1) \
 			.map(func(row: Array) -> String: return row[1])) \
-			.is_equal(["_rpc_receive_state", "_rpc_cleanup_first_player", "_rpc_choice_requested"])
+			.is_equal(["_rpc_receive_state", "_rpc_cleanup_first_player", "_rpc_prompt_number",
+			"_rpc_choice_requested"])
 
 
 func test_a_declined_search_sends_no_deck_card() -> void:

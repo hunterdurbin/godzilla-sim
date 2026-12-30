@@ -193,7 +193,7 @@ func _flight_queue() -> FlightQueue:
 ## refused (`intent_refused`), or when a PLAY's card is no longer in the hand
 ## (nothing is sent).
 func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
-	if _is_twin(intent):
+	if _is_covered(intent) or _is_twin(intent):
 		return false
 	if not allows(intent):
 		_refuse(intent)
@@ -241,6 +241,18 @@ func _note_drop(intent: BoardIntent) -> void:
 	var queue := _flight_queue()
 	if queue != null:
 		queue.play_as_dropped(intent.card_id)
+
+
+## Whether `intent` is a player's under the reconnect overlay, where the board
+## takes no input (hunterdurbin/godzilla-sim-issue-tracker#412): a press that
+## began before the overlay came up can end under it. Nothing runs and nothing
+## is signalled; what it came from stays open. The engine's own auto-skipped
+## steps go on: a host's match does.
+func _is_covered(intent: BoardIntent) -> bool:
+	if intent.is_read_only() or intent.source == &"auto_skip":
+		return false
+	var reconnect: ReconnectController = _board.get("reconnect") if _board else null
+	return reconnect != null and reconnect.is_overlay_active()
 
 
 ## True for the pad-A twin: a commit identical but for its source to the

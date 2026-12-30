@@ -80,6 +80,10 @@ func show_confirmation(prompt: String, setting: String) -> void:
 	_board.auto_steps.request(_board.session.table.viewer(), prompt, setting)
 
 
+func keeps_prompt(kind: StringName) -> bool:
+	return _board.effect_router.shows_prompt(kind)
+
+
 func set_zone_highlight(player_id: int, zone_index: int, on: bool) -> void:
 	_board.highlights.apply_zone_highlight(player_id, zone_index, on)
 
