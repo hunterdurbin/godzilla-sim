@@ -660,6 +660,12 @@ func rage_place() -> Control:
 	return _rage_bg if _is_small() and _rage_bg else rage_display
 
 
+## The row that shows the counter power: its title and its value. The box
+## around it (CPDisplay) reaches down behind the zones beside it.
+func cp_row() -> Control:
+	return cp_label.get_parent() as Control if cp_label else null
+
+
 ## The width `label` (the CP or Threat value) can take before its row passes
 ## what its box can grow to (`_fit_totals`): the title and the gap beside it
 ## come off.
@@ -1941,6 +1947,17 @@ func _card_at(loc: Dictionary) -> Control:
 ## hand card is tilted.
 static func drawn_rect(control: Control) -> Rect2:
 	return control.get_global_transform() * Rect2(Vector2.ZERO, control.size)
+
+
+## The global bounds of the text `label` shows, wherever it is aligned in its
+## box; Rect2() for a label with no text.
+static func text_rect(label: Label) -> Rect2:
+	var out := Rect2()
+	for i in label.get_total_character_count():
+		var glyph := label.get_character_bounds(i)
+		if glyph.has_area():
+			out = glyph if not out.has_area() else out.merge(glyph)
+	return (label.get_global_transform() * out).abs() if out.has_area() else out
 
 
 func highlight_valid_zones(valid_zone_indices: Array[int]) -> void:
