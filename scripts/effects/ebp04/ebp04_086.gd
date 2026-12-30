@@ -32,7 +32,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		var found := await ctx.effect_handler.search_discard(
 			ctx.owner.player_id,
 			func(card: Dictionary) -> bool:
-				return CardUtils.has_trait(card, CardEnums.CardTrait.VALKYRIE),
+				return card.get("name", "") == "Vulture",
 			"STR_EFF_EBP04_086_PROMPT",
 			false)
 		if found.is_empty():

@@ -117,18 +117,6 @@ func test_ebp05_002_into_zone_6_adds_a_minus_zero_card() -> void:
 	assert_int(state.players[0].main_deck.size()).is_equal(5)
 
 
-## EBP05-065 has the MINUS ZERO trait: a strategy card among the 5 qualifies.
-func test_ebp05_002_offers_the_aliens_trap() -> void:
-	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-002"),
-		"monster_zone": 6, "main_deck": [Cards.battle(1, 1000, "A"), Real.instance("EBP05-065")]}})
-	var handler := _handler(state, ScriptedPlayerInput.new())
-
-	handler.dispatcher.trigger_when_invading(0, 5, 6)
-	await handler.check_timing.resolve()
-
-	assert_array(state.players[0].hand.map(CardUtils.base_id)).is_equal(["EBP05-065"])
-
-
 func test_ebp05_002_other_zones_do_nothing() -> void:
 	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-002"),
 		"monster_zone": 7, "main_deck": [_mz("MZ")]}})
@@ -198,16 +186,6 @@ func test_ebp05_003_awakening_6_gains_5000_threat() -> void:
 func test_ebp05_004_advances_to_zone_5_with_minus_zero_in_discard() -> void:
 	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-004"), "monster_zone": 2}})
 	state.players[0].discard_pile.append(_mz("MZ"))
-	var handler := _handler(state)
-
-	await _enter(handler)
-
-	assert_int(state.players[0].monster_zone).is_equal(5)
-
-
-func test_ebp05_004_counts_the_aliens_trap() -> void:
-	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-004"), "monster_zone": 2}})
-	state.players[0].discard_pile.append(Real.instance("EBP05-065"))
 	var handler := _handler(state)
 
 	await _enter(handler)

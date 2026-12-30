@@ -417,7 +417,7 @@ func test_ebp04_062_revenge_silent_below_10_green_or_empty_column() -> void:
 
 func test_ebp04_063_revenge_recovers_godzilla_earth() -> void:
 	var card := Real.instance("EBP04-063")
-	var earth := Real.instance("EBP04-067")  # battle card with Godzilla Earth trait
+	var earth := Real.instance("EBP04-067")  # battle card named Godzilla Earth
 	var state := States.make_state({})
 	state.players[0].discard_pile.append_array([card, earth])
 	var input := ScriptedPlayerInput.new()
@@ -1129,6 +1129,9 @@ func test_ebp04_086_plays_vultures_from_discard_per_5_greens() -> void:
 	s["effect_handler"].dispatcher.trigger_phase_start(CardEnums.GamePhase.COUNTER)
 	await s["effect_handler"].check_timing.resolve()
 
+	# "Vulture" is the card name: only the two Vultures are offered.
+	assert_array(_calls(input, "search_cards")[0]["matching"].map(CardUtils.base_id)) \
+			.is_equal(["EBP04-060", "EBP04-060"])
 	var p0 := state.players[0]
 	assert_str(str(p0.get_zone_top_card(1).get("id"))).is_equal(str(v0.get("id")))
 	assert_str(str(p0.get_zone_top_card(2).get("id"))).is_equal(str(v1.get("id")))

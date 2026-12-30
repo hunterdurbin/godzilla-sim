@@ -71,7 +71,7 @@ func test_a_numbered_keyword_is_found_with_and_without_its_space() -> void:
 
 
 func test_a_trait_finds_the_card_that_has_it() -> void:
-	assert_array(_ids_found("minus zero")).contains(["EBP05-065", "EBP05-022", "EBP05-014"])
+	assert_array(_ids_found("minus zero")).contains(["EBP05-064", "EBP05-022", "EBP05-014"])
 
 
 func test_a_mark_alone_finds_the_same_cards_in_both_languages() -> void:

@@ -72,10 +72,11 @@ func test_strategy_stats() -> void:
 	assert_array(card["traits"]).contains_exactly([CardEnums.CardTrait.MINUS_ZERO])
 
 
-func test_the_aliens_trap_has_its_official_name_and_the_minus_zero_trait() -> void:
+func test_the_aliens_trap_has_its_official_name_and_no_trait() -> void:
 	# The name is not a row below: an apostrophe breaks gdUnit's parameter parser.
 	assert_str(CardData.CARD_TEMPLATES["EBP05-065"]["name"]).is_equal("M Space Hunter Nebula Aliens' Trap")
-	assert_array(CardData.CARD_TEMPLATES["EBP05-065"]["traits"]).contains_exactly([CardEnums.CardTrait.MINUS_ZERO])
+	# The English card list says MINUS ZERO; the printed cards show no trait.
+	assert_array(CardData.CARD_TEMPLATES["EBP05-065"]["traits"]).is_empty()
 
 
 ## The official English names (hunterdurbin/godzilla-sim-issue-tracker#462).

@@ -1205,7 +1205,7 @@ STR_EFF_EBP04_063_PROMPT,Return a Godzilla Earth battle card from your discard t
 STR_EFF_EBP04_073_PROMPT,Gaira: Return 1 card from your discard to hand (or skip):,「ガイラ」: 捨て札からカードを1枚手札に戻す (またはスキップ):
 STR_EFF_EBP04_043_PROMPT,Choose an Invade 2 strategy card to place under this:,この下に置く<足2>の戦略カードを選ぶ:
 STR_EFF_EBP04_043_CONFIRM,Place an Invade 2 strategy card under this card?,<足2>の戦略カードをこのカードの下に置きますか?
-STR_EFF_EBP04_086_PROMPT,Play a Valkyrie from your discard pile:,捨て札から「ヴァルキリー」を出す:
+STR_EFF_EBP04_086_PROMPT,Play a Vulture from your discard pile:,捨て札から「ヴァルチャー」を出す:
 STR_EFF_EBP04_087_PROMPT,Choose a battle card to destroy (one per remaining color; skip when done):,<破壊>する交戦カードを選ぶ (残りの色ごとに1枚; 終わるならスキップ):
 STR_EFF_EBP04_088_PROMPT,Return up to 2 non-green battle cards from your discard pile to your hand:,捨て札から緑以外の交戦カードを最大2枚手札に戻す:
 STR_EFF_EBP05_001_CONFIRM,Reduce this card's Rage by 1 to advance your opponent's monster card by 1 zone?,このカードの<怒り>を1減らして、相手の怪獣カードを1エリア前進させますか？

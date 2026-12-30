@@ -244,17 +244,6 @@ func test_ebp05_019_fewer_than_three_minus_zero_does_nothing() -> void:
 	assert_int(state.players[0].main_deck.size()).is_equal(1)
 
 
-func test_ebp05_019_the_aliens_trap_is_one_of_the_three() -> void:
-	var state := _ebp05_019_state([_mz("MZ-1"), _mz("MZ-2"), Real.instance("EBP05-065")])
-	var input := ScriptedPlayerInput.new()
-	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
-
-	handler.dispatcher.trigger_when_invading(0, 3, 4)
-	await handler.check_timing.resolve()
-
-	assert_array(state.players[0].monster_stack.map(CardUtils.base_id)).contains(["EBP05-065"])
-
-
 func test_ebp05_019_declining_skips_the_rest() -> void:
 	var state := _ebp05_019_state([_mz("MZ-1"), _mz("MZ-2"), _mz("MZ-3")],
 			[Cards.battle(1, 1000, "DECK")], {0: Cards.battle(1, 1000, "OPP-0")})

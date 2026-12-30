@@ -767,7 +767,7 @@ var CARDS: Array[Dictionary] = [
 		"card_type": CardEnums.CardType.STRATEGY,
 		"rank": 7,
 		"colors": [CardEnums.CardColor.GREEN],
-		"traits": [CardEnums.CardTrait.MINUS_ZERO],
+		"traits": [],
 		"invasion_icon": 1,
 		"description": "<Opponent’s Turn> All battle cards in your opponent's hand gain +1 rank. (They return to their original rank after being played.)",
 		"effect_script": "res://scripts/effects/ebp05/ebp05_065.gd"
