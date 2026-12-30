@@ -102,6 +102,10 @@ var _client_board_is_ready: bool = false
 ## Who may send this node's RPCs (from_host_only, from_authority,
 ## from_seated_client).
 var _sender_guard: RpcSenderGuard = RpcSenderGuard.new()
+## LAN and relay: how long the connected player may still take to send their
+## version. It is that connection's alone: started when it is made, stopped
+## wherever it ends.
+var _version_timer: Timer
 
 
 ## The bare preset. A way into a bot match goes through BotMatchSetup, which
@@ -154,6 +158,13 @@ func is_lobby_bot_game() -> bool:
 
 
 func _ready() -> void:
+	_version_timer = Timer.new()
+	_version_timer.one_shot = true
+	_version_timer.wait_time = VERSION_TIMEOUT
+	_version_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_version_timer.timeout.connect(_on_version_timeout)
+	add_child(_version_timer)
+
 	# Dev/test overrides for the dedicated server target, e.g. editor
 	# Run Instances with "-- --server-host=127.0.0.1" to playtest against a
 	# locally running server.
@@ -433,6 +444,7 @@ func disconnect_game() -> void:
 	room_token = ""
 	peer_player_map.clear()
 	opponent_connected = false
+	_version_timer.stop()
 	version_verified = false
 	is_in_game = false
 	_room_code = ""
@@ -855,14 +867,15 @@ func _on_peer_connected(peer_id: int) -> void:
 	_rpc_assign_player.rpc_id(peer_id, client_pid)
 	_rpc_assign_format.rpc_id(peer_id, format, is_public_room)
 	_rpc_exchange_version.rpc_id(peer_id, GAME_VERSION)
+	_version_timer.start()
 	if not is_in_game: # a board waits for client_board_ready instead
 		player_connected.emit(peer_id)
-	_start_version_timeout()
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	peer_player_map.erase(peer_id)
 	opponent_connected = false
+	_version_timer.stop()
 	_client_board_is_ready = false
 	player_disconnected.emit(peer_id)
 	# After the signal: the lobbies ask whether the versions had agreed.
@@ -884,8 +897,8 @@ func _on_connected_to_server() -> void:
 	print("[NetworkManager] _on_connected_to_server: connected to host (peer %d)" % host_peer_id)
 	opponent_connected = true
 	_rpc_exchange_version.rpc_id(host_peer_id, GAME_VERSION)
+	_version_timer.start()
 	player_connected.emit(host_peer_id)
-	_start_version_timeout()
 
 
 func _on_connection_failed() -> void:
@@ -895,6 +908,7 @@ func _on_connection_failed() -> void:
 
 func _on_server_disconnected() -> void:
 	opponent_connected = false
+	_version_timer.stop()
 	player_disconnected.emit(host_peer_id)
 
 
@@ -987,8 +1001,8 @@ func _rpc_assign_format(p_format: String, p_is_public: bool) -> void:
 	is_public_room = p_is_public
 
 
-func _start_version_timeout() -> void:
-	await get_tree().create_timer(VERSION_TIMEOUT).timeout
+## The connected player never sent their version: the room closes with them.
+func _on_version_timeout() -> void:
 	if not version_verified and opponent_connected:
 		version_mismatch.emit(GAME_VERSION, "unknown")
 		disconnect_game()
@@ -999,6 +1013,7 @@ func _rpc_peer_leaving() -> void:
 	if not from_authority(&"_rpc_peer_leaving"):
 		return
 	opponent_connected = false
+	_version_timer.stop()
 	player_disconnected.emit(multiplayer.get_remote_sender_id())
 
 
