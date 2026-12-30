@@ -32,8 +32,8 @@ row does (a Callable), and opens it in `_show_saved_matches`.
 
 | File | Role |
 |---|---|
-| `saved_match_kind.gd` | `SavedMatchKind`: titles, which entries get a row, the count and row text, and the `Store` of file operations. `replays()`, `saves()`, `saves_to_host()` (no store: chosen from, not managed; leaves All Together saves out). `can_choose(entry)`: a row it refuses is listed disabled (an All Together save where the mode is not offered), and `notice_key(shown)` is the line under the title that says why. Pure: tested in `tests/unit/menus/test_saved_match_kind.gd` |
-| `saved_match_list.gd` | `SavedMatchList`: the popup, filters, favorites, labels, delete and their dialogs. `new(kind, choose)`, `open(entries)`, signal `emptied` |
+| `saved_match_kind.gd` | `SavedMatchKind`: titles, which entries get a row, the count and row text, and the `Store` of file operations. `replays()`, `saves()`, `saves_to_host()` (a store that only reads and stars: `manages` is false, so no folder, label or delete; leaves All Together saves out). `offered(entries)`: the entries the list is for, which the count covers; with none, `empty_key` is shown in place of the list. `can_choose(entry)`: a row it refuses is listed disabled (an All Together save where the mode is not offered), and `notice_key(shown)` is the line under the title that says why. Pure: tested in `tests/unit/menus/test_saved_match_kind.gd` |
+| `saved_match_list.gd` | `SavedMatchList`: the popup, filters, favorites, labels, delete and their dialogs, which open as children of the list (a window has one exclusive child at most) and are freed when closed. `new(kind, choose)`, `open(entries)`, signal `emptied` |
 | `pad_row_list.gd` | `PadRowList`: a popup's scrolling rows with their pad mesh, landing and cursor restore. `new(toolbar, cancel, landing_column)`, `set_rows(rows)`, `landing()`. The game log list uses it too |
 
 A build that does not offer All Together lists its files and plays its

@@ -70,9 +70,10 @@ func _on_load_game_online_pressed() -> void:
 	_show_saved_matches(SavedMatchKind.saves_to_host(), GameSerializer.list_saves(), _host_save)
 
 
-## Lists `entries`, or says there are none; `choose` takes the chosen entry.
+## Lists the `entries` the kind offers, or says there are none; `choose` takes
+## the chosen entry.
 func _show_saved_matches(kind: SavedMatchKind, entries: Array[Dictionary], choose: Callable) -> void:
-	if entries.is_empty():
+	if kind.offered(entries).is_empty():
 		_show_message(tr(kind.empty_key))
 		return
 	var list := SavedMatchList.new(kind, choose)

@@ -1,16 +1,17 @@
 class_name SavedMatchList
 extends PopupPanel
-## The popup listing saved matches: rows to choose from, the favorites and
-## current-version filters, the count and, for a kind with a store, favorite,
-## label, delete, delete all recent and open folder. `SavedMatchKind` says
-## what to list; `choose` says what choosing a row does. Pad focus, B-close
-## and the label and confirm dialogs are handled here.
+## The popup listing saved matches: rows to choose from with their favorite
+## star, the favorites and current-version filters, the count and, for a kind
+## that manages its files, label, delete, delete all recent and open folder.
+## `SavedMatchKind` says what to list; `choose` says what choosing a row does.
+## Pad focus, B-close and the label and confirm dialogs are handled here.
 ##
 ##   var list := SavedMatchList.new(SavedMatchKind.replays(), _launch_replay)
 ##   add_child(list)
 ##   list.open(entries)
 
-## The store ran out of entries (the last was deleted); the list has closed.
+## The store ran out of entries to offer (the last was deleted); the list has
+## closed.
 signal emptied
 
 const _FRAME_MARGIN := 24
@@ -39,8 +40,7 @@ func _init(kind: SavedMatchKind, choose: Callable) -> void:
 	_build()
 
 
-## Shows `entries` (at least one). The list must be in the tree; its dialogs
-## open beside it, under the same parent.
+## Shows `entries` (the kind offers at least one). The list must be in the tree.
 func open(entries: Array[Dictionary]) -> void:
 	_entries = entries
 	_show_rows()
@@ -65,7 +65,7 @@ func _build() -> void:
 	vbox.add_child(HSeparator.new())
 
 	var tools: Array[Control] = []
-	if _kind.store != null:
+	if _kind.store.manages:
 		tools.append(_button(tr("STR_EXTRAS_OPEN_FOLDER"), Vector2(110, 32), 14, func() -> void:
 			ExternalConfirm.open_folder(self, _kind.store.folder.call())))
 		var delete_all := _button(tr("STR_EXTRAS_DELETE_ALL_RECENT"), Vector2(140, 32), 14, func() -> void:
@@ -94,21 +94,19 @@ func _build() -> void:
 
 	_cancel = _button(tr("STR_COMMON_CANCEL"), Vector2(200, 40), 18, hide)
 	_cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	# A pad lands on the button that chooses the row: after the star, if any.
-	_rows = PadRowList.new(tools, _cancel, 0 if _kind.store == null else 1)
+	# A pad lands on the button that chooses the row: after the star.
+	_rows = PadRowList.new(tools, _cancel, 1)
 	vbox.add_child(_rows)
 	vbox.add_child(_cancel)
 
 
-## After a filter or a change to the files. A kind without a store keeps the
-## entries it was opened with.
+## After a filter or a change to the files.
 func _refresh() -> void:
-	if _kind.store != null:
-		_entries = _kind.store.read.call()
-		if _entries.is_empty():
-			hide()
-			emptied.emit()
-			return
+	_entries = _kind.store.read.call()
+	if _kind.offered(_entries).is_empty():
+		hide()
+		emptied.emit()
+		return
 	_show_rows()
 
 
@@ -135,9 +133,6 @@ func _row(entry: Dictionary) -> HBoxContainer:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	info.disabled = not _kind.can_choose(entry)
-	if _kind.store == null:
-		row.add_child(info)
-		return row
 
 	var path: String = entry["path"]
 	var is_favorite: bool = entry.get("is_favorite", false)
@@ -145,6 +140,11 @@ func _row(entry: Dictionary) -> HBoxContainer:
 		_kind.store.toggle_favorite.call(path)
 		_refresh())
 	star.add_theme_color_override("font_color", _STAR_ON_COLOR if is_favorite else _STAR_OFF_COLOR)
+	row.add_child(star)
+	row.add_child(info)
+	if not _kind.store.manages:
+		return row
+
 	var label := _button(tr("STR_EXTRAS_LABEL"), Vector2(50, 30), 12, func() -> void:
 		_ask_label(path, entry.get("label", "")))
 	var delete := _button("X", Vector2(30, 30), 14, func() -> void:
@@ -152,8 +152,8 @@ func _row(entry: Dictionary) -> HBoxContainer:
 			_kind.store.delete.call(path)
 			_refresh()))
 	delete.add_theme_color_override("font_color", _DELETE_COLOR)
-	for button: Button in [star, info, label, delete]:
-		row.add_child(button)
+	row.add_child(label)
+	row.add_child(delete)
 	return row
 
 
@@ -198,10 +198,12 @@ func _confirm(text: String, on_confirm: Callable) -> void:
 	_open_dialog(dialog, cancel, [{"row": [cancel, confirm] as Array[Control]}])
 
 
-## Opens a dialog beside the list. The pad lands on `cancel`, so A never
-## lands on a destructive button.
+## Opens a dialog over the list, as its child: a window has one exclusive
+## child at most, and the list is its parent's. Closing the dialog frees it.
+## The pad lands on `cancel`, so A never lands on a destructive button.
 func _open_dialog(dialog: PopupPanel, cancel: Button, bands: Array[Dictionary]) -> void:
-	get_parent().add_child(dialog)
+	add_child(dialog)
+	dialog.popup_hide.connect(dialog.queue_free)
 	OverlayGridUtil.wire_band_stack(bands)
 	GamepadHelper.register_modal(dialog, func() -> Control: return cancel)
 	GamepadHelper.wire_pad_close(dialog)
