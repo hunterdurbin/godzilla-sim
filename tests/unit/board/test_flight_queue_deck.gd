@@ -227,12 +227,12 @@ func test_a_shuffle_jostles_the_deck_and_puts_it_back() -> void:
 	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(6)}))
 	await get_tree().process_frame
 	# The queue waits the jostle out: it stays busy until the deck's motion
-	# says it ended (DeckPlace.settled). Asked of the signal, not the wall
+	# says it ended (DeckPile.settled). Asked of the signal, not the wall
 	# clock: after a stall Godot makes the lost time up in later frames, so
 	# a jostle can end sooner in wall time than it lasts (#266). Connected
 	# before the queue awaits it, so it runs before the queue goes on.
 	# How long the motion lasts at each speed: test_flight_queue_places.gd.
-	var deck: DeckPlace = _seats[0].flight_place(LogPlace.AREA_DECK)
+	var deck: DeckPile = _seats[0].deck_pile()
 	var settled := {"count": 0, "busy": false}
 	deck.settled.connect(func() -> void:
 		settled["count"] += 1
@@ -258,15 +258,15 @@ func test_a_shuffle_jostles_the_deck_and_puts_it_back() -> void:
 
 ## Two shuffles of one deck in one group: the second takes off a STAGGER
 ## after the first, mid-jostle, and its jostle cuts the first short
-## (DeckPlace.jostle settles the one playing). The first still lands (the
+## (DeckPile.jostle settles the one playing). The first still lands (the
 ## cut emits `settled`), so the queue drains and the next group plays
 ## (hunterdurbin/godzilla-sim-issue-tracker#253).
 func test_two_shuffles_of_one_deck_in_one_group_both_land_and_the_next_group_plays() -> void:
 	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(6)}))
 	await get_tree().process_frame
-	var deck_place: DeckPlace = _seats[0].flight_place(LogPlace.AREA_DECK)
+	var pile: DeckPile = _seats[0].deck_pile()
 	var settled := {"count": 0}
-	deck_place.settled.connect(func() -> void: settled["count"] += 1)
+	pile.settled.connect(func() -> void: settled["count"] += 1)
 	var deck := _loc(0, LogPlace.AREA_DECK)
 
 	_queue.enqueue_all([
@@ -330,11 +330,10 @@ func test_a_clear_mid_jostle_settles_the_deck_and_drops_the_hold() -> void:
 	assert_int(_seats[0].deck_shown_count()).is_equal(6)
 
 
-## Every card back of seat `seat`'s deck is back in place.
+## Seat `seat`'s deck is one card back in its place again, no loose ones.
 func _assert_settled(seat: int) -> void:
-	for back: Control in _seats[seat].deck_backs():
-		assert_float(back.offset_left).is_equal(0.0)
-		assert_float(back.offset_right).is_equal(0.0)
+	assert_bool(BoardReads.deck_jostled(_seats[seat])).is_false()
+	assert_int(BoardReads.pile_card_backs(_seats[seat].deck_display()).size()).is_equal(1)
 
 
 func test_a_token_removed_from_the_game_fades_out_where_it_stood() -> void:

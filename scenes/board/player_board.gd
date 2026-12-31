@@ -168,13 +168,13 @@ var _shown_monster_zone: int = 1
 
 # Card-based info displays
 var _deck_display: Control = null
-var _deck_card_backs: Array[Control] = []
+var _deck_pile: DeckPile = null
 var _deck_count_badge: Label = null
 var _discard_card: Control = null
 var _discard_empty_label: Label = null
 var _discard_last_id: String = ""  # Track last shown card to avoid redundant updates
 var _discard_count_badge: Label = null
-var _monster_deck_card_backs: Array[Control] = []
+var _monster_deck_pile: DeckPile = null
 var _monster_deck_count_badge: Label = null
 
 # Card flights (FlightQueue; hunterdurbin/godzilla-sim-issue-tracker#239 row 11):
@@ -307,10 +307,9 @@ func deck_display() -> Control:
 	return _deck_display
 
 
-## The main deck's card backs, bottom first, as drawn (a shuffle's jostle
-## slides them, DeckPlace.jostle): a copy of the list.
-func deck_backs() -> Array[Control]:
-	return _deck_card_backs.duplicate()
+## The main deck as drawn (DeckPlace asks it to jostle a shuffle).
+func deck_pile() -> DeckPile:
+	return _deck_pile
 
 
 func _init() -> void:
@@ -967,9 +966,9 @@ func _setup_references() -> void:
 		for part: Control in [threat_label, threat_label.get_parent()]:
 			(part as TotalRow).yields_at = _strategy_card_at
 
-	# Deck: dynamic stack of face-down cards (height reflects card count) + hover count badge
+	# Deck: pile of face-down cards (height reflects card count) + hover count badge
 	if _deck_display:
-		_create_deck_stack(_deck_display, _deck_card_backs)
+		_deck_pile = _add_deck_pile(_deck_display)
 		_deck_count_badge = _create_count_badge()
 		_deck_display.add_child(_deck_count_badge)
 		_deck_display.mouse_entered.connect(_deck_count_badge.show)
@@ -1003,9 +1002,9 @@ func _setup_references() -> void:
 		_discard_count_badge = _create_count_badge()
 		discard_display.add_child(_discard_count_badge)
 
-	# Monster deck: dynamic stack of face-down cards + hover count badge + player label
+	# Monster deck: pile of face-down cards + hover count badge + player label
 	if monster_info_display:
-		_create_deck_stack(monster_info_display, _monster_deck_card_backs)
+		_monster_deck_pile = _add_deck_pile(monster_info_display)
 		_monster_deck_count_badge = _create_count_badge()
 		monster_info_display.add_child(_monster_deck_count_badge)
 		monster_info_display.mouse_entered.connect(_monster_deck_count_badge.show)
@@ -1075,10 +1074,9 @@ func _apply_viewer_layout() -> void:
 		_cp_rows.alignment = _cp_scene_alignment if is_viewers else BoxContainer.ALIGNMENT_END
 
 	_apply_custom_playmat()
-	for panel: Control in _deck_card_backs + _monster_deck_card_backs:
-		var back := panel.get_child(0) as TextureRect
-		if back:
-			back.texture = _get_card_back_texture()
+	for pile: DeckPile in [_deck_pile, _monster_deck_pile]:
+		if pile:
+			pile.set_card_back(_get_card_back_texture())
 	if _discard_card:
 		_discard_card.is_viewers_card = is_viewers
 	if hand_manager:
@@ -1503,13 +1501,11 @@ func _sync_info(display: MatchView.SeatDisplay) -> void:
 	_discard_pile = state.discard_pile.duplicate()
 	_render_discard()
 
-	# Monster deck: show/hide card backs proportional to remaining cards
 	var monster_deck_size: int = state.monster_deck.size()
 	if _monster_deck_count_badge:
 		_monster_deck_count_badge.text = "%d" % monster_deck_size
-	var monster_visible: int = mini(monster_deck_size, _monster_deck_card_backs.size())
-	for i in range(_monster_deck_card_backs.size()):
-		_monster_deck_card_backs[i].visible = i < monster_visible
+	if _monster_deck_pile:
+		_monster_deck_pile.set_count(monster_deck_size)
 
 	if cp_label:
 		_set_label_autofit(cp_label, NumberFormat.thousands(display.cp_total()))
@@ -1558,16 +1554,15 @@ func discard_card_is_viewers() -> bool:
 	return _discard_card != null and _discard_card.is_viewers_card
 
 
-## Deck: show/hide card backs proportional to the cards in it, as its flight
-## place counts it while flights play (`DeckPlace.shown_count`: the cards
+## Deck: a pile of the cards in it and the count badge, as its flight place
+## counts it while flights play (`DeckPlace.shown_count`: the cards
 ## still to take off it counted, those still flying to it left out).
 func _render_deck() -> void:
 	var deck_size := deck_shown_count()
 	if _deck_count_badge:
 		_deck_count_badge.text = "%d" % deck_size
-	var visible_count: int = mini(deck_size, _deck_card_backs.size())
-	for i in range(_deck_card_backs.size()):
-		_deck_card_backs[i].visible = i < visible_count
+	if _deck_pile:
+		_deck_pile.set_count(deck_size)
 
 
 ## How many cards the main deck shows now: the last synced deck as its
@@ -2378,7 +2373,7 @@ func _apply_autofit(label: Label) -> void:
 			BoardTextScale.fitting_font_size(label, available, _target_value_font_size, min_size))
 
 
-# --- Card-back stack helpers ---
+# --- Deck pile helpers ---
 
 func _get_card_back_texture() -> Texture2D:
 	if not _card_back_cache_loaded:
@@ -2405,41 +2400,12 @@ func _should_use_custom_back() -> bool:
 	return is_viewers_board()
 
 
-func _create_card_back_panel() -> Panel:
-	var panel := Panel.new()
-	panel.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.18, 0.18, 0.24, 1)
-	style.set_border_width_all(1)
-	style.border_color = Color(0.4, 0.4, 0.5, 1)
-	style.set_corner_radius_all(6)
-	panel.add_theme_stylebox_override("panel", style)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var tex_rect := TextureRect.new()
-	tex_rect.texture = _get_card_back_texture()
-	tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	tex_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(tex_rect)
-
-	return panel
-
-
-func _create_deck_stack(parent: Control, stack_arr: Array[Control], max_layers: int = 20) -> void:
-	## Create a stack of card-back panels that grows/shrinks with deck size.
-	## Each layer pushes the card on top up by 1px from the bottom.
-	for i in range(max_layers):
-		var panel := _create_card_back_panel()
-		panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var shift := float(i)  # 1px per layer, upward from bottom
-		panel.offset_top = -shift
-		panel.offset_bottom = -shift
-		panel.visible = false
-		parent.add_child(panel)
-		stack_arr.append(panel)
+## A pile of face-down cards filling `display` (`_apply_viewer_layout` sets
+## its card back, `_sync_info` its count).
+func _add_deck_pile(display: Control) -> DeckPile:
+	var pile := DeckPile.new()
+	display.add_child(pile)
+	return pile
 
 
 func _on_discard_hover_started() -> void:

@@ -32,7 +32,7 @@ var shown: bool = false
 ## reports its end;
 ## an empty Signal when nothing plays (the card lands at once). Only a
 ## shown pose has one, and nothing asks for it at speed Off (§ T4). The one
-## today: a shuffle's jostle on the deck (DeckPlace.jostle,
+## today: a shuffle's jostle on the deck (DeckPile.jostle,
 ## hunterdurbin/godzilla-sim-issue-tracker#266).
 var animate: Callable = Callable()
 
