@@ -220,7 +220,7 @@ func test_the_dialog_offers_the_browser_when_the_installer_does_not_open() -> vo
 
 # -- The Android presets --------------------------------------------------------
 
-func test_both_android_presets_may_ask_android_to_install() -> void:
+func test_the_android_builds_with_updates_may_ask_android_to_install() -> void:
 	var presets := ConfigFile.new()
 	assert_int(presets.load("res://export_presets.cfg")).is_equal(OK)
 	var names: Array[String] = []
@@ -229,8 +229,12 @@ func test_both_android_presets_may_ask_android_to_install() -> void:
 			continue
 		names.append(presets.get_value(section, "name"))
 		var options := section + ".options"
+		# A Preview build is offered no update.
+		if names.back() == "Android Preview":
+			assert_array(Array(presets.get_value(options, "permissions/custom_permissions"))).is_empty()
+			continue
 		assert_array(Array(presets.get_value(options, "permissions/custom_permissions"))) \
 			.contains(["android.permission.REQUEST_INSTALL_PACKAGES"])
 		# Another permission, for system apps only.
 		assert_bool(presets.get_value(options, "permissions/install_packages")).is_false()
-	assert_array(names).contains_exactly_in_any_order(["Android", "Android Unstable"])
+	assert_array(names).contains_exactly_in_any_order(["Android", "Android Unstable", "Android Preview"])

@@ -124,6 +124,7 @@ CHECKS=(
 	'check_run_checks.py'
 	'check_release_check.py'
 	'check_android_signing.py'
+	'check_preview_build.py'
 	'check_nightly_accept.py'
 	'check_nightly_plan.py'
 	'check_sim_decklists.py'

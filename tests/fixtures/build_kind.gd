@@ -7,6 +7,7 @@ extends RefCounted
 ## A run from the editor, here of a project at a stable version.
 const EDITOR := "editor"
 const UNSTABLE := "0.1.12-unstable.16"
+const PREVIEW := "0.1.12-preview.482.7"
 const STABLE := "0.1.12-release"
 const HOTFIX := "0.1.12-release-hotfix.1"
 

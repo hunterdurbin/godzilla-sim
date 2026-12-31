@@ -389,6 +389,11 @@ A build published for trying out what is new. It may contain modes that are
 not ready and known faults that don't stop play.
 _Avoid_: Beta, nightly, test build, pre-release
 
+**Preview build**:
+A build of one change that isn't on `main` yet, made so its author and testers
+can try it before it merges. It is never offered to players.
+_Avoid_: Test build, PR build, nightly
+
 **Stable release**:
 A build meant for every player. What it offers is ready.
 _Avoid_: Full release, production build, live build
