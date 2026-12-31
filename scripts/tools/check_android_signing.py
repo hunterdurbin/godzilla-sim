@@ -8,7 +8,7 @@ key and another one; a stub apksigner prints what the real one prints.
 `check-apk` passes only when every signer is the expected certificate. No
 failure prints the password. In release.yml the export-android job restores
 the key, exports, checks the .apk and only then uploads it, and every job
-that publishes waits for that job. ~3 s; needs a JDK (skipped without one,
+that publishes waits for that job. ~7 s; needs a JDK (skipped without one,
 except in CI).
 """
 import base64
@@ -73,7 +73,12 @@ def test_script(root):
         check("%s: the password is not printed" % command, PASSWORD not in p.stdout, p.stdout)
         return p.returncode, p.stdout
 
+    # A Preview build: any key but the project's (here "wrong"), secrets of its own.
+    other = {"ANDROID_CERT_SHA256": "", "ANDROID_CERT_NOT_SHA256": wrong, "KEY_SECRETS": "PREVIEW_KEYSTORE"}
     out_path = os.path.join(root, "restored.keystore")
+    rc, out = run("restore", out_path, **other)
+    check("restore, any key but one: passes and names the certificate", rc == 0 and right in out, out)
+    signed_with = dict(other, GODOT_ANDROID_KEYSTORE_DEBUG_PATH=out_path)
     rc, out = run("restore", out_path)
     check("restore, right key: passes", rc == 0 and os.path.exists(out_path), out)
     if os.path.exists(out_path):
@@ -88,11 +93,17 @@ def test_script(root):
             ("not base64", "not base64", {"ANDROID_KEYSTORE_BASE64": "%%%%"}),
             ("wrong password", "can't be read", {"GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD": "nope-nope"}),
             ("another alias", "no key under the alias 'other'", {"GODOT_ANDROID_KEYSTORE_DEBUG_USER": "other"}),
-            ("no expected certificate", "ANDROID_CERT_SHA256", {"ANDROID_CERT_SHA256": ""})):
+            ("no expected certificate", "ANDROID_CERT_SHA256", {"ANDROID_CERT_SHA256": ""}),
+            ("both certificates", "Set one of", {"ANDROID_CERT_NOT_SHA256": wrong}),
+            ("the project's own key", "the project's own Android key", dict(other, ANDROID_KEYSTORE_BASE64=wrong_key)),
+            ("no key secret of another name", "PREVIEW_KEYSTORE_BASE64", dict(other, ANDROID_KEYSTORE_BASE64="")),
+            ("no password of another name", "PREVIEW_KEYSTORE_PASSWORD",
+             dict(other, GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=""))):
         rc, out = run("restore", out_path, **changes)
         check("restore, %s: fails and says why" % label, rc == 1 and says in out, out)
         check("restore, %s: points at the docs" % label, "docs/agents/releasing.md" in out, out)
         check("restore, %s: leaves no file" % label, not os.path.exists(out_path))
+    run("restore", out_path, **other)
 
     apk = os.path.join(root, "app.apk")
     line = "Signer #%d certificate DN: CN=x\nSigner #%d certificate SHA-256 digest: %s\n"
@@ -109,6 +120,17 @@ def test_script(root):
         rc, out = run("check-apk", apk)
         check("check-apk, %s: %s" % (label, "passes" if passes else "fails"),
               rc == (0 if passes else 1), out)
+        rc, out = run("check-apk", apk, **signed_with)
+        check("check-apk, any key but one, %s: %s" % (label, "passes" if passes else "fails"),
+              rc == (0 if passes else 1), out)
+    with open(apk, "w") as f:
+        f.write(line % (1, 1, wrong))
+    with open(os.path.join(root, "wrong"), "rb") as f, open(out_path, "wb") as g:
+        g.write(f.read())
+    rc, out = run("check-apk", apk, **signed_with)
+    check("check-apk, signed with the project's own key: fails", rc == 1 and "project's own" in out, out)
+    rc, out = run("check-apk", apk, **dict(signed_with, GODOT_ANDROID_KEYSTORE_DEBUG_PATH=""))
+    check("check-apk, no keystore to compare with: fails", rc == 1 and "can't be read" in out, out)
     os.remove(apk)
     rc, out = run("check-apk", apk)
     check("check-apk, no file: fails", rc == 1, out)
@@ -120,10 +142,15 @@ def test_script(root):
     check("check-apk, no apksigner: fails", rc == 1 and "apksigner" in out, out)
 
 
+def jobs_of(workflow):
+    """The text of each job of a workflow file, by its id."""
+    return dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*)?\n)+)", workflow[workflow.index("\njobs:"):], re.M))
+
+
 def test_workflow():
     with open(WORKFLOW, encoding="utf-8") as f:
         text = f.read()
-    jobs = dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*)?\n)+)", text[text.index("\njobs:"):], re.M))
+    jobs = jobs_of(text)
     job = jobs.get("export-android", "")
     steps = ["android_signing.sh restore", "--export-debug", "android_signing.sh check-apk",
              "actions/upload-artifact"]

@@ -12,7 +12,7 @@ Connection plumbing only — no game logic (that's `session/` and `core/`).
 | `chat_filter.gd` | `ChatFilter.filter(text)` — static profanity mask with leetspeak/separator evasion handling; used for public-room player names |
 
 Endpoints: relay `ws://godzillatcg.com:12090/<room>`; dedicated server
-`ws://<host>:12101` (stable) / `:12111` (unstable); public-room list over
+`ws://<host>:12101` (stable) / `:12111` (unstable and Preview builds); public-room list over
 HTTP on the same hosts. The actual gameplay RPCs live in
 `scripts/session/multiplayer_sync.gd` — this layer moves bytes, plus
 NetworkManager's connection RPCs.

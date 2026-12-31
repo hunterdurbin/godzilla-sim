@@ -5,6 +5,7 @@ extends GdUnitTestSuite
 
 const UploaderScript := preload("res://scripts/services/stats_uploader.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const BuildKind := preload("res://tests/fixtures/build_kind.gd")
 const REASON_PREFIX := "STR_LOG_REASON_"
 
 ## Win reason -> wire value. A reason without a short name is sent as its key.
@@ -68,3 +69,26 @@ func test_the_payload_reads_its_details() -> void:
 			"monster": [{"quantity": 2, "card_number": "EBP01-001"}],
 			"main": [{"card_number": "EBP01-044", "quantity": 4}]})
 	assert_dict(payload["players"][1]["decklist_json"]).is_equal({"monster": [], "main": []})
+
+
+## Counts the uploads instead of sending them.
+class CountingUploader extends UploaderScript:
+	var posts := 0
+
+	func _post(_json_body: String, _is_retry: bool = false) -> void:
+		posts += 1
+
+
+## A Preview build's matches are tests of a change, not results
+## (hunterdurbin/godzilla-sim-issue-tracker#482 row 9).
+func test_a_preview_build_uploads_nothing() -> void:
+	var uploads := {}
+	for kind: String in [BuildKind.PREVIEW, BuildKind.UNSTABLE, BuildKind.STABLE]:
+		var uploader: CountingUploader = auto_free(CountingUploader.new())
+		var build := BuildKind.enter(kind)
+		uploader.upload_game_result(States.make_table(2), 1, "STR_LOG_REASON_INVASION_VICTORY", 0,
+				[10, 20] as Array[int], 30, false, {"format": "", "is_public": true, "reporter": "host",
+				"deck_names": ["One", "Two"], "decklists": [null, null]})
+		BuildKind.restore(build)
+		uploads[kind] = uploader.posts
+	assert_dict(uploads).is_equal({BuildKind.PREVIEW: 0, BuildKind.UNSTABLE: 1, BuildKind.STABLE: 1})

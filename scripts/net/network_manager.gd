@@ -36,6 +36,8 @@ signal server_peer_present(player_id: int, connected: bool, grace_s: float)  ## 
 const DEFAULT_PORT: int = 7777
 const MAX_PLAYERS: int = 2
 const VERSION_TIMEOUT: float = 5.0
+## Not the UpdateChecker autoload: it is not there yet when this one starts.
+const UpdateCheckerScript := preload("res://scripts/services/update_checker.gd")
 var GAME_VERSION: String = ProjectSettings.get_setting("application/config/version", "unknown")
 ## Master switch for online play's backend. false = the WebSocket relay
 ## (host-client, today's production behavior). true = the dedicated game
@@ -54,7 +56,7 @@ var relay_port: int = 12090
 const SERVER_PORT_STABLE: int = 12101
 const SERVER_PORT_UNSTABLE: int = 12111
 var server_host: String = "godzillatcg.com"
-var server_port: int = SERVER_PORT_UNSTABLE if GAME_VERSION.contains("unstable") else SERVER_PORT_STABLE
+var server_port: int = server_port_for(GAME_VERSION)
 const WS_CONNECT_TIMEOUT: float = 10.0
 const KEEPALIVE_INTERVAL: float = 25.0  ## Idle keepalive; stays under typical 30–60s proxy timeouts
 
@@ -175,6 +177,14 @@ func _ready() -> void:
 		elif arg.begins_with("--server-port="):
 			server_port = int(arg.get_slice("=", 1))
 			print("[NetworkManager] server_port override: %d" % server_port)
+
+
+## The dedicated server a build of `version` looks for: the stable one, except
+## for an unstable build and a Preview build, whose code is not out yet.
+static func server_port_for(version: String) -> int:
+	if version.contains("unstable") or UpdateCheckerScript.is_preview_version(version):
+		return SERVER_PORT_UNSTABLE
+	return SERVER_PORT_STABLE
 
 
 func _process(delta: float) -> void:

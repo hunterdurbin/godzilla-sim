@@ -341,6 +341,34 @@ func test_drafts_and_assetless_releases_are_ignored() -> void:
 	assert_str(offers["same_channel"].get("tag", "")).is_equal("v0.1.12-unstable.14")
 
 
+## Every tag a release can carry, the reused one of the Preview builds included.
+func _releases_and_the_preview() -> Array:
+	var releases: Array = []
+	for tag: String in ["v9.0.0-unstable.1", "v9.0.0-release", "v9.0.0-release-hotfix.1", "preview", "v9.0.0-preview.482.7"]:
+		var release := _release(tag)
+		release["assets"].append({"name": "godzilla_tcg_sim_preview_pr482_7.apk", "browser_download_url": "https://x/p.apk", "size": 5})
+		releases.append(release)
+	return releases
+
+
+func test_a_preview_build_is_offered_nothing() -> void:
+	assert_dict(UpdateCheckerScript.parse_version("0.1.12-preview.482.7")).is_empty()
+	for os_name: String in ["Android", "Windows"]:
+		for opted_in: bool in [false, true]:
+			assert_dict(UpdateCheckerScript.find_offers(_releases_and_the_preview(),
+					"0.1.12-preview.482.7", os_name, false, opted_in)).is_empty()
+
+
+func test_a_preview_build_is_offered_to_nobody() -> void:
+	assert_dict(UpdateCheckerScript.parse_version("preview")).is_empty()
+	var previews := _releases_and_the_preview().filter(func(r: Dictionary) -> bool:
+		return String(r["tag_name"]).contains("preview"))
+	assert_int(previews.size()).is_equal(2)
+	for version: String in ["0.1.12-unstable.17", "0.1.12-release", "0.1.12-release-hotfix.1"]:
+		assert_dict(UpdateCheckerScript.find_offers(previews, version, "Android", false, true)) \
+			.override_failure_message("%s is offered a preview" % version).is_empty()
+
+
 func test_channel_switch_keeps_data_only_on_desktop_zip_builds() -> void:
 	assert_bool(UpdateCheckerScript.channel_switch_keeps_data("Windows", false)).is_true()
 	assert_bool(UpdateCheckerScript.channel_switch_keeps_data("macOS", false)).is_true()
@@ -364,6 +392,16 @@ func test_only_an_unstable_version_is_an_unstable_build() -> void:
 	for version: String in ["0.1.12-release", "0.1.12-release-hotfix.2", "0.1.12", "unknown", ""]:
 		assert_bool(_checker(version, false).is_unstable_build()) \
 			.override_failure_message("'%s' read as unstable" % version).is_false()
+
+
+func test_only_a_preview_version_is_a_preview_build() -> void:
+	var preview := _checker("0.1.12-preview.482.7", false)
+	assert_bool(preview.is_preview_build()).is_true()
+	assert_bool(preview.is_release_build()).is_false()
+	assert_bool(preview.is_unstable_build()).is_false()
+	for version: String in ["0.1.12-unstable.16", "0.1.12-release", "0.1.12-release-hotfix.2", "0.1.12", "unknown", ""]:
+		assert_bool(_checker(version, false).is_preview_build()) \
+			.override_failure_message("'%s' read as a preview" % version).is_false()
 
 
 func test_a_run_from_the_editor_is_unstable_whatever_its_version() -> void:
