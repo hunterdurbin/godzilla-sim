@@ -1,5 +1,6 @@
 extends Node
-## Autoload singleton: uploads game results to the API after online matches.
+## Autoload singleton: uploads game results to the API after online matches,
+## except from a Preview build.
 
 const API_BASE := "https://api.godzillatcg.com"
 const ENDPOINT := "/game-results"
@@ -19,6 +20,9 @@ func upload_game_result(
 	is_disconnect: bool,
 	details: Dictionary,
 ) -> void:
+	if UpdateChecker.is_preview_build():
+		print("[StatsUploader] Preview build: the result is not uploaded")
+		return
 	var payload := _build_payload(game_state, winner_id, reason, first_player_id, elapsed_times, total_elapsed_ms, is_disconnect, details)
 	var json_str := JSON.stringify(payload)
 	print("[StatsUploader] Uploading game result (%d bytes)..." % json_str.length())

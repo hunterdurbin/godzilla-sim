@@ -84,7 +84,7 @@ CASES = [
      rc.published([{"tagName": t, "isDraft": d, "publishedAt": at} for t, d, at in (
          ("v0.1.11-release", False, "2026-03-01"), ("v0.1.12-unstable.16", False, "2026-10-17"),
          ("v0.1.13-release", True, "2026-12-01"), ("v0.1.10-unstable.9.testing", False, "2026-12-02"),
-         ("sim-nightly", False, "2026-12-03"))]), ["v0.1.12-unstable.16", "v0.1.11-release"]),
+         ("sim-nightly", False, "2026-12-03"), ("preview", False, "2026-12-04"))]), ["v0.1.12-unstable.16", "v0.1.11-release"]),
     ("two machines: stable always", len(rc.steps_by_hand("stable", "v1", False, [], GREEN)), 2),
     ("two machines: unstable when online code changed",
      [len(rc.steps_by_hand("unstable", "v1", changed, [], GREEN)) for changed in (False, True)], [1, 2]),

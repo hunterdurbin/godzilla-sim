@@ -6,7 +6,7 @@ telemetry, updates, input mode.
 | File | Role |
 |---|---|
 | `artwork_downloader.gd` | **Autoload `ArtworkDownloader`** — downloads per-locale card art from `https://api.godzillatcg.com` (single `GET /media/by-number/<n>?locale=` or batch-zip `POST /media/by-number/batch`) into `user://CardContent/Artwork/<locale>/<set>/`; cache counting/clearing; `apply_fix_pool()` invalidates stale art via `CardArtworkFixPool` (`scripts/cards/pools/`); signals `progress_updated`, `download_complete` |
-| `stats_uploader.gd` | **Autoload `StatsUploader`** — POSTs the full game-result payload (players, decks, final board) to `https://api.godzillatcg.com/game-results` after online matches, one retry. MatchHost is its one caller (once per match, where the board reports it: `scripts/session/README.md` § The host's match flow) and hands it everything the game state does not hold (`details`: format, visibility, reporter, decks). `win_condition` is `disconnect`, `invasion`, `counter`, `counter_point`, `concede`, `no_strategies`, `inherited_life` or, for any other reason, the raw `STR_LOG_REASON_*` key; the schema is godzilla-api `cards/design/game_results.go`, which lacks `counter_point` so far (hunterdurbin/godzilla-sim-issue-tracker#236 tracks it) |
+| `stats_uploader.gd` | **Autoload `StatsUploader`** — POSTs the full game-result payload (players, decks, final board) to `https://api.godzillatcg.com/game-results` after online matches, one retry; never from a Preview build. MatchHost is its one caller (once per match, where the board reports it: `scripts/session/README.md` § The host's match flow) and hands it everything the game state does not hold (`details`: format, visibility, reporter, decks). `win_condition` is `disconnect`, `invasion`, `counter`, `counter_point`, `concede`, `no_strategies`, `inherited_life` or, for any other reason, the raw `STR_LOG_REASON_*` key; the schema is godzilla-api `cards/design/game_results.go`, which lacks `counter_point` so far (hunterdurbin/godzilla-sim-issue-tracker#236 tracks it) |
 | `update_checker.gd` | **Autoload `UpdateChecker`** — GitHub Releases check on startup; `find_offers()` builds `pending_update` = `{current, same_channel, channel_switch}` (see Channels below), each offer carrying `url`/`size`/`sha256` (from the asset `digest`); `skip_key()` for "Skip This Version"; `recheck()` after the opt-in toggle changes; signal `update_available(update)`; `is_unstable_build()` is true for an `-unstable.N` version or any run from the editor (nothing in the game asks it now: it is kept so that a mode that is not ready can be offered in unstable builds again, `AllTogetherSetup.is_offered()`); `offers_developer_tools()` is the one answer to "are the developer tools (F4 board editor, F3 nav overlay) offered" (runs from the editor only, never an export; not `OS.is_debug_build()`, true in a debug export too), and All Together is offered by the same answer; boots `UpdateInstaller.cleanup_leftovers()` |
 | `update_installer.gd` | **`UpdateInstaller`** (not an autoload; the main-menu update dialog creates it) — in-app updater for desktop zip builds and the Android `.apk`. See below |
 | `touch_helper.gd` | **Autoload `TouchHelper`** — `is_touch_device()` (runtime touch-vs-mouse tracking, forced on mobile, `--mobile` CLI override); bridges Android back button to `ui_cancel` |
@@ -42,6 +42,9 @@ Tags look like `v<major>.<minor>.<patch>-unstable.N`, `-release`, or
   is a planned follow-up.
 - **Skipping.** "Skip This Version" stores the tags of every offer shown.
   The dialog comes back as soon as either offer changes.
+- **Preview builds** (`X.Y.Z-preview.<PR>.<build>`, `is_preview_build()`) are
+  offered nothing, and their release, tagged `preview`, is offered to nobody:
+  `parse_version()` reads neither.
 - **No prompts:** iOS (SideStore delivers its updates) and Web.
 
 ## In-app updates (`UpdateInstaller`)
@@ -97,7 +100,7 @@ rests on (Godot 4.6):
   the MIME type from the `.apk` extension.
   The exported manifest gives a second provider (androidx.startup) the same
   authority; Android uses the first one listed, which is Godot's FileProvider.
-- Both Android presets ask for `android.permission.REQUEST_INSTALL_PACKAGES`
+- The presets of the stable and unstable Android builds ask for `android.permission.REQUEST_INSTALL_PACKAGES`
   (`permissions/custom_permissions`). Without it Android's installer closes at
   once and reports nothing to the game. The preset's own `install_packages` is
   another permission, for system apps only.

@@ -1,0 +1,30 @@
+name: Android export setup
+description: >-
+  Makes the godot-ci container ready for an Android export of the checkout:
+  the export templates, the editor settings (the SDK's place) and build/android.
+  The job sets GODOT_VERSION. Used by release.yml and preview.yml.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup export templates and editor settings
+      shell: bash
+      run: |
+        SRC="/root/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+        DEST="${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+        mkdir -p "$DEST"
+        if [ -d "$SRC" ] && [ "$SRC" != "$DEST" ]; then
+          ln -sf "$SRC"/* "$DEST/"
+        fi
+        mkdir -p ~/.config/godot
+        if [ "$HOME" != "/root" ]; then
+          cp /root/.config/godot/editor_settings-4.6.tres ~/.config/godot/
+        fi
+
+    - name: Create build directory
+      shell: bash
+      run: mkdir -p build/android
+
+    - name: Disable editor plugins for export (godotengine/godot#99284 workaround)
+      shell: bash
+      run: sed -i 's|^enabled=PackedStringArray(.*)$|enabled=PackedStringArray()|' project.godot

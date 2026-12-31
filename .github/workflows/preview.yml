@@ -1,0 +1,162 @@
+name: Preview Build
+
+# A Preview build (GLOSSARY.md § Releases) of a PR labelled `preview`: an
+# Android app of an unmerged change. How to use it, and the one-time setup:
+# docs/agents/releasing.md § Preview builds.
+# hunterdurbin/godzilla-sim-issue-tracker#482.
+#
+# `export` runs the PR's code, so it gets a read-only token and the preview key
+# only, never the project's. `publish` and `remove` may write, so they run
+# main's copy of .github/scripts/preview_release.py and nothing of the PR's.
+#
+# pull_request, never pull_request_target: that would run with the secrets of
+# this repo for a fork's PR. GitHub starts no pull_request run while the PR has
+# a merge conflict. What a workflow's own token does starts none either.
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened, unlabeled, closed]
+
+permissions: {}
+
+env:
+  GODOT_VERSION: "4.6"
+
+jobs:
+  # The checkout is the PR merged into its base branch, as the tests run it.
+  export:
+    name: Android Preview Export
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository && (
+        (github.event.action == 'labeled' && github.event.label.name == 'preview') ||
+        (contains(fromJSON('["synchronize", "reopened"]'), github.event.action) &&
+          contains(github.event.pull_request.labels.*.name, 'preview')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A newer push stops the older build of its PR. Another label changes
+    # nothing, so its run gets a group of its own.
+    concurrency:
+      group: preview-export-${{ github.event.label && github.event.label.name != 'preview' && github.run_id || github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    container:
+      image: barichello/godot-ci:4.6
+    env:
+      # The project's certificate (release.yml), which must not sign a preview.
+      ANDROID_CERT_NOT_SHA256: 04bc6bd740c66eee094d8ee912cd2248f3d52b9ced18e360591cb2a05137bde3
+      GODOT_ANDROID_KEYSTORE_DEBUG_USER: godzilla-sim-preview
+      KEY_SECRETS: PREVIEW_KEYSTORE
+    outputs:
+      version: ${{ steps.stamp.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup the Android export
+        uses: ./.github/actions/android-export-setup
+
+      - name: Give it the preview's version
+        id: stamp
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          VERSION="$(bash .github/scripts/preview_stamp.sh "$PR_NUMBER" "$BUILD_NUMBER")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "$VERSION"
+
+      - name: Restore the preview key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+        run: |
+          KEYSTORE="$RUNNER_TEMP/preview-signing.keystore"
+          bash scripts/tools/android_signing.sh restore "$KEYSTORE"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+
+      # No --verbose here: Godot would print the password.
+      - name: Export Android
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+        run: |
+          OUTPUT="build/android/preview.apk"
+          godot --headless --export-debug "Android Preview" "$OUTPUT"
+          test -f "$OUTPUT" || { echo "ERROR: $OUTPUT not produced"; exit 1; }
+          bash scripts/tools/android_signing.sh check-apk "$OUTPUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-apk
+          path: build/android/preview.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  # One at a time over all PRs, and never stopped halfway: every publish and
+  # remove waits its turn.
+  publish:
+    name: Publish Preview
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: preview-release
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out main's scripts
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Download the app
+        uses: actions/download-artifact@v4
+        with:
+          name: preview-apk
+          path: ${{ runner.temp }}/preview
+
+      - name: Publish it and comment on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          VERSION: ${{ needs.export.outputs.version }}
+        run: python3 .github/scripts/preview_release.py publish "$RUNNER_TEMP/preview/preview.apk"
+
+  # On every close, not only of a labelled PR: a label taken off during a merge
+  # conflict started no run.
+  remove:
+    name: Remove Preview
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository && (
+        github.event.action == 'closed' ||
+        (github.event.action == 'unlabeled' && github.event.label.name == 'preview'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: preview-release
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out main's scripts
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Remove the PR's download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/preview_release.py remove

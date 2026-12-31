@@ -50,6 +50,17 @@ func is_unstable_build() -> bool:
 	return _from_editor or parse_version(_current_version).get("channel", "") == "unstable"
 
 
+## True for a Preview build (GLOSSARY.md § Releases). It is no channel of the
+## updater: parse_version can't read its version, so it is offered nothing.
+func is_preview_build() -> bool:
+	return is_preview_version(_current_version)
+
+
+## `version` is one preview.yml gives a build: `X.Y.Z-preview.<PR>.<build>`.
+static func is_preview_version(version: String) -> bool:
+	return version.contains("-preview.")
+
+
 ## True for a run from the editor only, never in an exported build: the one
 ## answer to whether the developer tools (the F4 board editor, the F3 nav
 ## overlay) are offered, and All Together while no export shows it

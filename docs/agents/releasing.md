@@ -8,6 +8,8 @@ version. The tag is `v` plus the version (`.github/workflows/release.yml`).
 | Unstable build | `X.Y.Z-unstable.N` |
 | Stable release | `X.Y.Z-release`, or `X.Y.Z-release-hotfix.N` |
 
+A Preview build is no release and is offered to nobody (§ Preview builds).
+
 Use no other form: the workflow would publish it as a stable release, but the
 in-game updater can't read it, so nobody is offered it.
 
@@ -86,6 +88,68 @@ Players would have to uninstall, which deletes their decks, saves and replays.
 - **When it fails:** the message says what is missing or wrong. Store the
   secrets again from the user's copy. Never change `ANDROID_CERT_SHA256` to
   make it pass: it is the certificate of the published builds.
+
+## Preview builds
+
+An Android app of an open PR, to try the change on a phone before it merges
+(`.github/workflows/preview.yml`, hunterdurbin/godzilla-sim-issue-tracker#482).
+
+**Use it:**
+
+1. Add the `preview` label to the PR in `hunterdurbin/godzilla-sim`. It builds
+   at once, without waiting for the tests, and again after every push. PRs from
+   forks never build.
+2. Open the link in the PR's comment on the phone and install. The comment
+   names the commit. The app is "Godzilla Sim Preview", beside the stable and
+   unstable ones and with its own data; a new preview installs over the last
+   one and keeps that data.
+3. For your decks: Deck Builder → Export All Decks in the usual app copies them
+   to the clipboard, then Import All Decks in the preview.
+4. Take the label off, or close the PR: the download goes.
+
+**Good to know:**
+
+- There is one download for all PRs, the newest build. When a link has stopped
+  working, another PR's preview took its place: take the label off and add it
+  again.
+- GitHub starts nothing for a PR with a merge conflict. Solve it first; while
+  it lasts, taking the label off removes nothing either (closing the PR later
+  without a conflict, or the next preview, does).
+- Online, a preview meets only the same preview. Its matches are not uploaded
+  as stats.
+- The key is its own, in the secrets `PREVIEW_KEYSTORE_BASE64` and
+  `PREVIEW_KEYSTORE_PASSWORD` (alias `godzilla-sim-preview`), and only the user
+  sets them. Losing it costs little: store a new one, then uninstall the
+  preview app once and install it again. Never store the project's key there.
+- The "Android Preview" preset carries the same version as the others (step 3
+  below raises it too); the build replaces it with
+  `X.Y.Z-preview.<PR>.<build>`.
+
+**Set up once** (done 2026-12-30; only if the label, tag or release is ever
+lost): the `preview` label, then the tag, then the release that holds the
+download, published (not a draft), as a pre-release and never the latest.
+
+    git push origin 45d49de28f4942c1b3d3f8146e26f170bbc015b9:refs/tags/preview
+    gh release create preview --repo hunterdurbin/godzilla-sim --verify-tag \
+      --prerelease --latest=false --title "Preview build (for testing only)" \
+      --notes-file <file with the text below>
+
+The tag is on the repo's first commit on purpose. GitHub lists releases by the
+date of their commit, and SideStore's source takes the first one listed: a
+newer commit would hide the unstable build from iPhones. So the workflow never
+makes this release itself, and fails when it is missing. It never edits the
+text either:
+
+> **Not the version to play on.** To play the game, get the newest version from the [Releases page](https://github.com/hunterdurbin/godzilla-sim/releases).
+>
+> This is an Android test build of a change that isn't finished yet. It's here so the change can be tried on a real phone before it goes into the game. It may be broken, and the change may never be released.
+>
+> **If you're testing it**
+> - It installs as a separate app, "Godzilla Sim Preview", next to your normal one. Your decks, saves and replays in the normal app aren't touched.
+> - To bring your decks over, use **Export All Decks** in the normal app's Deck Builder, then **Import All Decks** in the preview.
+> - Online, you can only play against someone on the same preview build.
+> - The file below is replaced by each new preview and removed when testing ends, so there may be nothing to download.
+> - The number after `pr` in the file name is the [pull request](https://github.com/hunterdurbin/godzilla-sim/pulls) being tested. Please leave feedback there.
 
 ## Checklist
 
