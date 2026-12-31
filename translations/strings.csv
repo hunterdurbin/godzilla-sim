@@ -1152,7 +1152,7 @@ STR_EFF_EBP03_029_CHOICE_A,Destroy all battle cards of both players,各プレイ
 STR_EFF_EBP03_029_CHOICE_B,Each player discards to 2 cards in hand,各プレイヤーは手札を2枚になるよう捨てる
 STR_EFF_EBP03_029_CHOICE_C,Reduce each player's Rage by 2,各プレイヤーの<怒り>を2減らす
 STR_EFF_EBP01_064_CHOICE_A,Destroy 1 of opponent's rank 4 or lower battle cards,相手の等級4以下の交戦カードを1枚<破壊>
-STR_EFF_EBP01_064_CHOICE_B,Choose a zone and destroy all cards there and in adjacent zones,エリアを選び、そのエリアと隣接エリアのすべてのカードを<破壊>
+STR_EFF_EBP01_064_CHOICE_B,Choose a zone and destroy all of your opponent's battle cards there and in adjacent zones,エリアを選び、そのエリアと隣接エリアにいる相手の交戦カードをすべて<破壊>
 STR_EFF_EBP02_038_CHOICE_A,Destroy 1 of opponent's rank 5 or lower battle cards,相手の等級5以下の交戦カードを1枚<破壊>
 STR_EFF_EBP02_038_CHOICE_B,Destroy opponent's battle card in zone 8,エリア8にいる相手の交戦カードを<破壊>
 STR_EFF_EBP02_049_CHOICE_A,Destroy 3 of opponent's rank 5 or lower battle cards,相手の等級5以下の交戦カードを3枚<破壊>
@@ -1188,7 +1188,7 @@ STR_EFF_DESTROY_OPP_STRATEGY,Destroy an opponent's strategy card:,相手の戦�
 STR_EFF_EBP03_009_PROMPT,Choose an opponent zone in the same column:,同じ縦列にいる相手のエリアを選ぶ:
 STR_EFF_ESD02_015_PROMPT,Choose an opponent's zone to destroy (including adjacent zones):,<破壊>する相手のエリアを選ぶ (隣接エリアも含む):
 STR_EFF_EBP02_026_PROMPT,Choose an opponent's zone (cards there and in adjacent zones will be destroyed):,相手のエリアを選ぶ (そこと隣接エリアのカードが<破壊>される):
-STR_EFF_EBP01_064_PROMPT,Choose a zone — all cards there and in adjacent zones will be destroyed:,エリアを選ぶ — そこと隣接エリアのすべてのカードが<破壊>される:
+STR_EFF_EBP01_064_PROMPT,Choose a zone — all of your opponent's battle cards there and in adjacent zones will be destroyed:,エリアを選ぶ — そこと隣接エリアにいる相手の交戦カードがすべて<破壊>される:
 STR_EFF_EBP01_029_PROMPT,Choose a zone — rank 5 or lower cards there and in adjacent zones will be destroyed:,エリアを選ぶ — そこと隣接エリアの等級5以下のカードが<破壊>される:
 STR_EFF_EBP03_008_PROMPT,Destroy 1 opponent rank 5 or lower battle card in same column:,同じ縦列にいる相手の等級5以下の交戦カードを1枚<破壊>:
 STR_EFF_EBP02_046_TITLE_FMT,Cards placed under %s,%sの下に置かれたカード

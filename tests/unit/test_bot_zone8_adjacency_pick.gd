@@ -2,15 +2,16 @@ extends GdUnitTestSuite
 
 ## The bot's opponent-zone pick for a destroy-zone-and-adjacent effect
 ## (hunterdurbin/godzilla-sim-issue-tracker#193): when the effect reaches
-## every battle card (EBP01-064, CardEnums.Whose.ANY), centring on the
+## every battle card (CardEnums.Whose.ANY; no card today), centring on the
 ## opponent's zone 8 also destroys the bot's own zone 8 (4.4.5.2), which the
-## pick counts as a loss. An opponent-only destroy does not.
+## pick counts as a loss. An opponent-only destroy (EBP01-064, ESD02-015)
+## does not.
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
 
-const MEGAGUIRUS := "EBP01-064" # mode 2: zone + adjacent, every battle card
+const MEGAGUIRUS := "EBP01-064" # mode 2: zone + adjacent, opponent's battle cards
 const RAMPAGE := "ESD02-015" # zone + adjacent, opponent's battle cards
 
 
@@ -31,19 +32,33 @@ func _make_bot() -> BotPlayer:
 	return bot
 
 
-func _pick(bot: BotPlayer, card_id: String, prompt: String) -> int:
+func _pick(bot: BotPlayer, card: Dictionary, prompt: String) -> int:
 	var out := {"pick": -1}
-	await bot.effect_handler.check_timing.run_effect(1, Real.instance(card_id),
+	await bot.effect_handler.check_timing.run_effect(1, card,
 		func() -> void: out["pick"] = bot.pick_zone_target(0, [0, 1, 2, 3, 4, 5, 6, 7] as Array[int], prompt))
 	return out["pick"]
 
 
+## A destroy-zone-and-adjacent card that reaches every battle card.
+class AnyCardsDestroyer:
+	extends CardEffect
+
+	func get_bot_destroy_whose(_prompt: String) -> CardEnums.Whose:
+		return CardEnums.Whose.ANY
+
+
 func test_any_cards_destroy_counts_the_bots_own_zone_8_as_lost() -> void:
-	assert_int(await _pick(_make_bot(), MEGAGUIRUS, "STR_EFF_EBP01_064_PROMPT")).is_equal(5)
+	var bot := _make_bot()
+	var card := Cards.battle(5, 3000, "ANY-DESTROYER")
+	card["effect_script"] = "test://bot_zone8_any_cards_destroyer"
+	bot.effect_handler.registry.register_for_test("test://bot_zone8_any_cards_destroyer",
+			AnyCardsDestroyer.new(), ["get_bot_destroy_whose"])
+	assert_int(await _pick(bot, card, "ANY_PROMPT")).is_equal(5)
 
 
 func test_opponent_only_destroy_ignores_the_bots_own_zone_8() -> void:
-	assert_int(await _pick(_make_bot(), RAMPAGE, "STR_EFF_ESD02_015_PROMPT")).is_equal(7)
+	assert_int(await _pick(_make_bot(), Real.instance(RAMPAGE), "STR_EFF_ESD02_015_PROMPT")).is_equal(7)
+	assert_int(await _pick(_make_bot(), Real.instance(MEGAGUIRUS), "STR_EFF_EBP01_064_PROMPT")).is_equal(7)
 
 
 ## Raises the opponent's battle cards' field rank by `delta`.
