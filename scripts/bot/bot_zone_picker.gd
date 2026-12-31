@@ -450,7 +450,7 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 	## prompt's rank cap — only cards at or below it count toward a zone's CP.
 	## `whose`: the battle cards a destroy around the zone reaches
 	## (DestructionEngine.zone_and_adjacent_refs). The bot's own cards it
-	## reaches (its zone 8, from the opponent's zone 8: 4.4.5.2; EBP01-064)
+	## reaches (its zone 8, from the opponent's zone 8: 4.4.5.2; Whose.ANY)
 	## are lost: their CP comes off the zone's score. A destroy's target
 	## prompt's cards that cannot be destroyed are picked last
 	## (prefer_destroyable).

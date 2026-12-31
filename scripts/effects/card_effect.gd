@@ -798,8 +798,8 @@ func get_bot_destroy_whose(_prompt: String) -> CardEnums.Whose:
 	## Whose battle cards this card's destroy-zone-and-adjacent prompt
 	## `_prompt` reaches (the `whose` it passes to
 	## EffectHandler.destroy_zone_and_adjacent). The bot's zone pick counts
-	## its own cards there as lost (EBP01-064: ANY reaches the bot's own
-	## zone 8 from the opponent's, 4.4.5.2).
+	## its own cards there as lost (ANY reaches the bot's own zone 8 from
+	## the opponent's, 4.4.5.2; no card today).
 	return CardEnums.Whose.OPPONENTS
 
 

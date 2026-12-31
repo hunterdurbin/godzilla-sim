@@ -565,9 +565,9 @@ func test_ebp01_064_choice_b_destroys_chosen_zone_and_adjacents() -> void:
 	assert_int(input.calls[0]["options"].size()).is_equal(2)
 
 
-func test_ebp01_064_choice_b_at_opponent_zone_8_also_destroys_your_zone_8() -> void:
-	# English text: "<Destroy> all battle cards in that zone and zones
-	# adjacent to it" — and 4.4.5.2 makes your zone 8 adjacent to theirs.
+func test_ebp01_064_choice_b_at_opponent_zone_8_spares_your_zone_8() -> void:
+	# Your zone 8 is adjacent to theirs (4.4.5.2), but the Japanese text
+	# destroys the opponent's battle cards only (相手の交戦カード).
 	var card := Real.instance("EBP01-064")
 	var state := States.make_state({
 		"p0": {"zone_cards": {
@@ -591,9 +591,8 @@ func test_ebp01_064_choice_b_at_opponent_zone_8_also_destroys_your_zone_8() -> v
 	await handler.check_timing.resolve()
 
 	assert_array(state.players[1].get_battle_card_zone_indices()).contains_exactly([1])
-	assert_array(state.players[0].get_battle_card_zone_indices()).contains_exactly_in_any_order([1, 2, 4])
-	assert_bool(state.players[0].discard_pile.any(
-		func(c: Dictionary) -> bool: return c.get("id", "") == "OWN-8")).is_true()
+	assert_array(state.players[0].get_battle_card_zone_indices()).contains_exactly_in_any_order([1, 2, 4, 7])
+	assert_array(state.players[0].discard_pile).is_empty()
 
 
 func test_ebp01_064_no_valid_targets_means_no_prompts() -> void:

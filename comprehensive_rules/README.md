@@ -43,7 +43,7 @@ The game is Japanese, so the English rules and rulings are translations.
 When the English wording seems to split one act in two, or contradicts a
 ruling, check the Japanese. Where the English and Japanese card texts
 disagree, the Japanese wins by default. A card that follows the English
-instead says so in its effect script and quotes both texts (EBP01-064).
+instead says so in its effect script and quotes both texts.
 Japanese card ids drop the `E` (`BP02-055` is
 EBP02-055); the rule numbers are the same.
 
