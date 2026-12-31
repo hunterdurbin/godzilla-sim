@@ -105,13 +105,19 @@ func test_custom_back_mode_1_follows_viewer_seat_on_the_deck_and_the_cards() -> 
 	PlayerBoardScript._default_card_back_tex = null
 	GameSettings.custom_card_back_mode = 1
 	var board := _board(1, 0)
-	var back := board.deck_backs()[0].get_child(0) as TextureRect
-	assert_object(back.texture).is_not_same(custom)
+	var piles: Array[Control] = [board.deck_display(), board.monster_info_display]
+	for pile in piles:
+		for back in BoardReads.pile_card_backs(pile):
+			assert_object(back).is_not_same(custom)
 	assert_bool(board.discard_card_is_viewers()).is_false()
 	assert_bool(_zone_card(board).is_viewers_card).is_false()
 
 	board.viewer_seat = 1
-	assert_object(back.texture).is_same(custom)
+	for pile in piles:
+		var backs := BoardReads.pile_card_backs(pile)
+		assert_int(backs.size()).is_equal(1)
+		for back in backs:
+			assert_object(back).is_same(custom)
 	assert_bool(board.discard_card_is_viewers()).is_true()
 	# Set before the cards are drawn: a card drawn now is the viewer's.
 	var fresh := _board(1, 1)

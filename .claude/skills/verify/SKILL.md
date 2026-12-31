@@ -145,6 +145,13 @@ hunterdurbin/godzilla-sim-issue-tracker#401); read its `RESULT` line (the
 wrapper's `SCENARIO PASS` does not look at it). Run it with
 `HEADFUL_FOCUS=1` when the shots all come out the same: a window that is
 covered stops drawing on macOS.
+`scenarios/board_draw_cost.gd` (desktop, `SCENARIO_MOBILE=1` and
+`SCENARIO_SEATS=4`, with `SCENARIO_SEED` and `SCENARIO_RES` fixed) times
+drawing a full board and counts its draw calls and clipped items, with the
+board hidden, shown and shown without its deck piles, and shoots it still
+and mid-shuffle (hunterdurbin/godzilla-sim-issue-tracker#481): run it before
+and after a drawing change with nothing else running, compare the `COST`
+lines and diff the PNGs.
 `scenarios/play_drag.gd` drags a hand card with real mouse events: a legal
 drop, one the rules do not allow, one outside every target, and a drag while
 an ask is open (PlayDrag, hunterdurbin/godzilla-sim-issue-tracker#367); run it

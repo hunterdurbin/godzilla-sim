@@ -6,12 +6,21 @@ extends RefCounted
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
 ## Whether a card back of `board`'s main deck is slid off its place (a
-## shuffle's jostle playing, DeckPlace.jostle).
+## shuffle's jostle playing, DeckPile.jostle).
 static func deck_jostled(board: PlayerBoardScript) -> bool:
-	for back: Control in board.deck_backs():
+	for back: Control in board.deck_pile().get_children():
 		if not is_zero_approx(back.offset_left):
 			return true
 	return false
+
+
+## The textures on the whole card backs under `display`
+## (`PlayerBoard.deck_display`, its `monster_info_display`).
+static func pile_card_backs(display: Control) -> Array[Texture2D]:
+	var out: Array[Texture2D] = []
+	for back: TextureRect in display.find_children("*", "TextureRect", true, false):
+		out.append(back.texture)
+	return out
 
 
 ## How many rage-card faces `board`'s rage stack draws (at most
