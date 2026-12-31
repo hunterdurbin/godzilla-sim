@@ -125,18 +125,31 @@ An Android app of an open PR, to try the change on a phone before it merges
   below raises it too); the build replaces it with
   `X.Y.Z-preview.<PR>.<build>`.
 
-**Set it up once** (the user): make the `preview` label, and the release that
-holds the download:
+**Set up once** (done 2026-12-30; only if the label, tag or release is ever
+lost): the `preview` label, then the tag, then the release that holds the
+download, published (not a draft), as a pre-release and never the latest.
 
-    gh release create preview --repo hunterdurbin/godzilla-sim --prerelease \
-      --latest=false --target 45d49de28f4942c1b3d3f8146e26f170bbc015b9 \
-      --title "Preview build" \
-      --notes "Test builds of unfinished changes. Not for playing: use the newest version instead."
+    git push origin 45d49de28f4942c1b3d3f8146e26f170bbc015b9:refs/tags/preview
+    gh release create preview --repo hunterdurbin/godzilla-sim --verify-tag \
+      --prerelease --latest=false --title "Preview build (for testing only)" \
+      --notes-file <file with the text below>
 
-The target is the repo's first commit on purpose. GitHub lists releases by the
+The tag is on the repo's first commit on purpose. GitHub lists releases by the
 date of their commit, and SideStore's source takes the first one listed: a
-newer target would hide the unstable build from iPhones. So the workflow never
-makes this release itself, and fails when it is missing.
+newer commit would hide the unstable build from iPhones. So the workflow never
+makes this release itself, and fails when it is missing. It never edits the
+text either:
+
+> **Not the version to play on.** To play the game, get the newest version from the [Releases page](https://github.com/hunterdurbin/godzilla-sim/releases).
+>
+> This is an Android test build of a change that isn't finished yet. It's here so the change can be tried on a real phone before it goes into the game. It may be broken, and the change may never be released.
+>
+> **If you're testing it**
+> - It installs as a separate app, "Godzilla Sim Preview", next to your normal one. Your decks, saves and replays in the normal app aren't touched.
+> - To bring your decks over, use **Export All Decks** in the normal app's Deck Builder, then **Import All Decks** in the preview.
+> - Online, you can only play against someone on the same preview build.
+> - The file below is replaced by each new preview and removed when testing ends, so there may be nothing to download.
+> - The number after `pr` in the file name is the [pull request](https://github.com/hunterdurbin/godzilla-sim/pulls) being tested. Please leave feedback there.
 
 ## Checklist
 
